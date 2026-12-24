@@ -495,4 +495,11 @@ class SearchScreenTest {
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Dune", substring = true).assertIsFocused()
     }
+
+    @Test
+    fun `something part-watched says which app it opens in`() {
+        listening = Listening.HEARD
+        show()
+        compose.onNodeWithText("Paramount+ · 1 hr 30 min left").assertExists()
+    }
 }

@@ -33,7 +33,10 @@ import tv.tellypad.data.LocalArt
 
 private val CardWidth = 163.dp
 
-/** Something to go back to: its picture, how far through it is, and which app it's in. */
+/**
+ * Something to go back to: its picture and how far through it is. With [showDetails], a line under
+ * its name says which app it's in, its region and how much is left; without, only a badge says the region.
+ */
 @Composable
 fun WatchCard(
     item: WatchItem,
@@ -43,6 +46,7 @@ fun WatchCard(
     onLongClick: (() -> Unit)? = null,
     onFocus: () -> Unit = {},
     width: Dp = CardWidth,
+    showDetails: Boolean = false,
     onClick: () -> Unit,
 ) {
     val details = listOfNotNull(appName.ifEmpty { null }, regionName?.ifBlank { null }, status(item)).joinToString(" · ")
@@ -63,7 +67,7 @@ fun WatchCard(
             item.progress?.let {
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(it).height(4.dp).background(TellypadColors.Accent))
             }
-            if (!regionName.isNullOrBlank()) {
+            if (!showDetails && !regionName.isNullOrBlank()) {
                 Text(
                     regionName,
                     fontSize = TextSize.Badge,
@@ -86,6 +90,9 @@ fun WatchCard(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp),
         )
+        if (showDetails) {
+            Text(details, fontSize = TextSize.Secondary, color = TellypadColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
