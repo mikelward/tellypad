@@ -20,7 +20,7 @@ data class AppArt(val image: ImageBitmap, val isBanner: Boolean)
 open class AppArtLoader(private val context: Context, private val dispatcher: CoroutineDispatcher = Dispatchers.IO) {
     private val loaded = LruCache<String, AppArt>(200)
 
-    fun cached(packageName: String): AppArt? = loaded.get(packageName)
+    open fun cached(packageName: String): AppArt? = loaded.get(packageName)
 
     /** Null if the app has no picture, or has just been removed. */
     open suspend fun load(packageName: String): AppArt? = cached(packageName) ?: withContext(dispatcher) {
