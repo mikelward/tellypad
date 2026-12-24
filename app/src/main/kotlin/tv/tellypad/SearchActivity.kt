@@ -92,6 +92,7 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
     override fun onStart() {
         super.onStart()
         app.home.needed()
+        lifecycleScope.launch { app.tellyport.prepare() }
     }
 
     override fun onStop() {

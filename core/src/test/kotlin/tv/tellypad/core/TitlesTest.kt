@@ -126,4 +126,26 @@ class TitlesTest {
         assertTrue(hidden.isVisible(HomeSection.APPS))
         assertFalse(hidden.isVisible(HomeSection.CONTINUE_WATCHING))
     }
+
+    @Test
+    fun `prefers the currently active Tellyport region over the TV's home country`() {
+        val title = Title(
+            "tv/42",
+            "The Show",
+            details = TitleDetails(
+                listOf(
+                    Offer("BBC iPlayer", "GB", included = true),
+                    Offer("Hulu", "US", included = true),
+                ),
+            ),
+        )
+        val watchable = Watchable(
+            home = "GB",
+            packages = mapOf("iplayer" to "bbc.iplayer", "hulu" to "com.hulu.livingroomplus"),
+            names = mapOf("bbc.iplayer" to "BBC iPlayer", "com.hulu.livingroomplus" to "Hulu"),
+            appRegions = mapOf("bbc.iplayer" to "GB", "com.hulu.livingroomplus" to "US"),
+            activeCountry = "US",
+        )
+        assertEquals(listOf("Hulu", "BBC iPlayer"), Titles.options(title, watchable).map { it.serviceName })
+    }
 }

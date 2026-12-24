@@ -85,8 +85,14 @@ open class TellypadApp : Application() {
             home.home.filterNotNull().map { it.apps.dock + it.apps.others },
             home.state.map { it.notMyServices },
             tellyport.regions,
-        ) { apps, notMine, regions ->
-            watchable(apps, notMine, appRegions = regions.mapValues { it.value.country })
+            tellyport.activeRegion,
+        ) { apps, notMine, regions, active ->
+            watchable(
+                apps,
+                notMine,
+                appRegions = regions.mapValues { it.value.country },
+                activeCountry = active?.country,
+            )
         }.distinctUntilChanged()
     }
 
