@@ -6,7 +6,7 @@
 
 - [x] Home: the dock, apps by use, the audio device and the time.
 - [x] Continue watching, including what was playing in apps that don't share it.
-- [ ] Search: apps and settings, by typing and by voice, and "Search in".
+- [x] Search: apps and settings, by typing and by voice, and "Search in".
 - [ ] Film and show search.
 - [ ] Regions through Tellyport.
 - [ ] The Home and mic buttons, and Tellypad's settings.
@@ -25,6 +25,8 @@ Made while building without asking (maintainer, 2026-12-24: "on autopilot").
   home screen does, so that app's servers see the TV's internet address.
 - **Continue watching** updates when Home comes up, not while you're looking at it. If the TV
   takes over 0.3 seconds to answer, the change shows the next time.
+- **Voice** uses the TV's own speech service, usually Google's, so what you say goes to it.
+- **Search in** offers only apps that say they take a search, so some may be missing.
 - **Banners.** Tiles show each app's own banner, so they won't match the mocks' plain tiles.
 
 These are wanted, but come later.

@@ -37,8 +37,8 @@ fun WatchCard(
     item: WatchItem,
     appName: String,
     modifier: Modifier = Modifier,
-    onLongClick: () -> Unit,
-    onFocus: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    onFocus: () -> Unit = {},
     onClick: () -> Unit,
 ) {
     val details = listOfNotNull(appName.ifEmpty { null }, status(item)).joinToString(" · ")

@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import tv.tellypad.core.TellypadLog
+import tv.tellypad.core.TvSetting
 import tv.tellypad.core.WatchItem
 
 /** Opens apps and the TV's settings, off the main thread. Each call says whether something opened. */
@@ -37,16 +38,17 @@ class Opener(private val context: Context, private val dispatcher: CoroutineDisp
     suspend fun openAppInfo(packageName: String): Boolean =
         start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)), "app info")
 
-    suspend fun openTvSettings(): Boolean = start(Intent(Settings.ACTION_SETTINGS), "TV settings")
+    /** Opens [setting]'s page, or the TV's settings if it won't open. */
+    suspend fun open(setting: TvSetting): Boolean = openFirst(setting.intents(context) + TvSetting.TV.intents(context), "a setting")
 
-    /**
-     * Where Bluetooth headphones are connected: Android's own page, Google TV's page for remotes
-     * and accessories, or else the TV's settings.
-     */
-    suspend fun openBluetoothSettings(): Boolean =
-        start(Intent(Settings.ACTION_BLUETOOTH_SETTINGS), "Bluetooth settings") ||
-            start(Intent().setComponent(ACCESSORIES), "accessory settings") ||
-            openTvSettings()
+    /** Searches for [query] in an app, or opens the app if it won't take one. */
+    suspend fun searchIn(packageName: String, query: String): Boolean =
+        openFirst(SearchIn(context).intents(packageName, query), "a search") || openApp(packageName)
+
+    private suspend fun openFirst(intents: List<Intent>, what: String): Boolean {
+        for (intent in intents) if (start(intent, what)) return true
+        return false
+    }
 
     /** Where Tellypad is given notification access, on TVs that have such a page. */
     suspend fun openNotificationAccess(): Boolean =
@@ -70,9 +72,5 @@ class Opener(private val context: Context, private val dispatcher: CoroutineDisp
             TellypadLog.failure(e, "open: not allowed to open %s", safe(what))
             false
         }
-    }
-
-    private companion object {
-        val ACCESSORIES = ComponentName("com.android.tv.settings", "com.android.tv.settings.accessories.AccessoriesActivity")
     }
 }

@@ -36,7 +36,7 @@ val TileCorner = 8.dp
 
 /** An app: its banner, or its icon and name until there is one. */
 @Composable
-fun AppTile(app: TvApp, modifier: Modifier = Modifier, onLongClick: () -> Unit, onFocus: () -> Unit = {}, onClick: () -> Unit) {
+fun AppTile(app: TvApp, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, onFocus: () -> Unit = {}, onClick: () -> Unit) {
     val loader = LocalAppArt.current
     val art by produceState(loader.cached(app.packageName), app.packageName, loader) { value = loader.load(app.packageName) }
     Tile(app.label, modifier, TellypadColors.Surface, onLongClick, onFocus, onClick) {
@@ -56,11 +56,14 @@ fun AppTile(app: TvApp, modifier: Modifier = Modifier, onLongClick: () -> Unit, 
     }
 }
 
-/** A tile that opens settings, told apart from apps by its color. */
+/** A tile that opens settings, told apart from apps by its color, and [kind] where they're mixed. */
 @Composable
-fun SettingTile(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun SettingTile(label: String, modifier: Modifier = Modifier, kind: String? = null, onClick: () -> Unit) {
     Tile(label, modifier, TellypadColors.SettingTile, onLongClick = null, onFocus = {}, onClick = onClick) {
-        TileLabel(label, maxLines = 2)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            TileLabel(label, maxLines = 2)
+            if (kind != null) Text(kind, fontSize = TextSize.Badge)
+        }
     }
 }
 
@@ -99,7 +102,13 @@ private fun TileLabel(label: String, maxLines: Int) {
 
 /** A rounded button in the top bar. */
 @Composable
-fun TopBarButton(@DrawableRes icon: Int, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun TopBarButton(
+    @DrawableRes icon: Int,
+    label: String,
+    modifier: Modifier = Modifier,
+    color: Color = TellypadColors.Text,
+    onClick: () -> Unit,
+) {
     Row(
         modifier
             .height(TopBarHeight)
@@ -110,7 +119,7 @@ fun TopBarButton(@DrawableRes icon: Int, label: String, modifier: Modifier = Mod
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(painterResource(icon), contentDescription = null, Modifier.size(18.dp))
-        Text(label, fontSize = TextSize.Heading, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp))
+        Text(label, fontSize = TextSize.Heading, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 300.dp))
     }
 }
 
