@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -173,6 +174,98 @@ class SearchScreenTest {
         assertResult("Pandora")
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("Pandora"), did)
+    }
+
+    private val hulk = SearchResults(
+        "hulk",
+        listOf(TvApp("p2", "Hulu")),
+        titles = listOf(title(1, "The Incredible Hulk"), title(2, "Hulk", prime)),
+        exact = "movie/2",
+        best = "movie/2",
+    )
+    private val hulkLabel = "Hulk, Prime Video, 15, rated 8.2 out of 10"
+
+    @Test
+    fun `something said waits for films, then goes to the exact match in any section`() {
+        query = "hulk"
+        listening = Listening.HEARD
+        results = hulk.copy(titles = emptyList(), searching = true, exact = null, best = "p2")
+        show()
+        compose.onNodeWithContentDescription("Hulu").assertIsNotFocused()
+        results = hulk
+        compose.waitForIdle()
+        assertResult(hulkLabel)
+    }
+
+    @Test
+    fun `an exact match doesn't wait for films`() {
+        listening = Listening.HEARD
+        results = found.copy(searching = true, exact = "p2", best = "p2")
+        show()
+        assertResult("Pandora")
+    }
+
+    @Test
+    fun `slow films don't hold up something said for long, or take the selection back`() {
+        query = "hulk"
+        listening = Listening.HEARD
+        results = hulk.copy(titles = emptyList(), searching = true, exact = null, best = "p2")
+        show()
+        compose.mainClock.advanceTimeBy(2_500)
+        compose.waitForIdle()
+        assertResult("Hulu")
+        results = hulk
+        compose.waitForIdle()
+        assertResult("Hulu")
+    }
+
+    @Test
+    fun `moving into the results while films are looked for keeps the selection`() {
+        query = "hulk"
+        listening = Listening.YES
+        results = hulk.copy(titles = emptyList(), searching = true, exact = null, best = "p2")
+        show()
+        listening = Listening.HEARD
+        compose.waitForIdle()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertResult("Hulu")
+        results = hulk
+        compose.waitForIdle()
+        assertResult("Hulu")
+    }
+
+    @Test
+    fun `Back while films are looked for keeps the keyboard`() {
+        query = "hulk"
+        listening = Listening.YES
+        results = hulk.copy(titles = emptyList(), searching = true, exact = null, best = "p2")
+        show()
+        listening = Listening.HEARD
+        compose.waitForIdle()
+        compose.press(KeyEvent.KEYCODE_BACK)
+        assertKey("g")
+        results = hulk
+        compose.mainClock.advanceTimeBy(2_500)
+        compose.waitForIdle()
+        assertKey("g")
+    }
+
+    @Test
+    fun `up from the keyboard goes to the exact match`() {
+        query = "hulk"
+        results = hulk
+        show()
+        compose.press(KeyEvent.KEYCODE_DPAD_UP, 2)
+        assertResult(hulkLabel)
+    }
+
+    @Test
+    fun screenshotExactFilm() {
+        query = "hulk"
+        results = hulk
+        listening = Listening.HEARD
+        show()
+        compose.captureNow("search-exact-film")
     }
 
     @Test

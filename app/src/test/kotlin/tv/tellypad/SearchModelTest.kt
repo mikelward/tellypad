@@ -61,13 +61,42 @@ class SearchModelTest {
         model.type("a")
         runCurrent()
         assertEquals(
-            SearchResults("pa", listOf(paramount), listOf(TvSetting.PAIR), listOf(film), searchIn = listOf(SearchTarget("plex", "Plex"))),
+            SearchResults("pa", listOf(paramount), listOf(TvSetting.PAIR), listOf(film), searchIn = listOf(SearchTarget("plex", "Plex")), best = "paramount"),
             model.results.value,
         )
         model.type("r")
         runCurrent()
         assertEquals(listOf(paramount), model.results.value.apps)
         assertTrue(model.results.value.settings.isEmpty())
+    }
+
+    /** The best result for [query], by [resultKey], with [names] for the films TMDB finds. */
+    private fun TestScope.best(query: String, vararg names: String): Any? {
+        home.value = HomeState(listOf(film), HomeApps(emptyList(), listOf(TvApp("hulu", "Hulu"), TvApp("prime", "Prime Video"), TvApp("netflix", "Netflix"))))
+        source.value = object : TitleSource {
+            override suspend fun search(query: String) = names.map { Title(it, it) }
+            override suspend fun details(id: String) = TitleDetails()
+        }
+        val model = model()
+        model.type(query)
+        advanceTimeBy(400)
+        return model.results.value.best
+    }
+
+    @Test
+    fun `an exact match is best, whichever section it's in`() = runTest {
+        assertEquals("Hulk", best("hulk", "The Incredible Hulk", "Hulk"))
+        assertEquals("Prime", best("prime", "Prime"))
+        assertEquals("netflix", best("netflix", "Netflix"))
+        assertEquals("plex/Paper Boats", best("paper boats", "Paper Boats 2"))
+        assertEquals(TvSetting.PAIR, best("headset settings", "The Headset"))
+    }
+
+    @Test
+    fun `without an exact match, a film is better than an app that's only close`() = runTest {
+        assertEquals("The Incredible Hulk", best("hulk", "The Incredible Hulk"))
+        assertEquals("hulu", best("hulk"))
+        assertEquals("prime", best("prime", "Prime Suspect"))
     }
 
     @Test

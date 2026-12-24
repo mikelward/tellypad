@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import tv.tellypad.FoundTitle
 import tv.tellypad.R
 import tv.tellypad.SearchResults
@@ -53,6 +54,7 @@ import tv.tellypad.core.TvApp
 import tv.tellypad.core.TvSetting
 import tv.tellypad.core.WatchItem
 import tv.tellypad.core.WatchOption
+import tv.tellypad.resultKey
 
 interface SearchActions {
     fun type(text: String)
@@ -88,6 +90,9 @@ internal val ResultWidth = 134.dp
 private val ResultTile = Modifier.size(width = ResultWidth, height = 60.dp)
 private val ResultGap = 12.dp
 
+/** How long something said waits for films and shows, in case one is just what was asked for. */
+private const val LANDING_WAIT_MILLIS = 2_000L
+
 /**
  * One page for typing and speaking. The keyboard is there until the selection moves up into the
  * results, and comes back with Back.
@@ -107,7 +112,7 @@ fun SearchScreen(
     var typing by remember { mutableStateOf(listening == Listening.NO) }
     var hasFocus by remember { mutableStateOf(false) }
     val field = remember { FocusRequester() }
-    val firstResult = remember { FocusRequester() }
+    val bestResult = remember { FocusRequester() }
     val selectedKey = remember { FocusRequester() }
     val hasResults = !results.isEmpty || (results.searchIn.isNotEmpty() && !results.searching)
     // With nothing found, what's left is to look elsewhere.
@@ -117,17 +122,25 @@ fun SearchScreen(
 
     // Once per thing said: results can change again after the selection has moved on.
     var landed by remember(listening) { mutableStateOf(false) }
+    var waited by remember(listening, query) { mutableStateOf(false) }
 
-    LaunchedEffect(listening, results) {
+    LaunchedEffect(listening, query) {
+        if (listening == Listening.HEARD) {
+            delay(LANDING_WAIT_MILLIS)
+            waited = true
+        }
+    }
+
+    LaunchedEffect(listening, results, waited) {
         when (listening) {
             Listening.NO -> Unit
             Listening.YES -> {
                 typing = false
                 field.requestFocus()
             }
-            Listening.HEARD -> if (!landed && results.query == query && (!results.isEmpty || !results.searching)) {
+            Listening.HEARD -> if (!landed && results.query == query && (results.exact != null || !results.searching || (waited && !results.isEmpty))) {
                 landed = true
-                if (hasResults) firstResult.requestFocus() else typing = true
+                if (hasResults) bestResult.requestFocus() else typing = true
             }
             Listening.NOTHING_HEARD -> typing = true
         }
@@ -135,13 +148,15 @@ fun SearchScreen(
     LaunchedEffect(typing) { if (typing) selectedKey.requestFocus() }
     // A result that was selected can go when the TV's apps change.
     LaunchedEffect(hasFocus, results, choosing) {
-        if (!hasFocus && choosing == null && (listening == Listening.NO || landed)) (if (typing) selectedKey else if (hasResults) firstResult else field).requestFocus()
+        if (!hasFocus && choosing == null && (listening == Listening.NO || landed)) (if (typing) selectedKey else if (hasResults) bestResult else field).requestFocus()
     }
     BackHandler {
         if (typing) {
             actions.close()
         } else {
             if (listening == Listening.YES) actions.stopListening()
+            // Back to typing, so results still on their way don't take the selection.
+            landed = true
             typing = true
         }
     }
@@ -153,24 +168,30 @@ fun SearchScreen(
             Column(
                 Modifier
                     .weight(1f)
-                    .onFocusChanged { if (it.hasFocus) typing = false }
+                    .onFocusChanged {
+                        if (it.hasFocus) {
+                            typing = false
+                            // The user got here first, so the selection is theirs.
+                            landed = true
+                        }
+                    }
                     .focusGroup()
                     .verticalScroll(rememberScrollState())
                     .padding(bottom = Overscan.Vertical),
             ) {
-                // The first thing on the page is where Up from the keyboard goes.
-                var first: FocusRequester? = firstResult
-                fun Modifier.firstOnPage(): Modifier = first?.let { first = null; focusRequester(it) } ?: this
+                // Where Up from the keyboard goes, and what's selected once something is said.
+                val best = (if (listening == Listening.HEARD) results.best else results.exact) ?: results.first
+                fun Modifier.ifBest(result: Any): Modifier = if (resultKey(result) == best) focusRequester(bestResult) else this
 
                 if (results.apps.isNotEmpty() || results.settings.isNotEmpty()) {
                     ResultRow(Modifier.padding(top = 16.dp)) {
                         results.apps.forEach { app ->
                             key(app.packageName) {
-                                AppTile(app, ResultTile.firstOnPage(), regionName = regionNames[app.packageName]) { actions.open(app) }
+                                AppTile(app, ResultTile.ifBest(app), regionName = regionNames[app.packageName]) { actions.open(app) }
                             }
                         }
                         results.settings.forEach { setting ->
-                            key(setting) { SettingTile(settingNames[setting].orEmpty(), ResultTile.firstOnPage(), stringResource(R.string.setting)) { actions.open(setting) } }
+                            key(setting) { SettingTile(settingNames[setting].orEmpty(), ResultTile.ifBest(setting), stringResource(R.string.setting)) { actions.open(setting) } }
                         }
                     }
                 }
@@ -198,13 +219,13 @@ fun SearchScreen(
                     ResultRow {
                         results.watching.forEach { item ->
                             key(item.key) {
-                                WatchCard(item, appNames[item.packageName].orEmpty(), Modifier.firstOnPage(), regionName = regionNames[item.packageName], width = ResultWidth) { actions.resume(item) }
+                                WatchCard(item, appNames[item.packageName].orEmpty(), Modifier.ifBest(item), regionName = regionNames[item.packageName], width = ResultWidth) { actions.resume(item) }
                             }
                         }
                         results.titles.forEach { found ->
                             key(found.title.id) {
                                 val region = found.options.firstOrNull()?.let { regionNames[it.packageName] }
-                                TitleCard(found, Modifier.firstOnPage(), regionName = region, onLongClick = { choosing = found }) {
+                                TitleCard(found, Modifier.ifBest(found), regionName = region, onLongClick = { choosing = found }) {
                                     if (found.options.isEmpty()) choosing = found else actions.watch(found.title, found.options.first())
                                 }
                             }
@@ -215,12 +236,12 @@ fun SearchScreen(
                     SectionHeading(stringResource(R.string.search_in))
                     ResultRow {
                         results.searchIn.forEach { target ->
-                            key(target.packageName) { Pill(target.label, Modifier.firstOnPage()) { actions.searchIn(target) } }
+                            key(target.packageName) { Pill(target.label, if (results.isEmpty && target == results.searchIn.first()) Modifier.focusRequester(bestResult) else Modifier) { actions.searchIn(target) } }
                         }
                     }
                 }
             }
-            if (typing) Keyboard(selectedKey, if (hasResults) firstResult else field, actions::type, actions::delete)
+            if (typing) Keyboard(selectedKey, if (hasResults) bestResult else field, actions::type, actions::delete)
         }
     }
     choosing?.let { chosen ->
