@@ -17,7 +17,9 @@ Home, the mic button and Google's home screen opening. It can't see what's on yo
 doesn't keep or send any of this.
 
 **Tellyport**, if you have it and allow this, tells Tellypad which apps have a region, and
-Tellypad tells it which one you opened. That stays on your TV.
+which region is on now. When you open one of those apps, Tellypad tells Tellyport which one, with
+the link to what you were watching or what you asked the app to search for. That stays on your
+TV.
 
 **Your TMDB key** is kept in Tellypad's own storage and sent only to TMDB.
 
@@ -33,6 +35,10 @@ never what you watch or search for, the names of your devices, or your TMDB key.
   with the key, sent to TMDB (themoviedb.org). It also gets requests for the pictures
   and details of what it finds. TMDB sees your TV's internet address, and its own privacy policy
   applies.
+- If you check for updates in **About Tellypad**: a request to GitHub for Tellypad's list of
+  versions. A debug build also downloads the new version from there. Neither says which version
+  you have or anything about you, but GitHub sees your TV's internet address, and its own privacy
+  policy applies. Updating from Google Play is between your TV and Google.
 
 **Search** of your apps, the TV's settings and Continue watching happens on the TV, and searches
 aren't saved. If you search by voice, the TV's speech service (usually Google's) hears you, and
