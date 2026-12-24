@@ -4,6 +4,12 @@
     <uses-feature android:name="android.software.leanback" android:required="true" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
+    <!-- The pictures of what's in Continue watching. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Continue watching: the list apps share with Android TV. The user is asked for the first. -->
+    <uses-permission android:name="android.permission.READ_TV_LISTINGS" />
+    <uses-permission android:name="com.android.providers.tv.permission.READ_EPG_DATA" />
+
     <!-- The apps Home lists. Queries, not QUERY_ALL_PACKAGES: only apps that can be opened. -->
     <queries>
         <intent>
@@ -44,6 +50,22 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".SettingsActivity"
+            android:excludeFromRecents="true"
+            android:exported="false" />
+
+        <!-- Only Android can bind it, and only once the user gives it notification access. -->
+        <service
+            android:name=".apps.PlaybackListener"
+            android:exported="true"
+            android:label="Tellypad"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
     </application>
 
 </manifest>

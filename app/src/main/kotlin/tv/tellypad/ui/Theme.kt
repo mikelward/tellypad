@@ -4,13 +4,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
 /** The colors of `docs/mocks/`. */
@@ -53,7 +56,11 @@ fun TellypadTheme(content: @Composable () -> Unit) {
             onSurface = TellypadColors.Text,
         ),
     ) {
-        CompositionLocalProvider(LocalContentColor provides TellypadColors.Text) {
+        CompositionLocalProvider(
+            LocalContentColor provides TellypadColors.Text,
+            // Material's own text style is spaced for reading paragraphs on a phone.
+            LocalTextStyle provides TextStyle(lineHeight = 1.25.em, letterSpacing = 0.sp),
+        ) {
             Box(Modifier.fillMaxSize().background(TellypadColors.Background)) { content() }
         }
     }

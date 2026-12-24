@@ -24,7 +24,8 @@ class MainActivityTest {
     @Test
     fun `opens on something the remote can select`() {
         compose.waitUntil(10_000) { compose.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithContentDescription("TV settings").assertIsFocused()
+        compose.onNodeWithContentDescription("Tellypad settings").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         val app = shadowOf(compose.activity.application)
         compose.waitUntil(10_000) { app.peekNextStartedActivity() != null }

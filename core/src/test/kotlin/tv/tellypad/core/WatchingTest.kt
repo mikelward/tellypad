@@ -1,0 +1,78 @@
+package tv.tellypad.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class WatchingTest {
+    private val minute = 60_000L
+    private val show = WatchItem("hulu", "The Bear", positionMillis = 21 * minute, durationMillis = 30 * minute, at = 10)
+    private val film = WatchItem("netflix", "A Film", positionMillis = 50 * minute, durationMillis = 100 * minute, at = 20)
+    private val both = setOf("hulu", "netflix")
+
+    @Test
+    fun `the row is latest first, without apps that are gone`() {
+        assertEquals(listOf(film, show), Watching.row(listOf(show, film), emptyList(), both, emptyMap()))
+        assertEquals(listOf(show), Watching.row(listOf(show, film), emptyList(), setOf("hulu"), emptyMap()))
+    }
+
+    @Test
+    fun `what was seen playing fills in only for apps that share nothing`() {
+        val seenOnHulu = show.copy(title = "Something else", at = 30)
+        assertEquals(listOf(film, show), Watching.row(listOf(show), listOf(film, seenOnHulu), both, emptyMap()))
+    }
+
+    @Test
+    fun `a removed item stays away until it's watched again`() {
+        val hidden = mapOf(show.key to 10L)
+        assertEquals(emptyList<WatchItem>(), Watching.row(listOf(show), emptyList(), both, hidden))
+        val again = show.copy(at = 11)
+        assertEquals(listOf(again), Watching.row(listOf(again), emptyList(), both, hidden))
+    }
+
+    @Test
+    fun `time left is rounded up, and left out when it isn't known`() {
+        assertEquals(9, show.minutesLeft)
+        assertEquals(10, show.copy(positionMillis = 20 * minute + 1).minutesLeft)
+        assertEquals(0.7f, show.progress!!, 0.001f)
+        assertNull(show.copy(durationMillis = 0).minutesLeft)
+        assertNull(show.copy(isNew = true).minutesLeft)
+    }
+
+    @Test
+    fun `playing something updates it, and finishing it drops it`() {
+        val later = show.copy(positionMillis = 25 * minute, at = 30)
+        assertEquals(listOf(later, film), Watching.record(listOf(film, show), later))
+        assertEquals(listOf(film), Watching.record(listOf(film, show), show.copy(positionMillis = 29 * minute)))
+    }
+
+    @Test
+    fun `songs, untitled video and the first minute aren't kept`() {
+        val song = WatchItem("music", "A Song", 2 * minute, 4 * minute)
+        assertEquals(listOf(film), Watching.record(listOf(film), song))
+        assertEquals(listOf(film), Watching.record(listOf(film), show.copy(title = " ")))
+        assertEquals(listOf(film), Watching.record(listOf(film), show.copy(positionMillis = 1000)))
+    }
+
+    private val row = SharedRow("hulu", " The Kitchen ", 1, 0, 5, 10, 99, "", "https://example.com/t.png", "link")
+
+    @Test
+    fun `reads what an app shares`() {
+        assertEquals(WatchItem("hulu", "The Kitchen", 5, 10, 99, art = "https://example.com/t.png", link = "link"), Watching.read(row))
+        assertEquals("p", Watching.read(row.copy(poster = "p"))?.art)
+        assertEquals(WatchItem("hulu", "The Kitchen"), Watching.read(SharedRow("hulu", "The Kitchen")))
+    }
+
+    @Test
+    fun `leaves out what's hidden, saved for later, or has no name`() {
+        assertEquals(null, Watching.read(row.copy(browsable = 0)))
+        assertEquals(null, Watching.read(row.copy(type = 3)))
+        assertEquals(null, Watching.read(row.copy(title = " ")))
+        assertEquals(null, Watching.read(row.copy(packageName = null)))
+    }
+
+    @Test
+    fun `next and new episodes are new`() {
+        assertEquals(listOf(false, true, true), listOf(0L, 1L, 2L).map { Watching.read(row.copy(type = it))?.isNew })
+    }
+}

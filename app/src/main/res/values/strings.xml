@@ -1,4 +1,16 @@
 <resources>
+    <string name="continue_watching">Continue watching</string>
+    <string name="minutes_left">%1$d min left</string>
+    <string name="hours_left">%1$d hr %2$d min left</string>
+    <string name="new_episode">New</string>
+    <string name="remove">Remove</string>
+    <string name="tellypad_settings">Tellypad settings</string>
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <string name="shared_watching_about">Shows what you were part-way through in apps that share it with your TV.</string>
+    <string name="remember_playing">Continue watching for more apps</string>
+    <string name="remember_playing_about">Remembers what was playing in other apps. Needs notification access. Tellypad doesn\'t read your notifications, and what you watch stays on this TV.</string>
+    <string name="notification_access">notification access</string>
     <string name="apps">Apps</string>
     <string name="tv_settings">TV settings</string>
     <string name="headphones">Headphones</string>

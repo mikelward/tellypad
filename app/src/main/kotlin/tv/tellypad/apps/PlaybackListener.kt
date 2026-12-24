@@ -1,0 +1,182 @@
+package tv.tellypad.apps
+
+import android.app.NotificationManager
+import android.content.ComponentName
+import android.content.Context
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.SystemClock
+import android.service.notification.NotificationListenerService
+import tv.tellypad.TellypadApp
+import tv.tellypad.core.TellypadLog
+import tv.tellypad.core.WatchItem
+
+/**
+ * Remembers what was playing, for apps that don't share it with the TV. Android gives this only
+ * to an app with notification access; Tellypad reads no notifications.
+ */
+class PlaybackListener : NotificationListenerService() {
+    // Asking other apps what's playing can take a while, so it all happens on a thread of its own,
+    // the only one to touch what's below.
+    private val thread by lazy { HandlerThread("playing").apply { start() } }
+    private val worker by lazy { Handler(thread.looper) }
+    private val watched = mutableMapOf<MediaController, Followed>()
+    private class Followed(val playing: Playing, val callback: MediaController.Callback)
+
+    private val sessionsChanged = MediaSessionManager.OnActiveSessionsChangedListener { follow(it.orEmpty()) }
+
+    override fun onListenerConnected() {
+        worker.post {
+            TellypadLog.event("playing: connected")
+            val sessions = getSystemService(MediaSessionManager::class.java)
+            val self = ComponentName(this, PlaybackListener::class.java)
+            try {
+                sessions.addOnActiveSessionsChangedListener(sessionsChanged, self, worker)
+                follow(sessions.getActiveSessions(self))
+            } catch (e: SecurityException) {
+                TellypadLog.failure(e, "playing: access was taken away")
+            }
+        }
+    }
+
+    override fun onListenerDisconnected() {
+        worker.post { stopFollowing() }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        worker.post { stopFollowing() }
+        thread.quitSafely()
+    }
+
+    private fun stopFollowing() {
+        TellypadLog.event("playing: disconnected")
+        getSystemService(MediaSessionManager::class.java).removeOnActiveSessionsChangedListener(sessionsChanged)
+        follow(emptyList())
+    }
+
+    private fun follow(controllers: List<MediaController>) {
+        val tokens = controllers.mapTo(HashSet()) { it.sessionToken }
+        watched.entries.removeAll { (controller, followed) ->
+            (controller.sessionToken !in tokens).also { gone ->
+                if (gone) {
+                    controller.unregisterCallback(followed.callback)
+                    // It can go without saying it stopped.
+                    followed.playing.ended()
+                }
+            }
+        }
+        val known = watched.keys.mapTo(HashSet()) { it.sessionToken }
+        for (controller in controllers) {
+            if (controller.sessionToken in known || controller.packageName == packageName) continue
+            val playing = Playing(controller.packageName) { (application as TellypadApp).home.sawPlaying(it) }
+            val callback = object : MediaController.Callback() {
+                override fun onMetadataChanged(metadata: MediaMetadata?) = playing.metadata(metadata)
+                override fun onPlaybackStateChanged(state: PlaybackState?) = playing.state(state)
+                override fun onSessionDestroyed() = playing.ended()
+            }
+            controller.registerCallback(callback, worker)
+            watched[controller] = Followed(playing, callback)
+            playing.metadata(controller.metadata)
+            playing.state(controller.playbackState)
+            TellypadLog.event("playing: following %s", controller.packageName)
+        }
+    }
+
+    companion object {
+        fun isAllowed(context: Context): Boolean = context.getSystemService(NotificationManager::class.java)
+            .isNotificationListenerAccessGranted(ComponentName(context, PlaybackListener::class.java))
+    }
+}
+
+/**
+ * One app's playback. Android says when it starts, pauses, jumps or stops, not every second, so
+ * the position in between is worked out from the last one and how fast it was playing.
+ */
+internal class Playing(
+    private val packageName: String,
+    private val elapsed: () -> Long = SystemClock::elapsedRealtime,
+    private val now: () -> Long = System::currentTimeMillis,
+    private val report: (WatchItem) -> Unit,
+) {
+    private var title: String? = null
+    private var duration = 0L
+    private var state: PlaybackState? = null
+
+    /** When it last moved, while it isn't playing: sitting paused isn't watching. */
+    private var stoppedAt = 0L
+
+    /** How far it had got when it last went back to the start, and when: maybe the next thing, not yet named. */
+    private var beforeJump: Pair<WatchItem, Long>? = null
+
+    fun metadata(metadata: MediaMetadata?) {
+        val newTitle = metadata?.run { getString(MediaMetadata.METADATA_KEY_TITLE) ?: getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) }?.trim()
+        // Some players start before they say what they're playing; that's still how far it got.
+        if (newTitle != title && title != null) {
+            // Something else came on: keep how far the last one got.
+            val started = beforeJump?.takeIf { (_, at) -> elapsed() - at < NAMING_MILLIS }
+            if (started == null) {
+                report()
+                state = null
+            } else {
+                // It started before it was named, so the state is already the new one's.
+                report(started.first)
+            }
+            beforeJump = null
+        }
+        title = newTitle
+        duration = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0
+        report()
+    }
+
+    fun state(new: PlaybackState?) {
+        if (new == null || new.state in Over) {
+            // A stopped player often reports position zero; the last real one is what counts.
+            report()
+            state = null
+        } else {
+            val last = state
+            val before = item()
+            if (before != null && new.position in 0 until START_MILLIS && before.positionMillis > START_MILLIS) beforeJump = before to elapsed()
+            val stillStopped = last != null && last.state != PlaybackState.STATE_PLAYING && last.position == new.position
+            if (!stillStopped) stoppedAt = now() - sinceUpdate(new)
+            state = new
+            report()
+        }
+    }
+
+    fun ended() = state(null)
+
+    private fun report() {
+        item()?.let(report)
+    }
+
+    /** What's on now and how far it's got, if the player has said enough. */
+    private fun item(): WatchItem? {
+        val title = title ?: return null
+        val state = state ?: return null
+        if (state.position < 0) return null
+        val isPlaying = state.state == PlaybackState.STATE_PLAYING
+        val moved = if (isPlaying) (sinceUpdate(state) * state.playbackSpeed).toLong() else 0
+        val position = (state.position + moved).let { if (duration > 0) it.coerceIn(0, duration) else it }
+        return WatchItem(packageName, title, position, duration, if (isPlaying) now() else stoppedAt)
+    }
+
+    /** Some players leave out when they reported it, which reads as zero. */
+    private fun sinceUpdate(state: PlaybackState): Long =
+        if (state.lastPositionUpdateTime > 0) (elapsed() - state.lastPositionUpdateTime).coerceAtLeast(0) else 0
+
+    private companion object {
+        val Over = setOf(PlaybackState.STATE_NONE, PlaybackState.STATE_STOPPED, PlaybackState.STATE_ERROR)
+
+        /** How long after starting something a player may take to name it. */
+        const val NAMING_MILLIS = 5_000L
+
+        /** Positions before this are the start: smaller steps back are only the player being imprecise. */
+        const val START_MILLIS = 10_000L
+    }
+}

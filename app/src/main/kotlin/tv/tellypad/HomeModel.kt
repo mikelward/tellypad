@@ -3,6 +3,9 @@ package tv.tellypad
 import androidx.datastore.core.DataStore
 import com.mikelward.androidlog.safe
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -16,26 +19,37 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import tv.tellypad.core.Home
 import tv.tellypad.core.HomeApps
 import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.TvApp
 import tv.tellypad.core.Usage
+import tv.tellypad.core.WatchItem
+import tv.tellypad.core.Watching
 import tv.tellypad.data.SavedState
 import java.io.IOException
+
+data class HomeState(val watching: List<WatchItem>, val apps: HomeApps)
 
 /** What Home shows and the changes it makes. Lives as long as the process, like the launcher itself. */
 class HomeModel(
     private val saved: DataStore<SavedState>,
     installedApps: Flow<List<TvApp>>,
     private val scope: CoroutineScope,
+    /** What apps share as part-watched; null when the TV won't say. */
+    private val sharedWatching: suspend () -> List<WatchItem>? = { emptyList() },
+    private val mayRememberPlaying: () -> Boolean = { false },
     private val now: () -> Long = System::currentTimeMillis,
 ) {
+    /** The opens that order the apps, and what was being watched, as they stood [at] a moment. */
+    private data class Snapshot(val usage: Map<String, Usage>, val shared: List<WatchItem>, val seen: List<WatchItem>, val at: Long)
+
     /**
-     * The opens the order is worked out from, taken when Home comes up. Counting an app as it's
-     * opened would shuffle the tiles while the user is still looking at them.
+     * Taken when Home comes up. Counting an app as it's opened would shuffle the tiles while the
+     * user is still looking at them.
      */
-    private val ranking = MutableStateFlow<Pair<Map<String, Usage>, Long>?>(null)
+    private val snapshot = MutableStateFlow<Snapshot?>(null)
 
     /** Failing storage reads as nothing saved, so the apps and settings stay in reach. */
     private val state: Flow<SavedState> = saved.data.catch { e ->
@@ -48,15 +62,65 @@ class HomeModel(
         .onEach { apps -> update("the app list") { if (it.apps == apps) it else it.copy(apps = apps) } }
         .onStart { emit(state.first().apps) }
 
+    /** What the user changes on Home itself, which shows at once. */
+    private val choices = state.map { it.dock to it.hidden }.distinctUntilChanged()
+
     /** Null until the saved state is read. */
-    val home: StateFlow<HomeApps?> = combine(apps, state.map { it.dock }.distinctUntilChanged(), ranking) { apps, dock, ranking ->
-        val (usage, at) = ranking ?: return@combine null
-        Home.arrange(apps, dock, usage, at)
+    val home: StateFlow<HomeState?> = combine(apps, choices, snapshot) { apps, (dock, hidden), snapshot ->
+        if (snapshot == null) return@combine null
+        HomeState(
+            Watching.row(snapshot.shared, snapshot.seen, apps.mapTo(HashSet()) { it.packageName }, hidden),
+            Home.arrange(apps, dock, snapshot.usage, snapshot.at),
+        )
     }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** Home came up: put the apps in order of use as of now. */
+    private var visit: Job? = null
+
+    /**
+     * Home came up: bring the order and Continue watching up to date, once. A TV slow to say what
+     * apps share gets its answer shown next time, so nothing moves while something's being chosen.
+     */
     fun shown() {
-        scope.launch { ranking.value = state.first().usage to now() }
+        // An earlier visit's slow answer mustn't replace this one's.
+        visit?.cancel()
+        visit = scope.launch {
+            val asked = async { sharedWatching() }
+            val last = state.first()
+            val remembers = mayRememberPlaying()
+            // Without notification access, what it told Tellypad goes.
+            if (!remembers && last.seen.isNotEmpty()) update("what was playing") { it.copy(seen = emptyList()) }
+            val seen = if (remembers) last.seen else emptyList()
+            snapshot.value = Snapshot(last.usage, withTimeoutOrNull(LONGEST_WAIT_MILLIS) { asked.await() } ?: last.shared, seen, now())
+            val shared = asked.await() ?: return@launch
+            if (shared != last.shared) update("Continue watching") { it.copy(shared = shared) }
+        }
+    }
+
+    /** What was playing, saved one at a time and in order, so a finished film can't be put back by an earlier report. */
+    private val playing = Channel<WatchItem>(Channel.UNLIMITED).also { reports ->
+        scope.launch {
+            for (item in reports) update("what was playing") {
+                // Asked as it's written, so a late report can't bring back what losing access cleared.
+                if (mayRememberPlaying()) it.copy(seen = Watching.record(it.seen, item)) else it
+            }
+        }
+    }
+
+    /** Something was playing in an app that may not share it. */
+    fun sawPlaying(item: WatchItem) {
+        playing.trySend(item)
+    }
+
+    fun hide(item: WatchItem) {
+        // Later than what's shown: a newer report of it, from before now, may already be saved.
+        val at = maxOf(item.at, now())
+        scope.launch {
+            update("Continue watching") {
+                // Only what's on show or could still come back needs remembering.
+                val current = (it.shared + it.seen + snapshot.value?.run { shared + seen }.orEmpty()).mapTo(HashSet()) { item -> item.key }
+                it.copy(hidden = it.hidden.filterKeys { key -> key in current } + (item.key to at))
+            }
+        }
     }
 
     fun opened(packageName: String) {
@@ -70,7 +134,7 @@ class HomeModel(
 
     /** False if the dock is full. */
     fun addToDock(packageName: String): Boolean {
-        val home = home.value ?: return false
+        val home = home.value?.apps ?: return false
         if (home.dock.size >= Home.DOCK_SIZE) return false
         changeDock { dock, shown -> Home.addToDock(dock, shown, packageName) ?: dock }
         return true
@@ -83,7 +147,7 @@ class HomeModel(
         changeDock { dock, shown -> Home.moveInDock(dock, shown, packageName, by) }
 
     private fun changeDock(change: (dock: List<String>, shown: Set<String>) -> List<String>) {
-        val home = home.value ?: return
+        val home = home.value?.apps ?: return
         val shown = (home.dock + home.others).mapTo(HashSet()) { it.packageName }
         scope.launch {
             update("the dock") { it.copy(dock = change(it.dock ?: Home.defaultDock(shown), shown)) }
@@ -97,5 +161,10 @@ class HomeModel(
             // Full or failing storage: Home keeps working, and this change is lost.
             TellypadLog.failure(e, "home: couldn't save %s", safe(what))
         }
+    }
+
+    private companion object {
+        /** Short enough that Home still seems to come up at once. */
+        const val LONGEST_WAIT_MILLIS = 300L
     }
 }
