@@ -17,7 +17,7 @@ data class Service(
 object Services {
     /** In the order they fill a new dock. */
     val all: List<Service> = listOf(
-        Service("youtube", "YouTube", listOf("com.google.android.youtube.tv"), emptyList()),
+        Service("youtube", "YouTube", listOf("com.google.android.youtube.tv"), listOf("youtube", "youtube free", "youtube premium")),
         Service("netflix", "Netflix", listOf("com.netflix.ninja")),
         Service("iplayer", "BBC iPlayer", listOf("bbc.iplayer.android")),
         Service("prime", "Prime Video", listOf("com.amazon.amazonvideo.livingroom", "com.amazon.avod.thirdpartyclient"), listOf("amazon prime video", "prime video", "amazon video")),
