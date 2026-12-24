@@ -66,6 +66,9 @@ interface HomeActions {
     fun addToDock(app: TvApp)
     fun removeFromDock(app: TvApp)
     fun moveInDock(app: TvApp, by: Int)
+    fun openSetup() {}
+    fun openAccessibility() {}
+    fun dismissSetup() {}
 }
 
 private val DockTile = Modifier.size(width = 115.dp, height = 63.dp)
@@ -84,11 +87,13 @@ fun HomeScreen(
     homePresses: Int = 0,
     regions: Map<String, List<Tellyport.Region>> = emptyMap(),
     activeRegion: Tellyport.Region? = null,
+    setupPrompt: tv.tellypad.core.SetupPrompt? = null,
 ) {
     val scroll = rememberScrollState()
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
     val settings = remember { FocusRequester() }
     val topSettings = remember { FocusRequester() }
+    val setupButton = remember { FocusRequester() }
     var menuFor by remember { mutableStateOf<Any?>(null) }
     var toTop by remember { mutableIntStateOf(0) }
 
@@ -145,10 +150,11 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     val firstTile = if (home == null) FocusRequester.Default else all.firstOrNull()?.let(::requester) ?: settings
+                    val searchDown = if (setupPrompt != null) setupButton else firstTile
                     TopBarButton(
                         R.drawable.ic_mic,
                         stringResource(searchHint(home?.searchesTitles == true)),
-                        Modifier.width(380.dp).focusProperties { down = firstTile },
+                        Modifier.width(380.dp).focusProperties { down = searchDown },
                         TellypadColors.TextSecondary,
                         actions::openSearch,
                     )
@@ -170,8 +176,24 @@ fun HomeScreen(
                     ) { menuFor = SettingsMenu }
                     Text(time, fontSize = TextSize.Display, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 4.dp))
                 }
+                if (setupPrompt != null) {
+                    val firstTile = if (home == null) FocusRequester.Default else all.firstOrNull()?.let(::requester) ?: settings
+                    SetupBanner(setupPrompt, setupButton, firstTile, actions)
+                }
                 if (home != null) {
+                    val firstVisibleSection = visibleSections.firstOrNull { section ->
+                        when (section) {
+                            HomeSection.CONTINUE_WATCHING -> home.watching.isNotEmpty()
+                            HomeSection.DOCK -> home.apps.dock.isNotEmpty()
+                            HomeSection.APPS -> true
+                        }
+                    }
                     visibleSections.forEach { section ->
+                        val upToBanner = if (setupPrompt != null && section == firstVisibleSection) {
+                            Modifier.focusProperties { up = setupButton }
+                        } else {
+                            Modifier
+                        }
                         when (section) {
                             HomeSection.CONTINUE_WATCHING -> if (home.watching.isNotEmpty()) {
                                 SectionHeading(stringResource(R.string.continue_watching))
@@ -184,7 +206,7 @@ fun HomeScreen(
                                             WatchCard(
                                                 item,
                                                 appName = home.apps.name(item.packageName),
-                                                Modifier.focusRequester(requester(item.key)),
+                                                Modifier.focusRequester(requester(item.key)).then(upToBanner),
                                                 regionName = regions[item.packageName].badgeLabel(),
                                                 onLongClick = { menuFor = item },
                                                 onFocus = { onSelected(item.key) },
@@ -207,7 +229,7 @@ fun HomeScreen(
                                         key(app.packageName) {
                                             AppTile(
                                                 app,
-                                                DockTile.focusRequester(requester(app.packageName)),
+                                                DockTile.focusRequester(requester(app.packageName)).then(upToBanner),
                                                 regionName = regions[app.packageName].badgeLabel(),
                                                 onLongClick = { menuFor = app },
                                                 onFocus = { onSelected(app.packageName) },
@@ -224,11 +246,11 @@ fun HomeScreen(
                                     verticalArrangement = Arrangement.spacedBy(TileGap),
                                     maxItemsInEachRow = COLUMNS,
                                 ) {
-                                    gridApps.forEach { app ->
+                                    gridApps.forEachIndexed { index, app ->
                                         key(app.packageName) {
                                             AppTile(
                                                 app,
-                                                GridTile.focusRequester(requester(app.packageName)),
+                                                GridTile.focusRequester(requester(app.packageName)).then(if (index < COLUMNS) upToBanner else Modifier),
                                                 regionName = regions[app.packageName].badgeLabel(),
                                                 onLongClick = { menuFor = app },
                                                 onFocus = { onSelected(app.packageName) },
@@ -326,6 +348,60 @@ private fun AppMenu(
             add(item(stringResource(R.string.app_info)) { actions.openAppInfo(app) })
         },
         onDismiss = close,
+    )
+}
+
+@Composable
+private fun SetupBanner(
+    prompt: tv.tellypad.core.SetupPrompt,
+    primaryRequester: FocusRequester,
+    downTarget: FocusRequester,
+    actions: HomeActions,
+) {
+    val rebind = prompt == tv.tellypad.core.SetupPrompt.REBIND_BUTTONS
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Overscan.Horizontal)
+            .padding(top = 12.dp)
+            .background(TellypadColors.Surface, RoundedCornerShape(12.dp))
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            stringResource(if (rebind) R.string.rebind_buttons_banner else R.string.setup_banner),
+            fontSize = TextSize.Body,
+            color = TellypadColors.Text,
+            modifier = Modifier.weight(1f),
+        )
+        BannerButton(
+            stringResource(if (rebind) R.string.fix else R.string.setup_action),
+            Modifier.focusRequester(primaryRequester).focusProperties { down = downTarget },
+        ) {
+            if (rebind) actions.openAccessibility() else actions.openSetup()
+        }
+        if (!rebind) {
+            BannerButton(
+                stringResource(R.string.dismiss),
+                Modifier.focusProperties { down = downTarget },
+                onClick = actions::dismissSetup,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BannerButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Text(
+        label,
+        fontSize = TextSize.Heading,
+        fontWeight = FontWeight.Medium,
+        color = TellypadColors.Text,
+        modifier = modifier
+            .selectable(TileCorner, onClick = onClick)
+            .background(TellypadColors.SettingTile, RoundedCornerShape(TileCorner))
+            .padding(horizontal = 14.dp, vertical = 8.dp),
     )
 }
 

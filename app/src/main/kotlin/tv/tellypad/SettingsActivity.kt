@@ -58,8 +58,9 @@ class SettingsActivity : ComponentActivity() {
         refresh()
     }
 
-    private enum class Page { MAIN, SERVICES, CHANNELS, KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, ABOUT }
+    private enum class Page { MAIN, SETUP, SERVICES, CHANNELS, KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, ABOUT }
 
+    private var startedInSetup = false
     private var page by mutableStateOf(Page.MAIN)
     private var editingSection by mutableStateOf<HomeSection?>(null)
     private var lastEditedSection by mutableStateOf<HomeSection?>(null)
@@ -90,21 +91,32 @@ class SettingsActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent.getBooleanExtra(EXTRA_SETUP, false)) {
+            startedInSetup = true
+            page = Page.SETUP
+        }
         setContent {
             TellypadTheme {
                 val state by app.home.state.collectAsStateWithLifecycle(SavedState())
                 val home by app.home.home.collectAsStateWithLifecycle()
                 val updateState by app.updater.state.collectAsStateWithLifecycle()
-                BackHandler(page != Page.MAIN) {
+                val rootPage = if (startedInSetup) Page.SETUP else Page.MAIN
+                BackHandler(page != rootPage) {
                     editingSection = null
                     page = when (page) {
                         Page.CHANNELS -> Page.SERVICES
                         Page.LIBRARY_URL, Page.LIBRARY_TOKEN -> Page.LIBRARY
-                        else -> Page.MAIN
+                        else -> rootPage
                     }
                 }
                 when (page) {
                     Page.MAIN -> SettingsScreen(stringResource(R.string.tellypad_settings), items(state, home), left)
+                    Page.SETUP -> SettingsScreen(
+                        stringResource(R.string.setup_title),
+                        setupItems(state),
+                        left,
+                        about = stringResource(R.string.setup_about),
+                    )
                     Page.SERVICES -> {
                         val rows = services(state, home)
                         SettingsScreen(stringResource(R.string.your_services), rows, leftServices.coerceIn(0, rows.lastIndex.coerceAtLeast(0)))
@@ -359,13 +371,36 @@ class SettingsActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun consent(): List<SettingItem> = listOf(
-        SettingItem(stringResource(R.string.buttons_agree), null, "") {
-            onAgree()
-            page = Page.MAIN
-            opening(getString(R.string.setting_accessibility)) { app.opener.open(TvSetting.ACCESSIBILITY) }
+    private fun consent(): List<SettingItem> {
+        val returnPage = if (startedInSetup) Page.SETUP else Page.MAIN
+        return listOf(
+            SettingItem(stringResource(R.string.buttons_agree), null, "") {
+                onAgree()
+                page = returnPage
+                opening(getString(R.string.setting_accessibility)) { app.opener.open(TvSetting.ACCESSIBILITY) }
+            },
+            SettingItem(stringResource(R.string.buttons_decline), null, "") { page = returnPage },
+        )
+    }
+
+    @Composable
+    private fun setupItems(state: SavedState): List<SettingItem> = listOf(
+        SettingItem(stringResource(R.string.home_button), stringResource(R.string.home_button_about), onOff(usesButtons && state.homeButton)) {
+            button(usesButtons && state.homeButton, 0, app.home::setHomeButton)
         },
-        SettingItem(stringResource(R.string.buttons_decline), null, "") { page = Page.MAIN },
+        SettingItem(stringResource(R.string.mic_button), stringResource(R.string.mic_button_about), onOff(usesButtons && state.micButton)) {
+            button(usesButtons && state.micButton, 1, app.home::setMicButton)
+        },
+        SettingItem(stringResource(R.string.continue_watching), stringResource(R.string.shared_watching_about), onOff(sharesWatching)) {
+            if (sharesWatching) openAppInfo() else askForWatching.launch(SharedWatching.PERMISSION)
+        },
+        SettingItem(stringResource(R.string.remember_playing), stringResource(R.string.remember_playing_about), onOff(remembersPlaying)) {
+            opening(getString(R.string.notification_access)) { app.opener.openNotificationAccess() }
+        },
+        SettingItem(stringResource(R.string.headphone_battery), stringResource(R.string.headphone_battery_about), onOff(showsBattery)) {
+            if (showsBattery) openAppInfo() else askForBluetooth.launch(android.Manifest.permission.BLUETOOTH_CONNECT)
+        },
+        SettingItem(stringResource(R.string.done), null, "") { finish() },
     )
 
     @Composable
@@ -431,6 +466,13 @@ class SettingsActivity : ComponentActivity() {
         lifecycleScope.launch {
             if (!open()) Toast.makeText(this@SettingsActivity, getString(R.string.could_not_open, what), Toast.LENGTH_LONG).show()
         }
+    }
+
+    companion object {
+        private const val EXTRA_SETUP = "tv.tellypad.SETUP"
+
+        fun setupIntent(context: android.content.Context): android.content.Intent =
+            android.content.Intent(context, SettingsActivity::class.java).putExtra(EXTRA_SETUP, true)
     }
 }
 

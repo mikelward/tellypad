@@ -186,6 +186,10 @@ class HomeModel(
         }
     }
 
+    fun dismissSetupBanner() {
+        scope.launch { update("setup banner") { it.copy(setupBannerDismissed = true) } }
+    }
+
     fun moveHomeSection(section: tv.tellypad.core.HomeSection, by: Int) {
         scope.launch {
             update("the home layout") {

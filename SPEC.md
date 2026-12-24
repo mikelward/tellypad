@@ -55,6 +55,11 @@ From top to bottom:
   Apps).
 - **Two kinds of settings.** "Tellypad settings" and "TV settings" are separate and named in
   full.
+- **Setup banner.** Until Home button and Continue watching are set up (or the banner is
+  dismissed), Home shows a compact **Finish setting up** banner that opens a single-page setup
+  checklist. If Home or mic button is enabled but Android unbinds Tellypad's accessibility service
+  (for example after a sideloaded update), Home shows a **Fix** banner linking directly to
+  Accessibility settings.
 
 ## Search
 
