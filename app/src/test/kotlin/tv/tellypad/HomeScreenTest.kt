@@ -11,9 +11,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
@@ -401,5 +403,47 @@ class HomeScreenTest {
         show(AudioDevice(AudioDevice.Kind.BLUETOOTH, "WH-1000XM5", batteryPercent = 80))
         compose.onNodeWithText("WH-1000XM5 · 80%").assertIsDisplayed()
         compose.captureNow("home-headphone-battery")
+    }
+
+    @Test
+    fun `top-right settings gear opens a menu for Tellypad settings and TV settings`() {
+        show()
+        // Up to Search, Right to Headphones, Right to Settings gear.
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 2)
+        assertSelected("Settings")
+        // OK opens Settings menu with Tellypad settings focused; Back returns to the gear.
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNode(androidx.compose.ui.test.hasText("Tellypad settings") and androidx.compose.ui.test.isFocused()).assertExists()
+        compose.captureNow("home-settings-menu")
+        compose.press(KeyEvent.KEYCODE_BACK)
+        assertSelected("Settings")
+        // Picking each option opens the corresponding settings screen.
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("settings", "TV settings"), did)
+    }
+
+    @Test
+    fun `long audio device name and active region still leave room for settings gear and clock`() {
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        home?.let { HomeState(watching, it) },
+                        AudioDevice(AudioDevice.Kind.BLUETOOTH, "Living Room Soundbar With Very Long Bluetooth Name", batteryPercent = 85),
+                        "20:14",
+                        actions,
+                        activeRegion = tv.tellypad.apps.Tellyport.Region("US", "United States - New York", "ny"),
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Settings").assertIsDisplayed().assertWidthIsAtLeast(44.dp)
+        compose.onNodeWithText("20:14").assertIsDisplayed().assertWidthIsAtLeast(48.dp)
     }
 }
