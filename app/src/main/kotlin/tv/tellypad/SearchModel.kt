@@ -88,7 +88,7 @@ class SearchModel(
 
     private suspend fun FlowCollector<Online>.look(query: String, source: TitleSource) {
         // What still fits stays up, so the row doesn't blink with each letter.
-        emit(Online(query, last.filter { Search.rank(query, it.name) != null }, searching = true))
+        emit(Online(query, last.filter { Search.rank(query, it.name, allowFuzzy = false) != null }, searching = true))
         delay(TYPING_PAUSE_MILLIS)
         val found = try {
             source.search(query)
