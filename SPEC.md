@@ -137,7 +137,8 @@ and opens an app that has a region at its own start screen.
 TMDB: titles, artwork, ratings and which service has what in each country. It's free for
 non-commercial use, and gets availability from JustWatch, which must be credited. One request
 covers every country, so searching several regions costs no more. It needs a key, which each
-person adds in Tellypad's settings.
+person adds in Tellypad's settings. **About Tellypad**, at the end of those settings, shows
+TMDB's logo, the notice its terms ask for, and the JustWatch credit.
 
 It doesn't say how to open a title, so Tellypad searches for the title inside the service's
 app. If opening titles directly becomes essential, compare Watchmode (paid plans from $349 a

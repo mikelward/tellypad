@@ -23,6 +23,7 @@ import tv.tellypad.apps.Tellyport
 import tv.tellypad.apps.installedServices
 import tv.tellypad.core.TvSetting
 import tv.tellypad.data.SavedState
+import tv.tellypad.ui.AboutScreen
 import tv.tellypad.ui.KeyEntry
 import tv.tellypad.ui.SettingItem
 import tv.tellypad.ui.SettingsScreen
@@ -42,7 +43,7 @@ class SettingsActivity : ComponentActivity() {
         refresh()
     }
 
-    private enum class Page { MAIN, SERVICES, KEY, BUTTONS }
+    private enum class Page { MAIN, SERVICES, KEY, BUTTONS, ABOUT }
 
     private var page by mutableStateOf(Page.MAIN)
 
@@ -76,6 +77,7 @@ class SettingsActivity : ComponentActivity() {
                     Page.MAIN -> SettingsScreen(stringResource(R.string.tellypad_settings), items(state, home), left)
                     Page.SERVICES -> SettingsScreen(stringResource(R.string.your_services), services(state, home))
                     Page.BUTTONS -> SettingsScreen(stringResource(R.string.buttons_title), consent(), about = stringResource(R.string.buttons_consent))
+                    Page.ABOUT -> AboutScreen(BuildConfig.VERSION_NAME, ::openAppInfo)
                     Page.KEY -> KeyEntry { key ->
                         if (key.isNotEmpty()) app.home.setTmdbKey(key)
                         page = Page.MAIN
@@ -103,7 +105,13 @@ class SettingsActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun items(state: SavedState, home: HomeState?): List<SettingItem> = listOf(
+    private fun items(state: SavedState, home: HomeState?): List<SettingItem> {
+        val choices = choices(state, home)
+        return choices + SettingItem(stringResource(R.string.about), stringResource(R.string.about_about), "") { go(Page.ABOUT, choices.size) }
+    }
+
+    @Composable
+    private fun choices(state: SavedState, home: HomeState?): List<SettingItem> = listOf(
         SettingItem(stringResource(R.string.continue_watching), stringResource(R.string.shared_watching_about), onOff(sharesWatching)) {
             // Android only lets the user take a permission back on the app's own page.
             if (sharesWatching) openAppInfo() else askForWatching.launch(SharedWatching.PERMISSION)
