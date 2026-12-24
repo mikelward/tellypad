@@ -113,6 +113,9 @@ object Services {
         }
     }
 
+    /** The add-on channels sold inside a service, by [Service.id]. */
+    fun channelsIn(serviceId: String): List<AddonChannel> = channels.filter { it.hostServiceId == serviceId }
+
     /** Add-on channels matching TMDB's [providerName]. */
     fun channelsForProvider(providerName: String): List<AddonChannel> {
         val name = normalizeProvider(providerName)

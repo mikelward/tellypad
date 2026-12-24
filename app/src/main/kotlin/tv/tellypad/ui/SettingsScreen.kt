@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 /** One setting. [value] is how it stands now, and [about] what it does. */
@@ -68,7 +69,8 @@ fun SettingsScreen(title: String, items: List<SettingItem>, start: Int = 0, abou
                         Text(item.title, fontSize = TextSize.Heading, fontWeight = FontWeight.Medium)
                         if (item.about != null) Text(item.about, fontSize = TextSize.Secondary, color = TellypadColors.TextSecondary)
                     }
-                    Text(item.value, fontSize = TextSize.Heading, color = TellypadColors.Accent)
+                    // A long list of names wraps, leaving room for the title.
+                    Text(item.value, Modifier.widthIn(max = 400.dp), fontSize = TextSize.Heading, color = TellypadColors.Accent, textAlign = TextAlign.End)
                 }
             }
             below()
