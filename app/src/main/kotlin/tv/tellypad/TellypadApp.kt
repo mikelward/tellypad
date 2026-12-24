@@ -84,16 +84,17 @@ open class TellypadApp : Application() {
     val watchable: Flow<Watchable> by lazy {
         combine(
             home.home.filterNotNull().map { it.apps.dock + it.apps.others },
-            home.state.map { it.notMyServices to it.myChannels }.distinctUntilChanged(),
+            home.state.map { Triple(it.notMyServices, it.myChannels, it.myPlans) }.distinctUntilChanged(),
             tellyport.regions,
             tellyport.activeRegion,
-        ) { apps, (notMine, myChannels), regions, active ->
+        ) { apps, (notMine, myChannels, plans), regions, active ->
             watchable(
                 apps,
                 notMine,
                 appRegions = regions.mapValues { it.value.country },
                 activeCountry = active?.country,
                 myChannels = myChannels,
+                plans = plans,
             )
         }.distinctUntilChanged()
     }

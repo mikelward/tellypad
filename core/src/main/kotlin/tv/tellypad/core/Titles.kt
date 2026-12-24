@@ -48,6 +48,8 @@ data class Watchable(
     val activeCountry: String? = null,
     /** Add-on channels the user subscribes to inside another service, by [AddonChannel.id]. */
     val channels: Set<String> = emptySet(),
+    /** The plans the user says they have, by [Plan.id]. */
+    val plans: Set<String> = emptySet(),
 )
 
 object Titles {
@@ -61,7 +63,7 @@ object Titles {
         val currentCountry = watchable.activeCountry?.takeIf { it.isNotBlank() } ?: watchable.home
         return title.details?.offers.orEmpty()
             .flatMap { offer ->
-                val direct = Services.forProvider(offer.provider, offer.country).mapNotNull { service ->
+                val direct = Services.forProvider(offer.provider, offer.country, watchable.plans).mapNotNull { service ->
                     val packageName = watchable.packages[service.id] ?: return@mapNotNull null
                     val appCountry = watchable.appRegions[packageName]?.takeIf { it.isNotBlank() } ?: watchable.home
                     if (offer.country != appCountry) return@mapNotNull null

@@ -122,6 +122,40 @@ class SettingsActivityTest {
     }
 
     @Test
+    fun `asks whether you have YouTube Premium`() {
+        val app = compose.activity.application as TellypadApp
+        val youtube = ComponentName("com.google.android.youtube.tv", "Main")
+        val packages = shadowOf(app.packageManager)
+        packages.addOrUpdateActivity(
+            ActivityInfo().apply {
+                packageName = youtube.packageName
+                name = youtube.className
+                nonLocalizedLabel = "YouTube"
+                applicationInfo = ApplicationInfo().apply {
+                    packageName = youtube.packageName
+                    nonLocalizedLabel = "YouTube"
+                }
+            },
+        )
+        packages.addIntentFilterForActivity(youtube, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER) })
+        compose.activityRule.scenario.recreate()
+        compose.waitFor { compose.onAllNodesWithText("YouTube").fetchSemanticsNodes().isNotEmpty() }
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("YouTube").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("YouTube Premium").assertIsFocused()
+        compose.captureNow("settings-plan")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { app.home.state.first().myPlans == setOf("youtube-premium") } }
+        // Not asked about without YouTube.
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { compose.onAllNodesWithText("YouTube Premium").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("YouTube").assertIsFocused()
+    }
+
+    @Test
     fun `explains the access the Home button needs, and asks only if the user agrees`() {
         val app = compose.activity.application as TellypadApp
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 5)
