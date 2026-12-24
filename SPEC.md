@@ -45,7 +45,7 @@ From top to bottom:
 - **Apps' order** counts opens from Tellypad, with older ones counting less. It changes only
   when Home comes up, never while you're looking at it.
 - **Phone apps you installed** are listed too, though Google's home screen hides them.
-- **Regions.** An app that opens in another region shows that region under its name. So does
+- **Regions.** An app that opens in another region shows that region on its tile. So does
   anything from it in Continue watching, so it's clear that resuming will switch.
 - **Multiple regions per app.** An app mapped to more than one Tellyport profile (such as Netflix
   in both London and New York) shows its regions on Home, offers **Open in \<region\>** in its

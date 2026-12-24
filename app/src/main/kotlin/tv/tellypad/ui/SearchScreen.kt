@@ -228,7 +228,7 @@ fun SearchScreen(
                     ResultRow {
                         results.watching.forEach { item ->
                             key(item.key) {
-                                WatchCard(item, appNames[item.packageName].orEmpty(), Modifier.ifBest(item), regionName = regionNames[item.packageName], width = ResultWidth) { actions.resume(item) }
+                                WatchCard(item, appNames[item.packageName].orEmpty(), Modifier.ifBest(item), regionName = regionNames[item.packageName], width = ResultWidth, showDetails = true) { actions.resume(item) }
                             }
                         }
                         results.titles.forEach { found ->
