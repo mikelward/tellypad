@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import tv.tellypad.apps.PlaybackListener
 import tv.tellypad.apps.SharedWatching
+import tv.tellypad.apps.Tellyport
 import tv.tellypad.apps.installedServices
 import tv.tellypad.data.SavedState
 import tv.tellypad.ui.KeyEntry
@@ -29,6 +30,15 @@ class SettingsActivity : ComponentActivity() {
     private val app get() = application as TellypadApp
     private var sharesWatching by mutableStateOf(false)
     private var remembersPlaying by mutableStateOf(false)
+
+    /** Null without Tellyport; otherwise whether Tellypad may ask it. */
+    private var opensInRegion by mutableStateOf<Pair<Tellyport.Install, Boolean>?>(null)
+
+    private val askForTellyport = registerForActivityResult(RequestPermission()) { allowed ->
+        val permission = opensInRegion?.first?.permission
+        if (!allowed && permission != null && !shouldShowRequestPermissionRationale(permission)) openAppInfo()
+        refresh()
+    }
 
     private enum class Page { MAIN, SERVICES, KEY }
 
@@ -76,6 +86,8 @@ class SettingsActivity : ComponentActivity() {
         lifecycleScope.launch {
             val (shares, remembers) = withContext(Dispatchers.IO) { app.sharedWatching.isAllowed() to PlaybackListener.isAllowed(app) }
             sharesWatching = shares
+            opensInRegion = withContext(Dispatchers.IO) { app.tellyport.installed()?.let { it to app.tellyport.isAllowed(it) } }
+            app.tellyport.prepare()
             remembersPlaying = remembers
         }
     }
@@ -102,6 +114,12 @@ class SettingsActivity : ComponentActivity() {
             stringResource(R.string.tmdb_key_about),
             stringResource(if (state.usableKey == null) R.string.none else R.string.added),
         ) { go(Page.KEY, 4) },
+    ) + listOfNotNull(
+        opensInRegion?.let { (install, allowed) ->
+            SettingItem(stringResource(R.string.open_in_region), stringResource(R.string.open_in_region_about), onOff(allowed)) {
+                if (allowed) openAppInfo() else askForTellyport.launch(install.permission)
+            }
+        },
     )
 
     @Composable

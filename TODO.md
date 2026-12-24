@@ -9,6 +9,10 @@
 - [x] Search: apps and settings, by typing and by voice, and "Search in".
 - [x] Film and show search.
 - [ ] Regions through Tellyport.
+  - [x] Open apps with a region through Tellyport.
+  - [ ] Show each app's region and the current one, and find films and shows in every region.
+        Tellyport has to say which they are first.
+  - [ ] Open a particular film or show in its region. Tellyport has to take a link first.
 - [ ] The Home and mic buttons, and Tellypad's settings.
 
 ## Decisions needing review

@@ -98,11 +98,19 @@ Tellypad asks Tellyport to open any app that belongs to a region. Tellyport show
 progress screen, and doesn't open the app if the switch fails. It has to stay in front while
 it switches, because Android may not let it open the app otherwise.
 
+If Tellyport can't be asked to open an app that has a region, Tellypad says so and doesn't open
+it: in the wrong region it could show the wrong things, or lock. If Tellyport won't say which apps
+have a region, Tellypad uses its last answer, or without one asks it to open every app. Tellyport
+just opens an app that has no region.
+
 Tellyport already lets a launcher list the apps that have a profile and open one in its
 region. Tellypad needs two additions there:
 
 - The region of each app, and the current region.
 - An optional link, to open a particular film or show.
+
+Until then, Tellypad doesn't name regions, finds films and shows only in the TV's own country,
+and opens an app that has a region at its own start screen.
 
 ## To find out on a real TV
 

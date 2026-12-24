@@ -29,6 +29,7 @@ import tv.tellypad.apps.Opener
 import tv.tellypad.apps.PlaybackListener
 import tv.tellypad.apps.SearchIn
 import tv.tellypad.apps.SharedWatching
+import tv.tellypad.apps.Tellyport
 import tv.tellypad.apps.audioDevice
 import tv.tellypad.apps.label
 import tv.tellypad.apps.settingsOnThisTv
@@ -49,7 +50,8 @@ open class TellypadApp : Application() {
     var diagnosticSink: DebugFileSink? = null
         private set
 
-    val opener by lazy { Opener(this) }
+    val tellyport by lazy { Tellyport(this) }
+    val opener by lazy { Opener(this, tellyport) }
     open val appArt by lazy { AppArtLoader(this) }
     open val art by lazy { ArtLoader(this) }
     val sharedWatching by lazy { SharedWatching(this) }

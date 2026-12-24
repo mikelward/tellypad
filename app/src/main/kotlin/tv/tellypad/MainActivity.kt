@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity(), HomeActions {
     override fun onStart() {
         super.onStart()
         app.home.shown()
+        lifecycleScope.launch { app.tellyport.prepare() }
     }
 
     override fun onNewIntent(intent: Intent) {
