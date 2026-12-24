@@ -57,9 +57,11 @@ From top to bottom:
   full.
 - **Setup banner.** Until Home button and Continue watching are set up (or the banner is
   dismissed), Home shows a compact **Finish setting up** banner that opens a single-page setup
-  checklist. If Home or mic button is enabled but Android unbinds Tellypad's accessibility service
-  (for example after a sideloaded update), Home shows a **Fix** banner linking directly to
-  Accessibility settings.
+  checklist. If the Home or mic button is on and allowed but Android doesn't start Tellypad's
+  accessibility service (for example after a sideloaded update), Home shows a **Fix** banner
+  linking directly to Accessibility settings, the next time Home comes up. Turning the service off
+  on purpose isn't warned about. Home shows its apps only once it knows whether there's a banner,
+  so they don't move.
 
 ## Search
 

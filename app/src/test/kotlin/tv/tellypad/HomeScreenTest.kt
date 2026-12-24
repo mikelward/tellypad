@@ -497,7 +497,7 @@ class HomeScreenTest {
             }
         }
         compose.waitForIdle()
-        compose.onNodeWithText("Finish setting up Home button and Continue watching").assertIsDisplayed()
+        compose.onNodeWithText("Finish setting up Tellypad").assertIsDisplayed()
         compose.captureNow("home-setup-banner")
         // Up from dock reaches the setup banner; OK opens Setup; Right + OK dismisses it.
         compose.press(KeyEvent.KEYCODE_DPAD_UP)
@@ -512,7 +512,7 @@ class HomeScreenTest {
         // When accessibility is unbound, REBIND_BUTTONS shows Fix with no Dismiss.
         prompt = tv.tellypad.core.SetupPrompt.REBIND_BUTTONS
         compose.waitForIdle()
-        compose.onNodeWithText("Home button isn't active — turn Tellypad back on in Accessibility").assertIsDisplayed()
+        compose.onNodeWithText("The remote's buttons aren't opening Tellypad. In Accessibility, turn it off, then on.").assertIsDisplayed()
         compose.onNodeWithText("Dismiss").assertDoesNotExist()
         compose.press(KeyEvent.KEYCODE_DPAD_UP)
         compose.onNodeWithText("Fix").assertIsFocused()

@@ -7,6 +7,7 @@ import com.mikelward.androidlog.android.DebugFileSink
 import com.mikelward.androidlog.android.LogcatSink
 import com.mikelward.androidlog.android.ProcessExits
 import com.mikelward.androidlog.safe
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -44,6 +45,9 @@ import tv.tellypad.data.createSavedState
 import tv.tellypad.ui.AppArtLoader
 
 open class TellypadApp : Application() {
+    /** Where Home asks the TV what's allowed. Tests hold it back. */
+    internal var io: CoroutineDispatcher = Dispatchers.IO
+
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** The persisted debug log; null if it couldn't be set up. */
