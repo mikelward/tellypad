@@ -26,6 +26,7 @@ class LauncherIconScreenshotTest {
     fun icon() = compose.capture("launcher-icon") {
         Row(Modifier.padding(48.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             AndroidView({ ImageView(it).apply { setImageResource(R.mipmap.ic_launcher) } }, Modifier.size(144.dp))
+            AndroidView({ ImageView(it).apply { setImageResource(R.mipmap.ic_launcher_debug) } }, Modifier.size(144.dp))
             AndroidView({ ImageView(it).apply { setImageResource(R.drawable.tv_banner) } }, Modifier.size(320.dp, 180.dp))
         }
     }
