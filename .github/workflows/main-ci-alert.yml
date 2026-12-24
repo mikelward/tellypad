@@ -1,0 +1,53 @@
+# Opens or updates a `ci-main-red` issue when `ci` fails on `main` (triggering
+# GitHub's native issue email notification) and closes it when `main` recovers.
+#
+# Safe under `workflow_run`: runs only for `push`/`workflow_dispatch` on `main`
+# from this repository, checks out only `main` (never PR code), downloads no
+# artifacts, and uses no secrets beyond the scoped `GITHUB_TOKEN`.
+name: main-ci-alert
+
+on:
+  workflow_run:
+    workflows: ["ci"]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: main-ci-alert
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  alert:
+    name: Update main CI alert issue
+    if: >-
+      (github.event.workflow_run.event == 'push' ||
+       github.event.workflow_run.event == 'workflow_dispatch') &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.conclusion == 'failure' ||
+       github.event.workflow_run.conclusion == 'timed_out' ||
+       github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Update main CI alert issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ALERT_REPO: ${{ github.repository }}
+          ALERT_WORKFLOW_NAME: ${{ github.event.workflow_run.name }}
+          ALERT_TRIGGER_EVENT: ${{ github.event.workflow_run.event }}
+          ALERT_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          ALERT_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          ALERT_RUN_ID: ${{ github.event.workflow_run.id }}
+          ALERT_RUN_URL: ${{ github.event.workflow_run.html_url }}
+          ALERT_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: python3 scripts/main_ci_alert.py

@@ -1,0 +1,15 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- A TV with a dock of three apps. -->
+    <path
+        android:pathData="M34,36h40a5,5 0 0 1 5,5v24a5,5 0 0 1 -5,5h-40a5,5 0 0 1 -5,-5v-24a5,5 0 0 1 5,-5z"
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="4" />
+    <path android:fillColor="#38BDF8" android:pathData="M44,75h20v3h-20z" />
+    <path android:fillColor="#38BDF8" android:pathData="M36,54h10v9h-10z" />
+    <path android:fillColor="#38BDF8" android:pathData="M49,54h10v9h-10z" />
+    <path android:fillColor="#38BDF8" android:pathData="M62,54h10v9h-10z" />
+</vector>
