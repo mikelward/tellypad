@@ -265,7 +265,8 @@ class SettingsActivity : ComponentActivity() {
                 },
             )
         }
-        val hostLabels = installed.associate { (service, tvApp) -> service.id to tvApp.label }
+        val hostLabels = installed.filter { (service, _) -> service.id !in state.notMyServices }
+            .associate { (service, tvApp) -> service.id to tvApp.label }
         val channelItems = tv.tellypad.core.Services.channels
             .filter { it.hostServiceId in hostLabels }
             .map { channel ->
