@@ -7,16 +7,20 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import tv.tellypad.apps.SearchTarget
 import tv.tellypad.core.Candidate
 import tv.tellypad.core.Search
@@ -44,8 +48,11 @@ data class FoundTitle(
     val locating: Boolean = false,
 )
 
-/** Why films and shows are missing. */
+/** Why films and shows are missing from TMDB. */
 enum class TitleProblem { UNREACHABLE, KEY_REFUSED }
+
+/** Why personal library results are missing. */
+enum class LibraryProblem { UNREACHABLE, TOKEN_REFUSED }
 
 data class SearchResults(
     /** What these are the results for: a newer search may still be under way. */
@@ -57,6 +64,7 @@ data class SearchResults(
     /** Films and shows are still being looked for. */
     val searching: Boolean = false,
     val problem: TitleProblem? = null,
+    val libraryProblem: LibraryProblem? = null,
     val searchIn: List<SearchTarget> = emptyList(),
     /** The [resultKey] of what's called exactly what was searched for, if anything is. */
     val exact: Any? = null,
@@ -76,7 +84,7 @@ fun resultKey(result: Any): Any = when (result) {
     else -> result
 }
 
-/** One visit to the search page. [source] is null while film and show search is off. */
+/** One visit to the search page. [source] is null while TMDB search is off; [library] is null without a media server. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SearchModel(
     home: Flow<HomeState?>,
@@ -84,39 +92,150 @@ class SearchModel(
     source: Flow<TitleSource?>,
     watchable: Flow<Watchable>,
     scope: CoroutineScope,
+    library: Flow<tv.tellypad.data.LibrarySource?> = kotlinx.coroutines.flow.flowOf(null),
 ) {
     val query = MutableStateFlow("")
 
-    private data class Online(val query: String, val titles: List<Title> = emptyList(), val searching: Boolean = false, val locating: Boolean = false, val problem: TitleProblem? = null)
+    private data class Online(
+        val query: String,
+        val titles: List<Title> = emptyList(),
+        val library: List<tv.tellypad.core.LibraryItem> = emptyList(),
+        val searching: Boolean = false,
+        val locating: Boolean = false,
+        val problem: TitleProblem? = null,
+        val libraryProblem: LibraryProblem? = null,
+        /** True when TMDB titles were already shown before the personal library answered. */
+        val libraryArrivedLate: Boolean = false,
+        /** True when personal library titles were already shown before TMDB answered. */
+        val libraryArrivedFirst: Boolean = false,
+    )
 
     private var last = emptyList<Title>()
+    private var lastLibrary = emptyList<tv.tellypad.core.LibraryItem>()
+    private var lastLibraryArrivedFirst = false
+    private var lastLibraryArrivedLate = false
 
-    private val online: Flow<Online> = combine(query.map { it.trim() }.distinctUntilChanged(), source) { query, source -> query to source }
-        .transformLatest { (query, source) ->
-            if (query.isEmpty() || source == null) {
+    private val online: Flow<Online> = combine(query.map { it.trim() }.distinctUntilChanged(), source, library) { q, s, l -> Triple(q, s, l) }
+        .transformLatest { (query, source, lib) ->
+            if (query.isEmpty() || (source == null && lib == null)) {
                 last = emptyList()
+                lastLibrary = emptyList()
+                lastLibraryArrivedFirst = false
+                lastLibraryArrivedLate = false
                 emit(Online(query))
             } else {
-                look(query, source)
+                emitAll(look(query, source, lib))
             }
         }
 
-    private suspend fun FlowCollector<Online>.look(query: String, source: TitleSource) {
+    private fun look(query: String, source: TitleSource?, lib: tv.tellypad.data.LibrarySource?): Flow<Online> = channelFlow {
+        val prevTitles = last.filter { Search.rank(query, it.name, allowFuzzy = false) != null }
+        val prevLibrary = lastLibrary.filter { Search.rank(query, it.name, allowFuzzy = false) != null }
+        var tmdbShownBeforeLibrary = prevTitles.isNotEmpty() && lastLibraryArrivedLate
+        var libraryShownBeforeTmdb = prevLibrary.isNotEmpty() && lastLibraryArrivedFirst
         // What still fits stays up, so the row doesn't blink with each letter.
-        emit(Online(query, last.filter { Search.rank(query, it.name, allowFuzzy = false) != null }, searching = true))
+        send(
+            Online(
+                query,
+                prevTitles,
+                prevLibrary,
+                searching = true,
+                libraryArrivedLate = tmdbShownBeforeLibrary && prevLibrary.isNotEmpty(),
+                libraryArrivedFirst = libraryShownBeforeTmdb,
+            ),
+        )
         delay(TYPING_PAUSE_MILLIS)
-        val found = try {
-            source.search(query)
+
+        val lock = Mutex()
+        var tmdbDone = source == null
+        var libDone = lib == null
+        var tmdbTitles = if (source == null) emptyList() else prevTitles
+        var libItems = if (lib == null) emptyList() else prevLibrary
+        var locating = false
+        var problem: TitleProblem? = null
+        var libProblem: LibraryProblem? = null
+
+        suspend fun publish() {
+            val bothDone = tmdbDone && libDone
+            val freshResults = (tmdbDone && tmdbTitles.isNotEmpty()) || (libDone && libItems.isNotEmpty())
+            val arrivedLate = tmdbShownBeforeLibrary && libItems.isNotEmpty()
+            lastLibraryArrivedFirst = libraryShownBeforeTmdb
+            lastLibraryArrivedLate = arrivedLate
+            send(
+                Online(
+                    query = query,
+                    titles = tmdbTitles,
+                    library = libItems,
+                    searching = !bothDone && !freshResults,
+                    locating = locating,
+                    problem = problem,
+                    libraryProblem = libProblem,
+                    libraryArrivedLate = arrivedLate,
+                    libraryArrivedFirst = libraryShownBeforeTmdb,
+                ),
+            )
+        }
+
+        if (source != null) {
+            launch {
+                val (found, tmdbProblem) = searchTmdb(source, query)
+                lock.withLock {
+                    last = found
+                    tmdbTitles = found
+                    problem = tmdbProblem
+                    tmdbDone = true
+                    locating = found.isNotEmpty()
+                    if (!libDone && found.isNotEmpty() && libItems.isEmpty()) {
+                        tmdbShownBeforeLibrary = true
+                    }
+                    publish()
+                }
+                if (found.isNotEmpty()) {
+                    val detailed = coroutineScope { found.map { async { it.copy(details = details(source, it)) } }.awaitAll() }
+                    lock.withLock {
+                        last = detailed
+                        tmdbTitles = detailed
+                        locating = false
+                        publish()
+                    }
+                }
+            }
+        }
+        if (lib != null) {
+            launch {
+                val (found, error) = searchLibrary(lib, query)
+                lock.withLock {
+                    lastLibrary = found
+                    libItems = found
+                    libProblem = error
+                    libDone = true
+                    if (!tmdbDone && found.isNotEmpty()) {
+                        libraryShownBeforeTmdb = true
+                    }
+                    publish()
+                }
+            }
+        }
+    }
+
+    private suspend fun searchTmdb(source: TitleSource?, query: String): Pair<List<Title>, TitleProblem?> {
+        if (source == null) return emptyList<Title>() to null
+        return try {
+            source.search(query) to null
         } catch (e: IOException) {
             TellypadLog.failure(e, "titles: search failed")
-            last = emptyList()
-            emit(Online(query, problem = if (e is KeyRefusedException) TitleProblem.KEY_REFUSED else TitleProblem.UNREACHABLE))
-            return
+            emptyList<Title>() to if (e is KeyRefusedException) TitleProblem.KEY_REFUSED else TitleProblem.UNREACHABLE
         }
-        last = found
-        emit(Online(query, found, locating = true))
-        last = coroutineScope { found.map { async { it.copy(details = details(source, it)) } }.awaitAll() }
-        emit(Online(query, last))
+    }
+
+    private suspend fun searchLibrary(lib: tv.tellypad.data.LibrarySource?, query: String): Pair<List<tv.tellypad.core.LibraryItem>, LibraryProblem?> {
+        if (lib == null) return emptyList<tv.tellypad.core.LibraryItem>() to null
+        return try {
+            lib.search(query) to null
+        } catch (e: IOException) {
+            TellypadLog.failure(e, "library: search failed")
+            emptyList<tv.tellypad.core.LibraryItem>() to if (e is tv.tellypad.data.LibraryTokenRefusedException) LibraryProblem.TOKEN_REFUSED else LibraryProblem.UNREACHABLE
+        }
     }
 
     /** Null if it can't be looked up: the title still shows, without where to watch it. */
@@ -134,9 +253,25 @@ class SearchModel(
         // Already in order: the dock, then the most used.
         val apps = Search.find(query, home.apps.dock + home.apps.others) { it.label }
         val settings = Search.findSettings(query, searchable.settings.keys.toList()) { searchable.settings.getValue(it) }
+        val appLabels = (home.apps.dock + home.apps.others).associate { it.packageName to it.label }
         // Something part-watched goes back to where it was, so it isn't listed twice.
-        val titles = online.titles.filter { title -> watching.none { Titles.sameName(it.title, title.name) } }
-            .map { FoundTitle(it, it.details?.ages?.get(watchable.home), Titles.options(it, watchable), (online.searching || online.locating) && it.details == null) }
+        val onlineTitles = online.titles.filter { title -> watching.none { Titles.sameName(it.title, title.name) } }
+            .map {
+                tv.tellypad.core.PersonalLibrary.MergedTitle(
+                    it,
+                    it.details?.ages?.get(watchable.home),
+                    Titles.options(it, watchable),
+                    (online.searching || online.locating) && it.details == null,
+                )
+            }
+        val libraryItems = online.library.filter { item -> watching.none { Titles.sameName(it.title, item.name) } }
+        val titles = tv.tellypad.core.PersonalLibrary.merge(
+            libraryItems,
+            onlineTitles,
+            appLabels,
+            preserveOrder = online.libraryArrivedLate,
+            keepLibraryId = online.libraryArrivedFirst,
+        ).map { FoundTitle(it.title, it.age, it.options, it.locating) }
         val page = apps.map { Candidate(resultKey(it), Search.match(query, it.label)) } +
             settings.map { Candidate(resultKey(it), Search.matchSetting(query, it, searchable.settings.getValue(it))) } +
             watching.map { Candidate(resultKey(it), Search.match(query, it.title)) } +
@@ -149,6 +284,7 @@ class SearchModel(
             titles,
             searching = online.searching || !current,
             problem = online.problem.takeIf { current },
+            libraryProblem = online.libraryProblem.takeIf { current },
             searchIn = searchable.targets,
             exact = Search.exact(page),
             best = Search.best(page),

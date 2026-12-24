@@ -15,7 +15,10 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -35,11 +38,26 @@ import tv.tellypad.R
  * app on a phone.
  */
 @Composable
-fun KeyEntry(onSave: (String) -> Unit) {
-    val key = rememberTextFieldState()
-    val save = { onSave(key.text.trim().toString()) }
+fun KeyEntry(
+    label: String = stringResource(R.string.tmdb_key_enter),
+    initial: String = "",
+    secret: Boolean = true,
+    validate: (String) -> String? = { null },
+    onSave: (String) -> Unit,
+) {
+    val key = rememberTextFieldState(initial)
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(key.text) { error = null }
+    val save = {
+        val value = key.text.trim().toString()
+        val problem = validate(value)
+        if (problem != null) {
+            error = problem
+        } else {
+            onSave(value)
+        }
+    }
     val field = remember { FocusRequester() }
-    val label = stringResource(R.string.tmdb_key_enter)
     LaunchedEffect(Unit) { field.requestFocus() }
     Column(
         Modifier.fillMaxSize().padding(horizontal = Overscan.Horizontal, vertical = Overscan.Vertical),
@@ -58,9 +76,17 @@ fun KeyEntry(onSave: (String) -> Unit) {
             textStyle = TextStyle(color = TellypadColors.Text, fontSize = TextSize.Title),
             cursorBrush = SolidColor(TellypadColors.Accent),
             lineLimits = TextFieldLineLimits.SingleLine,
-            keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, KeyboardType.Password, ImeAction.Done),
+            keyboardOptions = KeyboardOptions(
+                KeyboardCapitalization.None,
+                autoCorrectEnabled = false,
+                if (secret) KeyboardType.Password else KeyboardType.Uri,
+                ImeAction.Done,
+            ),
             onKeyboardAction = { save() },
         )
+        error?.let {
+            Text(it, color = TellypadColors.TextSecondary, fontSize = TextSize.Body)
+        }
         Text(
             stringResource(R.string.save),
             fontSize = TextSize.Heading,

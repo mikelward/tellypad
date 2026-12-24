@@ -52,7 +52,7 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
 
     private val app get() = application as TellypadApp
     private val holder by viewModels<Holder>()
-    private val model by lazy { holder.model { SearchModel(app.home.home, app.searchable, app.titles, app.watchable, it) } }
+    private val model by lazy { holder.model { SearchModel(app.home.home, app.searchable, app.titles, app.watchable, it, app.library) } }
     private val voice by lazy { Voice(this, this) }
     private var listening by mutableStateOf(Listening.NO)
 
@@ -75,10 +75,11 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
                     val results by model.results.collectAsStateWithLifecycle()
                     val searchable by app.searchable.collectAsStateWithLifecycle()
                     val home by app.home.home.collectAsStateWithLifecycle()
+                    val library by app.library.collectAsStateWithLifecycle()
                     val regions by app.tellyport.regions.collectAsStateWithLifecycle()
                     val names = home?.apps?.run { dock + others }.orEmpty().associate { it.packageName to it.label }
                     val regionNames = regions.mapValues { (_, list) -> list.map { it.name }.distinct().joinToString(" · ") }
-                    SearchScreen(query, results, listening, home?.searchesTitles == true, searchable.settings, names, this, regionNames)
+                    SearchScreen(query, results, listening, home?.searchesTitles == true || library != null, searchable.settings, names, this, regionNames)
                 }
             }
         }

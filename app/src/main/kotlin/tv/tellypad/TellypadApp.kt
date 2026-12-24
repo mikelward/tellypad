@@ -81,6 +81,13 @@ open class TellypadApp : Application() {
             .stateIn(appScope, SharingStarted.Eagerly, null)
     }
 
+    /** Null while no personal media server (Plex, Jellyfin, or Emby) is configured. */
+    open val library: StateFlow<tv.tellypad.data.LibrarySource?> by lazy {
+        home.state.map { it.mediaServer?.takeIf { s -> s.isReady } }.distinctUntilChanged()
+            .map { config -> config?.let { tv.tellypad.data.HttpLibrarySource(it) } }
+            .stateIn(appScope, SharingStarted.Eagerly, null)
+    }
+
     val watchable: Flow<Watchable> by lazy {
         combine(
             home.home.filterNotNull().map { it.apps.dock + it.apps.others },

@@ -171,6 +171,21 @@ class HomeModel(
         scope.launch { update("your plans") { it.copy(myPlans = if (has) it.myPlans + planId else it.myPlans - planId) } }
     }
 
+    fun setActiveMediaServer(kind: tv.tellypad.core.MediaServerKind?) {
+        scope.launch { update("personal library") { it.copy(activeMediaServer = kind) } }
+    }
+
+    fun setMediaServer(config: tv.tellypad.core.MediaServerConfig) {
+        scope.launch {
+            update("personal library") {
+                it.copy(
+                    activeMediaServer = config.kind,
+                    mediaServers = it.mediaServers + (config.kind to config),
+                )
+            }
+        }
+    }
+
     fun moveHomeSection(section: tv.tellypad.core.HomeSection, by: Int) {
         scope.launch {
             update("the home layout") {

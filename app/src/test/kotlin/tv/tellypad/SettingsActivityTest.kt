@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -79,7 +80,7 @@ class SettingsActivityTest {
 
     @Test
     fun `credits TMDB and JustWatch in About, and Back returns to it`() {
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 10)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 11)
         compose.onNodeWithText("About Tellypad").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Version").assertIsFocused()
@@ -88,6 +89,57 @@ class SettingsActivityTest {
         compose.onNodeWithText("JustWatch", substring = true).assertIsDisplayed()
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithText("About Tellypad").assertIsFocused()
+    }
+
+    @Test
+    fun `configures a personal Jellyfin library from settings`() {
+        val app = compose.activity.application as TellypadApp
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 10)
+        compose.onNodeWithText("Personal library").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Server").assertIsFocused()
+        // Cycle Off -> Plex -> Jellyfin.
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { app.home.state.first().mediaServer?.kind == tv.tellypad.core.MediaServerKind.PLEX } }
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { app.home.state.first().mediaServer?.kind == tv.tellypad.core.MediaServerKind.JELLYFIN } }
+        // Enter an invalid server address first: error message shows and stays on entry screen.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Server address").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        val addressField = compose.onNodeWithContentDescription("Type or paste your server address (http://…)")
+        addressField.assertIsFocused().performTextInput("ftp://192.0.2.10")
+        addressField.performImeAction()
+        compose.onNodeWithText("Enter a server address like 192.168.1.10:32400").assertIsDisplayed()
+        // Replace with a scheme-less address: http:// is added automatically.
+        addressField.performTextReplacement("192.0.2.10:8096")
+        addressField.performImeAction()
+        compose.waitFor { runBlocking { app.home.state.first().mediaServer?.normalizedUrl == "http://192.0.2.10:8096" } }
+        // Enter API token.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("API token").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithContentDescription("Type or paste your Plex, Jellyfin or Emby token").assertIsFocused().performTextInput("tok-123")
+        compose.onNodeWithContentDescription("Type or paste your Plex, Jellyfin or Emby token").performImeAction()
+        compose.waitFor { runBlocking { app.home.state.first().mediaServer?.isReady == true } }
+        compose.onNodeWithText("API token").assertIsFocused()
+        compose.captureNow("settings-library")
+        // Cycling Jellyfin -> Emby -> Off -> Plex -> Jellyfin keeps Jellyfin's setup and doesn't leak it to Emby.
+        compose.press(KeyEvent.KEYCODE_DPAD_UP, 2)
+        compose.onNodeWithText("Server").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { app.home.state.first().mediaServer?.kind == tv.tellypad.core.MediaServerKind.EMBY } }
+        assertEquals("", runBlocking { app.home.state.first().mediaServer?.url })
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { app.home.state.first().mediaServer == null } }
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { app.home.state.first().mediaServer?.kind == tv.tellypad.core.MediaServerKind.PLEX } }
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { app.home.state.first().mediaServer?.kind == tv.tellypad.core.MediaServerKind.JELLYFIN } }
+        assertEquals("http://192.0.2.10:8096", runBlocking { app.home.state.first().mediaServer?.normalizedUrl })
+        assertEquals("tok-123", runBlocking { app.home.state.first().mediaServer?.token })
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("Personal library").assertIsFocused()
     }
 
     @Test
