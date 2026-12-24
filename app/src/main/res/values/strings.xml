@@ -105,4 +105,6 @@
     <string name="allow_installs">Allow installs</string>
     <string name="update_check_failed">Couldn\'t check</string>
     <string name="google_play">Google Play</string>
+    <string name="headphone_battery">Headphone battery</string>
+    <string name="headphone_battery_about">Shows battery percentage next to connected Bluetooth headphones. Needs nearby devices access.</string>
 </resources>

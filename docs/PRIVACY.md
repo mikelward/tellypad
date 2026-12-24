@@ -21,6 +21,9 @@ which region is on now. When you open one of those apps, Tellypad tells Tellypor
 the link to what you were watching or what you asked the app to search for. That stays on your
 TV.
 
+**Nearby devices**, if you turn on Headphone battery in Tellypad's settings, is used only on the
+TV to show the battery level of connected Bluetooth headphones. It is never kept or sent.
+
 **Your TMDB key** is kept in Tellypad's own storage and sent only to TMDB.
 
 **The debug log** stays on the TV. It has errors, app package names and the app's version, and

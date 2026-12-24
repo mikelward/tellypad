@@ -77,7 +77,7 @@ class SettingsActivityTest {
 
     @Test
     fun `credits TMDB and JustWatch in About, and Back returns to it`() {
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 9)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 10)
         compose.onNodeWithText("About Tellypad").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Version").assertIsFocused()
@@ -86,6 +86,16 @@ class SettingsActivityTest {
         compose.onNodeWithText("JustWatch", substring = true).assertIsDisplayed()
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithText("About Tellypad").assertIsFocused()
+    }
+
+    @Test
+    fun `asks for Bluetooth permission to show headphone battery`() {
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 9)
+        compose.onNodeWithText("Headphone battery").assertIsFocused()
+        compose.captureNow("settings-headphone-battery")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        val asked = shadowOf(compose.activity).nextStartedActivity
+        assertEquals(listOf(android.Manifest.permission.BLUETOOTH_CONNECT), asked.getStringArrayExtra("android.content.pm.extra.REQUEST_PERMISSIONS_NAMES")?.toList())
     }
 
     @Test

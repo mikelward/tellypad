@@ -1,9 +1,17 @@
 package tv.tellypad.core
 
 /** Something sound can come out of. [name] is what the device calls itself. */
-data class AudioDevice(val kind: Kind, val name: String) {
+data class AudioDevice(
+    val kind: Kind,
+    val name: String,
+    /** Battery percentage (0..100) reported by the device, or null if unknown. */
+    val batteryPercent: Int? = null,
+) {
     /** In the order Android prefers them when several are connected. */
     enum class Kind { BLUETOOTH, WIRED, SOUNDBAR, BUILT_IN }
+
+    /** Display text for Home's top bar, adding the battery percentage when known. */
+    fun label(): String = if (batteryPercent != null && batteryPercent in 0..100) "$name · $batteryPercent%" else name
 
     companion object {
         /**
