@@ -36,8 +36,8 @@ Made while building without asking (maintainer, 2026-12-24: "on autopilot").
   gives apps no sure way to open.
 - **Google's home screen** gives way to Tellypad whenever it comes up, such as when the TV
   starts. It stays if it's back within three seconds, or was opened from Tellypad's settings.
-- **The mic button** goes through accessibility only. Tellypad doesn't offer to be the TV's
-  assistant, which would replace Google's everywhere.
+- **The mic button** can work through accessibility or by optionally choosing Tellypad as the TV's
+  default digital assistant (which replaces Google Assistant / Gemini when enabled).
 - **The TV's country** is where its time zone is, since many people keep a TV in US English.
 - **Your services** lists only the ones installed, all on to begin with.
 - **Opening a film or show** searches for it in the service's app, or just opens the app:
@@ -53,7 +53,9 @@ These are wanted, but come later.
 - [x] Reorder or hide sections in Tellypad's settings, such as putting the dock first.
 - [x] Disambiguate same-named regional apps (such as two Paramount+ apps) on Home, in Search,
       and in Your services, matching Tellyport and Type Launcher.
-- [ ] Fix long-pressing the mic button opening settings instead of listening for voice search.
+- [x] Support registering Tellypad as the TV's optional default digital assistant so the remote's
+      mic button opens Tellypad voice search instead of Gemini.
+- [x] Make the on-screen mic button directly focusable on Home so voice search is one tap away.
 
 ## Profiles
 

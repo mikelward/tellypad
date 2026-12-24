@@ -93,6 +93,29 @@
             android:excludeFromRecents="true"
             android:exported="false" />
 
+        <!-- Optional TV digital assistant: makes the remote's mic button open Tellypad voice search. -->
+        <service
+            android:name=".apps.AssistantService"
+            android:exported="true"
+            android:label="${appLabel}"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.voice_interaction"
+                android:resource="@xml/voice_interaction_service" />
+        </service>
+
+        <service
+            android:name=".apps.AssistantSessionService"
+            android:exported="false"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+
+        <service
+            android:name=".apps.AssistantRecognitionService"
+            android:exported="false" />
+
         <!-- The Home and mic buttons. Only Android can bind it, once the user turns it on. -->
         <service
             android:name=".apps.ButtonService"

@@ -10,6 +10,7 @@ enum class TvSetting(vararg val keywords: String) {
     DISPLAY("display", "screen", "picture", "resolution", "hdr", "brightness", "4k"),
     CAPTIONS("captions", "subtitles", "closed captions"),
     ACCESSIBILITY("accessibility", "talkback", "text size", "contrast"),
+    ASSISTANT("assistant", "voice assistant", "mic", "microphone", "gemini", "default assistant"),
     NETWORK("wifi", "wi-fi", "network", "internet", "ethernet"),
     APPS("apps", "uninstall", "permissions", "storage", "clear cache"),
     SCREEN_SAVER("screen saver", "screensaver", "ambient", "sleep"),

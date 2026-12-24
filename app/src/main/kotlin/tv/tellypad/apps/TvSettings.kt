@@ -21,6 +21,7 @@ val TvSetting.label: Int
         TvSetting.DISPLAY -> R.string.setting_display
         TvSetting.CAPTIONS -> R.string.setting_captions
         TvSetting.ACCESSIBILITY -> R.string.setting_accessibility
+        TvSetting.ASSISTANT -> R.string.setting_assistant
         TvSetting.NETWORK -> R.string.setting_network
         TvSetting.APPS -> R.string.apps
         TvSetting.SCREEN_SAVER -> R.string.setting_screen_saver
@@ -40,6 +41,11 @@ fun TvSetting.intents(context: Context): List<Intent> = when (this) {
     TvSetting.DISPLAY -> listOf(Intent(Settings.ACTION_DISPLAY_SETTINGS))
     TvSetting.CAPTIONS -> listOf(Intent(Settings.ACTION_CAPTIONING_SETTINGS))
     TvSetting.ACCESSIBILITY -> listOf(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    TvSetting.ASSISTANT -> listOf(
+        Intent(Settings.ACTION_VOICE_INPUT_SETTINGS),
+        Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS),
+        Intent(Settings.ACTION_SETTINGS),
+    )
     TvSetting.NETWORK -> listOf(Intent(Settings.ACTION_WIFI_SETTINGS), Intent(Settings.ACTION_WIRELESS_SETTINGS))
     TvSetting.APPS -> listOf(Intent(Settings.ACTION_APPLICATION_SETTINGS), Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS))
     TvSetting.SCREEN_SAVER -> listOf(Intent(Settings.ACTION_DREAM_SETTINGS))

@@ -200,6 +200,9 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
         fun intent(context: Context, byVoice: Boolean): Intent =
             Intent(context, SearchActivity::class.java).putExtra(EXTRA_VOICE, byVoice)
 
-        private fun wantsVoice(intent: Intent) = intent.getBooleanExtra(EXTRA_VOICE, false)
+        internal fun wantsVoice(intent: Intent): Boolean =
+            intent.getBooleanExtra(EXTRA_VOICE, false) ||
+                intent.action == Intent.ACTION_ASSIST ||
+                intent.action == Intent.ACTION_VOICE_COMMAND
     }
 }

@@ -80,7 +80,7 @@ class SettingsActivityTest {
 
     @Test
     fun `credits TMDB and JustWatch in About, and Back returns to it`() {
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 11)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 12)
         compose.onNodeWithText("About Tellypad").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Version").assertIsFocused()
@@ -94,7 +94,7 @@ class SettingsActivityTest {
     @Test
     fun `configures a personal Jellyfin library from settings`() {
         val app = compose.activity.application as TellypadApp
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 10)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 11)
         compose.onNodeWithText("Personal library").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Server").assertIsFocused()
@@ -144,7 +144,7 @@ class SettingsActivityTest {
 
     @Test
     fun `asks for Bluetooth permission to show headphone battery`() {
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 9)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 10)
         compose.onNodeWithText("Headphone battery").assertIsFocused()
         compose.captureNow("settings-headphone-battery")
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -155,7 +155,7 @@ class SettingsActivityTest {
     @Test
     fun `Home sections can be reordered and hidden from settings`() {
         val app = compose.activity.application as TellypadApp
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 8)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 9)
         compose.onNodeWithText("Home sections").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         // First item is Continue watching; OK opens its menu (Move down, Hide).
@@ -245,7 +245,7 @@ class SettingsActivityTest {
             },
         )
         packages.addIntentFilterForActivity(google, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_HOME) })
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 7)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 8)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { shadowOf(app).peekNextStartedActivity() != null }
         assertEquals(google, shadowOf(app).nextStartedActivity.component)

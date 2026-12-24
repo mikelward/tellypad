@@ -146,8 +146,9 @@ falls back to opening mapped apps without region labels or profile IDs.
 
 - **Home button.** Whether an accessibility service reliably brings up Tellypad instead of
   Google's home screen. The fallback is turning Google's off once over adb.
-- **Mic button.** Whether Tellypad can receive it through accessibility. If not, it could be
-  the default assistant. Some remotes may not send it to apps at all.
+- **Mic button.** Whether Google TV lets you choose Tellypad as the TV's optional **Default
+  assistant** in settings, and whether the remote's mic button then opens Tellypad voice search
+  instead of Google Assistant / Gemini. Home also has a standalone **Voice search** button.
 - **Continue watching.** Which apps share it. Android TV has a shared list that apps can add
   to and a launcher may be able to read, with the user's permission. Netflix isn't expected
   to be in it, and YouTube may be patchy.
