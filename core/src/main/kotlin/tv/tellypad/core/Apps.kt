@@ -3,9 +3,9 @@ package tv.tellypad.core
 import kotlinx.serialization.Serializable
 import kotlin.math.pow
 
-/** An app the TV can open. */
+/** An app the TV can open. [label] tells it apart from others with the same [name], its own. */
 @Serializable
-data class TvApp(val packageName: String, val label: String)
+data class TvApp(val packageName: String, val label: String, val name: String = label)
 
 /** How much an app has been opened from Tellypad: [score] as it stood at [at], fading since. */
 @Serializable

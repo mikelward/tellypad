@@ -57,6 +57,7 @@ class InstalledApps(private val context: Context, private val dispatcher: Corout
                 .distinctBy { it.activityInfo.packageName }
                 .filter { it.activityInfo.packageName != context.packageName }
                 .map { TvApp(it.activityInfo.packageName, it.loadLabel(packageManager).toString().trim()) },
+            phoneApps = phone.map { it.activityInfo.packageName }.toSet() - tv.map { it.activityInfo.packageName }.toSet(),
         )
         TellypadLog.event("apps: %s installed", safe(apps.size))
         return apps
