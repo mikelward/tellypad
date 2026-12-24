@@ -139,15 +139,38 @@ jobs:
         run: |
           echo "::notice::Skipping Google Play internal upload: PLAY_SERVICE_ACCOUNT_JSON is not set in the production environment (docs/RELEASES.md)."
 
-      - name: Publish to Google Play internal testing
+      - name: Write What's new for Google Play
+        id: play
         if: env.HAS_RELEASE_KEYSTORE == 'true' && env.HAS_PLAY_SERVICE_ACCOUNT == 'true'
+        # A push with nothing users would notice isn't uploaded; a manual run always is.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' }}
+        run: python3 scripts/play_release_notes.py "${RUNNER_TEMP}/whatsnew"
+
+      - name: Publish to Google Play internal testing
+        if: steps.play.outputs.upload == 'true'
         uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5  # v1.1.5
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: tv.tellypad
           releaseFiles: app/build/outputs/bundle/release/app-release.aab
-          track: internal
-          status: completed
+          # Repository variables, for a new app or a separate TV track (docs/RELEASES.md).
+          track: ${{ vars.PLAY_TRACK || 'internal' }}
+          status: ${{ vars.PLAY_RELEASE_STATUS || 'completed' }}
+          whatsNewDirectory: ${{ runner.temp }}/whatsnew
+
+      - name: Note on the release that Google Play has it
+        # Where the next What's new starts from (scripts/play_release_notes.py).
+        if: steps.play.outputs.upload == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cp "${RUNNER_TEMP}/whatsnew/whatsnew-en-US" "${RUNNER_TEMP}/on-google-play.txt"
+          gh release upload "v$(git rev-list --count HEAD)" "${RUNNER_TEMP}/on-google-play.txt" --clobber
+
       - name: Dump JVM crash logs
         if: failure()
         run: |
