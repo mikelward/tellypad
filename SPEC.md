@@ -1,0 +1,128 @@
+# Tellypad spec
+
+What Tellypad does and why. Nothing is built yet: the pictures are mocks, with made-up
+artwork and ratings. This is the first version; `TODO.md` has what comes later.
+
+## Product
+
+A home screen for Google TV that gets you to something to watch in a few presses. It's quick
+with a remote, searches apps, settings, films and shows by voice or typing, and opens each
+app in the right region through [Tellyport](https://github.com/mikelward/tellyport).
+
+## Decisions
+
+- **A separate app.** Not part of Type Launcher, which is built for touch and a phone
+  keyboard.
+- **Remote first.** Every screen works with only the arrow keys, OK and Back.
+- **Film and show search is in the first version.** It covers all your services, not only what
+  you've already started (maintainer, 2026-12-24).
+- **Accessibility is allowed.** Tellypad may use an accessibility service for the Home and mic
+  buttons if that's what it takes. Google Play then needs an in-app explanation, the user's
+  consent, a declaration and a video.
+
+## Home
+
+![Home screen](docs/mocks/home.png)
+
+From top to bottom:
+
+1. **The top bar**: search, the audio device, the current region, and the time.
+2. **Continue watching**: what you were part-way through. Hidden when it's empty or not
+   allowed yet.
+3. **The dock**: your main apps.
+4. **Apps**: everything else, most used first.
+
+- **Continue watching** comes from the list apps share with Android TV. For apps that don't
+  use it, Tellypad remembers what it saw playing, which needs notification access (maintainer,
+  2026-12-24). It uses that access only for this, and what it sees stays on the TV.
+- **The audio device** button shows the name of the connected headphones, speaker or
+  soundbar. It says "Headphones" when none is connected. It opens the TV's Bluetooth settings.
+- **Regions.** An app that opens in another region shows that region under its name. So does
+  anything from it in Continue watching, so it's clear that resuming will switch.
+- **One region per app**, as in Tellyport. Paramount+ appears twice because its UK and US
+  versions are separate apps.
+- **Two kinds of settings.** "Tellypad settings" and "TV settings" are separate and named in
+  full.
+
+## Search
+
+Voice and typing share one page, so results are always in the same place.
+
+![Search results while typing](docs/mocks/search-typing.png)
+
+![Search results after speaking](docs/mocks/search-voice.png)
+
+- **Results are in rows.** Apps and settings first, films and shows below. An empty row
+  isn't shown.
+- **Typing** uses a normal QWERTY keyboard below the results, which update with each letter.
+- **Voice** opens the same page without the keyboard, with the best result already selected.
+- **The best result is one press away.** Up from the keyboard's top row goes to it. Moving
+  into the results hides the keyboard and shows more; Back brings it back.
+- **Settings are results too.** Hold the mic and say "headphones" to get to the headphone
+  settings.
+- **Search in** repeats the search inside another app, such as YouTube or the Play Store. It
+  shows when the keyboard is hidden, or when nothing matches.
+- **No Headphones button** on this page.
+
+- **Ratings** show on the selected film or show: its age rating in the TV's home country, and
+  TMDB's viewer score out of 10. If either is missing, it's left out rather than guessed.
+
+### Opening a film or show
+
+OK opens the best service, chosen in this order:
+
+1. The one you were last watching it on.
+2. One of your services that includes it, before any that only rent or sell it.
+3. Among those, one that doesn't need a region switch.
+
+Your services are a checklist in Tellypad's settings, starting with the ones you have
+installed. Tellypad can't tell what you subscribe to.
+
+Each result names the service OK opens, and its region if that means a switch, such as
+"Hulu · New York". Holding OK lets you pick another. The selected film or show says "Hold OK
+for more" when there is one.
+
+Search covers every region Tellyport has a profile for.
+
+## Switching region
+
+Tellypad asks Tellyport to open any app that belongs to a region. Tellyport shows its own
+progress screen, and doesn't open the app if the switch fails. It has to stay in front while
+it switches, because Android may not let it open the app otherwise.
+
+Tellyport already lets a launcher list the apps that have a profile and open one in its
+region. Tellypad needs two additions there:
+
+- The region of each app, and the current region.
+- An optional link, to open a particular film or show.
+
+## To find out on a real TV
+
+- **Home button.** Whether an accessibility service reliably brings up Tellypad instead of
+  Google's home screen. The fallback is turning Google's off once over adb.
+- **Mic button.** Whether Tellypad can receive it, through accessibility or as the default
+  assistant. Some remotes may not send it to apps at all.
+- **Continue watching.** Which apps share it. Android TV has a shared list that apps can add
+  to and a launcher may be able to read, with the user's permission. Netflix isn't expected
+  to be in it, and YouTube may be patchy.
+- **Now playing.** Whether TVs let you turn on notification access, which apps give a title
+  and position while playing, and whether Tellypad can reopen that title or only the app.
+- **Opening a title.** Which services can be sent straight to a film or show. The fallback is
+  a search inside the app, or just opening it.
+- **Audio device.** Whether Tellypad can always tell which device sound is going to, and its
+  battery level. Apps can't connect Bluetooth headphones themselves, so connecting and
+  pairing happen in the TV's settings, and which page that is may vary by TV.
+
+## Not decided
+
+- **Where film and show data comes from.** It needs titles, artwork, ratings and which service
+  has what in each country. The likely start is TMDB, which is free for non-commercial use and
+  gets availability from JustWatch, which must be credited. One request covers every country,
+  so searching several regions costs no more. Services that can't open a title directly get a
+  search inside the app, as does YouTube. If opening titles directly becomes essential,
+  compare Watchmode (paid plans from $349 a month in December 2026) with the Streaming
+  Availability API (has a free plan; limits not checked).
+- **What leaves the TV.** Searching films and shows sends the search text to whichever
+  provider is chosen, and voice may send audio to a speech service. With online search turned
+  off, Tellypad still searches apps, settings and Continue watching, and still offers
+  "Search in".
