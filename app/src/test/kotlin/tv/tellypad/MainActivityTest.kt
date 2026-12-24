@@ -2,36 +2,47 @@ package tv.tellypad
 
 import android.content.Intent
 import android.content.pm.ActivityInfo
-import androidx.compose.ui.test.assertIsDisplayed
+import android.provider.Settings
+import android.view.KeyEvent
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.GraphicsMode
+import org.robolectric.Shadows.shadowOf
 
 @RunWith(RobolectricTestRunner::class)
 class MainActivityTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun `opens`() {
-        compose.onNodeWithText("Tellypad").assertIsDisplayed()
+    fun `opens on something the remote can select`() {
+        compose.waitUntil(10_000) { compose.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("TV settings").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        val app = shadowOf(compose.activity.application)
+        compose.waitUntil(10_000) { app.peekNextStartedActivity() != null }
+        assertEquals(Settings.ACTION_SETTINGS, app.nextStartedActivity.action)
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun screenshot() = compose.captureNow("home")
+    fun `can be the TV's home app`() {
+        assertNotNull(launched(Intent.CATEGORY_HOME))
+    }
 
     @Test
     fun `stays out of the recent apps`() {
-        assertTrue(launched()!!.flags and ActivityInfo.FLAG_EXCLUDE_FROM_RECENTS != 0)
+        assertTrue(launched(Intent.CATEGORY_LEANBACK_LAUNCHER)!!.flags and ActivityInfo.FLAG_EXCLUDE_FROM_RECENTS != 0)
     }
 
-    private fun launched(): ActivityInfo? = compose.activity.packageManager
-        .queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER), 0)
+    private fun launched(category: String): ActivityInfo? = compose.activity.packageManager
+        .queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(category), 0)
         .map { it.activityInfo }
         .find { it.name == MainActivity::class.java.name }
 }

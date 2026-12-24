@@ -1,6 +1,27 @@
 # Tellypad roadmap
 
-`SPEC.md` covers the first version. These are wanted, but come later.
+`SPEC.md` covers the first version.
+
+## First version
+
+- [x] Home: the dock, apps by use, the audio device and the time.
+- [ ] Continue watching, including what was playing in apps that don't share it.
+- [ ] Search: apps and settings, by typing and by voice, and "Search in".
+- [ ] Film and show search.
+- [ ] Regions through Tellyport.
+- [ ] The Home and mic buttons, and Tellypad's settings.
+
+## Decisions needing review
+
+Made while building without asking (maintainer, 2026-12-24: "on autopilot").
+
+- **Android 12 or later.** Older Google TVs that stopped at Android 10 or 11 can't install it.
+- **English only** until the wording has been used for a while.
+- **Test coverage** must stay at 80% of lines, not rangemo's 95%: much of the app talks to the
+  TV, which only a TV can test.
+- **Banners.** Tiles show each app's own banner, so they won't match the mocks' plain tiles.
+
+These are wanted, but come later.
 
 ## Home
 

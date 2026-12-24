@@ -1,0 +1,95 @@
+package tv.tellypad
+
+import android.app.Application
+import android.content.ComponentName
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
+import android.graphics.drawable.ColorDrawable
+import android.media.AudioDeviceInfo
+import android.provider.Settings
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import tv.tellypad.apps.InstalledApps
+import tv.tellypad.apps.Opener
+import tv.tellypad.apps.kindOf
+import tv.tellypad.core.AudioDevice
+import tv.tellypad.core.TvApp
+import tv.tellypad.ui.AppArtLoader
+
+@RunWith(RobolectricTestRunner::class)
+class InstalledAppsTest {
+    private val context = ApplicationProvider.getApplicationContext<Application>()
+    private val packages = shadowOf(context.packageManager)
+
+    private fun install(name: String, category: String, system: Boolean = false) {
+        packages.installPackage(
+            PackageInfo().apply {
+                packageName = name
+                applicationInfo = ApplicationInfo().apply {
+                    packageName = name
+                    nonLocalizedLabel = name.uppercase()
+                    flags = ApplicationInfo.FLAG_INSTALLED or if (system) ApplicationInfo.FLAG_SYSTEM else 0
+                }
+            },
+        )
+        val component = ComponentName(name, "$name.Main")
+        packages.addActivityIfNotPresent(component)
+        packages.addIntentFilterForActivity(component, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(category) })
+    }
+
+    @Test
+    fun `lists TV apps and phone apps the user added, but not the TV's hidden ones or itself`() {
+        install("tv", Intent.CATEGORY_LEANBACK_LAUNCHER, system = true)
+        install("phone", Intent.CATEGORY_LAUNCHER)
+        install("hidden", Intent.CATEGORY_LAUNCHER, system = true)
+        assertEquals(listOf("tv", "phone"), InstalledApps(context).load().map(TvApp::packageName))
+    }
+
+    @Test
+    fun `opens an app, and says when it can't`() = runTest {
+        install("tv", Intent.CATEGORY_LEANBACK_LAUNCHER)
+        assertTrue(Opener(context).openApp("tv"))
+        assertEquals("tv", shadowOf(context).nextStartedActivity.component?.packageName)
+        assertFalse(Opener(context).openApp("gone"))
+    }
+
+    @Test
+    fun `falls back to the TV's settings where there's no Bluetooth page`() = runTest {
+        shadowOf(context).checkActivities(true)
+        val component = ComponentName("settings", "settings.Main")
+        packages.addActivityIfNotPresent(component)
+        packages.addIntentFilterForActivity(component, IntentFilter(Settings.ACTION_SETTINGS).apply { addCategory(Intent.CATEGORY_DEFAULT) })
+        assertTrue(Opener(context).openBluetoothSettings())
+        assertEquals(Settings.ACTION_SETTINGS, shadowOf(context).nextStartedActivity.action)
+        assertFalse(Opener(context).openAppInfo("tv"))
+    }
+
+    @Test
+    fun `an app's banner is its picture, or its icon without one`() = runTest {
+        install("tv", Intent.CATEGORY_LEANBACK_LAUNCHER)
+        packages.setApplicationIcon("tv", ColorDrawable(0))
+        val loader = AppArtLoader(context)
+        assertFalse(loader.load("tv")!!.isBanner)
+        assertTrue(loader.load(context.packageName)!!.isBanner)
+        assertNull(loader.load("gone"))
+    }
+
+    @Test
+    fun `sound outputs are told apart`() {
+        assertEquals(AudioDevice.Kind.BLUETOOTH, kindOf(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP))
+        assertEquals(AudioDevice.Kind.WIRED, kindOf(AudioDeviceInfo.TYPE_USB_HEADSET))
+        assertEquals(AudioDevice.Kind.WIRED, kindOf(AudioDeviceInfo.TYPE_WIRED_HEADPHONES))
+        assertEquals(AudioDevice.Kind.SOUNDBAR, kindOf(AudioDeviceInfo.TYPE_HDMI_ARC))
+        assertEquals(AudioDevice.Kind.BUILT_IN, kindOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER))
+    }
+}

@@ -10,7 +10,17 @@ import com.mikelward.androidlog.safe
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
+import tv.tellypad.apps.InstalledApps
+import tv.tellypad.apps.Opener
+import tv.tellypad.apps.audioDevice
+import tv.tellypad.core.AudioDevice
 import tv.tellypad.core.TellypadLog
+import tv.tellypad.data.createSavedState
+import tv.tellypad.ui.AppArtLoader
 
 open class TellypadApp : Application() {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -18,6 +28,18 @@ open class TellypadApp : Application() {
     /** The persisted debug log; null if it couldn't be set up. */
     var diagnosticSink: DebugFileSink? = null
         private set
+
+    val opener by lazy { Opener(this) }
+    open val appArt by lazy { AppArtLoader(this) }
+    private val installedApps by lazy { InstalledApps(this) }
+    open val home: HomeModel by lazy {
+        HomeModel(createSavedState(this, appScope), installedApps.apps.onEach { appArt.clear() }, appScope)
+    }
+
+    /** What sound is coming out of, or null for the TV's own speakers. */
+    open val audio: StateFlow<AudioDevice?> by lazy {
+        audioDevice(this).stateIn(appScope, SharingStarted.WhileSubscribed(5_000), null)
+    }
 
     override fun onCreate() {
         super.onCreate()
