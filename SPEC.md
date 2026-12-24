@@ -65,6 +65,8 @@ Voice and typing share one page, so results are always in the same place.
 - **Results are in rows.** Apps and settings first, films and shows below. An empty row
   isn't shown.
 - **Typing** uses a normal QWERTY keyboard below the results, which update with each letter.
+  Matching supports prefixes, word-boundary/CamelCase acronyms (`yt` → YouTube, `atv` → Apple TV),
+  substrings, and anchored fuzzy subsequences (`nflx` → Netflix), ranked from exact down to fuzzy.
 - **Voice** opens the same page without the keyboard, with the best result already selected.
 - **The best result is one press away.** Up from the keyboard's top row goes to it. Moving
   into the results hides the keyboard and shows more; Back brings it back.

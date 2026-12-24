@@ -23,21 +23,28 @@ enum class TvSetting(vararg val keywords: String) {
 object Search {
     const val MAX_RESULTS = 12
 
+    private const val FUZZY_MIN_QUERY_LENGTH = 2
+
     /**
-     * How well [text] answers [query], best first from 0, or null if it doesn't. Every word asked
-     * for has to begin a word of it, or the whole query has to appear somewhere in it.
+     * How well [text] answers [query], best first from 0, or null if it doesn't:
+     * 0 exact, 1 prefix, 2 every query word starts a word of [text], 3 anchored CamelCase /
+     * word-boundary subsequence (as in Type Launcher), 4 contiguous substring (≥ 3 chars),
+     * 5 anchored fuzzy subsequence (≥ 2 chars).
      */
-    fun rank(query: String, text: String): Int? {
+    fun rank(query: String, text: String, allowFuzzy: Boolean = true): Int? {
         val asked = words(query)
         val there = words(text)
         if (asked.isEmpty() || there.isEmpty()) return null
         val askedTogether = asked.joinToString("")
         val together = there.joinToString("")
+        val plainText = withoutAccents(text)
         return when {
             askedTogether == together -> 0
             together.startsWith(askedTogether) -> 1
             asked.all { word -> there.any { it.startsWith(word) } } -> 2
-            askedTogether.length >= 3 && askedTogether in together -> 3
+            plainText.matchesAnchored(askedTogether) -> 3
+            askedTogether.length >= 3 && askedTogether in together -> 4
+            allowFuzzy && askedTogether.length >= FUZZY_MIN_QUERY_LENGTH && plainText.matchesFuzzy(askedTogether) -> 5
             else -> null
         }
     }
@@ -51,15 +58,88 @@ object Search {
         // "audio settings" and "settings for headphones" are about the audio and the headphones.
         listOf(query, words(query).filter { it !in Filler }.joinToString(" ")).distinct().flatMap { asked ->
             settings.mapNotNull { setting ->
-                (setting.keywords.toList() + name(setting)).mapNotNull { rank(asked, it) }.minOrNull()?.let { setting to it }
+                (setting.keywords.toList() + name(setting)).mapNotNull { rank(asked, it, allowFuzzy = false) }.minOrNull()?.let { setting to it }
             }.sortedBy { it.second }
         }.map { it.first }.distinct()
 
     private val Filler = setOf("setting", "settings", "open", "the", "my", "for", "to")
 
+    /**
+     * Type Launcher's strict anchored matcher: the first character anchors at index 0 or an
+     * uppercase letter, and after skipping characters the next match must land on a word boundary
+     * (uppercase letter or start of a word after whitespace).
+     */
+    private fun String.matchesAnchored(query: String): Boolean {
+        if (query.isEmpty()) return true
+        val first = query[0]
+        for (anchor in indices) {
+            if (!isAnchorBoundary(anchor)) continue
+            if (!this[anchor].equalsIgnoreCase(first)) continue
+            if (matchesAnchoredFrom(query, queryStart = 1, nameStart = anchor + 1)) return true
+        }
+        return false
+    }
+
+    /**
+     * Type Launcher's loose fuzzy matcher: the first character still anchors on a word boundary
+     * (index 0 or uppercase letter), and remaining characters match any later characters in order.
+     */
+    private fun String.matchesFuzzy(query: String): Boolean {
+        if (query.isEmpty()) return true
+        val first = query[0]
+        for (anchor in indices) {
+            if (!isAnchorBoundary(anchor)) continue
+            if (!this[anchor].equalsIgnoreCase(first)) continue
+            if (isLooseSubsequenceFrom(query, queryStart = 1, nameStart = anchor + 1)) return true
+        }
+        return false
+    }
+
+    private fun String.matchesAnchoredFrom(query: String, queryStart: Int, nameStart: Int): Boolean {
+        var nameIndex = nameStart
+        var queryIndex = queryStart
+        var skipped = false
+        while (queryIndex < query.length) {
+            if (nameIndex >= length) return false
+            val matches = this[nameIndex].equalsIgnoreCase(query[queryIndex])
+            if (matches && (!skipped || isSkipBoundary(nameIndex))) {
+                queryIndex++
+                skipped = false
+            } else {
+                skipped = true
+            }
+            nameIndex++
+        }
+        return true
+    }
+
+    private fun String.isLooseSubsequenceFrom(query: String, queryStart: Int, nameStart: Int): Boolean {
+        var nameIndex = nameStart
+        var queryIndex = queryStart
+        while (queryIndex < query.length) {
+            if (nameIndex >= length) return false
+            if (this[nameIndex].equalsIgnoreCase(query[queryIndex])) {
+                queryIndex++
+            }
+            nameIndex++
+        }
+        return true
+    }
+
+    private fun String.isAnchorBoundary(index: Int): Boolean =
+        index == 0 || this[index].isUpperCase()
+
+    private fun String.isSkipBoundary(index: Int): Boolean =
+        index == 0 || this[index].isUpperCase() || this[index - 1].isWhitespace()
+
+    private fun Char.equalsIgnoreCase(other: Char): Boolean =
+        this == other || lowercaseChar() == other.lowercaseChar()
+
+    private fun withoutAccents(text: String): String =
+        Normalizer.normalize(text, Normalizer.Form.NFD).replace(Marks, "")
+
     /** Lower case, without accents or punctuation, so "Disney plus" finds "Disney+". */
-    internal fun words(text: String): List<String> = Normalizer.normalize(text, Normalizer.Form.NFD)
-        .replace(Marks, "")
+    internal fun words(text: String): List<String> = withoutAccents(text)
         .lowercase()
         .replace("+", " plus ")
         .replace("&", " and ")

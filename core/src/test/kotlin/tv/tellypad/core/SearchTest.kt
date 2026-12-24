@@ -42,4 +42,19 @@ class SearchTest {
         assertEquals(TvSetting.TV, settings("tv settings").first())
         assertTrue(settings("paddington").isEmpty())
     }
+
+    @Test
+    fun `matches CamelCase acronyms and anchored fuzzy subsequences like Type Launcher`() {
+        assertEquals(listOf("YouTube"), find("yt", "YouTube", "Netflix"))
+        assertEquals(listOf("Apple TV"), find("atv", "Apple TV", "Netflix"))
+        assertEquals(listOf("BBC iPlayer"), find("bip", "BBC iPlayer", "Plex"))
+        assertEquals(listOf("Netflix"), find("nflx", "Netflix", "Plex"))
+        assertEquals(listOf("YouTube"), find("ytb", "YouTube", "Plex"))
+        // Precise/anchored matches rank ahead of loose fuzzy matches.
+        assertEquals(listOf("YouTube", "Yacht"), find("yt", "Yacht", "YouTube"))
+        assertEquals(listOf("Apple TV", "Art Video"), find("atv", "Art Video", "Apple TV"))
+        // Unanchored mid-word letters still don't match.
+        assertNull(Search.rank("ub", "YouTube"))
+        assertNull(Search.rank("lx", "Netflix"))
+    }
 }
