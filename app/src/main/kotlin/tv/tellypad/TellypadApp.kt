@@ -52,6 +52,7 @@ open class TellypadApp : Application() {
 
     val tellyport by lazy { Tellyport(this) }
     val opener by lazy { Opener(this, tellyport) }
+    open val updater by lazy { tv.tellypad.apps.AppUpdater(this) }
     open val appArt by lazy { AppArtLoader(this) }
     open val art by lazy { ArtLoader(this) }
     val sharedWatching by lazy { SharedWatching(this) }
