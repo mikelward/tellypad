@@ -20,6 +20,7 @@ fun watchable(
     notMine: Set<String>,
     home: String = homeCountry(),
     appRegions: Map<String, String> = emptyMap(),
+    activeCountry: String? = null,
 ): Watchable {
     val mine = installedServices(apps).filter { (service, _) -> service.id !in notMine }
     return Watchable(
@@ -27,6 +28,7 @@ fun watchable(
         mine.associate { (service, app) -> service.id to app.packageName },
         mine.associate { (_, app) -> app.packageName to app.label },
         appRegions,
+        activeCountry,
     )
 }
 
