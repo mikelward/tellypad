@@ -58,6 +58,32 @@ class SearchTest {
         assertNull(Search.rank("lx", "Netflix"))
     }
 
+    /** The best of [onTv], then [online], for [query]. */
+    private fun best(query: String, onTv: List<String>, online: List<String> = emptyList()) =
+        Search.best(onTv.map { Candidate(it, Search.match(query, it)) } + online.map { Candidate(it, Search.match(query, it), online = true) })
+
+    @Test
+    fun `an exact match is best, wherever it is on the page`() {
+        assertEquals("Hulk", best("hulk", listOf("Hulu"), listOf("The Incredible Hulk", "Hulk")))
+        assertEquals("Prime", best("prime", listOf("Prime Video"), listOf("Prime")))
+        assertEquals("Netflix", best("netflix", listOf("Netflix"), listOf("NETFLIX!")))
+    }
+
+    @Test
+    fun `without an exact match, what fits on the TV is best, then films, then near misses`() {
+        assertEquals("Prime Video", best("prime", listOf("Prime Video"), listOf("Prime Suspect")))
+        assertEquals("The Incredible Hulk", best("hulk", listOf("Hulu"), listOf("The Incredible Hulk")))
+        assertEquals("Hulu", best("hulk", listOf("Hulu")))
+        assertEquals(null, best("hulk", emptyList()))
+    }
+
+    @Test
+    fun `a setting matches exactly by any word for it`() {
+        assertEquals(Match.EXACT, Search.matchSetting("headset settings", TvSetting.PAIR, "Pair new headphones"))
+        assertEquals(Match.PLAIN, Search.matchSetting("heads", TvSetting.PAIR, "Pair new headphones"))
+        assertEquals(null, Search.matchSetting("netflix", TvSetting.PAIR, "Pair new headphones"))
+    }
+
     @Test
     fun `a typo keeps its match with each further letter`() {
         for ((typed, name) in listOf("netfflix" to "Netflix", "disnney" to "Disney+", "spotfiy" to "Spotify", "twitchh" to "Twitch", "pllex" to "Plex")) {

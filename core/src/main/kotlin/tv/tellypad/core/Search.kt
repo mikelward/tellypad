@@ -20,11 +20,43 @@ enum class TvSetting(vararg val keywords: String) {
     TV("tv settings", "all settings", "preferences"),
 }
 
+enum class Match {
+    /** The same, give or take capitals, accents and punctuation. */
+    EXACT,
+    PLAIN,
+
+    /** Letters skipped or mistaken. */
+    NEAR_MISS,
+}
+
+/** A [result] in the order it's on the page. [online] is for films and shows found online, which needn't match. */
+data class Candidate<out T>(val result: T, val match: Match?, val online: Boolean = false)
+
 object Search {
     const val MAX_RESULTS = 12
 
     private const val FUZZY_MIN_QUERY_LENGTH = 2
     private const val TYPO_MIN_QUERY_LENGTH = 4
+    private const val WORST_PLAIN_RANK = 4
+
+    /** How [text] answers [query], or null if it doesn't. */
+    fun match(query: String, text: String): Match? = rank(query, text)?.let(::matchOf)
+
+    private fun matchOf(rank: Int) = when {
+        rank == 0 -> Match.EXACT
+        rank <= WORST_PLAIN_RANK -> Match.PLAIN
+        else -> Match.NEAR_MISS
+    }
+
+    /** The first exact match in [page], whichever section it's in. */
+    fun <T> exact(page: List<Candidate<T>>): T? = page.firstOrNull { it.match == Match.EXACT }?.result
+
+    /**
+     * The likeliest thing meant in [page]: an exact match, or else something on the TV that fits,
+     * or else a film or show from online before something on the TV that's only a near miss.
+     */
+    fun <T> best(page: List<Candidate<T>>): T? = exact(page)
+        ?: (page.firstOrNull { !it.online && it.match == Match.PLAIN } ?: page.firstOrNull { it.online } ?: page.firstOrNull())?.result
 
     /**
      * How well [text] answers [query], best first from 0, or null if it doesn't:
@@ -58,11 +90,18 @@ object Search {
     /** Settings by [name], as the TV shows it, or by any other word for them. */
     fun findSettings(query: String, settings: List<TvSetting>, name: (TvSetting) -> String): List<TvSetting> =
         // "audio settings" and "settings for headphones" are about the audio and the headphones.
-        listOf(query, words(query).filter { it !in Filler }.joinToString(" ")).distinct().flatMap { asked ->
-            settings.mapNotNull { setting ->
-                (setting.keywords.toList() + name(setting)).mapNotNull { rank(asked, it, allowFuzzy = false) }.minOrNull()?.let { setting to it }
-            }.sortedBy { it.second }
+        wordings(query).flatMap { asked ->
+            settings.mapNotNull { setting -> rankSetting(asked, setting, name(setting))?.let { setting to it } }.sortedBy { it.second }
         }.map { it.first }.distinct()
+
+    /** How [setting] answers [query], by [name] or by any other word for it. */
+    fun matchSetting(query: String, setting: TvSetting, name: String): Match? =
+        wordings(query).mapNotNull { rankSetting(it, setting, name) }.minOrNull()?.let(::matchOf)
+
+    private fun wordings(query: String) = listOf(query, words(query).filter { it !in Filler }.joinToString(" ")).distinct()
+
+    private fun rankSetting(query: String, setting: TvSetting, name: String): Int? =
+        (setting.keywords.toList() + name).mapNotNull { rank(query, it, allowFuzzy = false) }.minOrNull()
 
     private val Filler = setOf("setting", "settings", "open", "the", "my", "for", "to")
 

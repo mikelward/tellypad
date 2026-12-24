@@ -68,7 +68,12 @@ Voice and typing share one page, so results are always in the same place.
   Matching supports prefixes, word-boundary/CamelCase acronyms (`yt` → YouTube, `atv` → Apple TV),
   substrings, anchored fuzzy subsequences (`nflx` → Netflix), and single-typo matches on queries
   of four or more letters (`netflxi` → Netflix), ranked from exact down to typos.
+- **An exact match is always the best result**, whichever row it's in: "Hulk" is the film, not
+  Hulu. If two match exactly, the higher one on the page wins. Without one, it's the first result.
 - **Voice** opens the same page without the keyboard, with the best result already selected.
+  Without an exact match, a film or show comes before an app that's only a near miss. Unless an
+  app, setting or something part-watched matches exactly, it waits up to two seconds for films
+  and shows.
 - **The best result is one press away.** Up from the keyboard's top row goes to it. Moving
   into the results hides the keyboard and shows more; Back brings it back.
 - **Settings are results too.** Hold the mic and say "headphones" to get to the headphone
