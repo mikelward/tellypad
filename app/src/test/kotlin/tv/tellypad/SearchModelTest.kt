@@ -314,4 +314,68 @@ class SearchModelTest {
         advanceTimeBy(400)
         assertEquals(TitleProblem.KEY_REFUSED, model.results.value.problem)
     }
+
+    @Test
+    fun `whichever source answers first, titles keep their ID and, once answers start, their place`() {
+        val kind = tv.tellypad.core.MediaServerKind.PLEX
+        val x = Title("movie/9", "Party X", "1984")
+        val y = Title("movie/8", "Party Y", "1985")
+        val a = Title("movie/7", "Party A", "2000")
+        val ownedA = tv.tellypad.core.LibraryItem("1", "Party A", "2000", kind)
+        val ownedY = tv.tellypad.core.LibraryItem("2", "Party Y", "1985", kind)
+        for (libraryFirst in listOf(true, false)) for (libraryFirstAgain in listOf(true, false)) for (findsMore in listOf(true, false)) runTest {
+            val case = "libraryFirst=$libraryFirst, then $libraryFirstAgain, findsMore=$findsMore"
+            var libraryQuick = libraryFirst
+            val tmdb = object : TitleSource {
+                override suspend fun search(query: String): List<Title> {
+                    delay(if (libraryQuick) 900 else 100)
+                    return listOf(x, y, a)
+                }
+                override suspend fun details(id: String) = TitleDetails()
+            }
+            val library = object : tv.tellypad.data.LibrarySource {
+                override suspend fun search(query: String): List<tv.tellypad.core.LibraryItem> {
+                    delay(if (libraryQuick) 100 else 900)
+                    return if (query == "party" && findsMore) listOf(ownedA, ownedY) else listOf(ownedA)
+                }
+            }
+            val apps = MutableStateFlow<HomeState?>(HomeState(emptyList(), HomeApps(listOf(TvApp(kind.packageName, "Plex")), emptyList())))
+            val model = SearchModel(apps, searchable, MutableStateFlow(tmdb), watchable, backgroundScope, MutableStateFlow(library))
+
+            suspend fun ids(after: Long): Map<String, String> {
+                advanceTimeBy(after)
+                runCurrent()
+                return model.results.value.titles.associate { it.title.name to it.title.id }
+            }
+            model.type("part")
+            val first = ids(after = 500)
+            val both = ids(after = 1_500)
+            assertEquals(case, first.toList(), both.toList().take(first.size))
+            assertEquals(case, 3, both.size)
+
+            libraryQuick = libraryFirstAgain
+            model.type("y")
+            assertEquals(case, both.toList(), ids(after = 0).toList())
+            val answered = ids(after = 500)
+            assertEquals(case, both, answered)
+            assertEquals(case, answered.toList(), ids(after = 1_500).toList())
+        }
+    }
+
+    @Test
+    fun `a new search puts its own best match first`() = runTest {
+        val old = Title("movie/1", "Dune Drifter", "2020")
+        val best = Title("movie/2", "Dune", "2021")
+        source.value = object : TitleSource {
+            override suspend fun search(query: String) = if (query == "dun") listOf(old) else listOf(best, old)
+            override suspend fun details(id: String) = TitleDetails()
+        }
+        val model = model()
+        model.type("dun")
+        advanceTimeBy(1_000)
+        assertEquals(listOf(old.name), model.results.value.titles.map { it.title.name })
+        model.type("e")
+        advanceTimeBy(1_000)
+        assertEquals(listOf(best.name, old.name), model.results.value.titles.map { it.title.name })
+    }
 }

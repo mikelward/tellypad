@@ -456,8 +456,8 @@ class SearchScreenTest {
     fun `library-first card keeps focus and open menu when TMDB enriches it`() {
         val installed = mapOf(tv.tellypad.core.MediaServerKind.JELLYFIN.packageName to "Jellyfin")
         val jellyfinItem = tv.tellypad.core.LibraryItem("abc", "Dune", "2021", tv.tellypad.core.MediaServerKind.JELLYFIN)
-        val initial = tv.tellypad.core.PersonalLibrary.merge(listOf(jellyfinItem), emptyList(), installed, keepLibraryId = true)
-            .map { FoundTitle(it.title, it.age, it.options, it.locating) }
+        val shown = tv.tellypad.core.PersonalLibrary.merge(listOf(jellyfinItem), emptyList(), installed)
+        val initial = shown.map { FoundTitle(it.title, it.age, it.options, it.locating) }
         query = "dune"
         listening = Listening.HEARD
         results = SearchResults(query = "dune", titles = initial, best = initial.first().title.id)
@@ -476,7 +476,8 @@ class SearchScreenTest {
             options = listOf(WatchOption("HBO Max", "com.wbd.stream", "US", true)),
             locating = false,
         )
-        val enriched = tv.tellypad.core.PersonalLibrary.merge(listOf(jellyfinItem), listOf(tmdbDune), installed, keepLibraryId = true)
+        val merged = tv.tellypad.core.PersonalLibrary.merge(listOf(jellyfinItem), listOf(tmdbDune), installed)
+        val enriched = tv.tellypad.core.PersonalLibrary.holdStill(shown, merged, keepOrder = true)
             .map { FoundTitle(it.title, it.age, it.options, it.locating) }
         results = SearchResults(query = "dune", titles = enriched, best = enriched.first().title.id)
         compose.waitForIdle()

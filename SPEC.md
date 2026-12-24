@@ -108,7 +108,8 @@ for more" when there is one.
 
 Search covers every region Tellyport has a profile for. If you configure a **Personal library**
 server (Plex, Jellyfin or Emby) in Tellypad's settings, Search also queries your server and puts
-matching films and shows you own first, opening them in the Plex, Jellyfin or Emby app.
+matching films and shows you own first, opening them in the Plex, Jellyfin or Emby app. Once a
+search starts to answer, what comes in later never moves what's already showing.
 
 ## Switching region
 

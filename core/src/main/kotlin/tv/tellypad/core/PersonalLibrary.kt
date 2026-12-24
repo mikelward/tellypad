@@ -143,6 +143,8 @@ object PersonalLibrary {
         val age: String?,
         val options: List<WatchOption>,
         val locating: Boolean,
+        /** Every ID this goes by, from TMDB and the server, whichever [title] has. */
+        val ids: Set<String> = setOf(title.id),
     )
 
     /**
@@ -150,22 +152,16 @@ object PersonalLibrary {
      * A library item merges with an online title only when the name matches ([Titles.sameName]),
      * the years don't disagree (and if multiple online titles share the name, the year must match
      * unambiguously), and each online title is matched at most once.
-     *
-     * When [preserveOrder] is false, owned titles come first. When [preserveOrder] is true
-     * (because [online] was already shown before the library responded), [online] stays in place
-     * with matched entries enriched and unmatched library items appended at the end.
+     * Owned titles come first; [holdStill] keeps them from moving what's already showing.
      */
     fun merge(
         library: List<LibraryItem>,
         online: List<MergedTitle>,
         appLabels: Map<String, String> = emptyMap(),
-        preserveOrder: Boolean = false,
-        keepLibraryId: Boolean = false,
     ): List<MergedTitle> {
         if (library.isEmpty()) return online
         val matchedByOnlineId = mutableMapOf<String, MergedTitle>()
         val ownedFirst = mutableListOf<MergedTitle>()
-        val unmatchedLibrary = mutableListOf<MergedTitle>()
         for (item in library) {
             val option = appLabels[item.server.packageName]?.let { item.toOption(it) }
             val candidates = online.filter { it.title.id !in matchedByOnlineId && Titles.sameName(it.title.name, item.name) }
@@ -188,21 +184,37 @@ object PersonalLibrary {
                 } else {
                     tmdb.options
                 }
-                val stableTitle = if (keepLibraryId) tmdb.title.copy(id = item.toTitle().id) else tmdb.title
-                val enriched = tmdb.copy(title = stableTitle, options = options)
+                val enriched = tmdb.copy(options = options, ids = tmdb.ids + item.toTitle().id)
                 matchedByOnlineId[tmdb.title.id] = enriched
                 ownedFirst += enriched
             } else {
-                val standalone = MergedTitle(item.toTitle(), age = null, options = listOfNotNull(option), locating = false)
-                ownedFirst += standalone
-                unmatchedLibrary += standalone
+                ownedFirst += MergedTitle(item.toTitle(), age = null, options = listOfNotNull(option), locating = false)
             }
         }
-        return if (preserveOrder) {
-            online.map { matchedByOnlineId[it.title.id] ?: it } + unmatchedLibrary
-        } else {
-            ownedFirst + online.filterNot { it.title.id in matchedByOnlineId }
+        return ownedFirst + online.filterNot { it.title.id in matchedByOnlineId }
+    }
+
+    /**
+     * [titles], where anything already in [shown] keeps the ID it was shown with, so the selection stays on it
+     * whichever source answers next. With [keepOrder] it keeps its place too, and what's new goes after it.
+     */
+    fun holdStill(shown: List<MergedTitle>, titles: List<MergedTitle>, keepOrder: Boolean): List<MergedTitle> {
+        val held = arrayOfNulls<MergedTitle>(shown.size)
+        val taken = mutableSetOf<Int>()
+        fun hold(matches: (MergedTitle, MergedTitle) -> Boolean) = shown.forEachIndexed { place, old ->
+            val index = if (held[place] == null) titles.indices.firstOrNull { it !in taken && matches(old, titles[it]) } else null
+            if (index != null) {
+                taken += index
+                held[place] = titles[index].copy(title = titles[index].title.copy(id = old.title.id))
+            }
         }
+        // By the ID shown first, so that two titles never end up with the same one.
+        hold { old, new -> old.title.id in new.ids }
+        hold { old, new -> old.ids.any { it in new.ids } }
+        val still = held.filterNotNull()
+        if (keepOrder) return still + titles.filterIndexed { index, _ -> index !in taken }
+        val idByOwnIds = still.associate { it.ids to it.title.id }
+        return titles.map { new -> idByOwnIds[new.ids]?.let { new.copy(title = new.title.copy(id = it)) } ?: new }
     }
 
     private fun readObject(json: String): JsonObject =
