@@ -227,6 +227,11 @@ class SettingsActivityTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { runBlocking { "prime-hbomax" in app.home.state.first().myChannels } }
         compose.onNodeWithText("HBO Max (Prime Video)").assertIsFocused()
+        // An app that's off has no channels to choose.
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { compose.onAllNodesWithText("HBO Max (Prime Video)").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("Prime Video").assertIsFocused()
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithText("Your services").assertIsFocused()
     }
