@@ -224,7 +224,7 @@ fun SearchScreen(
                         }
                         results.titles.forEach { found ->
                             key(found.title.id) {
-                                val region = found.options.firstOrNull()?.let { regionNames[it.packageName] }
+                                val region = found.options.firstOrNull()?.let { it.regionName ?: regionNames[it.packageName] }
                                 TitleCard(found, Modifier.ifBest(found), regionName = region, onLongClick = { choosing = found }) {
                                     if (found.options.isEmpty()) choosing = found else actions.watch(found.title, found.options.first())
                                 }
@@ -272,7 +272,7 @@ private fun choices(
     } else {
         found.options.map { option ->
             val base = if (option.included) option.serviceName else stringResource(R.string.rent_or_buy, option.serviceName)
-            val label = listOfNotNull(base, regionNames[option.packageName]?.ifBlank { null }).joinToString(" · ")
+            val label = listOfNotNull(base, (option.regionName ?: regionNames[option.packageName])?.ifBlank { null }).joinToString(" · ")
             MenuItem(label) {
                 close()
                 actions.watch(found.title, option)

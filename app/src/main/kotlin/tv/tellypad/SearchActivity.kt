@@ -77,7 +77,7 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
                     val home by app.home.home.collectAsStateWithLifecycle()
                     val regions by app.tellyport.regions.collectAsStateWithLifecycle()
                     val names = home?.apps?.run { dock + others }.orEmpty().associate { it.packageName to it.label }
-                    val regionNames = regions.mapValues { (_, region) -> region.name }
+                    val regionNames = regions.mapValues { (_, list) -> list.map { it.name }.distinct().joinToString(" · ") }
                     SearchScreen(query, results, listening, home?.searchesTitles == true, searchable.settings, names, this, regionNames)
                 }
             }
@@ -177,14 +177,14 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
         app.opener.resume(item).also { if (it) app.home.opened(item.packageName) }
     }
 
-    override fun watch(title: Title, option: WatchOption) = searchIn(option.packageName, option.serviceName, title.name)
+    override fun watch(title: Title, option: WatchOption) = searchIn(option.packageName, option.serviceName, title.name, option.profileId)
 
     override fun searchIn(target: SearchTarget, title: Title?) =
         searchIn(target.packageName, target.label, title?.name ?: model.query.value.trim())
 
     /** No service says how to open one title, so this searches for it there. */
-    private fun searchIn(packageName: String, label: String, query: String) = opening(label) {
-        app.opener.searchIn(packageName, query).also { if (it) app.home.opened(packageName) }
+    private fun searchIn(packageName: String, label: String, query: String, profileId: String? = null) = opening(label) {
+        app.opener.searchIn(packageName, query, profileId).also { if (it) app.home.opened(packageName) }
     }
 
     override fun close() = finish()

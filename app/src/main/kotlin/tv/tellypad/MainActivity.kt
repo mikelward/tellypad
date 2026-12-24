@@ -66,8 +66,16 @@ class MainActivity : ComponentActivity(), HomeActions {
         this.app.opener.openApp(app.packageName).also { if (it) this.app.home.opened(app.packageName) }
     }
 
+    override fun openInRegion(app: TvApp, profileId: String?) = opening(app.label) {
+        this.app.opener.openApp(app.packageName, profileId).also { if (it) this.app.home.opened(app.packageName) }
+    }
+
     override fun resume(item: WatchItem) = opening(item.title) {
         app.opener.resume(item).also { if (it) app.home.opened(item.packageName) }
+    }
+
+    override fun resumeInRegion(item: WatchItem, profileId: String?) = opening(item.title) {
+        app.opener.resume(item, profileId).also { if (it) app.home.opened(item.packageName) }
     }
 
     override fun hide(item: WatchItem) = app.home.hide(item)

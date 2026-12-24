@@ -269,7 +269,13 @@ class HomeScreenTest {
     @Test
     fun `shows app regions and active region pill that opens Tellyport`() {
         watching = listOf(partWatched[1])
-        val regions = mapOf("Hulu" to tv.tellypad.apps.Tellyport.Region("US", "New York"))
+        val regions = mapOf(
+            "Hulu" to listOf(tv.tellypad.apps.Tellyport.Region("US", "New York", "ny")),
+            "Netflix" to listOf(
+                tv.tellypad.apps.Tellyport.Region("GB", "London", "ldn"),
+                tv.tellypad.apps.Tellyport.Region("US", "New York", "ny"),
+            ),
+        )
         val active = tv.tellypad.apps.Tellyport.Region("GB", "London")
         compose.setContent {
             TellypadTheme {
@@ -280,6 +286,7 @@ class HomeScreenTest {
                         time = "20:14",
                         actions = object : HomeActions by actions {
                             override fun openTellyport() { did += "tellyport" }
+                            override fun openInRegion(app: TvApp, profileId: String?) { did += "region:${app.packageName}:$profileId" }
                         },
                         regions = regions,
                         activeRegion = active,
@@ -289,8 +296,84 @@ class HomeScreenTest {
         }
         compose.waitForIdle()
         compose.onNodeWithText("New York").assertIsDisplayed()
+        compose.onNodeWithText("London · New York").assertIsDisplayed()
         compose.onNodeWithText("Hulu · New York · 9 min left").assertIsDisplayed()
         compose.onNodeWithText("London").assertIsDisplayed()
+
+        // Navigate to Netflix in the dock and Hold OK to pick a specific region.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Open in London").assertIsDisplayed()
+        compose.onNodeWithText("Open in New York").assertIsDisplayed()
+        compose.captureNow("home-multi-region")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("region:Netflix:ny"), did)
+    }
+
+    @Test
+    fun `expanded multi-region menu scrolls to App info with the remote`() {
+        val manyRegions = (1..8).map { tv.tellypad.apps.Tellyport.Region("US", "City $it", "p$it") }
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        home?.let { HomeState(emptyList(), it) },
+                        audio = null,
+                        time = "20:14",
+                        actions = actions,
+                        regions = mapOf("Netflix" to manyRegions),
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        // Focus Netflix in the dock (second tile) and Hold OK.
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Open in City 1").assertIsFocused()
+        // 8 region items + Move left + Move right + Remove from dock -> 11 presses reach App info.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 11)
+        compose.onNodeWithText("App info").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("info Netflix"), did)
+    }
+
+    @Test
+    fun `holding OK on a multi-region Continue watching item lets you pick a region to resume in`() {
+        watching = listOf(WatchItem("Netflix", "Global Show", 300_000, 1_800_000))
+        val regions = mapOf(
+            "Netflix" to listOf(
+                tv.tellypad.apps.Tellyport.Region("GB", "London", "ldn"),
+                tv.tellypad.apps.Tellyport.Region("US", "New York", "ny"),
+            ),
+        )
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        home?.let { HomeState(watching, it) },
+                        audio = null,
+                        time = "20:14",
+                        actions = object : HomeActions by actions {
+                            override fun resumeInRegion(item: WatchItem, profileId: String?) {
+                                did += "resume:${item.title}:$profileId"
+                            }
+                        },
+                        regions = regions,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Open in London").assertIsFocused()
+        compose.onNodeWithText("Open in New York").assertIsDisplayed()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Open in New York").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("resume:Global Show:ny"), did)
     }
 
     @Test

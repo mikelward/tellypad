@@ -31,8 +31,18 @@ data class TitleDetails(
 /** A service that has a title in [country]. */
 data class Offer(val provider: String, val country: String, val included: Boolean)
 
+/** A Tellyport region an app can open in: ISO country code, display name, and optional profile ID. */
+data class AppRegion(val country: String, val name: String = "", val profileId: String? = null)
+
 /** Somewhere to watch a title that this TV can open. */
-data class WatchOption(val serviceName: String, val packageName: String, val country: String, val included: Boolean)
+data class WatchOption(
+    val serviceName: String,
+    val packageName: String,
+    val country: String,
+    val included: Boolean,
+    val regionName: String? = null,
+    val profileId: String? = null,
+)
 
 /** What this TV can watch things with. */
 data class Watchable(
@@ -42,10 +52,12 @@ data class Watchable(
     val packages: Map<String, String> = emptyMap(),
     /** The names those apps go by on this TV. */
     val names: Map<String, String> = emptyMap(),
-    /** Country codes for apps Tellyport opens in another region, by package name. */
-    val appRegions: Map<String, String> = emptyMap(),
+    /** Regions for apps Tellyport opens in another region, by package name (one or more per app). */
+    val appRegions: Map<String, List<AppRegion>> = emptyMap(),
     /** Currently active Tellyport country, if any; used to prefer options that avoid a region switch. */
     val activeCountry: String? = null,
+    /** Currently active Tellyport profile ID, if any; breaks ties when two profiles share a country. */
+    val activeProfileId: String? = null,
     /** Add-on channels the user subscribes to inside another service, by [AddonChannel.id]. */
     val channels: Set<String> = emptySet(),
     /** The plans the user says they have, by [Plan.id]. */
@@ -57,30 +69,55 @@ object Titles {
 
     /**
      * Where to watch [title], best first: included before renting or buying, and without a region
-     * switch before with one, one entry per app.
+     * switch before with one, one entry per app and region.
      */
     fun options(title: Title, watchable: Watchable): List<WatchOption> {
         val currentCountry = watchable.activeCountry?.takeIf { it.isNotBlank() } ?: watchable.home
+        val currentProfile = watchable.activeProfileId?.takeIf { it.isNotBlank() }
+        fun regionsFor(packageName: String): List<AppRegion> {
+            val mapped = watchable.appRegions[packageName].orEmpty().filter { it.country.isNotBlank() }
+            return mapped.ifEmpty { listOf(AppRegion(watchable.home)) }
+        }
         return title.details?.offers.orEmpty()
             .flatMap { offer ->
-                val direct = Services.forProvider(offer.provider, offer.country, watchable.plans).mapNotNull { service ->
-                    val packageName = watchable.packages[service.id] ?: return@mapNotNull null
-                    val appCountry = watchable.appRegions[packageName]?.takeIf { it.isNotBlank() } ?: watchable.home
-                    if (offer.country != appCountry) return@mapNotNull null
-                    WatchOption(watchable.names[packageName] ?: service.name, packageName, offer.country, offer.included)
+                val direct = Services.forProvider(offer.provider, offer.country, watchable.plans).flatMap { service ->
+                    val packageName = watchable.packages[service.id] ?: return@flatMap emptyList()
+                    regionsFor(packageName).filter { it.country == offer.country }.map { region ->
+                        WatchOption(
+                            serviceName = watchable.names[packageName] ?: service.name,
+                            packageName = packageName,
+                            country = offer.country,
+                            included = offer.included,
+                            regionName = region.name.ifBlank { null },
+                            profileId = region.profileId,
+                        )
+                    }
                 }
-                val viaChannel = Services.channelsForProvider(offer.provider).mapNotNull { channel ->
-                    if (channel.id !in watchable.channels) return@mapNotNull null
-                    val packageName = watchable.packages[channel.hostServiceId] ?: return@mapNotNull null
-                    val appCountry = watchable.appRegions[packageName]?.takeIf { it.isNotBlank() } ?: watchable.home
-                    if (offer.country != appCountry) return@mapNotNull null
+                val viaChannel = Services.channelsForProvider(offer.provider).flatMap { channel ->
+                    if (channel.id !in watchable.channels) return@flatMap emptyList()
+                    val packageName = watchable.packages[channel.hostServiceId] ?: return@flatMap emptyList()
                     val hostName = watchable.names[packageName] ?: channel.hostServiceId
-                    WatchOption("${channel.name} ($hostName)", packageName, offer.country, offer.included)
+                    regionsFor(packageName).filter { it.country == offer.country }.map { region ->
+                        WatchOption(
+                            serviceName = "${channel.name} ($hostName)",
+                            packageName = packageName,
+                            country = offer.country,
+                            included = offer.included,
+                            regionName = region.name.ifBlank { null },
+                            profileId = region.profileId,
+                        )
+                    }
                 }
                 direct + viaChannel
             }
-            .sortedWith(compareBy<WatchOption>({ !it.included }, { it.country != currentCountry }))
-            .distinctBy { it.packageName }
+            .sortedWith(
+                compareBy<WatchOption>(
+                    { !it.included },
+                    { it.country != currentCountry },
+                    { currentProfile != null && it.profileId != currentProfile },
+                ),
+            )
+            .distinctBy { Triple(it.packageName, it.country, it.profileId) }
     }
 
     /** Two names for the same thing, give or take capitals, accents and punctuation. */

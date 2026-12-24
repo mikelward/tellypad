@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +41,7 @@ fun SideMenu(title: String, items: List<MenuItem>, onDismiss: () -> Unit) {
                 .fillMaxHeight()
                 .width(320.dp)
                 .background(TellypadColors.Panel)
+                .verticalScroll(rememberScrollState())
                 .padding(start = 32.dp, end = Overscan.Horizontal, top = Overscan.Vertical, bottom = Overscan.Vertical)
                 .focusProperties { onExit = { cancelFocusChange() } }
                 .focusGroup(),

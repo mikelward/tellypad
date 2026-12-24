@@ -88,15 +88,70 @@ class TitlesTest {
             home = "GB",
             packages = mapOf("disney" to "disney", "hulu" to "hulu", "paramount-us" to "p-us"),
             names = mapOf("hulu" to "Hulu"),
-            appRegions = mapOf("hulu" to "US", "p-us" to "US"),
+            appRegions = mapOf(
+                "hulu" to listOf(AppRegion("US", "New York", "ny")),
+                "p-us" to listOf(AppRegion("US", "New York", "ny")),
+            ),
         )
         assertEquals(
             listOf(
                 WatchOption("Disney+", "disney", "GB", true),
-                WatchOption("Hulu", "hulu", "US", true),
-                WatchOption("Paramount+ (US)", "p-us", "US", true),
+                WatchOption("Hulu", "hulu", "US", true, regionName = "New York", profileId = "ny"),
+                WatchOption("Paramount+ (US)", "p-us", "US", true, regionName = "New York", profileId = "ny"),
             ),
             Titles.options(Title("tv/1", "x", details = Tmdb.details(details)), watchable),
+        )
+    }
+
+    @Test
+    fun `offers one app in each of its mapped regions, preferring the active region`() {
+        val title = Title(
+            "movie/7",
+            "Global Film",
+            details = TitleDetails(
+                listOf(
+                    Offer("Netflix", "GB", included = true),
+                    Offer("Netflix", "US", included = true),
+                ),
+            ),
+        )
+        val watchable = Watchable(
+            home = "GB",
+            packages = mapOf("netflix" to "com.netflix.ninja"),
+            names = mapOf("com.netflix.ninja" to "Netflix"),
+            appRegions = mapOf(
+                "com.netflix.ninja" to listOf(
+                    AppRegion("GB", "London", "ldn"),
+                    AppRegion("US", "New York", "ny"),
+                ),
+            ),
+            activeCountry = "US",
+        )
+        assertEquals(
+            listOf(
+                WatchOption("Netflix", "com.netflix.ninja", "US", true, regionName = "New York", profileId = "ny"),
+                WatchOption("Netflix", "com.netflix.ninja", "GB", true, regionName = "London", profileId = "ldn"),
+            ),
+            Titles.options(title, watchable),
+        )
+
+        // When two profiles share a country (London and Manchester), prefer the active profile ID.
+        val sameCountry = Watchable(
+            home = "GB",
+            packages = mapOf("netflix" to "com.netflix.ninja"),
+            names = mapOf("com.netflix.ninja" to "Netflix"),
+            appRegions = mapOf(
+                "com.netflix.ninja" to listOf(
+                    AppRegion("GB", "London", "ldn"),
+                    AppRegion("GB", "Manchester", "man"),
+                ),
+            ),
+            activeCountry = "GB",
+            activeProfileId = "man",
+        )
+        assertEquals(
+            listOf("man", "ldn"),
+            Titles.options(title, sameCountry).map { it.profileId },
         )
     }
 
@@ -143,7 +198,10 @@ class TitlesTest {
             home = "GB",
             packages = mapOf("iplayer" to "bbc.iplayer", "hulu" to "com.hulu.livingroomplus"),
             names = mapOf("bbc.iplayer" to "BBC iPlayer", "com.hulu.livingroomplus" to "Hulu"),
-            appRegions = mapOf("bbc.iplayer" to "GB", "com.hulu.livingroomplus" to "US"),
+            appRegions = mapOf(
+                "bbc.iplayer" to listOf(AppRegion("GB", "London", "ldn")),
+                "com.hulu.livingroomplus" to listOf(AppRegion("US", "New York", "ny")),
+            ),
             activeCountry = "US",
         )
         assertEquals(listOf("Hulu", "BBC iPlayer"), Titles.options(title, watchable).map { it.serviceName })

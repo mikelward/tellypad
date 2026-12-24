@@ -46,8 +46,9 @@ From top to bottom:
 - **Phone apps you installed** are listed too, though Google's home screen hides them.
 - **Regions.** An app that opens in another region shows that region under its name. So does
   anything from it in Continue watching, so it's clear that resuming will switch.
-- **One region per app**, as in Tellyport. Paramount+ appears twice because its UK and US
-  versions are separate apps.
+- **Multiple regions per app.** An app mapped to more than one Tellyport profile (such as Netflix
+  in both London and New York) shows its regions on Home, offers **Open in \<region\>** in its
+  Hold OK menu, and appears as separate per-region options in Search.
 - **Home sections.** Tellypad's settings let you reorder Continue watching, the dock and Apps,
   or hide Continue watching or the dock (Apps always stays; hiding the dock moves its apps into
   Apps).
@@ -118,11 +119,11 @@ it: in the wrong region it could show the wrong things, or lock. If Tellyport wo
 have a region, Tellypad uses its last answer, or without one asks it to open every app. Tellyport
 just opens an app that has no region.
 
-Tellyport exposes each mapped app's region (`region_code` and `region_name`) and the current
-region (`/active`), and accepts an optional link (`tv.tellyport.extra.LINK_URI`) so Continue
-watching and Search can open a title or in-app search after switching. Older Tellyport builds
-without those columns or `/active` still work: Tellypad falls back to opening mapped apps without
-region labels.
+Tellyport exposes each mapped app's region (`region_code`, `region_name`, and `profile_id`) and
+the current region (`/active`), and accepts optional `tv.tellyport.extra.PROFILE_ID` and
+`tv.tellyport.extra.LINK_URI` extras so Home, Continue watching, and Search can open an app or
+in-app search in the chosen region. Older Tellyport builds without those columns or `/active`
+still work: Tellypad falls back to opening mapped apps without region labels or profile IDs.
 
 ## To find out on a real TV
 

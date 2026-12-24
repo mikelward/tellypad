@@ -48,10 +48,14 @@ class TellyportTest {
             return if (regions.isEmpty()) {
                 MatrixCursor(arrayOf("package_name")).apply { answer.forEach { addRow(arrayOf(it)) } }
             } else {
-                MatrixCursor(arrayOf("package_name", "region_code", "region_name")).apply {
+                MatrixCursor(arrayOf("package_name", "region_code", "region_name", "profile_id")).apply {
                     answer.forEach { pkg ->
-                        val r = regions[pkg]
-                        addRow(arrayOf(pkg, r?.country, r?.name))
+                        val list = regions[pkg].orEmpty()
+                        if (list.isEmpty()) {
+                            addRow(arrayOf(pkg, null, null, null))
+                        } else {
+                            list.forEach { r -> addRow(arrayOf(pkg, r.country, r.name, r.profileId)) }
+                        }
                     }
                 }
             }
@@ -64,7 +68,7 @@ class TellyportTest {
 
     companion object {
         private var mapped = listOf<String>()
-        private var mappedRegions = mapOf<String, Tellyport.Region>()
+        private var mappedRegions = mapOf<String, List<Tellyport.Region>>()
         private var activeRegion: Tellyport.Region? = null
         private var broken = false
         private var asked = 0
@@ -114,27 +118,42 @@ class TellyportTest {
     @Test
     fun `resuming or searching an app with a region goes through Tellyport with its link`() = runTest {
         installTellyport("tv.tellyport.debug")
-        assertTrue(opener.resume(WatchItem("hulu", "The Kitchen", link = "https://example.com/watch/1")))
+        assertTrue(opener.resume(WatchItem("hulu", "The Kitchen", link = "https://example.com/watch/1"), profileId = "ny"))
         opened().run {
             assertEquals("tv.tellyport.debug", `package`)
+            assertEquals("ny", getStringExtra(Tellyport.EXTRA_PROFILE_ID))
             assertEquals("https://example.com/watch/1", getStringExtra(Tellyport.EXTRA_LINK_URI))
         }
         install("hulu", Intent.ACTION_SEARCH, Intent.CATEGORY_DEFAULT)
-        assertTrue(opener.searchIn("hulu", "kitchen"))
+        assertTrue(opener.searchIn("hulu", "kitchen", profileId = "ny"))
         opened().run {
             assertEquals("tv.tellyport.debug", `package`)
+            assertEquals("ny", getStringExtra(Tellyport.EXTRA_PROFILE_ID))
             assertTrue(getStringExtra(Tellyport.EXTRA_LINK_URI)?.contains("kitchen") == true)
         }
     }
 
     @Test
-    fun `reads each app's region and the active region from Tellyport`() = runTest {
-        mappedRegions = mapOf("hulu" to Tellyport.Region("US", "New York"))
+    fun `reads each app's regions (including multiple per app) and the active region from Tellyport`() = runTest {
+        mapped = listOf("hulu", "netflix")
+        mappedRegions = mapOf(
+            "hulu" to listOf(Tellyport.Region("US", "New York", "ny")),
+            "netflix" to listOf(
+                Tellyport.Region("GB", "London", "ldn"),
+                Tellyport.Region("US", "New York", "ny"),
+            ),
+        )
         activeRegion = Tellyport.Region("GB", "London")
         installTellyport()
         tellyport.prepare()
-        assertEquals(mapOf("hulu" to Tellyport.Region("US", "New York")), tellyport.regions.value)
+        assertEquals(mappedRegions, tellyport.regions.value)
         assertEquals(Tellyport.Region("GB", "London"), tellyport.activeRegion.value)
+
+        assertTrue(opener.openApp("netflix", profileId = "ldn"))
+        opened().run {
+            assertEquals("netflix", getStringExtra(Intent.EXTRA_PACKAGE_NAME))
+            assertEquals("ldn", getStringExtra(Tellyport.EXTRA_PROFILE_ID))
+        }
 
         activeRegion = Tellyport.Region("US", "New York")
         context.contentResolver.notifyChange(Uri.parse("content://tv.tellyport.apps/active"), null)

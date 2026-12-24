@@ -91,8 +91,11 @@ open class TellypadApp : Application() {
             watchable(
                 apps,
                 notMine,
-                appRegions = regions.mapValues { it.value.country },
+                appRegions = regions.mapValues { (_, list) ->
+                    list.map { tv.tellypad.core.AppRegion(it.country, it.name, it.profileId) }
+                },
                 activeCountry = active?.country,
+                activeProfileId = active?.profileId,
                 myChannels = myChannels,
                 plans = plans,
             )

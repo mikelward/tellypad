@@ -114,8 +114,8 @@ what it would send off the TV before using it.
 
 ## Regions
 
-- [ ] Let one app open in two regions, such as Netflix in the UK and the US. Tellyport allows
-      one region per app today, so it has to change first.
+- [x] Let one app open in two regions, such as Netflix in the UK and the US. Tellyport exposes
+      each profile ID and Tellypad offers every mapped region in Home Hold OK and Search.
 - [ ] Show the progress of a region switch, with Cancel, in Tellypad instead of Tellyport's
       screen. Tellyport would have to report each step, and still be able to open the app from
       the background.
