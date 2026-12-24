@@ -311,4 +311,12 @@ class HomeScreenTest {
         assertSelected("YouTube")
         compose.onNodeWithContentDescription("Plex").assertIsDisplayed()
     }
+
+    @Test
+    fun `shows headphone battery level when reported`() {
+        watching = partWatched
+        show(AudioDevice(AudioDevice.Kind.BLUETOOTH, "WH-1000XM5", batteryPercent = 80))
+        compose.onNodeWithText("WH-1000XM5 · 80%").assertIsDisplayed()
+        compose.captureNow("home-headphone-battery")
+    }
 }

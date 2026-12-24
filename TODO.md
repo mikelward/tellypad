@@ -67,7 +67,7 @@ These are wanted, but come later.
 
 ## Audio device
 
-- [ ] Show the battery level, on headphones that report it.
+- [x] Show the battery level, on headphones that report it.
 - [ ] List paired devices from the audio button, with a way into the TV's Bluetooth settings.
       Apps can't connect a device themselves, so first find out whether picking one can do
       more than open those settings.

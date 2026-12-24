@@ -41,6 +41,7 @@ class SettingsActivity : ComponentActivity() {
     private val app get() = application as TellypadApp
     private var sharesWatching by mutableStateOf(false)
     private var remembersPlaying by mutableStateOf(false)
+    private var showsBattery by mutableStateOf(false)
 
     /** Null without Tellyport; otherwise whether Tellypad may ask it. */
     private var opensInRegion by mutableStateOf<Pair<Tellyport.Install, Boolean>?>(null)
@@ -48,6 +49,11 @@ class SettingsActivity : ComponentActivity() {
     private val askForTellyport = registerForActivityResult(RequestPermission()) { allowed ->
         val permission = opensInRegion?.first?.permission
         if (!allowed && permission != null && !shouldShowRequestPermissionRationale(permission)) openAppInfo()
+        refresh()
+    }
+
+    private val askForBluetooth = registerForActivityResult(RequestPermission()) { allowed ->
+        if (!allowed && !shouldShowRequestPermissionRationale(android.Manifest.permission.BLUETOOTH_CONNECT)) openAppInfo()
         refresh()
     }
 
@@ -119,6 +125,7 @@ class SettingsActivity : ComponentActivity() {
             withContext(Dispatchers.IO) {
                 sharesWatching = app.sharedWatching.isAllowed()
                 remembersPlaying = PlaybackListener.isAllowed(app)
+                showsBattery = tv.tellypad.apps.hasBluetoothPermission(app)
                 usesButtons = ButtonService.isAllowed(app)
                 opensInRegion = app.tellyport.installed()?.let { it to app.tellyport.isAllowed(it) }
             }
@@ -171,6 +178,9 @@ class SettingsActivity : ComponentActivity() {
         ) {
             lastEditedSection = null
             go(Page.LAYOUT, 8)
+        },
+        SettingItem(stringResource(R.string.headphone_battery), stringResource(R.string.headphone_battery_about), onOff(showsBattery)) {
+            if (showsBattery) openAppInfo() else askForBluetooth.launch(android.Manifest.permission.BLUETOOTH_CONNECT)
         },
     ) + listOfNotNull(
         opensInRegion?.let { (install, allowed) ->
