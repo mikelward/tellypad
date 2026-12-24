@@ -446,4 +446,28 @@ class HomeScreenTest {
         compose.onNodeWithContentDescription("Settings").assertIsDisplayed().assertWidthIsAtLeast(44.dp)
         compose.onNodeWithText("20:14").assertIsDisplayed().assertWidthIsAtLeast(48.dp)
     }
+
+    @Test
+    fun `pressing down from the top search bar goes to the first tile in each row`() {
+        watching = partWatched
+        show()
+        assertSelected("An Office of Spies, Apple TV · 18 min left")
+        // Up to the top search bar, then Down through Continue watching -> Dock -> Apps.
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertSelected("An Office of Spies, Apple TV · 18 min left")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertSelected("YouTube")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertSelected("Plex")
+    }
+
+    @Test
+    fun `pressing down from the top search bar while Home is loading does not crash`() {
+        home = null
+        show()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Search apps and settings").assertIsDisplayed()
+    }
 }
