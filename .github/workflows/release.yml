@@ -1,0 +1,168 @@
+name: release
+
+# Every push to main publishes the debug APK (and the signed Play bundle, once
+# its secrets exist) as the latest GitHub release, and uploads the Play bundle
+# to Google Play internal testing when PLAY_SERVICE_ACCOUNT_JSON is set (docs/RELEASES.md).
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      runner_backend:
+        description: "Runner backend override (github, ubicloud, runson, self-hosted, blacksmith)"
+        required: false
+        type: string
+        default: ""
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  select:
+    runs-on: ${{ github.event.repository.private && (inputs.runner_backend || vars.CI_RUNNER_BACKEND) == 'self-hosted' && (vars.LIGHT_RUNNER != '' && fromJSON(vars.LIGHT_RUNNER) || fromJSON('["self-hosted","linux","x64"]')) || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      release_runner: ${{ steps.runner.outputs.release_runner }}
+    steps:
+      - name: Select runner backend
+        id: runner
+        uses: mikelward/runners/select@main
+        with:
+          backend: ${{ inputs.runner_backend || vars.CI_RUNNER_BACKEND || 'github' }}
+
+  apk:
+    name: Publish APKs
+    needs: select
+    runs-on: ${{ fromJSON(needs.select.outputs.release_runner) }}
+    timeout-minutes: 30
+    # The signing secrets live in the production environment, whose deployment branches are
+    # limited to main, so no workflow on another branch can read them (docs/RELEASES.md).
+    environment: production
+    permissions:
+      contents: write
+    env:
+      HAS_RELEASE_KEYSTORE: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
+      HAS_PLAY_SERVICE_ACCOUNT: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up JDK
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961  # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c  # v5.0.2
+        with:
+          cache-read-only: true
+
+      - name: Build debug APK
+        # Signed with the committed debug key, so it installs over the last one.
+        run: ./gradlew assembleDebug
+
+      - name: Say release signing is missing
+        if: env.HAS_RELEASE_KEYSTORE != 'true'
+        run: |
+          echo "::notice::Publishing the debug APK only: RELEASE_KEYSTORE_BASE64 is not set in the production environment (docs/RELEASES.md)."
+
+      - name: Materialize release keystore
+        if: env.HAS_RELEASE_KEYSTORE == 'true'
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+        run: |
+          missing=""
+          [ -z "$RELEASE_KEYSTORE_PASSWORD" ] && missing="$missing RELEASE_KEYSTORE_PASSWORD"
+          [ -z "$RELEASE_KEY_PASSWORD" ]      && missing="$missing RELEASE_KEY_PASSWORD"
+          [ -z "$RELEASE_KEY_ALIAS" ]         && missing="$missing RELEASE_KEY_ALIAS"
+          if [ -n "$missing" ]; then
+            echo "::error::RELEASE_KEYSTORE_BASE64 is set but these secrets are missing or empty:$missing"
+            exit 1
+          fi
+          install -m 600 /dev/null "${RUNNER_TEMP}/release.keystore"
+          printf '%s' "${RELEASE_KEYSTORE_BASE64}" | base64 -d > "${RUNNER_TEMP}/release.keystore"
+          if ! keytool -list -keystore "${RUNNER_TEMP}/release.keystore" -storepass "$RELEASE_KEYSTORE_PASSWORD" >/dev/null 2>&1; then
+            echo "::error::The decoded keystore isn't valid, or RELEASE_KEYSTORE_PASSWORD is wrong."
+            exit 1
+          fi
+          echo "RELEASE_KEYSTORE_FILE=${RUNNER_TEMP}/release.keystore" >> "${GITHUB_ENV}"
+
+      # The release goes out only through Play, as the bundle Play App Signing re-signs; no
+      # installable release APK, which would clash with the Play install (docs/RELEASES.md).
+      - name: Build signed Play bundle
+        if: env.HAS_RELEASE_KEYSTORE == 'true'
+        env:
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+        run: |
+          ./gradlew :app:bundleRelease
+          aab=app/build/outputs/bundle/release/app-release.aab
+          jarsigner -verify "$aab"
+          echo "PLAY_AAB_PATH=$aab" >> "${GITHUB_ENV}"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: tellypad-builds
+          path: |
+            app/build/outputs/apk/debug/
+            app/build/outputs/bundle/release/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.sha }}
+          DEBUG_APK_PATH: app/build/outputs/apk/debug/app-debug.apk
+        run: scripts/publish-apk-release.sh
+
+      - name: Say Play upload is skipped
+        if: env.HAS_RELEASE_KEYSTORE == 'true' && env.HAS_PLAY_SERVICE_ACCOUNT != 'true'
+        run: |
+          echo "::notice::Skipping Google Play internal upload: PLAY_SERVICE_ACCOUNT_JSON is not set in the production environment (docs/RELEASES.md)."
+
+      - name: Publish to Google Play internal testing
+        if: env.HAS_RELEASE_KEYSTORE == 'true' && env.HAS_PLAY_SERVICE_ACCOUNT == 'true'
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5  # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: tv.tellypad
+          releaseFiles: app/build/outputs/bundle/release/app-release.aab
+          track: internal
+          status: completed
+      - name: Dump JVM crash logs
+        if: failure()
+        run: |
+          logs=$(find . /tmp "${GRADLE_USER_HOME:-$HOME/.gradle}/daemon" -maxdepth 3 -name 'hs_err_pid*.log' 2>/dev/null || true)
+          if [ -z "$logs" ]; then
+            echo "No hs_err_pid*.log found."
+          else
+            while IFS= read -r log; do
+              echo "::group::$log"
+              awk '/^---------------  P R O C E S S  ---------------/{stop=1} !stop && NR <= 150 {print}' "$log"
+              grep -A 15 -E "^Memory:|^vm_info:" "$log" || true
+              echo "::endgroup::"
+            done <<< "$logs"
+          fi
+          if [ "$(uname -s)" = "Linux" ]; then
+            sudo -n dmesg 2>/dev/null | grep -iE "out of memory|oom-kill" || echo "No out-of-memory kills."
+          fi
+
+      - name: Remove release keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/release.keystore"

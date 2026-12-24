@@ -1,0 +1,97 @@
+# Releases
+
+Every push to `main` publishes a GitHub release tagged `v<versionCode>`, marked latest
+([`.github/workflows/release.yml`](../.github/workflows/release.yml)):
+
+- `tellypad-debug.apk`: the debug build (`tv.tellypad.debug`, "Tellypad Debug"), the one to
+  install from GitHub. It's a separate app from the Play one, so both can be installed.
+- `tellypad-<versionCode>.aab`: the signed Google Play bundle (`tv.tellypad`), once release signing is set up (below), for uploading in Play Console. It can't be
+  installed directly. The release build is published only through Play: Play App Signing
+  re-signs it with Google's key, so an installable release APK signed with ours couldn't be
+  updated from Play.
+
+## Installing the debug build on a TV
+
+The newest build is always at
+<https://github.com/mikelward/tellypad/releases/latest/download/tellypad-debug.apk>. Install it
+either way:
+
+- **On the TV**: install the **Downloader** app from the Play Store, allow it to install
+  unknown apps when asked, and enter that address.
+- **From a computer**: turn on **Developer options** and **Wireless debugging** or **USB
+  debugging** on the TV, then:
+
+  ```sh
+  curl -LO https://github.com/mikelward/tellypad/releases/latest/download/tellypad-debug.apk
+  adb install -r tellypad-debug.apk
+  ```
+
+Every debug build, from CI or a developer's machine, is signed with the same debug key,
+committed as `app/debug.keystore` (Android's standard debug key, password `android`). So each
+new debug APK installs over the last one and keeps your data. The key isn't a secret, and
+nobody should treat a debug build as more than a test build.
+
+## Release signing (for Play)
+
+The signed Play bundle needs four secrets in the repository's `production` environment. Until they exist, the workflow
+publishes the debug APK only and leaves a notice saying so. Create the key once, on your own
+computer, and keep the keystore file and passwords safe: losing them means the next release
+can't install over the old one.
+
+```sh
+keytool -genkeypair -v -keystore tellypad-release.keystore -alias tellypad \
+  -keyalg RSA -keysize 4096 -validity 10000
+base64 -w0 tellypad-release.keystore > tellypad-release.keystore.b64   # macOS: base64 -i tellypad-release.keystore
+```
+
+Then, in GitHub, create the environment once: the repository's Settings → Environments → New
+environment, named `production`. Under **Deployment branches and tags**, choose **Selected
+branches and tags** and add `main`, so only workflows running on `main` can read its secrets.
+Add these under its **Environment secrets** (not as repository secrets, which every branch's
+workflows can read):
+
+| Secret | Value |
+|---|---|
+| `RELEASE_KEYSTORE_BASE64` | the contents of `tellypad-release.keystore.b64` |
+| `RELEASE_KEYSTORE_PASSWORD` | the keystore password you chose |
+| `RELEASE_KEY_ALIAS` | `tellypad` |
+| `RELEASE_KEY_PASSWORD` | the key password (the same as the keystore password if you pressed Enter) |
+
+Delete the `.b64` file afterwards. To publish without a new commit, run the **release**
+workflow from the Actions tab.
+
+## Building the signed Play bundle locally
+
+```sh
+RELEASE_KEYSTORE_FILE=$PWD/tellypad-release.keystore RELEASE_KEYSTORE_PASSWORD=... \
+  RELEASE_KEY_ALIAS=tellypad RELEASE_KEY_PASSWORD=... ./gradlew :app:bundleRelease
+```
+
+It lands in `app/build/outputs/bundle/release/app-release.aab`. Upload it in Play Console and accept
+Play App Signing (Google generates and keeps the app signing key; ours is only the upload key).
+
+## Publishing to Google Play internal testing
+
+Once the app exists in Play Console and the first bundle has been uploaded manually (Google Play
+requires one manual upload before its Publishing API works), `.github/workflows/release.yml` can
+upload every push to `main` straight to the **Internal testing** track automatically:
+
+1. In Google Cloud Console, enable the **Google Play Android Developer API** and create a service
+   account with a JSON key.
+2. In Play Console under **Users and permissions**, invite the service account email and grant
+   **Releases → Release apps to testing tracks** for Tellypad (`tv.tellypad`).
+3. In GitHub under `https://github.com/mikelward/tellypad/settings/environments` → `production` →
+   **Environment secrets**, add `PLAY_SERVICE_ACCOUNT_JSON` with the full contents of the JSON key
+   file.
+
+Until `PLAY_SERVICE_ACCOUNT_JSON` is set, the workflow still builds and attaches
+`tellypad-<versionCode>.aab` to GitHub Releases and leaves a notice that the Play upload was
+skipped.
+
+## Checks on pull requests
+
+Like the sibling apps, CI posts a `lanes` status through the lanes App. It needs two secrets,
+`LANES_APP_ID` and `LANES_APP_PRIVATE_KEY`, in a `lanes` environment limited to `main`, and the
+App installed on this repository. Until then CI warns that no status was posted, and the
+**Build, test and lint** job is the verdict. Once `lanes` and `codex` report,
+`scripts/repo-rules.sh` makes them required on `main`.

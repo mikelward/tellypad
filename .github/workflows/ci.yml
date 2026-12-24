@@ -1,0 +1,247 @@
+name: ci
+
+# Trusted publishing, per mikelward/lanes's README ("Trusted publishing"), as
+# travelmo does: the required `lanes` status is posted by the lanes App, not
+# by this workflow's own check run, so a pull request cannot forge it.
+#
+# pull_request_target, not pull_request: the job definitions load from main,
+# so a pull request editing this file cannot rewrite them into a pass, and the
+# `lanes` environment (restricted to main) admits the jobs that read the App
+# credential. Two rules keep that safe: every job that reads the pull request
+# checks out its merge ref explicitly, and no job that runs its code names
+# `secrets.*` or declares an environment. Its token is read-only, and only a
+# push to main writes the caches.
+on:
+  push:
+    branches:
+      - main
+  # `edited` re-runs on a retarget, which changes the diff without changing
+  # the head, so the `lanes` verdict follows the new base.
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+  workflow_dispatch:
+    inputs:
+      runner_backend:
+        description: "Runner backend override (github, ubicloud, runson, self-hosted, blacksmith)"
+        required: false
+        type: string
+        default: ""
+
+# A pull request's newer push cancels its older run; an `edited` run never
+# cancels, since GitHub may start it after the run for a push that followed
+# the edit.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' && github.event.action != 'edited' }}
+
+permissions: {}
+
+jobs:
+  # Posts a pending `lanes` status before anything else runs. No checkout: it
+  # reads nothing from the pull request.
+  init:
+    if: github.event_name == 'push' || github.event_name == 'pull_request_target'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: lanes
+    permissions: {}
+    env:
+      # Until the lanes App's credentials are in the `lanes` environment
+      # (docs/RELEASES.md), say so and leave the build's own check as the verdict.
+      HAS_LANES_APP: ${{ secrets.LANES_APP_ID != '' }}
+    steps:
+      - name: Say the lanes App is missing
+        if: env.HAS_LANES_APP != 'true'
+        run: |
+          echo "::warning::No lanes status posted: LANES_APP_ID is not set in the lanes environment (docs/RELEASES.md)."
+      - uses: mikelward/lanes@main
+        if: env.HAS_LANES_APP == 'true'
+        with:
+          mode: init
+          app-id: ${{ secrets.LANES_APP_ID }}
+          app-private-key: ${{ secrets.LANES_APP_PRIVATE_KEY }}
+
+  # Sorts the change into the code or docs lane (.github/lanes.conf). A
+  # docs-only pull request skips the build; the `lanes` job at the end
+  # publishes the one status the ruleset requires.
+  classify:
+    runs-on: ${{ github.event.repository.private && (inputs.runner_backend || vars.CI_RUNNER_BACKEND) == 'self-hosted' && (vars.LIGHT_RUNNER != '' && fromJSON(vars.LIGHT_RUNNER) || fromJSON('["self-hosted","linux","x64"]')) || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      # Coalesced main pushes may have evicted earlier code commits, so never skip
+      # build/release on push to main based on only the newest commit's diff.
+      docs_only: ${{ github.event_name != 'push' && steps.lane.outputs.docs_only == 'true' }}
+      base_sha: ${{ steps.lane.outputs.base_sha }}
+      android_runner: ${{ steps.runner.outputs.android_runner }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+        with:
+          ref: ${{ github.event.pull_request.number && format('refs/pull/{0}/merge', github.event.pull_request.number) || '' }}
+          persist-credentials: false
+      - uses: mikelward/lanes@main
+        id: lane
+        with:
+          mode: classify
+          pr: ${{ github.event.pull_request.number }}
+      - name: Select runner backend
+        id: runner
+        uses: mikelward/runners/select@main
+        with:
+          backend: ${{ inputs.runner_backend || vars.CI_RUNNER_BACKEND || 'github' }}
+
+  build:
+    name: Build, test and lint
+    needs: classify
+    if: needs.classify.outputs.docs_only != 'true'
+    runs-on: ${{ fromJSON(needs.classify.outputs.android_runner) }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+        with:
+          ref: ${{ github.event.pull_request.number && format('refs/pull/{0}/merge', github.event.pull_request.number) || '' }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up JDK
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961  # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c  # v5.0.2
+        with:
+          cache-read-only: ${{ github.event_name != 'push' }}
+
+      # Robolectric downloads its Android jars from Maven Central at test time,
+      # which rate-limits CI (HTTP 429); keep them between runs.
+      # Only a push to main saves it, so a pull request's run cannot poison it.
+      - name: Restore Robolectric's Android jars
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: robolectric-
+
+      - name: Test the main CI alert
+        run: python3 scripts/main_ci_alert_test.py
+
+      - name: Test the screenshot drift check
+        run: python3 scripts/screenshot_drift_test.py
+
+      - name: Unit tests, screenshots and coverage
+        # Re-records every screenshot and verifies coverage in one Gradle run so
+        # :core:test and :app:testDebugUnitTest each execute once (running koverVerify
+        # separately without -Proborazzi.test.record=true invalidates test inputs and
+        # re-runs the Android suite). The drift check below fails if any PNG changed.
+        run: ./gradlew test koverVerify koverHtmlReport -Proborazzi.test.record=true
+
+      - name: Fail on screenshot drift
+        # Compares pixels, not bytes: a PNG whose encoding changed but whose
+        # pixels did not is put back and passes.
+        run: python3 scripts/screenshot_drift.py app/src/test/snapshots/images
+
+      - name: Print failing test details
+        if: failure()
+        run: |
+          shopt -s nullglob globstar
+          for xml in */build/test-results/**/TEST-*.xml; do
+            if grep -q "<\(failure\|error\)" "$xml"; then
+              echo "::group::$xml"
+              cat "$xml"
+              echo "::endgroup::"
+            fi
+          done
+
+      - name: Lint, debug APK and shrunk release build
+        run: ./gradlew lint assembleDebug assembleRelease
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: tellypad-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload screenshots and coverage
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: screenshots-and-coverage
+          path: |
+            app/src/test/snapshots/images/
+            build/reports/kover/
+          if-no-files-found: ignore
+          retention-days: 1
+
+      - name: Save Robolectric's Android jars
+        if: github.event_name == 'push'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+      - name: Dump JVM crash logs
+        if: failure()
+        run: |
+          logs=$(find . /tmp "${GRADLE_USER_HOME:-$HOME/.gradle}/daemon" -maxdepth 3 -name 'hs_err_pid*.log' 2>/dev/null || true)
+          if [ -z "$logs" ]; then
+            echo "No hs_err_pid*.log found."
+          else
+            while IFS= read -r log; do
+              echo "::group::$log"
+              awk '/^---------------  P R O C E S S  ---------------/{stop=1} !stop && NR <= 150 {print}' "$log"
+              grep -A 15 -E "^Memory:|^vm_info:" "$log" || true
+              echo "::endgroup::"
+            done <<< "$logs"
+          fi
+          if [ "$(uname -s)" = "Linux" ]; then
+            sudo -n dmesg 2>/dev/null | grep -iE "out of memory|oom-kill" || echo "No out-of-memory kills."
+          fi
+
+  # Publishes the verdict as the App's `lanes` status: green only when every
+  # job the lane called for passed, and a docs-lane skip is re-derived here
+  # before it counts. The ruleset requires that status, never this job's own
+  # check run, which under pull_request_target reports on main, not the pull
+  # request.
+  lanes:
+    name: Publish the lanes status
+    needs: [init, classify, build]
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'pull_request_target') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: lanes
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      # Until the lanes App's credentials are in the `lanes` environment
+      # (docs/RELEASES.md), say so and leave the build's own check as the verdict.
+      HAS_LANES_APP: ${{ secrets.LANES_APP_ID != '' }}
+    steps:
+      - name: Say the lanes App is missing
+        if: env.HAS_LANES_APP != 'true'
+        run: |
+          echo "::warning::No lanes status posted: LANES_APP_ID is not set in the lanes environment (docs/RELEASES.md)."
+      - name: Check out repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+        with:
+          ref: ${{ github.event.pull_request.number && format('refs/pull/{0}/merge', github.event.pull_request.number) || '' }}
+          persist-credentials: false
+      - uses: mikelward/lanes@main
+        if: env.HAS_LANES_APP == 'true'
+        with:
+          mode: gate
+          pr: ${{ github.event.pull_request.number }}
+          classify-result: ${{ needs.classify.result }}
+          base-sha: ${{ needs.classify.outputs.base_sha }}
+          results: build=${{ needs.build.result }}
+          app-id: ${{ secrets.LANES_APP_ID }}
+          app-private-key: ${{ secrets.LANES_APP_PRIVATE_KEY }}
