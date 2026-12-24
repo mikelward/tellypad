@@ -104,24 +104,22 @@ class SearchModel(
         val locating: Boolean = false,
         val problem: TitleProblem? = null,
         val libraryProblem: LibraryProblem? = null,
-        /** True when TMDB titles were already shown before the personal library answered. */
-        val libraryArrivedLate: Boolean = false,
-        /** True when personal library titles were already shown before TMDB answered. */
-        val libraryArrivedFirst: Boolean = false,
+        /** Something was found for [query] itself, rather than kept from the search before. */
+        val fresh: Boolean = false,
     )
 
     private var last = emptyList<Title>()
     private var lastLibrary = emptyList<tv.tellypad.core.LibraryItem>()
-    private var lastLibraryArrivedFirst = false
-    private var lastLibraryArrivedLate = false
+
+    /** The films and shows last on the page, and the search whose own answers put them in order. */
+    private var shown = emptyList<tv.tellypad.core.PersonalLibrary.MergedTitle>()
+    private var orderedFor: String? = null
 
     private val online: Flow<Online> = combine(query.map { it.trim() }.distinctUntilChanged(), source, library) { q, s, l -> Triple(q, s, l) }
         .transformLatest { (query, source, lib) ->
             if (query.isEmpty() || (source == null && lib == null)) {
                 last = emptyList()
                 lastLibrary = emptyList()
-                lastLibraryArrivedFirst = false
-                lastLibraryArrivedLate = false
                 emit(Online(query))
             } else {
                 emitAll(look(query, source, lib))
@@ -131,19 +129,8 @@ class SearchModel(
     private fun look(query: String, source: TitleSource?, lib: tv.tellypad.data.LibrarySource?): Flow<Online> = channelFlow {
         val prevTitles = last.filter { Search.rank(query, it.name, allowFuzzy = false) != null }
         val prevLibrary = lastLibrary.filter { Search.rank(query, it.name, allowFuzzy = false) != null }
-        var tmdbShownBeforeLibrary = prevTitles.isNotEmpty() && lastLibraryArrivedLate
-        var libraryShownBeforeTmdb = prevLibrary.isNotEmpty() && lastLibraryArrivedFirst
         // What still fits stays up, so the row doesn't blink with each letter.
-        send(
-            Online(
-                query,
-                prevTitles,
-                prevLibrary,
-                searching = true,
-                libraryArrivedLate = tmdbShownBeforeLibrary && prevLibrary.isNotEmpty(),
-                libraryArrivedFirst = libraryShownBeforeTmdb,
-            ),
-        )
+        send(Online(query, prevTitles, prevLibrary, searching = true))
         delay(TYPING_PAUSE_MILLIS)
 
         val lock = Mutex()
@@ -158,9 +145,6 @@ class SearchModel(
         suspend fun publish() {
             val bothDone = tmdbDone && libDone
             val freshResults = (tmdbDone && tmdbTitles.isNotEmpty()) || (libDone && libItems.isNotEmpty())
-            val arrivedLate = tmdbShownBeforeLibrary && libItems.isNotEmpty()
-            lastLibraryArrivedFirst = libraryShownBeforeTmdb
-            lastLibraryArrivedLate = arrivedLate
             send(
                 Online(
                     query = query,
@@ -170,8 +154,7 @@ class SearchModel(
                     locating = locating,
                     problem = problem,
                     libraryProblem = libProblem,
-                    libraryArrivedLate = arrivedLate,
-                    libraryArrivedFirst = libraryShownBeforeTmdb,
+                    fresh = freshResults,
                 ),
             )
         }
@@ -185,9 +168,6 @@ class SearchModel(
                     problem = tmdbProblem
                     tmdbDone = true
                     locating = found.isNotEmpty()
-                    if (!libDone && found.isNotEmpty() && libItems.isEmpty()) {
-                        tmdbShownBeforeLibrary = true
-                    }
                     publish()
                 }
                 if (found.isNotEmpty()) {
@@ -209,9 +189,6 @@ class SearchModel(
                     libItems = found
                     libProblem = error
                     libDone = true
-                    if (!tmdbDone && found.isNotEmpty()) {
-                        libraryShownBeforeTmdb = true
-                    }
                     publish()
                 }
             }
@@ -247,7 +224,11 @@ class SearchModel(
     }
 
     val results: StateFlow<SearchResults> = combine(query, home.filterNotNull(), searchable, online, watchable) { query, home, searchable, online, watchable ->
-        if (query.isBlank()) return@combine SearchResults(query)
+        if (query.isBlank()) {
+            shown = emptyList()
+            orderedFor = null
+            return@combine SearchResults(query)
+        }
         val watching = Search.find(query, home.watching) { it.title }
         val current = online.query == query.trim()
         // Already in order: the dock, then the most used.
@@ -265,13 +246,15 @@ class SearchModel(
                 )
             }
         val libraryItems = online.library.filter { item -> watching.none { Titles.sameName(it.title, item.name) } }
-        val titles = tv.tellypad.core.PersonalLibrary.merge(
-            libraryItems,
-            onlineTitles,
-            appLabels,
-            preserveOrder = online.libraryArrivedLate,
-            keepLibraryId = online.libraryArrivedFirst,
-        ).map { FoundTitle(it.title, it.age, it.options, it.locating) }
+        // The first answer to a new search may put things in a new order. After that, nothing on the page moves.
+        val firstAnswer = online.fresh && orderedFor != online.query
+        shown = tv.tellypad.core.PersonalLibrary.holdStill(
+            shown,
+            tv.tellypad.core.PersonalLibrary.merge(libraryItems, onlineTitles, appLabels),
+            keepOrder = !firstAnswer,
+        )
+        if (firstAnswer) orderedFor = online.query
+        val titles = shown.map { FoundTitle(it.title, it.age, it.options, it.locating) }
         val page = apps.map { Candidate(resultKey(it), Search.match(query, it.label)) } +
             settings.map { Candidate(resultKey(it), Search.matchSetting(query, it, searchable.settings.getValue(it))) } +
             watching.map { Candidate(resultKey(it), Search.match(query, it.title)) } +

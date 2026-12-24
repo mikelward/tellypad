@@ -142,23 +142,47 @@ class PersonalLibraryTest {
         val both = PersonalLibrary.merge(listOf(owned1984, owned2021), listOf(dune1984, dune2021), installed)
         assertEquals(listOf("movie/841", "movie/438631"), both.map { it.title.id })
 
-        // When preserveOrder is true (late library response), online order doesn't shift.
         val lateExtra = LibraryItem("jf-5", "Dune Behind the Scenes", "2021", MediaServerKind.JELLYFIN)
-        val preserved = PersonalLibrary.merge(listOf(owned2021, lateExtra), listOf(dune1984, dune2021), installed, preserveOrder = true)
-        assertEquals(listOf("movie/841", "movie/438631", "jellyfin/jf-5"), preserved.map { it.title.id })
-        assertEquals(listOf("Netflix"), preserved[0].options.map { it.serviceName })
-        assertEquals(listOf("Jellyfin", "HBO Max"), preserved[1].options.map { it.serviceName })
-
-        // When keepLibraryId is true (library arrived first), the card keeps its library ID when TMDB enriches it.
-        val keptId = PersonalLibrary.merge(listOf(owned2021), listOf(dune1984, dune2021), installed, keepLibraryId = true)
-        assertEquals(listOf("jellyfin/jf-1", "movie/841"), keptId.map { it.title.id })
-        assertEquals("12A", keptId[0].age)
-        assertEquals(listOf("Jellyfin", "HBO Max"), keptId[0].options.map { it.serviceName })
-
         // When the media server app isn't installed, keep the results but don't offer the missing app.
         val notInstalled = PersonalLibrary.merge(listOf(owned2021, lateExtra), listOf(dune1984, dune2021), emptyMap())
         assertEquals(listOf("movie/438631", "jellyfin/jf-5", "movie/841"), notInstalled.map { it.title.id })
         assertEquals(listOf("HBO Max"), notInstalled[0].options.map { it.serviceName })
         assertTrue(notInstalled[1].options.isEmpty())
+    }
+
+    private val installed = mapOf(MediaServerKind.PLEX.packageName to "Plex")
+    private val dune = PersonalLibrary.MergedTitle(Title("movie/1", "Dune", "2021"), "12A", emptyList(), locating = false)
+    private val dunes = PersonalLibrary.MergedTitle(Title("movie/2", "Dunes", "2019"), "12A", emptyList(), locating = false)
+    private val ownedDune = LibraryItem("7", "Dune", "2021", MediaServerKind.PLEX)
+
+    @Test
+    fun `an owned title found late stays where it is`() {
+        val shown = listOf(dunes, dune)
+        val late = PersonalLibrary.merge(listOf(ownedDune, LibraryItem("8", "Dune clips", null, MediaServerKind.PLEX)), shown, installed)
+        val held = PersonalLibrary.holdStill(shown, late, keepOrder = true)
+        assertEquals(listOf("movie/2", "movie/1", "plex/8"), held.map { it.title.id })
+        assertEquals(listOf("Plex"), held[1].options.map { it.serviceName })
+    }
+
+    @Test
+    fun `a title keeps the ID it was shown with, in a new order or without its server`() {
+        val shown = PersonalLibrary.merge(listOf(ownedDune), emptyList(), installed)
+        val both = PersonalLibrary.holdStill(shown, PersonalLibrary.merge(listOf(ownedDune), listOf(dunes, dune), installed), keepOrder = true)
+        assertEquals(listOf("plex/7", "movie/2"), both.map { it.title.id })
+        assertEquals("12A", both[0].age)
+        assertEquals(listOf("movie/2", "plex/7"), PersonalLibrary.holdStill(both, listOf(dunes, dune), keepOrder = false).map { it.title.id })
+    }
+
+    @Test
+    fun `two titles never share an ID when one splits in two`() {
+        val shown = PersonalLibrary.holdStill(
+            PersonalLibrary.merge(listOf(ownedDune), emptyList(), installed),
+            PersonalLibrary.merge(listOf(ownedDune), listOf(dune), installed),
+            keepOrder = true,
+        )
+        val split = listOf(dune, PersonalLibrary.MergedTitle(ownedDune.toTitle(), null, emptyList(), locating = false))
+        for (keepOrder in listOf(true, false)) {
+            assertEquals(setOf("movie/1", "plex/7"), PersonalLibrary.holdStill(shown, split, keepOrder).map { it.title.id }.toSet())
+        }
     }
 }
