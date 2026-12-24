@@ -53,7 +53,9 @@ import tv.tellypad.core.WatchItem
 /** What the user can do on Home. */
 interface HomeActions {
     fun open(app: TvApp)
+    fun openInRegion(app: TvApp, profileId: String?) = open(app)
     fun resume(item: WatchItem)
+    fun resumeInRegion(item: WatchItem, profileId: String?) = resume(item)
     fun hide(item: WatchItem)
     fun openSettings()
     fun openSearch()
@@ -80,7 +82,7 @@ fun HomeScreen(
     time: String,
     actions: HomeActions,
     homePresses: Int = 0,
-    regions: Map<String, Tellyport.Region> = emptyMap(),
+    regions: Map<String, List<Tellyport.Region>> = emptyMap(),
     activeRegion: Tellyport.Region? = null,
 ) {
     val scroll = rememberScrollState()
@@ -160,7 +162,7 @@ fun HomeScreen(
                                                 item,
                                                 appName = home.apps.name(item.packageName),
                                                 Modifier.focusRequester(requester(item.key)),
-                                                regionName = regions[item.packageName]?.name,
+                                                regionName = regions[item.packageName].badgeLabel(),
                                                 onLongClick = { menuFor = item },
                                                 onFocus = { onSelected(item.key) },
                                             ) { actions.resume(item) }
@@ -183,7 +185,7 @@ fun HomeScreen(
                                             AppTile(
                                                 app,
                                                 DockTile.focusRequester(requester(app.packageName)),
-                                                regionName = regions[app.packageName]?.name,
+                                                regionName = regions[app.packageName].badgeLabel(),
                                                 onLongClick = { menuFor = app },
                                                 onFocus = { onSelected(app.packageName) },
                                             ) { actions.open(app) }
@@ -204,7 +206,7 @@ fun HomeScreen(
                                             AppTile(
                                                 app,
                                                 GridTile.focusRequester(requester(app.packageName)),
-                                                regionName = regions[app.packageName]?.name,
+                                                regionName = regions[app.packageName].badgeLabel(),
                                                 onLongClick = { menuFor = app },
                                                 onFocus = { onSelected(app.packageName) },
                                             ) { actions.open(app) }
@@ -220,25 +222,47 @@ fun HomeScreen(
             }
         }
         when (val about = menuFor) {
-            is TvApp -> if (home != null) AppMenu(about, home.apps, actions, close = { menuFor = null })
+            is TvApp -> if (home != null) AppMenu(about, home.apps, regions[about.packageName].orEmpty(), actions, close = { menuFor = null })
             is WatchItem -> SideMenu(
                 about.title,
-                listOf(
-                    MenuItem(stringResource(R.string.remove)) {
-                        menuFor = null
-                        actions.hide(about)
-                    },
-                ),
+                buildList {
+                    val itemRegions = regions[about.packageName].orEmpty()
+                    if (itemRegions.size > 1) {
+                        itemRegions.forEach { region ->
+                            add(
+                                MenuItem(stringResource(R.string.open_in_region_name, region.name)) {
+                                    menuFor = null
+                                    actions.resumeInRegion(about, region.profileId)
+                                },
+                            )
+                        }
+                    }
+                    add(
+                        MenuItem(stringResource(R.string.remove)) {
+                            menuFor = null
+                            actions.hide(about)
+                        },
+                    )
+                },
                 onDismiss = { menuFor = null },
             )
         }
     }
 }
 
+private fun List<Tellyport.Region>?.badgeLabel(): String? =
+    this?.map { it.name }?.distinct()?.joinToString(" · ")?.ifBlank { null }
+
 private fun HomeApps.name(packageName: String) = (dock + others).find { it.packageName == packageName }?.label.orEmpty()
 
 @Composable
-private fun AppMenu(app: TvApp, home: HomeApps, actions: HomeActions, close: () -> Unit) {
+private fun AppMenu(
+    app: TvApp,
+    home: HomeApps,
+    appRegions: List<Tellyport.Region>,
+    actions: HomeActions,
+    close: () -> Unit,
+) {
     val place = home.dock.indexOf(app)
     fun item(label: String, action: () -> Unit) = MenuItem(label) {
         close()
@@ -247,6 +271,11 @@ private fun AppMenu(app: TvApp, home: HomeApps, actions: HomeActions, close: () 
     SideMenu(
         app.label,
         buildList {
+            if (appRegions.size > 1) {
+                appRegions.forEach { region ->
+                    add(item(stringResource(R.string.open_in_region_name, region.name)) { actions.openInRegion(app, region.profileId) })
+                }
+            }
             if (place < 0) {
                 add(item(stringResource(R.string.add_to_dock)) { actions.addToDock(app) })
             } else {

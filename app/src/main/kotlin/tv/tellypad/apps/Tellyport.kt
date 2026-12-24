@@ -31,14 +31,14 @@ open class Tellyport(private val context: Context, private val dispatcher: Corou
         val active: Uri = Uri.parse("content://$packageName.apps/active")
     }
 
-    /** A Tellyport profile's ISO country code (e.g. `US`) and display name (e.g. `New York`). */
-    data class Region(val country: String, val name: String)
+    /** A Tellyport profile's ISO country code (e.g. `US`), display name (e.g. `New York`), and optional profile ID. */
+    data class Region(val country: String, val name: String, val profileId: String? = null)
 
     /** The [apps] with a region that [from] gave, when [changes] had been counted. */
     private data class Answer(
         val from: Install,
         val apps: Set<String>,
-        val regions: Map<String, Region>,
+        val regions: Map<String, List<Region>>,
         val active: Region?,
         val changes: Int,
     )
@@ -52,9 +52,9 @@ open class Tellyport(private val context: Context, private val dispatcher: Corou
     @Volatile private var last: Answer? = null
     private var watching: Install? = null
 
-    private val _regions = MutableStateFlow<Map<String, Region>>(emptyMap())
-    /** Each mapped app's region name and country, by package name. Empty until Tellyport reports them. */
-    val regions: StateFlow<Map<String, Region>> = _regions.asStateFlow()
+    private val _regions = MutableStateFlow<Map<String, List<Region>>>(emptyMap())
+    /** Each mapped app's regions (one or more), by package name. Empty until Tellyport reports them. */
+    val regions: StateFlow<Map<String, List<Region>>> = _regions.asStateFlow()
 
     private val _activeRegion = MutableStateFlow<Region?>(null)
     /** The currently active Tellyport region, or null when none is active or Tellyport isn't allowed. */
@@ -85,11 +85,11 @@ open class Tellyport(private val context: Context, private val dispatcher: Corou
     }
 
     /**
-     * What opens [packageName] in its region (optionally at [linkUri]), or null if it has none
-     * and should just open. If Tellyport won't say, it's asked to open the app: it just opens one
-     * that has no region.
+     * What opens [packageName] in its region (optionally at [linkUri] and in a specific [profileId]),
+     * or null if it has none and should just open. If Tellyport won't say, it's asked to open the
+     * app: it just opens one that has no region.
      */
-    suspend fun intentFor(packageName: String, linkUri: String? = null): Intent? = withContext(dispatcher) {
+    suspend fun intentFor(packageName: String, linkUri: String? = null, profileId: String? = null): Intent? = withContext(dispatcher) {
         val install = installed()?.takeIf(::isAllowed) ?: return@withContext null
         val apps = loading.withLock { appsWithRegion(install) }
         if (apps != null && packageName !in apps) return@withContext null
@@ -99,6 +99,8 @@ open class Tellyport(private val context: Context, private val dispatcher: Corou
             .apply {
                 val link = linkUri?.trim()?.ifEmpty { null }
                 if (link != null) putExtra(EXTRA_LINK_URI, link)
+                val profile = profileId?.trim()?.ifEmpty { null }
+                if (profile != null) putExtra(EXTRA_PROFILE_ID, profile)
             }
     }
 
@@ -156,21 +158,29 @@ open class Tellyport(private val context: Context, private val dispatcher: Corou
         watching = install
     }
 
-    private fun queryApps(install: Install): Pair<Set<String>, Map<String, Region>>? =
+    private fun queryApps(install: Install): Pair<Set<String>, Map<String, List<Region>>>? =
         context.contentResolver.query(install.apps, null, null, null, null)?.use { rows ->
             val pkgCol = rows.getColumnIndex(COLUMN_PACKAGE)
             if (pkgCol < 0) return null
             val codeCol = rows.getColumnIndex(COLUMN_REGION_CODE)
             val nameCol = rows.getColumnIndex(COLUMN_REGION_NAME)
+            val profileCol = rows.getColumnIndex(COLUMN_PROFILE_ID)
             val apps = mutableSetOf<String>()
-            val regions = mutableMapOf<String, Region>()
+            val regions = linkedMapOf<String, MutableList<Region>>()
             while (rows.moveToNext()) {
                 val pkg = rows.getString(pkgCol)?.trim()?.ifEmpty { null } ?: continue
                 apps += pkg
                 if (codeCol >= 0 && nameCol >= 0) {
                     val code = rows.getString(codeCol)?.trim()?.uppercase()?.ifEmpty { null }
                     val name = rows.getString(nameCol)?.trim()?.ifEmpty { null }
-                    if (code != null && name != null) regions[pkg] = Region(code, name)
+                    val profileId = if (profileCol >= 0) rows.getString(profileCol)?.trim()?.ifEmpty { null } else null
+                    if (code != null && name != null) {
+                        val list = regions.getOrPut(pkg) { mutableListOf() }
+                        val region = Region(code, name, profileId)
+                        if (list.none { it.profileId == region.profileId && it.country == region.country && it.name == region.name }) {
+                            list += region
+                        }
+                    }
                 }
             }
             apps to regions
@@ -180,10 +190,12 @@ open class Tellyport(private val context: Context, private val dispatcher: Corou
         context.contentResolver.query(install.active, null, null, null, null)?.use { rows ->
             val codeCol = rows.getColumnIndex(COLUMN_REGION_CODE)
             val nameCol = rows.getColumnIndex(COLUMN_REGION_NAME)
+            val profileCol = rows.getColumnIndex(COLUMN_PROFILE_ID)
             if (codeCol < 0 || nameCol < 0 || !rows.moveToFirst()) return null
             val code = rows.getString(codeCol)?.trim()?.uppercase()?.ifEmpty { null } ?: return null
             val name = rows.getString(nameCol)?.trim()?.ifEmpty { null } ?: return null
-            Region(code, name)
+            val profileId = if (profileCol >= 0) rows.getString(profileCol)?.trim()?.ifEmpty { null } else null
+            Region(code, name, profileId)
         }
     } catch (e: RuntimeException) {
         TellypadLog.failure(e, "tellyport: couldn't read active region")
@@ -193,9 +205,11 @@ open class Tellyport(private val context: Context, private val dispatcher: Corou
     companion object {
         val PACKAGES = listOf("tv.tellyport", "tv.tellyport.debug")
         const val ACTION = "tv.tellyport.action.OPEN_APP_IN_REGION"
+        const val EXTRA_PROFILE_ID = "tv.tellyport.extra.PROFILE_ID"
         const val EXTRA_LINK_URI = "tv.tellyport.extra.LINK_URI"
         const val COLUMN_PACKAGE = "package_name"
         const val COLUMN_REGION_CODE = "region_code"
         const val COLUMN_REGION_NAME = "region_name"
+        const val COLUMN_PROFILE_ID = "profile_id"
     }
 }

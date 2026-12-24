@@ -399,4 +399,49 @@ class SearchScreenTest {
         show()
         compose.onNodeWithText("Can't reach TMDB right now").assertExists()
     }
+
+    @Test
+    fun `holding OK on a multi-region film lets you choose a region and forwards its profileId`() {
+        val picked = mutableListOf<WatchOption>()
+        val london = WatchOption("Netflix", "com.netflix.ninja", "GB", true, regionName = "London", profileId = "ldn")
+        val newYork = WatchOption("Netflix", "com.netflix.ninja", "US", true, regionName = "New York", profileId = "ny")
+        results = found.copy(
+            apps = emptyList(),
+            settings = emptyList(),
+            watching = emptyList(),
+            titles = listOf(title(1, "Global Film", london, newYork)),
+        )
+        listening = Listening.HEARD
+        val art = object : AppArtLoader(ApplicationProvider.getApplicationContext()) {
+            override suspend fun load(packageName: String) = AppArt(banner(210f), isBanner = true)
+        }
+        val pictures = object : ArtLoader(ApplicationProvider.getApplicationContext()) {
+            override suspend fun load(address: String) = banner(address.toFloat())
+        }
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    SearchScreen(
+                        query,
+                        results,
+                        listening,
+                        true,
+                        emptyMap(),
+                        emptyMap(),
+                        object : SearchActions by actions {
+                            override fun watch(title: Title, option: WatchOption) { picked += option }
+                        },
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNode(androidx.compose.ui.test.hasText("Netflix · London") and androidx.compose.ui.test.hasClickAction()).assertIsFocused()
+        compose.onNodeWithText("Netflix · New York").assertExists()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Netflix · New York").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("ny"), picked.map { it.profileId })
+    }
 }

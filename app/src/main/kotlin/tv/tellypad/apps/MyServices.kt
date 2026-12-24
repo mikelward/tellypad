@@ -19,8 +19,9 @@ fun watchable(
     apps: List<TvApp>,
     notMine: Set<String>,
     home: String = homeCountry(),
-    appRegions: Map<String, String> = emptyMap(),
+    appRegions: Map<String, List<tv.tellypad.core.AppRegion>> = emptyMap(),
     activeCountry: String? = null,
+    activeProfileId: String? = null,
     myChannels: Set<String> = emptySet(),
     plans: Set<String> = emptySet(),
 ): Watchable {
@@ -31,6 +32,7 @@ fun watchable(
         mine.associate { (_, app) -> app.packageName to app.label },
         appRegions,
         activeCountry,
+        activeProfileId,
         myChannels,
         plans,
     )

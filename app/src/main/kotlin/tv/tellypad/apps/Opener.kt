@@ -20,9 +20,9 @@ class Opener(
     private val tellyport: Tellyport = Tellyport(context),
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    /** Opens [packageName], through Tellyport if it belongs to a region. */
-    suspend fun openApp(packageName: String): Boolean {
-        val inRegion = tellyport.intentFor(packageName) ?: return openHere(packageName)
+    /** Opens [packageName], through Tellyport if it belongs to a region (optionally in [profileId]). */
+    suspend fun openApp(packageName: String, profileId: String? = null): Boolean {
+        val inRegion = tellyport.intentFor(packageName, profileId = profileId) ?: return openHere(packageName)
         // Not opened at all if that fails: in the wrong region it could show the wrong things, or lock.
         return start(inRegion, "an app in its region")
     }
@@ -43,11 +43,11 @@ class Opener(
      * Goes back to [item] where its app gave a way to, or else just opens the app. Apps with a
      * region go through Tellyport with the link so it switches region first.
      */
-    suspend fun resume(item: WatchItem): Boolean {
-        val inRegion = tellyport.intentFor(item.packageName, item.link)
+    suspend fun resume(item: WatchItem, profileId: String? = null): Boolean {
+        val inRegion = tellyport.intentFor(item.packageName, item.link, profileId)
         if (inRegion != null) return start(inRegion, "something part-watched in its region")
         val link = item.link?.let { linkIntent(it, item.packageName) }
-        return (link != null && start(link, "something part-watched")) || openApp(item.packageName)
+        return (link != null && start(link, "something part-watched")) || openApp(item.packageName, profileId)
     }
 
     suspend fun openAppInfo(packageName: String): Boolean =
@@ -56,13 +56,13 @@ class Opener(
     /** Opens [setting]'s page, or the TV's settings if it won't open. */
     suspend fun open(setting: TvSetting): Boolean = openFirst(setting.intents(context) + TvSetting.TV.intents(context), "a setting")
 
-    /** Searches for [query] in an app, or opens the app if it won't take one. */
-    suspend fun searchIn(packageName: String, query: String): Boolean {
+    /** Searches for [query] in an app (optionally in [profileId]), or opens the app if it won't take one. */
+    suspend fun searchIn(packageName: String, query: String, profileId: String? = null): Boolean {
         val intents = SearchIn(context).intents(packageName, query)
         val linkUri = intents.firstOrNull()?.toUri(Intent.URI_INTENT_SCHEME)
-        val inRegion = tellyport.intentFor(packageName, linkUri)
+        val inRegion = tellyport.intentFor(packageName, linkUri, profileId)
         if (inRegion != null) return start(inRegion, "a search in its region")
-        return openFirst(intents, "a search") || openApp(packageName)
+        return openFirst(intents, "a search") || openApp(packageName, profileId)
     }
 
     /** Opens Tellyport itself (for example from the top-bar active region badge). */
