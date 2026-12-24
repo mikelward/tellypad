@@ -40,10 +40,17 @@ import tv.tellypad.data.LocalArt
 
 /** A film or show. Its ratings show while it's selected, and only the ones that are known. */
 @Composable
-fun TitleCard(found: FoundTitle, modifier: Modifier = Modifier, onLongClick: () -> Unit, onClick: () -> Unit) {
+fun TitleCard(
+    found: FoundTitle,
+    modifier: Modifier = Modifier,
+    regionName: String? = null,
+    onLongClick: () -> Unit,
+    onClick: () -> Unit,
+) {
     val title = found.title
     var selected by remember { mutableStateOf(false) }
-    val where = found.options.firstOrNull()?.serviceName ?: title.year.orEmpty()
+    val where = found.options.firstOrNull()?.let { listOfNotNull(it.serviceName, regionName?.ifBlank { null }).joinToString(" · ") }
+        ?: title.year.orEmpty()
     val art = LocalArt.current
     val picture by produceState(title.art?.let(art::cached), title.art) { value = title.art?.let { art.load(it) } }
     val locale = LocalLocale.current.platformLocale

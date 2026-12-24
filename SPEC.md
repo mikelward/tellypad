@@ -48,6 +48,9 @@ From top to bottom:
   anything from it in Continue watching, so it's clear that resuming will switch.
 - **One region per app**, as in Tellyport. Paramount+ appears twice because its UK and US
   versions are separate apps.
+- **Home sections.** Tellypad's settings let you reorder Continue watching, the dock and Apps,
+  or hide Continue watching or the dock (Apps always stays; hiding the dock moves its apps into
+  Apps).
 - **Two kinds of settings.** "Tellypad settings" and "TV settings" are separate and named in
   full.
 
@@ -103,14 +106,11 @@ it: in the wrong region it could show the wrong things, or lock. If Tellyport wo
 have a region, Tellypad uses its last answer, or without one asks it to open every app. Tellyport
 just opens an app that has no region.
 
-Tellyport already lets a launcher list the apps that have a profile and open one in its
-region. Tellypad needs two additions there:
-
-- The region of each app, and the current region.
-- An optional link, to open a particular film or show.
-
-Until then, Tellypad doesn't name regions, finds films and shows only in the TV's own country,
-and opens an app that has a region at its own start screen.
+Tellyport exposes each mapped app's region (`region_code` and `region_name`) and the current
+region (`/active`), and accepts an optional link (`tv.tellyport.extra.LINK_URI`) so Continue
+watching and Search can open a title or in-app search after switching. Older Tellyport builds
+without those columns or `/active` still work: Tellypad falls back to opening mapped apps without
+region labels.
 
 ## To find out on a real TV
 

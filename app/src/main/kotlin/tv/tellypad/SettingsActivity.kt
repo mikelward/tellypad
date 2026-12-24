@@ -6,10 +6,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -21,12 +25,16 @@ import tv.tellypad.apps.PlaybackListener
 import tv.tellypad.apps.SharedWatching
 import tv.tellypad.apps.Tellyport
 import tv.tellypad.apps.installedServices
+import tv.tellypad.core.HomeLayout
+import tv.tellypad.core.HomeSection
 import tv.tellypad.core.TvSetting
 import tv.tellypad.data.SavedState
 import tv.tellypad.ui.AboutScreen
 import tv.tellypad.ui.KeyEntry
+import tv.tellypad.ui.MenuItem
 import tv.tellypad.ui.SettingItem
 import tv.tellypad.ui.SettingsScreen
+import tv.tellypad.ui.SideMenu
 import tv.tellypad.ui.TellypadTheme
 
 class SettingsActivity : ComponentActivity() {
@@ -43,9 +51,11 @@ class SettingsActivity : ComponentActivity() {
         refresh()
     }
 
-    private enum class Page { MAIN, SERVICES, KEY, BUTTONS, ABOUT }
+    private enum class Page { MAIN, SERVICES, KEY, BUTTONS, LAYOUT, ABOUT }
 
     private var page by mutableStateOf(Page.MAIN)
+    private var editingSection by mutableStateOf<HomeSection?>(null)
+    private var lastEditedSection by mutableStateOf<HomeSection?>(null)
 
     private var usesButtons by mutableStateOf(false)
 
@@ -72,11 +82,15 @@ class SettingsActivity : ComponentActivity() {
             TellypadTheme {
                 val state by app.home.state.collectAsStateWithLifecycle(SavedState())
                 val home by app.home.home.collectAsStateWithLifecycle()
-                BackHandler(page != Page.MAIN) { page = Page.MAIN }
+                BackHandler(page != Page.MAIN) {
+                    editingSection = null
+                    page = Page.MAIN
+                }
                 when (page) {
                     Page.MAIN -> SettingsScreen(stringResource(R.string.tellypad_settings), items(state, home), left)
                     Page.SERVICES -> SettingsScreen(stringResource(R.string.your_services), services(state, home))
                     Page.BUTTONS -> SettingsScreen(stringResource(R.string.buttons_title), consent(), about = stringResource(R.string.buttons_consent))
+                    Page.LAYOUT -> LayoutPage(state.homeLayout)
                     Page.ABOUT -> AboutScreen(BuildConfig.VERSION_NAME, ::openAppInfo)
                     Page.KEY -> KeyEntry { key ->
                         if (key.isNotEmpty()) app.home.setTmdbKey(key)
@@ -142,11 +156,71 @@ class SettingsActivity : ComponentActivity() {
             ButtonService.visitGoogle(true)
             opening(getString(R.string.google_home)) { app.opener.openGoogleHome() }
         },
+        SettingItem(
+            stringResource(R.string.home_layout),
+            stringResource(R.string.home_layout_about),
+            state.homeLayout.visible.map { sectionName(it) }.joinToString(" · "),
+        ) {
+            lastEditedSection = null
+            go(Page.LAYOUT, 8)
+        },
     ) + listOfNotNull(
         opensInRegion?.let { (install, allowed) ->
             SettingItem(stringResource(R.string.open_in_region), stringResource(R.string.open_in_region_about), onOff(allowed)) {
                 if (allowed) openAppInfo() else askForTellyport.launch(install.permission)
             }
+        },
+    )
+
+    @Composable
+    private fun LayoutPage(layout: HomeLayout) {
+        val start = lastEditedSection?.let { layout.order.indexOf(it).takeIf { i -> i >= 0 } } ?: 0
+        Box(Modifier.fillMaxSize()) {
+            key(editingSection == null, layout.order) {
+                SettingsScreen(
+                    stringResource(R.string.home_layout),
+                    layout.order.map { section ->
+                        val hidden = section in layout.hidden
+                        SettingItem(
+                            sectionName(section),
+                            null,
+                            stringResource(if (hidden) R.string.hidden else R.string.shown),
+                        ) {
+                            lastEditedSection = section
+                            editingSection = section
+                        }
+                    },
+                    start = start,
+                )
+            }
+            editingSection?.let { section ->
+                val index = layout.order.indexOf(section)
+                val hidden = section in layout.hidden
+                fun action(label: String, run: () -> Unit) = MenuItem(label) {
+                    editingSection = null
+                    run()
+                }
+                SideMenu(
+                    sectionName(section),
+                    buildList {
+                        if (index > 0) add(action(stringResource(R.string.move_up)) { app.home.moveHomeSection(section, -1) })
+                        if (index in 0 until layout.order.lastIndex) add(action(stringResource(R.string.move_down)) { app.home.moveHomeSection(section, 1) })
+                        if (section != HomeSection.APPS) {
+                            add(action(stringResource(if (hidden) R.string.show else R.string.hide)) { app.home.setHomeSectionVisible(section, hidden) })
+                        }
+                    },
+                    onDismiss = { editingSection = null },
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun sectionName(section: HomeSection) = stringResource(
+        when (section) {
+            HomeSection.CONTINUE_WATCHING -> R.string.continue_watching
+            HomeSection.DOCK -> R.string.dock
+            HomeSection.APPS -> R.string.apps
         },
     )
 

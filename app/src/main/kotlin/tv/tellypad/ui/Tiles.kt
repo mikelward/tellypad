@@ -36,21 +36,45 @@ val TileCorner = 8.dp
 
 /** An app: its banner, or its icon and name until there is one. */
 @Composable
-fun AppTile(app: TvApp, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, onFocus: () -> Unit = {}, onClick: () -> Unit) {
+fun AppTile(
+    app: TvApp,
+    modifier: Modifier = Modifier,
+    regionName: String? = null,
+    onLongClick: (() -> Unit)? = null,
+    onFocus: () -> Unit = {},
+    onClick: () -> Unit,
+) {
     val loader = LocalAppArt.current
     val art by produceState(loader.cached(app.packageName), app.packageName, loader) { value = loader.load(app.packageName) }
-    Tile(app.label, modifier, TellypadColors.Surface, onLongClick, onFocus, onClick) {
-        val shown = art
-        if (shown?.isBanner == true) {
-            Image(shown.image, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        } else {
-            Column(
-                Modifier.fillMaxSize().padding(horizontal = 4.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                if (shown != null) Image(shown.image, contentDescription = null, Modifier.size(24.dp))
-                TileLabel(app.label, maxLines = if (shown == null) 2 else 1)
+    val description = if (regionName.isNullOrBlank()) app.label else "${app.label}, $regionName"
+    Tile(description, modifier, TellypadColors.Surface, onLongClick, onFocus, onClick) {
+        Box(Modifier.fillMaxSize()) {
+            val shown = art
+            if (shown?.isBanner == true) {
+                Image(shown.image, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            } else {
+                Column(
+                    Modifier.fillMaxSize().padding(horizontal = 4.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    if (shown != null) Image(shown.image, contentDescription = null, Modifier.size(24.dp))
+                    TileLabel(app.label, maxLines = if (shown == null && regionName.isNullOrBlank()) 2 else 1)
+                }
+            }
+            if (!regionName.isNullOrBlank()) {
+                Text(
+                    regionName,
+                    fontSize = TextSize.Badge,
+                    color = TellypadColors.Text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(4.dp)
+                        .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                )
             }
         }
     }

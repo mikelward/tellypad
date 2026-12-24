@@ -42,21 +42,27 @@ data class Watchable(
     val packages: Map<String, String> = emptyMap(),
     /** The names those apps go by on this TV. */
     val names: Map<String, String> = emptyMap(),
+    /** Country codes for apps Tellyport opens in another region, by package name. */
+    val appRegions: Map<String, String> = emptyMap(),
 )
 
 object Titles {
     const val MAX_RESULTS = 10
 
-    /** Where to watch [title], best first: included before renting or buying, one entry per service. */
+    /**
+     * Where to watch [title], best first: included before renting or buying, and without a region
+     * switch before with one, one entry per app.
+     */
     fun options(title: Title, watchable: Watchable): List<WatchOption> = title.details?.offers.orEmpty()
-        .filter { it.country == watchable.home }
         .flatMap { offer ->
             Services.forProvider(offer.provider, offer.country).mapNotNull { service ->
                 val packageName = watchable.packages[service.id] ?: return@mapNotNull null
+                val appCountry = watchable.appRegions[packageName]?.takeIf { it.isNotBlank() } ?: watchable.home
+                if (offer.country != appCountry) return@mapNotNull null
                 WatchOption(watchable.names[packageName] ?: service.name, packageName, offer.country, offer.included)
             }
         }
-        .sortedBy { !it.included }
+        .sortedWith(compareBy<WatchOption>({ !it.included }, { it.country != watchable.home }))
         .distinctBy { it.packageName }
 
     /** Two names for the same thing, give or take capitals, accents and punctuation. */

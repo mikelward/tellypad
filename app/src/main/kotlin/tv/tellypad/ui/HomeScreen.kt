@@ -43,8 +43,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import tv.tellypad.HomeState
 import tv.tellypad.R
+import tv.tellypad.apps.Tellyport
 import tv.tellypad.core.AudioDevice
 import tv.tellypad.core.HomeApps
+import tv.tellypad.core.HomeSection
 import tv.tellypad.core.TvApp
 import tv.tellypad.core.WatchItem
 
@@ -57,6 +59,7 @@ interface HomeActions {
     fun openSearch()
     fun openTvSettings()
     fun openAudio()
+    fun openTellyport() {}
     fun openAppInfo(app: TvApp)
     fun addToDock(app: TvApp)
     fun removeFromDock(app: TvApp)
@@ -71,7 +74,15 @@ private const val COLUMNS = 8
 /** [homePresses] goes up each time Home is pressed while Home is showing: it returns to the top. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun HomeScreen(home: HomeState?, audio: AudioDevice?, time: String, actions: HomeActions, homePresses: Int = 0) {
+fun HomeScreen(
+    home: HomeState?,
+    audio: AudioDevice?,
+    time: String,
+    actions: HomeActions,
+    homePresses: Int = 0,
+    regions: Map<String, Tellyport.Region> = emptyMap(),
+    activeRegion: Tellyport.Region? = null,
+) {
     val scroll = rememberScrollState()
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
     val settings = remember { FocusRequester() }
@@ -82,7 +93,18 @@ fun HomeScreen(home: HomeState?, audio: AudioDevice?, time: String, actions: Hom
 
     // Something is always selected. When what was selected goes (a menu closing, an app moving in
     // or out of the dock or being removed), its app is selected again, or whatever took its place.
-    val all = home?.run { watching.map { it.key } + (apps.dock + apps.others).map { it.packageName } }.orEmpty()
+    val visibleSections = home?.layout?.visible.orEmpty()
+    val showDock = HomeSection.DOCK in visibleSections
+    val gridApps = home?.let { if (showDock) it.apps.others else it.apps.dock + it.apps.others }.orEmpty()
+    val all = home?.let { h ->
+        visibleSections.flatMap { section ->
+            when (section) {
+                HomeSection.CONTINUE_WATCHING -> h.watching.map { it.key }
+                HomeSection.DOCK -> h.apps.dock.map { it.packageName }
+                HomeSection.APPS -> gridApps.map { it.packageName }
+            }
+        }
+    }.orEmpty()
     var selected by remember { mutableStateOf<String?>(null) }
     var selectedPlace by remember { mutableIntStateOf(0) }
     var hasFocus by remember { mutableStateOf(false) }
@@ -118,59 +140,81 @@ fun HomeScreen(home: HomeState?, audio: AudioDevice?, time: String, actions: Hom
                     TopBarButton(R.drawable.ic_mic, stringResource(searchHint(home?.searchesTitles == true)), Modifier.width(380.dp), TellypadColors.TextSecondary, actions::openSearch)
                     Spacer(Modifier.weight(1f))
                     TopBarButton(R.drawable.ic_headset, audio?.name ?: stringResource(R.string.headphones), onClick = actions::openAudio)
+                    if (activeRegion != null) {
+                        TopBarButton(R.drawable.ic_location, activeRegion.name, onClick = actions::openTellyport)
+                    }
                     Text(time, fontSize = TextSize.Display, modifier = Modifier.padding(start = 4.dp))
                 }
                 if (home != null) {
-                    if (home.watching.isNotEmpty()) {
-                        SectionHeading(stringResource(R.string.continue_watching))
-                        Row(
-                            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Overscan.Horizontal),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            home.watching.forEach { item ->
-                                key(item.key) {
-                                    WatchCard(
-                                        item,
-                                        appName = home.apps.name(item.packageName),
-                                        Modifier.focusRequester(requester(item.key)),
-                                        onLongClick = { menuFor = item },
-                                        onFocus = { onSelected(item.key) },
-                                    ) { actions.resume(item) }
+                    visibleSections.forEach { section ->
+                        when (section) {
+                            HomeSection.CONTINUE_WATCHING -> if (home.watching.isNotEmpty()) {
+                                SectionHeading(stringResource(R.string.continue_watching))
+                                Row(
+                                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Overscan.Horizontal),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    home.watching.forEach { item ->
+                                        key(item.key) {
+                                            WatchCard(
+                                                item,
+                                                appName = home.apps.name(item.packageName),
+                                                Modifier.focusRequester(requester(item.key)),
+                                                regionName = regions[item.packageName]?.name,
+                                                onLongClick = { menuFor = item },
+                                                onFocus = { onSelected(item.key) },
+                                            ) { actions.resume(item) }
+                                        }
+                                    }
+                                }
+                            }
+                            HomeSection.DOCK -> if (home.apps.dock.isNotEmpty()) {
+                                Row(
+                                    Modifier
+                                        .padding(top = 16.dp)
+                                        .padding(horizontal = Overscan.Horizontal - 12.dp)
+                                        .fillMaxWidth()
+                                        .background(TellypadColors.Surface.copy(alpha = 0.7f), RoundedCornerShape(16.dp))
+                                        .padding(12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(TileGap),
+                                ) {
+                                    home.apps.dock.forEach { app ->
+                                        key(app.packageName) {
+                                            AppTile(
+                                                app,
+                                                DockTile.focusRequester(requester(app.packageName)),
+                                                regionName = regions[app.packageName]?.name,
+                                                onLongClick = { menuFor = app },
+                                                onFocus = { onSelected(app.packageName) },
+                                            ) { actions.open(app) }
+                                        }
+                                    }
+                                }
+                            }
+                            HomeSection.APPS -> {
+                                SectionHeading(stringResource(R.string.apps))
+                                FlowRow(
+                                    Modifier.padding(horizontal = Overscan.Horizontal),
+                                    horizontalArrangement = Arrangement.spacedBy(TileGap),
+                                    verticalArrangement = Arrangement.spacedBy(TileGap),
+                                    maxItemsInEachRow = COLUMNS,
+                                ) {
+                                    gridApps.forEach { app ->
+                                        key(app.packageName) {
+                                            AppTile(
+                                                app,
+                                                GridTile.focusRequester(requester(app.packageName)),
+                                                regionName = regions[app.packageName]?.name,
+                                                onLongClick = { menuFor = app },
+                                                onFocus = { onSelected(app.packageName) },
+                                            ) { actions.open(app) }
+                                        }
+                                    }
+                                    SettingTile(stringResource(R.string.tellypad_settings), GridTile.focusRequester(settings), onClick = actions::openSettings)
+                                    SettingTile(stringResource(R.string.tv_settings), GridTile, onClick = actions::openTvSettings)
                                 }
                             }
                         }
-                    }
-                    if (home.apps.dock.isNotEmpty()) {
-                        Row(
-                            Modifier
-                                .padding(top = 16.dp)
-                                .padding(horizontal = Overscan.Horizontal - 12.dp)
-                                .fillMaxWidth()
-                                .background(TellypadColors.Surface.copy(alpha = 0.7f), RoundedCornerShape(16.dp))
-                                .padding(12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(TileGap),
-                        ) {
-                            home.apps.dock.forEach { app ->
-                                key(app.packageName) {
-                                    AppTile(app, DockTile.focusRequester(requester(app.packageName)), onLongClick = { menuFor = app }, onFocus = { onSelected(app.packageName) }) { actions.open(app) }
-                                }
-                            }
-                        }
-                    }
-                    SectionHeading(stringResource(R.string.apps))
-                    FlowRow(
-                        Modifier.padding(horizontal = Overscan.Horizontal),
-                        horizontalArrangement = Arrangement.spacedBy(TileGap),
-                        verticalArrangement = Arrangement.spacedBy(TileGap),
-                        maxItemsInEachRow = COLUMNS,
-                    ) {
-                        home.apps.others.forEach { app ->
-                            key(app.packageName) {
-                                AppTile(app, GridTile.focusRequester(requester(app.packageName)), onLongClick = { menuFor = app }, onFocus = { onSelected(app.packageName) }) { actions.open(app) }
-                            }
-                        }
-                        SettingTile(stringResource(R.string.tellypad_settings), GridTile.focusRequester(settings), onClick = actions::openSettings)
-                        SettingTile(stringResource(R.string.tv_settings), GridTile, onClick = actions::openTvSettings)
                     }
                 }
             }

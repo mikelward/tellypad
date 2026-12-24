@@ -40,11 +40,12 @@ class Opener(
     }
 
     /**
-     * Goes back to [item] where its app gave a way to, or else just opens the app. So does an app
-     * with a region: Tellyport can't be given a link yet.
+     * Goes back to [item] where its app gave a way to, or else just opens the app. Apps with a
+     * region go through Tellyport with the link so it switches region first.
      */
     suspend fun resume(item: WatchItem): Boolean {
-        if (tellyport.intentFor(item.packageName) != null) return openApp(item.packageName)
+        val inRegion = tellyport.intentFor(item.packageName, item.link)
+        if (inRegion != null) return start(inRegion, "something part-watched in its region")
         val link = item.link?.let { linkIntent(it, item.packageName) }
         return (link != null && start(link, "something part-watched")) || openApp(item.packageName)
     }
@@ -55,10 +56,19 @@ class Opener(
     /** Opens [setting]'s page, or the TV's settings if it won't open. */
     suspend fun open(setting: TvSetting): Boolean = openFirst(setting.intents(context) + TvSetting.TV.intents(context), "a setting")
 
-    /** Searches for [query] in an app, or opens the app if it won't take one or has a region. */
+    /** Searches for [query] in an app, or opens the app if it won't take one. */
     suspend fun searchIn(packageName: String, query: String): Boolean {
-        if (tellyport.intentFor(packageName) != null) return openApp(packageName)
-        return openFirst(SearchIn(context).intents(packageName, query), "a search") || openApp(packageName)
+        val intents = SearchIn(context).intents(packageName, query)
+        val linkUri = intents.firstOrNull()?.toUri(Intent.URI_INTENT_SCHEME)
+        val inRegion = tellyport.intentFor(packageName, linkUri)
+        if (inRegion != null) return start(inRegion, "a search in its region")
+        return openFirst(intents, "a search") || openApp(packageName)
+    }
+
+    /** Opens Tellyport itself (for example from the top-bar active region badge). */
+    suspend fun openTellyport(): Boolean {
+        val pkg = withContext(dispatcher) { tellyport.installed()?.packageName } ?: return false
+        return openHere(pkg)
     }
 
     /** The home screen the TV came with. */

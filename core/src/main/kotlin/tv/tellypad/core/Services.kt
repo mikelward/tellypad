@@ -1,8 +1,8 @@
 package tv.tellypad.core
 
 /**
- * A streaming service: its Android TV apps (package names checked against Google Play in
- * mikelward/tellyport's presets, where it lists them), and what TMDB calls it.
+ * A streaming service: its Android TV apps (package names checked against Google Play and
+ * mikelward/tellyport's presets), and what TMDB calls it.
  */
 data class Service(
     val id: String,
@@ -27,14 +27,32 @@ object Services {
         Service("hbomax", "HBO Max", listOf("com.wbd.stream"), listOf("hbo max", "max")),
         Service("itvx", "ITVX", listOf("air.ITVMobilePlayer"), listOf("itvx", "itvx premium")),
         Service("channel4", "Channel 4", listOf("com.channel4.ondemand"), listOf("channel 4", "channel 4 plus")),
+        Service("channel5", "5", listOf("com.channel5.my5", "com.mobileiq.demand5"), listOf("my5", "channel 5", "5")),
+        Service("u", "U", listOf("uk.co.uktv.dave"), listOf("u", "uktv play")),
+        Service("stv", "STV Player", listOf("tv.stv.android.player")),
+        Service("skygo", "Sky Go", listOf("com.bskyb.skygo")),
         Service("paramount-us", "Paramount+ (US)", listOf("com.cbs.ott", "com.cbs.app"), listOf("paramount plus", "paramount+", "paramount plus essential", "paramount plus premium"), { it == "US" }),
         Service("paramount-intl", "Paramount+", listOf("com.cbs.ca"), listOf("paramount plus", "paramount+", "paramount plus premium"), { it != "US" }),
         Service("now", "NOW", listOf("com.bskyb.nowtv.beta"), listOf("now tv", "now tv cinema", "now")),
+        Service("mubi", "MUBI", listOf("com.mubi")),
+        Service("bfi", "BFI Player", listOf("com.bfi.android")),
+        Service("rakuten", "Rakuten TV", listOf("tv.wuaki.apptv", "tv.wuaki")),
+        Service("crunchyroll", "Crunchyroll", listOf("com.crunchyroll.crunchyroid")),
         Service("iview", "ABC iview", listOf("au.net.abc.iview")),
+        Service("sbs", "SBS On Demand", listOf("com.sbs.ondemand.tv", "com.sbs.ondemand.android")),
+        Service("7plus", "7plus", listOf("com.swm.live")),
+        Service("9now", "9Now", listOf("au.com.ninenow.ctv", "au.com.mi9.jumpin.app")),
+        Service("tenplay", "10", listOf("au.com.tenplay"), listOf("10 play", "10", "network 10")),
         Service("stan", "Stan", listOf("au.com.stan.and")),
         Service("binge", "Binge", listOf("au.com.streamotion.ares.tv", "au.com.streamotion.ares")),
+        Service("foxtel", "Foxtel Now", listOf("au.com.foxtel.atv", "au.com.foxtel.Go"), listOf("foxtel now", "foxtel")),
         Service("peacock", "Peacock", listOf("com.peacocktv.peacockandroid"), listOf("peacock", "peacock premium", "peacock premium plus")),
         Service("discovery", "discovery+", listOf("com.discovery.dplay"), listOf("discovery+", "discovery +", "discovery plus")),
+        Service("fandango", "Fandango at Home", listOf("air.com.vudu.air.DownloaderTablet"), listOf("fandango at home", "vudu")),
+        Service("philo", "Philo", listOf("com.philo.philo.google")),
+        Service("fubo", "fuboTV", listOf("com.fubo.firetv.screen", "tv.fubo.mobile"), listOf("fubotv", "fubo")),
+        Service("amcplus", "AMC+", listOf("com.amcplus.amcandroidtv", "com.amcplus.amcfullepisodes"), listOf("amc+", "amc plus")),
+        Service("pbs", "PBS", listOf("com.pbs.video")),
         Service("tubi", "Tubi", listOf("com.tubitv"), listOf("tubi", "tubi tv")),
         Service("plutotv", "Pluto TV", listOf("tv.pluto.android")),
         Service("plex", "Plex", listOf("com.plexapp.android"), emptyList()),

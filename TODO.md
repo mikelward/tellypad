@@ -8,11 +8,10 @@
 - [x] Continue watching, including what was playing in apps that don't share it.
 - [x] Search: apps and settings, by typing and by voice, and "Search in".
 - [x] Film and show search.
-- [ ] Regions through Tellyport.
+- [x] Regions through Tellyport.
   - [x] Open apps with a region through Tellyport.
-  - [ ] Show each app's region and the current one, and find films and shows in every region.
-        Tellyport has to say which they are first.
-  - [ ] Open a particular film or show in its region. Tellyport has to take a link first.
+  - [x] Show each app's region and the current one, and find films and shows in every region.
+  - [x] Open a particular film or show in its region.
 - [x] The Home and mic buttons, and Tellypad's settings.
 
 ## Decisions needing review
@@ -51,7 +50,7 @@ These are wanted, but come later.
 
 ## Home
 
-- [ ] Reorder or hide sections in Tellypad's settings, such as putting the dock first.
+- [x] Reorder or hide sections in Tellypad's settings, such as putting the dock first.
 
 ## Profiles
 
@@ -90,7 +89,7 @@ These are wanted, but come later.
 Ways to find more films and shows, and to open them directly. Check each one's terms, cost and
 what it would send off the TV before using it.
 
-- [ ] Add services TMDB already lists but Tellypad doesn't know: 5, U (UKTV Play), STV Player,
+- [x] Add services TMDB already lists but Tellypad doesn't know: 5, U (UKTV Play), STV Player,
       Sky Go, MUBI, BFI Player, Rakuten TV and Crunchyroll in the UK; 7plus, 9Now, 10, SBS On
       Demand and Foxtel Now in Australia; Fandango at Home, Philo, fuboTV, AMC+ and PBS in the
       US. Check each app's package name first.

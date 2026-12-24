@@ -41,7 +41,12 @@ data class SavedState(
     /** Whether the Home and mic buttons open Tellypad, once the user also allows it in Android's settings. */
     val homeButton: Boolean = false,
     val micButton: Boolean = false,
+    /** Order of sections on Home; defaults to Continue watching, Dock, Apps. */
+    val homeOrder: List<tv.tellypad.core.HomeSection> = tv.tellypad.core.HomeSection.entries,
+    /** Sections the user chose to hide on Home (Apps can never be hidden). */
+    val hiddenSections: Set<tv.tellypad.core.HomeSection> = emptySet(),
 ) {
+    val homeLayout: tv.tellypad.core.HomeLayout get() = tv.tellypad.core.HomeLayout(homeOrder, hiddenSections)
     /** The user's key, or the one this build came with, if either exists. */
     val usableKey: String? get() = tmdbKey ?: BuildConfig.TMDB_API_KEY.ifEmpty { null }
     val canSearchTitles: Boolean get() = searchesTitles && usableKey != null

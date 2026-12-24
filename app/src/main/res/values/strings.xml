@@ -83,4 +83,14 @@
     <string name="app_info">App info</string>
     <string name="dock_full">The dock is full. Remove an app first.</string>
     <string name="could_not_open">Couldn\'t open %1$s</string>
+    <string name="tellyport" translatable="false">Tellyport</string>
+    <string name="home_layout">Home sections</string>
+    <string name="home_layout_about">Choose which sections show on Home and in what order.</string>
+    <string name="dock">Dock</string>
+    <string name="shown">Shown</string>
+    <string name="hidden">Hidden</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="show">Show</string>
+    <string name="hide">Hide</string>
 </resources>
