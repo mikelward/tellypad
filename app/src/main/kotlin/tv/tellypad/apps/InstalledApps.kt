@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.TvApp
+import tv.tellypad.core.disambiguateApps
 
 /** The apps installed on the TV, kept current as they come and go. */
 class InstalledApps(private val context: Context, private val dispatcher: CoroutineDispatcher = Dispatchers.IO) {
@@ -51,10 +52,12 @@ class InstalledApps(private val context: Context, private val dispatcher: Corout
         val phone = query(Intent.CATEGORY_LAUNCHER)
             .filter { it.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM == 0 }
         val packageManager = context.packageManager
-        val apps = (tv + phone)
-            .distinctBy { it.activityInfo.packageName }
-            .filter { it.activityInfo.packageName != context.packageName }
-            .map { TvApp(it.activityInfo.packageName, it.loadLabel(packageManager).toString().trim()) }
+        val apps = disambiguateApps(
+            (tv + phone)
+                .distinctBy { it.activityInfo.packageName }
+                .filter { it.activityInfo.packageName != context.packageName }
+                .map { TvApp(it.activityInfo.packageName, it.loadLabel(packageManager).toString().trim()) },
+        )
         TellypadLog.event("apps: %s installed", safe(apps.size))
         return apps
     }

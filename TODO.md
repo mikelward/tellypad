@@ -51,6 +51,9 @@ These are wanted, but come later.
 ## Home
 
 - [x] Reorder or hide sections in Tellypad's settings, such as putting the dock first.
+- [x] Disambiguate same-named regional apps (such as two Paramount+ apps) on Home, in Search,
+      and in Your services, matching Tellyport and Type Launcher.
+- [ ] Fix long-pressing the mic button opening settings instead of listening for voice search.
 
 ## Profiles
 
@@ -81,6 +84,8 @@ These are wanted, but come later.
       own OMDb key. First check that OMDb's terms allow it. IMDb's own free data is for
       personal, non-commercial use and can't be republished, so Tellypad can't ship with it.
 - [x] Show TMDB's logo with its credit, which its terms ask for.
+- [ ] Add a phone / QR code entry flow for typing or pasting a TMDB API key (and long settings
+      values) without using the TV remote.
 - [ ] Show YouTube videos in the results, instead of only searching inside YouTube. Look at the
       YouTube Data API and its limits.
 
@@ -116,6 +121,7 @@ what it would send off the TV before using it.
 
 - [x] Let one app open in two regions, such as Netflix in the UK and the US. Tellyport exposes
       each profile ID and Tellypad offers every mapped region in Home Hold OK and Search.
+- [ ] Offer setting or changing an app's Tellyport profile from the Hold OK menu on Home.
 - [ ] Show the progress of a region switch, with Cancel, in Tellypad instead of Tellyport's
       screen. Tellyport would have to report each step, and still be able to open the app from
       the background.
