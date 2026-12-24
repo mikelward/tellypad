@@ -5,7 +5,7 @@
 ## First version
 
 - [x] Home: the dock, apps by use, the audio device and the time.
-- [ ] Continue watching, including what was playing in apps that don't share it.
+- [x] Continue watching, including what was playing in apps that don't share it.
 - [ ] Search: apps and settings, by typing and by voice, and "Search in".
 - [ ] Film and show search.
 - [ ] Regions through Tellyport.
@@ -21,6 +21,10 @@ Made while building without asking (maintainer, 2026-12-24: "on autopilot").
   TV, which only a TV can test.
 - **Checks on pull requests** use GitHub's ordinary trigger and post no `lanes` status, unlike
   the sibling apps. `docs/RELEASES.md` lists the settings that would match them.
+- **Pictures in Continue watching** are fetched from the address each app gives, as Google's
+  home screen does, so that app's servers see the TV's internet address.
+- **Continue watching** updates when Home comes up, not while you're looking at it. If the TV
+  takes over 0.3 seconds to answer, the change shows the next time.
 - **Banners.** Tiles show each app's own banner, so they won't match the mocks' plain tiles.
 
 These are wanted, but come later.

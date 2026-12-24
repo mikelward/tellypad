@@ -1,0 +1,146 @@
+package tv.tellypad
+
+import android.media.MediaMetadata
+import android.media.session.PlaybackState
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import tv.tellypad.apps.Playing
+import tv.tellypad.core.WatchItem
+
+@RunWith(RobolectricTestRunner::class)
+class PlayingTest {
+    private var clock = 1L
+    private val reported = mutableListOf<WatchItem>()
+    private val playing = Playing("app", { clock }, { clock }) { reported += it }
+
+    private fun media(title: String?, duration: Long = 6_000_000) = MediaMetadata.Builder()
+        .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+        .putLong(MediaMetadata.METADATA_KEY_DURATION, duration)
+        .build()
+
+    private fun state(state: Int, position: Long) =
+        PlaybackState.Builder().setState(state, position, 1f, clock).build()
+
+    @Test
+    fun `stopping keeps how far it got, not the zero the player reports`() {
+        playing.metadata(media("A Film"))
+        playing.state(state(PlaybackState.STATE_PLAYING, 1000))
+        clock = 600_001
+        playing.state(state(PlaybackState.STATE_STOPPED, 0))
+        assertEquals(WatchItem("app", "A Film", 601_000, 6_000_000, 600_001), reported.last())
+        val count = reported.size
+        playing.ended()
+        assertEquals(count, reported.size)
+    }
+
+    @Test
+    fun `a player that goes without stopping still counts how far it got`() {
+        playing.metadata(media("A Film"))
+        playing.state(state(PlaybackState.STATE_PLAYING, 0))
+        clock = 300_001
+        playing.ended()
+        assertEquals(300_000L, reported.last().positionMillis)
+    }
+
+    @Test
+    fun `a paused film doesn't move on`() {
+        playing.metadata(media("A Film"))
+        playing.state(state(PlaybackState.STATE_PAUSED, 1000))
+        clock = 600_000
+        playing.ended()
+        assertEquals(1000L, reported.last().positionMillis)
+    }
+
+    @Test
+    fun `sitting paused isn't watching, however often the player says so`() {
+        playing.metadata(media("A Film"))
+        playing.state(state(PlaybackState.STATE_PLAYING, 0))
+        clock = 60_001
+        playing.state(state(PlaybackState.STATE_PAUSED, 60_000))
+        clock = 600_001
+        playing.state(state(PlaybackState.STATE_PAUSED, 60_000))
+        playing.ended()
+        assertEquals(60_001L, reported.last().at)
+    }
+
+    @Test
+    fun `something found already paused counts from when it was paused`() {
+        val paused = state(PlaybackState.STATE_PAUSED, 1000)
+        clock = 600_001
+        playing.metadata(media("A Film"))
+        playing.state(paused)
+        assertEquals(1L, reported.last().at)
+    }
+
+    @Test
+    fun `a player that doesn't say when it was asked counts only what it says`() {
+        clock = 5_000_000
+        playing.metadata(media("A Film"))
+        playing.state(PlaybackState.Builder().setState(PlaybackState.STATE_PLAYING, 1000, 1f, 0).build())
+        assertEquals(1000L, reported.last().positionMillis)
+    }
+
+    @Test
+    fun `playback that starts before its title arrives still counts`() {
+        playing.state(state(PlaybackState.STATE_PLAYING, 1000))
+        playing.metadata(media("A Film"))
+        assertEquals("A Film" to 1000L, reported.last().run { title to positionMillis })
+    }
+
+    @Test
+    fun `the next episode starts afresh`() {
+        playing.metadata(media("One"))
+        playing.state(state(PlaybackState.STATE_PLAYING, 0))
+        clock = 60_001
+        playing.metadata(media("Two"))
+        assertEquals("One" to 60_000L, reported.last().run { title to positionMillis })
+        playing.state(state(PlaybackState.STATE_PLAYING, 5))
+        assertEquals("Two" to 5L, reported.last().run { title to positionMillis })
+    }
+
+    @Test
+    fun `the next episode counts when it starts before its title arrives`() {
+        playing.metadata(media("One"))
+        playing.state(state(PlaybackState.STATE_PLAYING, 0))
+        clock = 60_001
+        playing.state(state(PlaybackState.STATE_PLAYING, 0))
+        clock = 60_101
+        reported.clear()
+        playing.metadata(media("Two"))
+        assertEquals(listOf("One" to 60_000L, "Two" to 100L), reported.map { it.title to it.positionMillis })
+        clock = 90_001
+        playing.ended()
+        assertEquals("Two" to 30_000L, reported.last().run { title to positionMillis })
+    }
+
+    @Test
+    fun `pausing just before the next episode isn't taken for its start`() {
+        playing.metadata(media("One"))
+        playing.state(state(PlaybackState.STATE_PLAYING, 0))
+        clock = 60_001
+        playing.state(state(PlaybackState.STATE_PAUSED, 59_900))
+        playing.metadata(media("Two"))
+        assertEquals("One" to 59_900L, reported.last().run { title to positionMillis })
+    }
+
+    @Test
+    fun `skipping back isn't taken for the next episode`() {
+        playing.metadata(media("One"))
+        playing.state(state(PlaybackState.STATE_PLAYING, 50_000))
+        clock = 10_001
+        playing.state(state(PlaybackState.STATE_PLAYING, 0))
+        clock = 60_001
+        playing.metadata(media("Two"))
+        assertEquals("One" to 50_000L, reported.last().run { title to positionMillis })
+    }
+
+    @Test
+    fun `nothing without a title is reported`() {
+        playing.metadata(media(null))
+        playing.state(state(PlaybackState.STATE_PLAYING, 5))
+        playing.metadata(null)
+        assertEquals(emptyList<WatchItem>(), reported)
+    }
+}

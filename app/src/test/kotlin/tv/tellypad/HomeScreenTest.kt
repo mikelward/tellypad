@@ -26,6 +26,9 @@ import tv.tellypad.core.AudioDevice
 import tv.tellypad.core.Home
 import tv.tellypad.core.HomeApps
 import tv.tellypad.core.TvApp
+import tv.tellypad.core.WatchItem
+import tv.tellypad.data.ArtLoader
+import tv.tellypad.data.LocalArt
 import tv.tellypad.ui.AppArt
 import tv.tellypad.ui.AppArtLoader
 import tv.tellypad.ui.HomeActions
@@ -41,11 +44,15 @@ class HomeScreenTest {
     private val dockNames = listOf("YouTube", "Netflix", "BBC iPlayer", "Prime Video", "Disney+", "Apple TV", "Hulu")
     private val otherNames = listOf("Plex", "Spotify", "HBO Max", "ITVX", "Channel 4", "ABC iview", "Paramount+", "Paramount+ (US)", "9Now", "Twitch", "VLC", "Tellyport")
     private var home by mutableStateOf<HomeApps?>(HomeApps(dockNames.map { TvApp(it, it) }, otherNames.map { TvApp(it, it) }))
+    private var watching by mutableStateOf(emptyList<WatchItem>())
     private var homePresses by mutableIntStateOf(0)
     private val did = mutableListOf<String>()
 
     private val actions = object : HomeActions {
         override fun open(app: TvApp) { did += "open ${app.label}" }
+        override fun resume(item: WatchItem) { did += "resume ${item.title}" }
+        override fun hide(item: WatchItem) { watching = watching - item }
+        override fun openSettings() { did += "settings" }
         override fun openTvSettings() { did += "TV settings" }
         override fun openAudio() { did += "audio" }
         override fun openAppInfo(app: TvApp) { did += "info ${app.label}" }
@@ -70,10 +77,26 @@ class HomeScreenTest {
         }
     }
 
+    private val pictures = object : ArtLoader(ApplicationProvider.getApplicationContext()) {
+        override suspend fun load(address: String) =
+            createBitmap(320, 180).apply { eraseColor(Color.HSVToColor(floatArrayOf(address.toFloat(), 0.6f, 0.6f))) }.asImageBitmap()
+    }
+
+    private val partWatched = listOf(
+        WatchItem("Apple TV", "An Office of Spies", 27, 45, 9, art = "220").minutes(),
+        WatchItem("Hulu", "The Kitchen", 21, 30, 8, art = "20").minutes(),
+        WatchItem("BBC iPlayer", "The Long Way Round the Whole Planet", 21, 94, 7, art = "180").minutes(),
+        WatchItem("VLC", "Home Movie", 5, 11, 6).minutes(),
+        WatchItem("ABC iview", "Cartoon Dogs", at = 5, isNew = true, art = "120"),
+        WatchItem("Plex", "One More", 5, 60, 4, art = "60").minutes(),
+    )
+
+    private fun WatchItem.minutes() = copy(positionMillis = positionMillis * 60_000, durationMillis = durationMillis * 60_000)
+
     private fun show(audio: AudioDevice? = null) {
         compose.setContent {
             TellypadTheme {
-                CompositionLocalProvider(LocalAppArt provides art) { HomeScreen(home, audio, "20:14", actions, homePresses) }
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) { HomeScreen(home?.let { HomeState(watching, it) }, audio, "20:14", actions, homePresses) }
             }
         }
         compose.waitForIdle()
@@ -83,6 +106,7 @@ class HomeScreenTest {
 
     @Test
     fun screenshot() {
+        watching = partWatched
         show(AudioDevice(AudioDevice.Kind.BLUETOOTH, "WH-1000XM5"))
         compose.captureNow("home")
     }
@@ -112,9 +136,11 @@ class HomeScreenTest {
         assertSelected("9Now")
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 4)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_UP, 3)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertEquals(listOf("TV settings", "audio"), did)
+        assertEquals(listOf("settings", "TV settings", "audio"), did)
     }
 
     @Test
@@ -186,7 +212,31 @@ class HomeScreenTest {
     fun `something is selected even with no apps`() {
         home = HomeApps(emptyList(), emptyList())
         show()
-        assertSelected("TV settings")
+        assertSelected("Tellypad settings")
+    }
+
+    @Test
+    fun `Continue watching comes first, and OK goes back to it`() {
+        watching = partWatched
+        show()
+        assertSelected("An Office of Spies, Apple TV · 18 min left")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("resume An Office of Spies"), did)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 4)
+        assertSelected("Cartoon Dogs, ABC iview · New")
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.onNodeWithContentDescription("One More, Plex · 55 min left").assertIsDisplayed()
+    }
+
+    @Test
+    fun `removing from Continue watching selects what took its place`() {
+        watching = partWatched
+        show()
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Remove").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertSelected("The Long Way Round the Whole Planet, BBC iPlayer · 1 hr 13 min left")
     }
 
     @Test

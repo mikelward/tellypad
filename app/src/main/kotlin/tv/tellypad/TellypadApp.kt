@@ -10,15 +10,22 @@ import com.mikelward.androidlog.safe
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import tv.tellypad.apps.InstalledApps
 import tv.tellypad.apps.Opener
+import tv.tellypad.apps.PlaybackListener
+import tv.tellypad.apps.SharedWatching
 import tv.tellypad.apps.audioDevice
 import tv.tellypad.core.AudioDevice
 import tv.tellypad.core.TellypadLog
+import tv.tellypad.data.ArtLoader
 import tv.tellypad.data.createSavedState
 import tv.tellypad.ui.AppArtLoader
 
@@ -31,9 +38,17 @@ open class TellypadApp : Application() {
 
     val opener by lazy { Opener(this) }
     open val appArt by lazy { AppArtLoader(this) }
+    open val art by lazy { ArtLoader(this) }
+    val sharedWatching by lazy { SharedWatching(this) }
     private val installedApps by lazy { InstalledApps(this) }
     open val home: HomeModel by lazy {
-        HomeModel(createSavedState(this, appScope), installedApps.apps.onEach { appArt.clear() }, appScope)
+        HomeModel(
+            createSavedState(this, appScope),
+            installedApps.apps.onEach { appArt.clear() },
+            appScope,
+            sharedWatching = { withContext(Dispatchers.IO) { sharedWatching.load() } },
+            mayRememberPlaying = { PlaybackListener.isAllowed(this) },
+        )
     }
 
     /** What sound is coming out of, or null for the TV's own speakers. */
@@ -70,6 +85,12 @@ open class TellypadApp : Application() {
                 TellypadLog.failure(e, "app: process exit collection failed")
             }
         }.start()
+    }
+
+    /** Only tests end an app this way: wait for its work to stop, so none runs into the next one. */
+    override fun onTerminate() {
+        super.onTerminate()
+        runBlocking { appScope.coroutineContext.job.cancelAndJoin() }
     }
 
     companion object {

@@ -2,6 +2,7 @@ package tv.tellypad
 
 import androidx.datastore.core.DataStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -9,6 +10,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -16,6 +18,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import tv.tellypad.core.TvApp
+import tv.tellypad.core.WatchItem
 import tv.tellypad.data.SavedState
 import tv.tellypad.data.SavedStateSerializer
 import java.io.ByteArrayInputStream
@@ -41,8 +44,13 @@ class HomeModelTest {
     private val memory = Memory()
     private val installed = MutableSharedFlow<List<TvApp>>(replay = 1)
 
+    private var shared: List<WatchItem>? = emptyList()
+    private var mayRemember = true
+    private var slow = 0L
+    private val film = WatchItem("vlc", "A Film", 1_200_000, 6_000_000, at = 5)
+
     private fun TestScope.model(): HomeModel {
-        val model = HomeModel(memory, installed, backgroundScope, now = { 1000 })
+        val model = HomeModel(memory, installed, backgroundScope, { shared.also { delay(slow) } }, { mayRemember }, now = { 1000 })
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.home.collect {} }
         model.shown()
         runCurrent()
@@ -53,10 +61,10 @@ class HomeModelTest {
     fun `the last known apps show before Android lists them`() = runTest {
         memory.state.value = SavedState(apps = listOf(vlc))
         val model = model()
-        assertEquals(listOf(vlc), model.home.value?.others)
+        assertEquals(listOf(vlc), model.home.value?.apps?.others)
         installed.emit(listOf(vlc, zed))
         runCurrent()
-        assertEquals(listOf(vlc, zed), model.home.value?.others)
+        assertEquals(listOf(vlc, zed), model.home.value?.apps?.others)
         assertEquals(listOf(vlc, zed), memory.state.value.apps)
     }
 
@@ -66,10 +74,10 @@ class HomeModelTest {
         val model = model()
         model.opened("zed")
         runCurrent()
-        assertEquals(listOf(vlc, zed), model.home.value?.others)
+        assertEquals(listOf(vlc, zed), model.home.value?.apps?.others)
         model.shown()
         runCurrent()
-        assertEquals(listOf(zed, vlc), model.home.value?.others)
+        assertEquals(listOf(zed, vlc), model.home.value?.apps?.others)
     }
 
     @Test
@@ -78,12 +86,12 @@ class HomeModelTest {
         val model = model()
         assertTrue(model.addToDock("vlc"))
         runCurrent()
-        assertEquals(listOf(netflix, vlc), model.home.value?.dock)
+        assertEquals(listOf(netflix, vlc), model.home.value?.apps?.dock)
         model.moveInDock("vlc", -1)
         runCurrent()
         model.removeFromDock("com.netflix.ninja")
         runCurrent()
-        assertEquals(listOf(vlc), model.home.value?.dock)
+        assertEquals(listOf(vlc), model.home.value?.apps?.dock)
     }
 
     @Test
@@ -102,14 +110,148 @@ class HomeModelTest {
         model.opened("vlc")
         assertTrue(model.addToDock("vlc"))
         runCurrent()
-        assertEquals(listOf(vlc), model.home.value?.others)
+        assertEquals(listOf(vlc), model.home.value?.apps?.others)
+    }
+
+    @Test
+    fun `what apps share is shown, saved, and kept when the TV won't say`() = runTest {
+        installed.emit(listOf(vlc))
+        shared = listOf(film)
+        val model = model()
+        assertEquals(listOf(film), model.home.value?.watching)
+        assertEquals(listOf(film), memory.state.value.shared)
+        shared = null
+        model.shown()
+        runCurrent()
+        assertEquals(listOf(film), model.home.value?.watching)
+    }
+
+    @Test
+    fun `a slow answer waits for next time, rather than moving what's there`() = runTest {
+        installed.emit(listOf(vlc))
+        memory.state.value = SavedState(shared = listOf(film))
+        shared = listOf(film.copy(title = "Another", at = 9), film)
+        slow = 2000
+        val model = model()
+        advanceTimeBy(400)
+        assertEquals(listOf(film), model.home.value?.watching)
+        advanceTimeBy(2000)
+        assertEquals(listOf(film), model.home.value?.watching)
+        assertEquals(shared, memory.state.value.shared)
+        slow = 0
+        model.shown()
+        runCurrent()
+        assertEquals(shared, model.home.value?.watching)
+    }
+
+    @Test
+    fun `taking notification access away forgets what was seen, even if the TV won't say what's shared`() = runTest {
+        installed.emit(listOf(vlc))
+        memory.state.value = SavedState(seen = listOf(film))
+        shared = null
+        mayRemember = false
+        model()
+        assertEquals(emptyList<WatchItem>(), memory.state.value.seen)
+    }
+
+    @Test
+    fun `something seen playing shows once Home comes back, until notification access goes`() = runTest {
+        installed.emit(listOf(vlc))
+        val model = model()
+        model.sawPlaying(film)
+        runCurrent()
+        assertEquals(emptyList<WatchItem>(), model.home.value?.watching)
+        model.shown()
+        runCurrent()
+        assertEquals(listOf(film), model.home.value?.watching)
+        mayRemember = false
+        model.shown()
+        runCurrent()
+        assertEquals(emptyList<WatchItem>(), model.home.value?.watching)
+        assertEquals(emptyList<WatchItem>(), memory.state.value.seen)
+    }
+
+    @Test
+    fun `removing something hides it at once`() = runTest {
+        installed.emit(listOf(vlc))
+        shared = listOf(film)
+        val model = model()
+        model.hide(film)
+        runCurrent()
+        assertEquals(emptyList<WatchItem>(), model.home.value?.watching)
     }
 
     @Test
     fun `failing storage still shows the apps`() = runTest {
         memory.unreadable = true
         installed.emit(listOf(vlc))
-        assertEquals(listOf(vlc), model().home.value?.others)
+        assertEquals(listOf(vlc), model().home.value?.apps?.others)
+    }
+
+    @Test
+    fun `something removed stays gone when a later report of it was already saved`() = runTest {
+        installed.emit(listOf(vlc))
+        shared = listOf(film)
+        val model = model()
+        shared = listOf(film.copy(at = film.at + 1))
+        model.hide(film)
+        runCurrent()
+        model.shown()
+        runCurrent()
+        assertEquals(emptyList<WatchItem>(), model.home.value?.watching)
+        // Watched again since.
+        shared = listOf(film.copy(at = 2000))
+        model.shown()
+        runCurrent()
+        assertEquals(shared, model.home.value?.watching)
+    }
+
+    @Test
+    fun `removing a second thing doesn't bring back the first, which the TV has since dropped`() = runTest {
+        installed.emit(listOf(vlc))
+        val other = film.copy(title = "Another", at = 4)
+        memory.state.value = SavedState(shared = listOf(film, other))
+        shared = listOf(other)
+        slow = 2000
+        val model = model()
+        advanceTimeBy(2500)
+        model.hide(film)
+        runCurrent()
+        model.hide(other)
+        runCurrent()
+        assertEquals(emptyList<WatchItem>(), model.home.value?.watching)
+    }
+
+    @Test
+    fun `a last report after notification access goes isn't kept`() = runTest {
+        val model = model()
+        mayRemember = false
+        model.sawPlaying(film)
+        runCurrent()
+        assertEquals(emptyList<WatchItem>(), memory.state.value.seen)
+    }
+
+    @Test
+    fun `an earlier visit's slow answer doesn't replace a newer one`() = runTest {
+        installed.emit(listOf(vlc))
+        shared = listOf(film)
+        slow = 2000
+        val model = model()
+        val newer = listOf(film.copy(title = "Another", at = 9))
+        shared = newer
+        slow = 0
+        model.shown()
+        advanceTimeBy(3000)
+        assertEquals(newer, memory.state.value.shared)
+    }
+
+    @Test
+    fun `finishing something counts even while its last report is being saved`() = runTest {
+        val model = model()
+        model.sawPlaying(film)
+        model.sawPlaying(film.copy(positionMillis = film.durationMillis, at = 6))
+        runCurrent()
+        assertEquals(emptyList<WatchItem>(), memory.state.value.seen)
     }
 
     @Test

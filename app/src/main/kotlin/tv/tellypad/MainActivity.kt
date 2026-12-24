@@ -21,6 +21,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import tv.tellypad.core.TvApp
+import tv.tellypad.core.WatchItem
+import tv.tellypad.data.LocalArt
 import tv.tellypad.ui.HomeActions
 import tv.tellypad.ui.HomeScreen
 import tv.tellypad.ui.LocalAppArt
@@ -35,7 +37,7 @@ class MainActivity : ComponentActivity(), HomeActions {
         super.onCreate(savedInstanceState)
         setContent {
             TellypadTheme {
-                CompositionLocalProvider(LocalAppArt provides app.appArt) {
+                CompositionLocalProvider(LocalAppArt provides app.appArt, LocalArt provides app.art) {
                     val home by app.home.home.collectAsStateWithLifecycle()
                     val audio by app.audio.collectAsStateWithLifecycle()
                     HomeScreen(home, audio, currentTime(), this, homePresses)
@@ -57,6 +59,14 @@ class MainActivity : ComponentActivity(), HomeActions {
     override fun open(app: TvApp) = opening(app.label) {
         this.app.opener.openApp(app.packageName).also { if (it) this.app.home.opened(app.packageName) }
     }
+
+    override fun resume(item: WatchItem) = opening(item.title) {
+        app.opener.resume(item).also { if (it) app.home.opened(item.packageName) }
+    }
+
+    override fun hide(item: WatchItem) = app.home.hide(item)
+
+    override fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
 
     override fun openTvSettings() = opening(getString(R.string.tv_settings)) { app.opener.openTvSettings() }
 

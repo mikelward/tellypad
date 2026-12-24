@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,15 +40,19 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import tv.tellypad.HomeState
 import tv.tellypad.R
 import tv.tellypad.core.AudioDevice
-import tv.tellypad.core.Home
 import tv.tellypad.core.HomeApps
 import tv.tellypad.core.TvApp
+import tv.tellypad.core.WatchItem
 
 /** What the user can do on Home. */
 interface HomeActions {
     fun open(app: TvApp)
+    fun resume(item: WatchItem)
+    fun hide(item: WatchItem)
+    fun openSettings()
     fun openTvSettings()
     fun openAudio()
     fun openAppInfo(app: TvApp)
@@ -64,25 +69,25 @@ private const val COLUMNS = 8
 /** [homePresses] goes up each time Home is pressed while Home is showing: it returns to the top. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun HomeScreen(home: HomeApps?, audio: AudioDevice?, time: String, actions: HomeActions, homePresses: Int = 0) {
+fun HomeScreen(home: HomeState?, audio: AudioDevice?, time: String, actions: HomeActions, homePresses: Int = 0) {
     val scroll = rememberScrollState()
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
     val settings = remember { FocusRequester() }
-    var menuFor by remember { mutableStateOf<TvApp?>(null) }
+    var menuFor by remember { mutableStateOf<Any?>(null) }
     var toTop by remember { mutableIntStateOf(0) }
 
-    fun requester(app: TvApp) = requesters.getOrPut(app.packageName) { FocusRequester() }
+    fun requester(key: String) = requesters.getOrPut(key) { FocusRequester() }
 
     // Something is always selected. When what was selected goes (a menu closing, an app moving in
     // or out of the dock or being removed), its app is selected again, or whatever took its place.
-    val all = home?.let { it.dock + it.others }.orEmpty()
-    var selected by remember { mutableStateOf<TvApp?>(null) }
+    val all = home?.run { watching.map { it.key } + (apps.dock + apps.others).map { it.packageName } }.orEmpty()
+    var selected by remember { mutableStateOf<String?>(null) }
     var selectedPlace by remember { mutableIntStateOf(0) }
     var hasFocus by remember { mutableStateOf(false) }
-    fun select(app: TvApp?) = (app?.let(::requester) ?: settings).requestFocus()
-    fun onSelected(app: TvApp) {
-        selected = app
-        selectedPlace = all.indexOf(app)
+    fun select(key: String?) = (key?.let(::requester) ?: settings).requestFocus()
+    fun onSelected(key: String) {
+        selected = key
+        selectedPlace = all.indexOf(key)
     }
     LaunchedEffect(home, menuFor, hasFocus) {
         if (home == null || menuFor != null || hasFocus) return@LaunchedEffect
@@ -113,7 +118,26 @@ fun HomeScreen(home: HomeApps?, audio: AudioDevice?, time: String, actions: Home
                     Text(time, fontSize = TextSize.Display, modifier = Modifier.padding(start = 4.dp))
                 }
                 if (home != null) {
-                    if (home.dock.isNotEmpty()) {
+                    if (home.watching.isNotEmpty()) {
+                        SectionHeading(stringResource(R.string.continue_watching))
+                        Row(
+                            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Overscan.Horizontal),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            home.watching.forEach { item ->
+                                key(item.key) {
+                                    WatchCard(
+                                        item,
+                                        appName = home.apps.name(item.packageName),
+                                        Modifier.focusRequester(requester(item.key)),
+                                        onLongClick = { menuFor = item },
+                                        onFocus = { onSelected(item.key) },
+                                    ) { actions.resume(item) }
+                                }
+                            }
+                        }
+                    }
+                    if (home.apps.dock.isNotEmpty()) {
                         Row(
                             Modifier
                                 .padding(top = 16.dp)
@@ -123,9 +147,9 @@ fun HomeScreen(home: HomeApps?, audio: AudioDevice?, time: String, actions: Home
                                 .padding(12.dp),
                             horizontalArrangement = Arrangement.spacedBy(TileGap),
                         ) {
-                            home.dock.forEach { app ->
+                            home.apps.dock.forEach { app ->
                                 key(app.packageName) {
-                                    AppTile(app, DockTile.focusRequester(requester(app)), onLongClick = { menuFor = app }, onFocus = { onSelected(app) }) { actions.open(app) }
+                                    AppTile(app, DockTile.focusRequester(requester(app.packageName)), onLongClick = { menuFor = app }, onFocus = { onSelected(app.packageName) }) { actions.open(app) }
                                 }
                             }
                         }
@@ -137,22 +161,34 @@ fun HomeScreen(home: HomeApps?, audio: AudioDevice?, time: String, actions: Home
                         verticalArrangement = Arrangement.spacedBy(TileGap),
                         maxItemsInEachRow = COLUMNS,
                     ) {
-                        home.others.forEach { app ->
+                        home.apps.others.forEach { app ->
                             key(app.packageName) {
-                                AppTile(app, GridTile.focusRequester(requester(app)), onLongClick = { menuFor = app }, onFocus = { onSelected(app) }) { actions.open(app) }
+                                AppTile(app, GridTile.focusRequester(requester(app.packageName)), onLongClick = { menuFor = app }, onFocus = { onSelected(app.packageName) }) { actions.open(app) }
                             }
                         }
-                        SettingTile(stringResource(R.string.tv_settings), GridTile.focusRequester(settings), onClick = actions::openTvSettings)
+                        SettingTile(stringResource(R.string.tellypad_settings), GridTile.focusRequester(settings), onClick = actions::openSettings)
+                        SettingTile(stringResource(R.string.tv_settings), GridTile, onClick = actions::openTvSettings)
                     }
                 }
             }
         }
-        val app = menuFor
-        if (app != null && home != null) {
-            AppMenu(app, home, actions, close = { menuFor = null })
+        when (val about = menuFor) {
+            is TvApp -> if (home != null) AppMenu(about, home.apps, actions, close = { menuFor = null })
+            is WatchItem -> SideMenu(
+                about.title,
+                listOf(
+                    MenuItem(stringResource(R.string.remove)) {
+                        menuFor = null
+                        actions.hide(about)
+                    },
+                ),
+                onDismiss = { menuFor = null },
+            )
         }
     }
 }
+
+private fun HomeApps.name(packageName: String) = (dock + others).find { it.packageName == packageName }?.label.orEmpty()
 
 @Composable
 private fun AppMenu(app: TvApp, home: HomeApps, actions: HomeActions, close: () -> Unit) {

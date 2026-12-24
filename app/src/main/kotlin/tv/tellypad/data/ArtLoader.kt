@@ -1,0 +1,117 @@
+package tv.tellypad.data
+
+import android.content.ContentResolver
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.LruCache
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import tv.tellypad.core.TellypadLog
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import java.util.Locale
+
+/** Loads the pictures of shows and films, keeping them in memory and in the app's cache folder. */
+open class ArtLoader(private val context: Context, private val dispatcher: CoroutineDispatcher = Dispatchers.IO) {
+    private val loaded = object : LruCache<String, ImageBitmap>(24 * 1024) {
+        override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4 / 1024
+    }
+    private val folder get() = File(context.cacheDir, "art")
+
+    fun cached(address: String): ImageBitmap? = loaded.get(address)
+
+    /** Null if there's no picture there, or it can't be reached. */
+    open suspend fun load(address: String): ImageBitmap? = cached(address) ?: withContext(dispatcher) {
+        try {
+            decode(read(address))?.asImageBitmap()?.also { loaded.put(address, it) }
+        } catch (e: IOException) {
+            TellypadLog.failure(e, "art: couldn't load a picture")
+            null
+        } catch (e: RuntimeException) {
+            // Another app's address can be malformed, or not ours to read.
+            TellypadLog.failure(e, "art: couldn't read a picture")
+            null
+        }
+    }
+
+    private fun read(address: String): ByteArray {
+        val uri = Uri.parse(address)
+        return when (uri.scheme) {
+            "https" -> {
+                val file = File(folder, name(address))
+                if (file.exists()) file.readBytes() else download(address).also { save(file, it) }
+            }
+            ContentResolver.SCHEME_CONTENT, ContentResolver.SCHEME_ANDROID_RESOURCE ->
+                context.contentResolver.openInputStream(uri)?.use { it.readUpTo(MAX_BYTES) } ?: throw IOException("Nothing there")
+            else -> throw IOException("Not a kind of address Tellypad loads")
+        }
+    }
+
+    protected open fun download(address: String): ByteArray {
+        val connection = URL(address).openConnection() as HttpURLConnection
+        connection.connectTimeout = TIMEOUT_MILLIS
+        connection.readTimeout = TIMEOUT_MILLIS
+        try {
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) throw IOException("HTTP ${connection.responseCode}")
+            return connection.inputStream.use { it.readUpTo(MAX_BYTES) }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun save(file: File, bytes: ByteArray) {
+        try {
+            folder.mkdirs()
+            val files = folder.listFiles().orEmpty()
+            if (files.size >= MAX_FILES) files.sortedBy { it.lastModified() }.take(MAX_FILES / 4).forEach { it.delete() }
+            val partial = File.createTempFile("art", null, folder)
+            partial.writeBytes(bytes)
+            if (!partial.renameTo(file)) partial.delete()
+        } catch (e: IOException) {
+            // It's only a copy: the picture still shows, and is fetched again next time.
+            TellypadLog.failure(e, "art: couldn't keep a picture")
+        }
+    }
+
+    private fun decode(bytes: ByteArray): Bitmap? {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        var sample = 1
+        while (options.outWidth / (sample * 2) >= WIDTH) sample *= 2
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+    }
+
+    private fun name(address: String): String =
+        MessageDigest.getInstance("SHA-256").digest(address.encodeToByteArray()).joinToString("") { String.format(Locale.ROOT, "%02x", it) }
+
+    private companion object {
+        const val WIDTH = 340
+        const val MAX_BYTES = 8 * 1024 * 1024
+        const val MAX_FILES = 400
+        const val TIMEOUT_MILLIS = 10_000
+    }
+}
+
+private fun InputStream.readUpTo(limit: Int): ByteArray {
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(16 * 1024)
+    while (true) {
+        val count = read(buffer)
+        if (count < 0) return out.toByteArray()
+        out.write(buffer, 0, count)
+        if (out.size() > limit) throw IOException("Too big")
+    }
+}
+
+val LocalArt = compositionLocalOf<ArtLoader> { error("No ArtLoader") }

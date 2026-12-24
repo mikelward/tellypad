@@ -1,0 +1,101 @@
+package tv.tellypad.core
+
+import kotlinx.serialization.Serializable
+
+/** Something part-way through, or the next episode of it. */
+@Serializable
+data class WatchItem(
+    val packageName: String,
+    val title: String,
+    val positionMillis: Long = 0,
+    /** Zero when the app doesn't say. */
+    val durationMillis: Long = 0,
+    /** When it was last watched, or became next. */
+    val at: Long = 0,
+    /** A new or next episode, not one that's part-way through. */
+    val isNew: Boolean = false,
+    /** Where its picture is, if the app gave one. */
+    val art: String? = null,
+    /** What the app says opens it, if it says. */
+    val link: String? = null,
+) {
+    /** The same show stays the same item as it's watched. */
+    val key: String get() = "$packageName/$title"
+
+    /** From 0 to 1, or null when there's nothing to show. */
+    val progress: Float?
+        get() = if (isNew || durationMillis <= 0 || positionMillis <= 0) null else (positionMillis.toFloat() / durationMillis).coerceAtMost(1f)
+
+    /** Null when the app doesn't say. */
+    val minutesLeft: Int?
+        get() = if (progress == null) null else ((durationMillis - positionMillis + 59_999) / 60_000).coerceAtLeast(1).toInt()
+}
+
+/** A row of the list that apps share with Android TV, as it was read. Null where it says nothing. */
+data class SharedRow(
+    val packageName: String?,
+    val title: String?,
+    val browsable: Long? = null,
+    val type: Long? = null,
+    val positionMillis: Long? = null,
+    val durationMillis: Long? = null,
+    val engagedAt: Long? = null,
+    val poster: String? = null,
+    val thumbnail: String? = null,
+    val link: String? = null,
+)
+
+object Watching {
+    // Android's TvContract.WatchNextPrograms.WATCH_NEXT_TYPE_*; the others are next and new episodes.
+    private const val TYPE_CONTINUE = 0L
+    private const val TYPE_WATCHLIST = 3L
+
+    /** What [row] says is part-watched. Null if it names nothing, is hidden, or was saved for later. */
+    fun read(row: SharedRow): WatchItem? {
+        val packageName = row.packageName?.trim()?.ifEmpty { null } ?: return null
+        val title = row.title?.trim()?.ifEmpty { null } ?: return null
+        if (row.browsable == 0L || row.type == TYPE_WATCHLIST) return null
+        return WatchItem(
+            packageName = packageName,
+            title = title,
+            positionMillis = row.positionMillis ?: 0,
+            durationMillis = row.durationMillis ?: 0,
+            at = row.engagedAt ?: 0,
+            isNew = (row.type ?: TYPE_CONTINUE) != TYPE_CONTINUE,
+            art = row.poster?.trim()?.ifEmpty { null } ?: row.thumbnail?.trim()?.ifEmpty { null },
+            link = row.link?.trim()?.ifEmpty { null },
+        )
+    }
+
+    const val MAX_ITEMS = 20
+
+    /** Shorter things are songs, trailers and clips, which nobody goes back to finish. */
+    const val MIN_DURATION_MILLIS = 10L * 60 * 1000
+    private const val MIN_WATCHED_MILLIS = 60_000L
+    private const val FINISHED = 0.95
+
+    /**
+     * The Continue watching row, latest first. [shared] is what apps tell the TV; [seen], what
+     * Tellypad saw playing, fills in for the apps that tell it nothing. [hidden] holds what the
+     * user removed and when, until they watch it again.
+     */
+    fun row(shared: List<WatchItem>, seen: List<WatchItem>, installed: Set<String>, hidden: Map<String, Long>): List<WatchItem> {
+        val sharing = shared.mapTo(HashSet()) { it.packageName }
+        return (shared + seen.filter { it.packageName !in sharing })
+            .filter { it.packageName in installed && it.title.isNotBlank() && it.at > (hidden[it.key] ?: Long.MIN_VALUE) }
+            .sortedByDescending { it.at }
+            .distinctBy { it.key }
+            .take(MAX_ITEMS)
+    }
+
+    /** [seen] after [item] was seen playing: updated, dropped once finished, or unchanged if it isn't worth keeping. */
+    fun record(seen: List<WatchItem>, item: WatchItem): List<WatchItem> {
+        if (item.title.isBlank() || item.durationMillis < MIN_DURATION_MILLIS) return seen
+        val others = seen.filter { it.key != item.key }
+        return when {
+            item.positionMillis >= item.durationMillis * FINISHED -> others
+            item.positionMillis < MIN_WATCHED_MILLIS -> seen
+            else -> (listOf(item) + others).sortedByDescending { it.at }.take(MAX_ITEMS)
+        }
+    }
+}

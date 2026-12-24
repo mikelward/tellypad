@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import tv.tellypad.core.TellypadLog
+import tv.tellypad.core.WatchItem
 
 /** Opens apps and the TV's settings, off the main thread. Each call says whether something opened. */
 class Opener(private val context: Context, private val dispatcher: CoroutineDispatcher = Dispatchers.IO) {
@@ -27,6 +28,12 @@ class Opener(private val context: Context, private val dispatcher: CoroutineDisp
         }
     }
 
+    /** Goes back to [item] where its app gave a way to, or else just opens the app. */
+    suspend fun resume(item: WatchItem): Boolean {
+        val link = item.link?.let { linkIntent(it, item.packageName) }
+        return (link != null && start(link, "something part-watched")) || openApp(item.packageName)
+    }
+
     suspend fun openAppInfo(packageName: String): Boolean =
         start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)), "app info")
 
@@ -40,6 +47,16 @@ class Opener(private val context: Context, private val dispatcher: CoroutineDisp
         start(Intent(Settings.ACTION_BLUETOOTH_SETTINGS), "Bluetooth settings") ||
             start(Intent().setComponent(ACCESSORIES), "accessory settings") ||
             openTvSettings()
+
+    /** Where Tellypad is given notification access, on TVs that have such a page. */
+    suspend fun openNotificationAccess(): Boolean =
+        start(
+            Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
+                Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+                ComponentName(context, PlaybackListener::class.java).flattenToString(),
+            ),
+            "notification access",
+        ) || start(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), "notification access list")
 
     private suspend fun start(intent: Intent, what: String): Boolean = withContext(dispatcher) {
         try {
