@@ -24,6 +24,7 @@ import tv.tellypad.apps.Opener
 import tv.tellypad.apps.kindOf
 import tv.tellypad.core.AudioDevice
 import tv.tellypad.core.TvApp
+import tv.tellypad.core.TvSetting
 import tv.tellypad.ui.AppArtLoader
 
 @RunWith(RobolectricTestRunner::class)
@@ -69,7 +70,7 @@ class InstalledAppsTest {
         val component = ComponentName("settings", "settings.Main")
         packages.addActivityIfNotPresent(component)
         packages.addIntentFilterForActivity(component, IntentFilter(Settings.ACTION_SETTINGS).apply { addCategory(Intent.CATEGORY_DEFAULT) })
-        assertTrue(Opener(context).openBluetoothSettings())
+        assertTrue(Opener(context).open(TvSetting.BLUETOOTH))
         assertEquals(Settings.ACTION_SETTINGS, shadowOf(context).nextStartedActivity.action)
         assertFalse(Opener(context).openAppInfo("tv"))
     }

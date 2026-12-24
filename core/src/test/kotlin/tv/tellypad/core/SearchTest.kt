@@ -1,0 +1,45 @@
+package tv.tellypad.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SearchTest {
+    private fun find(query: String, vararg names: String) = Search.find(query, names.toList()) { it }
+
+    @Test
+    fun `beginnings come before the middle, and the given order breaks ties`() {
+        assertEquals(listOf("Paramount+", "Pandora", "Apple Party"), find("pa", "Apple Party", "Paramount+", "Spa Day TV", "Pandora"))
+        assertEquals(listOf("BBC iPlayer"), find("player", "BBC iPlayer", "Plex"))
+        assertEquals(listOf("BBC Sounds", "My BBC"), find("bbc", "My BBC", "BBC Sounds"))
+    }
+
+    @Test
+    fun `finds what's said, not only how it's written`() {
+        assertEquals(listOf("Disney+"), find("Disney plus", "Disney+"))
+        assertEquals(listOf("Pokémon TV"), find("pokemon", "Pokémon TV"))
+        assertEquals(listOf("ITVX"), find("itv x", "ITVX"))
+        assertEquals(listOf("BBC iPlayer"), find("iplayer bbc", "BBC iPlayer"))
+        assertEquals(listOf("We're Here"), find("were here", "We're Here"))
+    }
+
+    @Test
+    fun `nothing and near misses find nothing`() {
+        assertNull(Search.rank("", "Netflix"))
+        assertNull(Search.rank(" +", ""))
+        assertNull(Search.rank("fl", "Netflix"))
+        assertNull(Search.rank("netflix kids", "Netflix"))
+    }
+
+    @Test
+    fun `headphone settings come first however they're asked for`() {
+        fun settings(query: String) = Search.findSettings(query, TvSetting.entries) { it.name }
+        assertEquals(TvSetting.BLUETOOTH, settings("headphones").first())
+        assertEquals(TvSetting.BLUETOOTH, settings("headphone settings").first())
+        assertEquals(TvSetting.PAIR, settings("pair").first())
+        assertEquals(TvSetting.CAPTIONS, settings("subtitles").first())
+        assertEquals(TvSetting.TV, settings("tv settings").first())
+        assertTrue(settings("paddington").isEmpty())
+    }
+}

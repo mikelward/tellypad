@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -53,6 +54,7 @@ interface HomeActions {
     fun resume(item: WatchItem)
     fun hide(item: WatchItem)
     fun openSettings()
+    fun openSearch()
     fun openTvSettings()
     fun openAudio()
     fun openAppInfo(app: TvApp)
@@ -113,6 +115,7 @@ fun HomeScreen(home: HomeState?, audio: AudioDevice?, time: String, actions: Hom
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    TopBarButton(R.drawable.ic_mic, stringResource(R.string.search_hint), Modifier.width(380.dp), TellypadColors.TextSecondary, actions::openSearch)
                     Spacer(Modifier.weight(1f))
                     TopBarButton(R.drawable.ic_headset, audio?.name ?: stringResource(R.string.headphones), onClick = actions::openAudio)
                     Text(time, fontSize = TextSize.Display, modifier = Modifier.padding(start = 4.dp))

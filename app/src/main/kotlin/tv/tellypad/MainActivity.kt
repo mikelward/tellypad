@@ -21,6 +21,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import tv.tellypad.core.TvApp
+import tv.tellypad.core.TvSetting
 import tv.tellypad.core.WatchItem
 import tv.tellypad.data.LocalArt
 import tv.tellypad.ui.HomeActions
@@ -68,9 +69,17 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     override fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
 
-    override fun openTvSettings() = opening(getString(R.string.tv_settings)) { app.opener.openTvSettings() }
+    override fun openSearch() = startActivity(SearchActivity.intent(this, byVoice = false))
 
-    override fun openAudio() = opening(getString(R.string.tv_settings)) { app.opener.openBluetoothSettings() }
+    /** The mic or search button, on remotes that send it to apps. */
+    override fun onSearchRequested(): Boolean {
+        startActivity(SearchActivity.intent(this, byVoice = true))
+        return true
+    }
+
+    override fun openTvSettings() = opening(getString(R.string.tv_settings)) { app.opener.open(TvSetting.TV) }
+
+    override fun openAudio() = opening(getString(R.string.tv_settings)) { app.opener.open(TvSetting.BLUETOOTH) }
 
     override fun openAppInfo(app: TvApp) = opening(getString(R.string.app_info)) { this.app.opener.openAppInfo(app.packageName) }
 

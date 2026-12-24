@@ -53,6 +53,7 @@ class HomeScreenTest {
         override fun resume(item: WatchItem) { did += "resume ${item.title}" }
         override fun hide(item: WatchItem) { watching = watching - item }
         override fun openSettings() { did += "settings" }
+        override fun openSearch() { did += "search" }
         override fun openTvSettings() { did += "TV settings" }
         override fun openAudio() { did += "audio" }
         override fun openAppInfo(app: TvApp) { did += "info ${app.label}" }
@@ -237,6 +238,14 @@ class HomeScreenTest {
         compose.onNodeWithText("Remove").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertSelected("The Long Way Round the Whole Planet, BBC iPlayer · 1 hr 13 min left")
+    }
+
+    @Test
+    fun `search is up from the first row`() {
+        show()
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("search"), did)
     }
 
     @Test

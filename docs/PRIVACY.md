@@ -17,3 +17,8 @@ never what you watch or search for, or the names of your devices.
 **What leaves the TV**: requests for the pictures in Continue watching, sent to the addresses
 the apps in it gave. Whoever runs that address can see your TV's internet address and which
 picture was asked for.
+
+**Search** of your apps, the TV's settings and Continue watching happens on the TV, and searches
+aren't saved. If you search by voice, the TV's speech service (usually Google's) hears you, and
+its own privacy policy applies. Tellypad listens only while the page says "Listening…". **Search
+in** gives your search to the app you pick.

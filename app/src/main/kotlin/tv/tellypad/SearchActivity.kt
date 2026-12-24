@@ -1,0 +1,183 @@
+package tv.tellypad
+
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.view.KeyEvent
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
+import androidx.activity.viewModels
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
+import tv.tellypad.apps.SearchTarget
+import tv.tellypad.apps.Voice
+import tv.tellypad.core.TellypadLog
+import tv.tellypad.core.TvApp
+import tv.tellypad.core.TvSetting
+import tv.tellypad.core.WatchItem
+import tv.tellypad.data.LocalArt
+import tv.tellypad.ui.Listening
+import tv.tellypad.ui.LocalAppArt
+import tv.tellypad.ui.SearchActions
+import tv.tellypad.ui.SearchScreen
+import tv.tellypad.ui.TellypadTheme
+
+/** The search page, for typing, or listening straight away when opened with [byVoice]. */
+class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
+    /** Keeps the search while the screen is redrawn. */
+    class Holder : ViewModel() {
+        private var model: SearchModel? = null
+        fun model(create: (CoroutineScope) -> SearchModel): SearchModel =
+            model ?: create(viewModelScope + Dispatchers.Default).also { model = it }
+    }
+
+    private val app get() = application as TellypadApp
+    private val holder by viewModels<Holder>()
+    private val model by lazy { holder.model { SearchModel(app.home.home, app.searchable, it) } }
+    private val voice by lazy { Voice(this, this) }
+    private var listening by mutableStateOf(Listening.NO)
+
+    private val askForMicrophone = registerForActivityResult(RequestPermission()) { allowed ->
+        if (allowed) startListening() else onNothingHeard()
+    }
+
+    private val listenElsewhere = registerForActivityResult(StartActivityForResult()) { result ->
+        val text = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim()
+        if (text.isNullOrEmpty()) onNothingHeard() else onHeard(text)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && wantsVoice(intent)) listen()
+        setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides app.appArt, LocalArt provides app.art) {
+                    val query by model.query.collectAsStateWithLifecycle()
+                    val results by model.results.collectAsStateWithLifecycle()
+                    val searchable by app.searchable.collectAsStateWithLifecycle()
+                    val home by app.home.home.collectAsStateWithLifecycle()
+                    val names = home?.apps?.run { dock + others }.orEmpty().associate { it.packageName to it.label }
+                    SearchScreen(query, results, listening, searchable.settings, names, this)
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (wantsVoice(intent)) listen()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        voice.stop()
+        if (listening == Listening.YES) listening = Listening.NOTHING_HEARD
+    }
+
+    /** The mic button, on remotes that send it to apps. */
+    override fun onSearchRequested(): Boolean {
+        listen()
+        return true
+    }
+
+    /** Typing on a real keyboard, or the remote in a phone app. */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val char = event.unicodeChar
+        when {
+            keyCode == KeyEvent.KEYCODE_DEL -> delete()
+            char != 0 && !Character.isISOControl(char) -> type(String(Character.toChars(char)))
+            else -> return super.onKeyDown(keyCode, event)
+        }
+        return true
+    }
+
+    override fun type(text: String) {
+        listening = Listening.NO
+        model.type(text)
+    }
+
+    override fun delete() {
+        listening = Listening.NO
+        model.delete()
+    }
+
+    override fun listen() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            startListening()
+        } else {
+            askForMicrophone.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    private fun startListening() {
+        model.query.value = ""
+        listening = Listening.YES
+        if (voice.start()) return
+        try {
+            listenElsewhere.launch(Voice.speechIntent())
+        } catch (e: ActivityNotFoundException) {
+            TellypadLog.failure(e, "voice: nothing on this TV listens")
+            Toast.makeText(this, R.string.no_voice, Toast.LENGTH_LONG).show()
+            listening = Listening.NOTHING_HEARD
+        }
+    }
+
+    override fun onHearing(text: String) {
+        model.query.value = text
+    }
+
+    override fun onHeard(text: String) {
+        model.query.value = text
+        listening = Listening.HEARD
+    }
+
+    override fun onNothingHeard() {
+        listening = Listening.NOTHING_HEARD
+    }
+
+    override fun open(app: TvApp) = opening(app.label) {
+        this.app.opener.openApp(app.packageName).also { if (it) this.app.home.opened(app.packageName) }
+    }
+
+    override fun open(setting: TvSetting) = opening(getString(R.string.tv_settings)) { app.opener.open(setting) }
+
+    override fun resume(item: WatchItem) = opening(item.title) {
+        app.opener.resume(item).also { if (it) app.home.opened(item.packageName) }
+    }
+
+    override fun searchIn(target: SearchTarget) = opening(target.label) {
+        app.opener.searchIn(target.packageName, model.query.value.trim()).also { if (it) app.home.opened(target.packageName) }
+    }
+
+    override fun close() = finish()
+
+    private fun opening(what: String, open: suspend () -> Boolean) {
+        lifecycleScope.launch { if (!open()) Toast.makeText(this@SearchActivity, getString(R.string.could_not_open, what), Toast.LENGTH_LONG).show() }
+    }
+
+    companion object {
+        private const val EXTRA_VOICE = "voice"
+
+        fun intent(context: Context, byVoice: Boolean): Intent =
+            Intent(context, SearchActivity::class.java).putExtra(EXTRA_VOICE, byVoice)
+
+        private fun wantsVoice(intent: Intent) = intent.getBooleanExtra(EXTRA_VOICE, false)
+    }
+}

@@ -13,6 +13,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.job
@@ -21,8 +25,11 @@ import kotlinx.coroutines.withContext
 import tv.tellypad.apps.InstalledApps
 import tv.tellypad.apps.Opener
 import tv.tellypad.apps.PlaybackListener
+import tv.tellypad.apps.SearchIn
 import tv.tellypad.apps.SharedWatching
 import tv.tellypad.apps.audioDevice
+import tv.tellypad.apps.label
+import tv.tellypad.apps.settingsOnThisTv
 import tv.tellypad.core.AudioDevice
 import tv.tellypad.core.TellypadLog
 import tv.tellypad.data.ArtLoader
@@ -49,6 +56,13 @@ open class TellypadApp : Application() {
             sharedWatching = { withContext(Dispatchers.IO) { sharedWatching.load() } },
             mayRememberPlaying = { PlaybackListener.isAllowed(this) },
         )
+    }
+
+    /** The settings pages and searching apps this TV has, worked out again when its apps change. */
+    val searchable: StateFlow<Searchable> by lazy {
+        home.home.filterNotNull().map { it.apps.dock + it.apps.others }.distinctUntilChanged().map { apps ->
+            Searchable(settingsOnThisTv(this).associateWith { getString(it.label) }, SearchIn(this).targets(apps))
+        }.flowOn(Dispatchers.IO).stateIn(appScope, SharingStarted.WhileSubscribed(5_000), Searchable())
     }
 
     /** What sound is coming out of, or null for the TV's own speakers. */
