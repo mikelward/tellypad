@@ -11,6 +11,9 @@ the TV's settings deletes it.
 Continue watching. Tellypad doesn't read notifications. Taking the access away deletes what it
 remembered.
 
+**Tellyport**, if you have it and allow this, tells Tellypad which apps have a region, and
+Tellypad tells it which one you opened. That stays on your TV.
+
 **Your TMDB key** is kept in Tellypad's own storage and sent only to TMDB.
 
 **The debug log** stays on the TV. It has errors, app package names and the app's version, and

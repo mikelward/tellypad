@@ -14,6 +14,10 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
+    <!-- Opening apps in their region with Tellyport, or its debug build. The user is asked. -->
+    <uses-permission android:name="tv.tellyport.permission.OPEN_APPS" />
+    <uses-permission android:name="tv.tellyport.debug.permission.OPEN_APPS" />
+
     <!-- The apps Home lists. Queries, not QUERY_ALL_PACKAGES: only apps that can be opened. -->
     <queries>
         <intent>
@@ -26,6 +30,8 @@
         </intent>
         <!-- The TV's settings pages, speech service, and the apps Search in offers. -->
         <package android:name="com.android.tv.settings" />
+        <package android:name="tv.tellyport" />
+        <package android:name="tv.tellyport.debug" />
         <package android:name="com.android.vending" />
         <package android:name="com.google.android.katniss" />
         <intent>

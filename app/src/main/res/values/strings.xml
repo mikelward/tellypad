@@ -32,6 +32,8 @@
     <string name="none">None</string>
     <string name="your_services">Your services</string>
     <string name="your_services_about">Films and shows open in these.</string>
+    <string name="open_in_region">Open apps in their region</string>
+    <string name="open_in_region_about">Uses Tellyport for the apps it has a region for.</string>
     <string name="search_by_voice">Search by voice</string>
     <string name="finding_where">Finding where to watch…</string>
     <string name="search_in">Search in</string>

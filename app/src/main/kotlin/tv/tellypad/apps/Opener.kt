@@ -15,9 +15,19 @@ import tv.tellypad.core.TvSetting
 import tv.tellypad.core.WatchItem
 
 /** Opens apps and the TV's settings, off the main thread. Each call says whether something opened. */
-class Opener(private val context: Context, private val dispatcher: CoroutineDispatcher = Dispatchers.IO) {
+class Opener(
+    private val context: Context,
+    private val tellyport: Tellyport = Tellyport(context),
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+) {
+    /** Opens [packageName], through Tellyport if it belongs to a region. */
+    suspend fun openApp(packageName: String): Boolean {
+        val inRegion = tellyport.intentFor(packageName) ?: return openHere(packageName)
+        // Not opened at all if that fails: in the wrong region it could show the wrong things, or lock.
+        return start(inRegion, "an app in its region")
+    }
 
-    suspend fun openApp(packageName: String): Boolean = withContext(dispatcher) {
+    private suspend fun openHere(packageName: String): Boolean = withContext(dispatcher) {
         val packageManager = context.packageManager
         val intent = packageManager.getLeanbackLaunchIntentForPackage(packageName)
             ?: packageManager.getLaunchIntentForPackage(packageName)
@@ -29,8 +39,12 @@ class Opener(private val context: Context, private val dispatcher: CoroutineDisp
         }
     }
 
-    /** Goes back to [item] where its app gave a way to, or else just opens the app. */
+    /**
+     * Goes back to [item] where its app gave a way to, or else just opens the app. So does an app
+     * with a region: Tellyport can't be given a link yet.
+     */
     suspend fun resume(item: WatchItem): Boolean {
+        if (tellyport.intentFor(item.packageName) != null) return openApp(item.packageName)
         val link = item.link?.let { linkIntent(it, item.packageName) }
         return (link != null && start(link, "something part-watched")) || openApp(item.packageName)
     }
@@ -41,9 +55,11 @@ class Opener(private val context: Context, private val dispatcher: CoroutineDisp
     /** Opens [setting]'s page, or the TV's settings if it won't open. */
     suspend fun open(setting: TvSetting): Boolean = openFirst(setting.intents(context) + TvSetting.TV.intents(context), "a setting")
 
-    /** Searches for [query] in an app, or opens the app if it won't take one. */
-    suspend fun searchIn(packageName: String, query: String): Boolean =
-        openFirst(SearchIn(context).intents(packageName, query), "a search") || openApp(packageName)
+    /** Searches for [query] in an app, or opens the app if it won't take one or has a region. */
+    suspend fun searchIn(packageName: String, query: String): Boolean {
+        if (tellyport.intentFor(packageName) != null) return openApp(packageName)
+        return openFirst(SearchIn(context).intents(packageName, query), "a search") || openApp(packageName)
+    }
 
     private suspend fun openFirst(intents: List<Intent>, what: String): Boolean {
         for (intent in intents) if (start(intent, what)) return true
