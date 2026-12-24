@@ -568,4 +568,83 @@ class HomeScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("voice", "search"), did)
     }
+
+    @Test
+    fun `Hold OK on an app offers picking a different Tellyport profile`() {
+        val chosen = mutableListOf<Pair<String, String?>>()
+        val customActions = object : HomeActions by actions {
+            override fun setRegion(app: TvApp, profileId: String?) {
+                chosen += app.packageName to profileId
+            }
+        }
+        val profiles = listOf(
+            tv.tellypad.apps.Tellyport.Region("GB", "London", "ldn"),
+            tv.tellypad.apps.Tellyport.Region("US", "New York", "ny"),
+        )
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        home?.let { HomeState(watching, it) },
+                        null,
+                        "20:14",
+                        customActions,
+                        regions = mapOf("YouTube" to listOf(profiles[0])),
+                        profiles = profiles,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        // Dock actions come first (Move right, Remove from dock), then Tellyport profile.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Tellyport profile (London)").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("London ✓").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("New York").assertIsFocused()
+        compose.captureNow("home-region-picker")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("YouTube" to "ny"), chosen)
+    }
+
+    @Test
+    fun `Hold OK hides Tellyport profile for multi-region apps and for Tellyport itself`() {
+        val profiles = listOf(
+            tv.tellypad.apps.Tellyport.Region("GB", "London", "ldn"),
+            tv.tellypad.apps.Tellyport.Region("US", "New York", "ny"),
+        )
+        val apps = HomeApps(
+            dock = listOf(TvApp("YouTube", "YouTube"), TvApp("tv.tellyport", "Tellyport")),
+            others = emptyList(),
+        )
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        HomeState(emptyList(), apps),
+                        null,
+                        "20:14",
+                        actions,
+                        regions = mapOf("YouTube" to profiles),
+                        profiles = profiles,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        // Multi-region YouTube: shows Open in London / Open in New York, never single-profile picker.
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Open in London").assertIsFocused()
+        compose.onNodeWithText("Tellyport profile", substring = true).assertDoesNotExist()
+        compose.press(KeyEvent.KEYCODE_BACK)
+
+        // Tellyport itself: never shows Tellyport profile picker.
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Move left").assertIsFocused()
+        compose.onNodeWithText("Tellyport profile", substring = true).assertDoesNotExist()
+    }
 }

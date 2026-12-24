@@ -16,10 +16,11 @@ then tells Tellypad about every button you press and which screen opens. Tellypa
 Home, the mic button and Google's home screen opening. It can't see what's on your screen, and
 doesn't keep or send any of this.
 
-**Tellyport**, if you have it and allow this, tells Tellypad which apps have a region, and
-which region is on now. When you open one of those apps, Tellypad tells Tellyport which one, with
-the link to what you were watching or what you asked the app to search for. That stays on your
-TV.
+**Tellyport**, if you have it and allow this, tells Tellypad which apps have a region, what
+profiles exist, and which region is on now. When you open one of those apps, Tellypad tells
+Tellyport which one, with the link to what you were watching or what you asked the app to search
+for. When you pick a different profile for an app from Home's Hold OK menu, Tellypad asks
+Tellyport to update that app's profile. All of this stays on your TV.
 
 **Nearby devices**, if you turn on Headphone battery in Tellypad's settings, is used only on the
 TV to show the battery level of connected Bluetooth headphones. It is never kept or sent.
