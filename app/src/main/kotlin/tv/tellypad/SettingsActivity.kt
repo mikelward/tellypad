@@ -3,6 +3,7 @@ package tv.tellypad
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.runtime.Composable
@@ -10,12 +11,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import tv.tellypad.apps.PlaybackListener
 import tv.tellypad.apps.SharedWatching
+import tv.tellypad.apps.installedServices
+import tv.tellypad.data.SavedState
+import tv.tellypad.ui.KeyEntry
 import tv.tellypad.ui.SettingItem
 import tv.tellypad.ui.SettingsScreen
 import tv.tellypad.ui.TellypadTheme
@@ -25,15 +30,41 @@ class SettingsActivity : ComponentActivity() {
     private var sharesWatching by mutableStateOf(false)
     private var remembersPlaying by mutableStateOf(false)
 
+    private enum class Page { MAIN, SERVICES, KEY }
+
+    private var page by mutableStateOf(Page.MAIN)
+
+    /** The setting that led to another page, to come back to. */
+    private var left = 0
+
     private val askForWatching = registerForActivityResult(RequestPermission()) { allowed ->
         // Refused for good, Android stops asking: its own page is then the only way.
         if (!allowed && !shouldShowRequestPermissionRationale(SharedWatching.PERMISSION)) openAppInfo()
         refresh()
     }
 
+    override fun onStart() {
+        super.onStart()
+        app.home.needed()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { TellypadTheme { SettingsScreen(items()) } }
+        setContent {
+            TellypadTheme {
+                val state by app.home.state.collectAsStateWithLifecycle(SavedState())
+                val home by app.home.home.collectAsStateWithLifecycle()
+                BackHandler(page != Page.MAIN) { page = Page.MAIN }
+                when (page) {
+                    Page.MAIN -> SettingsScreen(stringResource(R.string.tellypad_settings), items(state, home), left)
+                    Page.SERVICES -> SettingsScreen(stringResource(R.string.your_services), services(state, home))
+                    Page.KEY -> KeyEntry { key ->
+                        if (key.isNotEmpty()) app.home.setTmdbKey(key)
+                        page = Page.MAIN
+                    }
+                }
+            }
+        }
     }
 
     override fun onResume() {
@@ -50,7 +81,7 @@ class SettingsActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun items(): List<SettingItem> = listOf(
+    private fun items(state: SavedState, home: HomeState?): List<SettingItem> = listOf(
         SettingItem(stringResource(R.string.continue_watching), stringResource(R.string.shared_watching_about), onOff(sharesWatching)) {
             // Android only lets the user take a permission back on the app's own page.
             if (sharesWatching) openAppInfo() else askForWatching.launch(SharedWatching.PERMISSION)
@@ -58,7 +89,35 @@ class SettingsActivity : ComponentActivity() {
         SettingItem(stringResource(R.string.remember_playing), stringResource(R.string.remember_playing_about), onOff(remembersPlaying)) {
             opening(getString(R.string.notification_access)) { app.opener.openNotificationAccess() }
         },
+        SettingItem(stringResource(R.string.search_titles), stringResource(R.string.search_titles_about), onOff(state.canSearchTitles)) {
+            if (state.usableKey == null) go(Page.KEY, 2) else app.home.setSearchesTitles(!state.searchesTitles)
+        },
+        SettingItem(
+            stringResource(R.string.your_services),
+            stringResource(R.string.your_services_about),
+            servicesOf(home).filter { (service, _) -> service.id !in state.notMyServices }.joinToString { (_, app) -> app.label }.ifEmpty { stringResource(R.string.none) },
+        ) { go(Page.SERVICES, 3) },
+        SettingItem(
+            stringResource(R.string.tmdb_key),
+            stringResource(R.string.tmdb_key_about),
+            stringResource(if (state.usableKey == null) R.string.none else R.string.added),
+        ) { go(Page.KEY, 4) },
     )
+
+    @Composable
+    private fun services(state: SavedState, home: HomeState?): List<SettingItem> = servicesOf(home).map { (service, tvApp) ->
+        val mine = service.id !in state.notMyServices
+        SettingItem(tvApp.label, null, onOff(mine)) { app.home.setMine(service.id, !mine) }
+    }
+
+    private fun servicesOf(home: HomeState?) = installedServices(home?.apps?.run { dock + others }.orEmpty())
+
+    private fun go(to: Page, from: Int) {
+        // With no services there'd be nothing to select.
+        if (to == Page.SERVICES && servicesOf(app.home.home.value).isEmpty()) return
+        left = from
+        page = to
+    }
 
     private fun openAppInfo() = opening(getString(R.string.app_info)) { app.opener.openAppInfo(packageName) }
 

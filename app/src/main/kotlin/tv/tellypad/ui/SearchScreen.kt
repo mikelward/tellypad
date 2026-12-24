@@ -43,21 +43,31 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import tv.tellypad.FoundTitle
 import tv.tellypad.R
 import tv.tellypad.SearchResults
+import tv.tellypad.TitleProblem
 import tv.tellypad.apps.SearchTarget
+import tv.tellypad.core.Title
 import tv.tellypad.core.TvApp
 import tv.tellypad.core.TvSetting
 import tv.tellypad.core.WatchItem
+import tv.tellypad.core.WatchOption
 
 interface SearchActions {
     fun type(text: String)
     fun delete()
     fun listen()
+
+    /** The user went back to typing instead. */
+    fun stopListening()
     fun open(app: TvApp)
     fun open(setting: TvSetting)
     fun resume(item: WatchItem)
-    fun searchIn(target: SearchTarget)
+    fun watch(title: Title, option: WatchOption)
+
+    /** Searches for [title] in an app, or for what was typed. */
+    fun searchIn(target: SearchTarget, title: Title? = null)
     fun close()
 }
 
@@ -74,7 +84,8 @@ enum class Listening {
     NOTHING_HEARD,
 }
 
-private val ResultTile = Modifier.size(width = 134.dp, height = 60.dp)
+internal val ResultWidth = 134.dp
+private val ResultTile = Modifier.size(width = ResultWidth, height = 60.dp)
 private val ResultGap = 12.dp
 
 /**
@@ -87,6 +98,7 @@ fun SearchScreen(
     query: String,
     results: SearchResults,
     listening: Listening,
+    searchesTitles: Boolean,
     settingNames: Map<TvSetting, String>,
     appNames: Map<String, String>,
     actions: SearchActions,
@@ -96,9 +108,11 @@ fun SearchScreen(
     val field = remember { FocusRequester() }
     val firstResult = remember { FocusRequester() }
     val selectedKey = remember { FocusRequester() }
-    val hasResults = !results.isEmpty || results.searchIn.isNotEmpty()
+    val hasResults = !results.isEmpty || (results.searchIn.isNotEmpty() && !results.searching)
     // With nothing found, what's left is to look elsewhere.
-    val showSearchIn = results.searchIn.isNotEmpty() && (!typing || results.isEmpty)
+    // It waits for films and shows, which would push it down.
+    val showSearchIn = results.searchIn.isNotEmpty() && !results.searching && (!typing || results.isEmpty)
+    var choosing by remember { mutableStateOf<FoundTitle?>(null) }
 
     // Once per thing said: results can change again after the selection has moved on.
     var landed by remember(listening) { mutableStateOf(false) }
@@ -110,7 +124,7 @@ fun SearchScreen(
                 typing = false
                 field.requestFocus()
             }
-            Listening.HEARD -> if (!landed && results.query == query) {
+            Listening.HEARD -> if (!landed && results.query == query && (!results.isEmpty || !results.searching)) {
                 landed = true
                 if (hasResults) firstResult.requestFocus() else typing = true
             }
@@ -119,15 +133,22 @@ fun SearchScreen(
     }
     LaunchedEffect(typing) { if (typing) selectedKey.requestFocus() }
     // A result that was selected can go when the TV's apps change.
-    LaunchedEffect(hasFocus, results) {
-        if (!hasFocus && listening == Listening.NO) (if (typing) selectedKey else if (hasResults) firstResult else field).requestFocus()
+    LaunchedEffect(hasFocus, results, choosing) {
+        if (!hasFocus && choosing == null && (listening == Listening.NO || landed)) (if (typing) selectedKey else if (hasResults) firstResult else field).requestFocus()
     }
-    BackHandler { if (typing) actions.close() else typing = true }
+    BackHandler {
+        if (typing) {
+            actions.close()
+        } else {
+            if (listening == Listening.YES) actions.stopListening()
+            typing = true
+        }
+    }
 
     val spec = with(LocalDensity.current) { remember { KeepClearOfEdges(48.dp.toPx()) } }
     CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
         Column(Modifier.fillMaxSize().onFocusChanged { hasFocus = it.hasFocus }) {
-            SearchField(query, listening, Modifier.padding(start = Overscan.Horizontal, end = Overscan.Horizontal, top = Overscan.Vertical).focusRequester(field), actions::listen)
+            SearchField(query, stringResource(hint(listening, searchesTitles)), listening == Listening.YES, Modifier.padding(start = Overscan.Horizontal, end = Overscan.Horizontal, top = Overscan.Vertical).focusRequester(field), actions::listen)
             Column(
                 Modifier
                     .weight(1f)
@@ -150,12 +171,38 @@ fun SearchScreen(
                         }
                     }
                 }
-                if (results.watching.isNotEmpty()) {
-                    SectionHeading(stringResource(R.string.continue_watching))
+                if (results.watching.isNotEmpty() || results.titles.isNotEmpty() || results.problem != null) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        SectionHeading(stringResource(R.string.films_and_shows))
+                        // TMDB and JustWatch ask to be named wherever their data shows.
+                        if (results.titles.isNotEmpty()) {
+                            Text(
+                                stringResource(R.string.titles_credit),
+                                fontSize = TextSize.Badge,
+                                color = TellypadColors.TextSecondary,
+                                modifier = Modifier.align(Alignment.Bottom).padding(end = Overscan.Horizontal, bottom = 10.dp),
+                            )
+                        }
+                    }
+                    results.problem?.let {
+                        Text(
+                            stringResource(if (it == TitleProblem.KEY_REFUSED) R.string.key_refused else R.string.titles_unreachable),
+                            fontSize = TextSize.Body,
+                            color = TellypadColors.TextSecondary,
+                            modifier = Modifier.padding(start = Overscan.Horizontal, bottom = 8.dp),
+                        )
+                    }
                     ResultRow {
                         results.watching.forEach { item ->
                             key(item.key) {
-                                WatchCard(item, appNames[item.packageName].orEmpty(), Modifier.firstOnPage()) { actions.resume(item) }
+                                WatchCard(item, appNames[item.packageName].orEmpty(), Modifier.firstOnPage(), width = ResultWidth) { actions.resume(item) }
+                            }
+                        }
+                        results.titles.forEach { found ->
+                            key(found.title.id) {
+                                TitleCard(found, Modifier.firstOnPage(), onLongClick = { choosing = found }) {
+                                    if (found.options.isEmpty()) choosing = found else actions.watch(found.title, found.options.first())
+                                }
                             }
                         }
                     }
@@ -172,7 +219,33 @@ fun SearchScreen(
             if (typing) Keyboard(selectedKey, if (hasResults) firstResult else field, actions::type, actions::delete)
         }
     }
+    choosing?.let { chosen ->
+        // Where to watch it may only have been found since the menu opened.
+        val found = results.titles.find { it.title.id == chosen.title.id } ?: chosen
+        SideMenu(found.title.name, choices(found, results.searchIn, actions) { choosing = null }) { choosing = null }
+    }
 }
+
+/** Where to watch it, or, with nowhere known, where else to look. */
+@Composable
+private fun choices(found: FoundTitle, searchIn: List<SearchTarget>, actions: SearchActions, close: () -> Unit): List<MenuItem> =
+    if (found.locating) {
+        listOf(MenuItem(stringResource(R.string.finding_where), onClick = {}))
+    } else if (found.options.isEmpty()) {
+        searchIn.map { target ->
+            MenuItem(stringResource(R.string.search_in_app, target.label)) {
+                close()
+                actions.searchIn(target, found.title)
+            }
+        }.ifEmpty { listOf(MenuItem(stringResource(R.string.not_on_your_services), close)) }
+    } else {
+        found.options.map { option ->
+            MenuItem(if (option.included) option.serviceName else stringResource(R.string.rent_or_buy, option.serviceName)) {
+                close()
+                actions.watch(found.title, option)
+            }
+        }
+    }
 
 @Composable
 private fun ResultRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
@@ -185,7 +258,7 @@ private fun ResultRow(modifier: Modifier = Modifier, content: @Composable RowSco
 
 /** What's being searched for. OK on it listens. */
 @Composable
-private fun SearchField(query: String, listening: Listening, modifier: Modifier, onListen: () -> Unit) {
+private fun SearchField(query: String, hint: String, listening: Boolean, modifier: Modifier, onListen: () -> Unit) {
     val speak = stringResource(R.string.search_by_voice)
     Row(
         modifier
@@ -202,11 +275,10 @@ private fun SearchField(query: String, listening: Listening, modifier: Modifier,
             painterResource(R.drawable.ic_mic),
             contentDescription = null,
             Modifier.padding(end = 6.dp).size(18.dp),
-            tint = if (listening == Listening.YES) TellypadColors.Accent else TellypadColors.Text,
+            tint = if (listening) TellypadColors.Accent else TellypadColors.Text,
         )
-        val hint = hint(listening)
         if (query.isEmpty()) {
-            Text(stringResource(hint), fontSize = TextSize.Title, color = TellypadColors.TextSecondary)
+            Text(hint, fontSize = TextSize.Title, color = TellypadColors.TextSecondary)
         } else {
             Text(query, fontSize = TextSize.Display, maxLines = 1, overflow = TextOverflow.StartEllipsis, modifier = Modifier.weight(1f, fill = false))
             Box(Modifier.width(2.dp).height(24.dp).background(TellypadColors.Accent))
@@ -215,11 +287,14 @@ private fun SearchField(query: String, listening: Listening, modifier: Modifier,
 }
 
 @StringRes
-private fun hint(listening: Listening) = when (listening) {
+private fun hint(listening: Listening, searchesTitles: Boolean) = when (listening) {
     Listening.YES -> R.string.listening
     Listening.NOTHING_HEARD -> R.string.nothing_heard
-    else -> R.string.search_hint
+    else -> searchHint(searchesTitles)
 }
+
+@StringRes
+internal fun searchHint(searchesTitles: Boolean) = if (searchesTitles) R.string.search_hint_titles else R.string.search_hint
 
 @Composable
 fun Pill(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {

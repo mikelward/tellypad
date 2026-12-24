@@ -83,10 +83,11 @@ class HomeTest {
 
     @Test
     fun `TMDB's names find the service, whatever the plan`() {
-        assertEquals(listOf("netflix"), Services.forProvider("Netflix Standard with Ads").map { it.id })
-        assertEquals(listOf("prime"), Services.forProvider("Amazon Prime Video with Ads").map { it.id })
-        assertEquals(listOf("paramount-us", "paramount-intl"), Services.forProvider("Paramount Plus").map { it.id })
-        assertTrue(Services.forProvider("Paramount+ Amazon Channel").isEmpty())
+        assertEquals(listOf("netflix"), Services.forProvider("Netflix Standard with Ads", "GB").map { it.id })
+        assertEquals(listOf("prime"), Services.forProvider("Amazon Prime Video with Ads", "GB").map { it.id })
+        assertEquals(listOf("prime"), Services.forProvider("Amazon Prime Video Free with Ads", "GB").map { it.id })
+        assertEquals(listOf("discovery"), Services.forProvider("Discovery +", "US").map { it.id })
+        assertTrue(Services.forProvider("Paramount+ Amazon Channel", "US").isEmpty())
     }
 
     @Test

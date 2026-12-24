@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -78,6 +79,22 @@ class HomeModelTest {
         model.shown()
         runCurrent()
         assertEquals(listOf(zed, vlc), model.home.value?.apps?.others)
+    }
+
+    @Test
+    fun `another page opened without Home reads what's saved, and leaves Home's order alone`() = runTest {
+        installed.emit(listOf(vlc, zed))
+        val model = HomeModel(memory, installed, backgroundScope, { emptyList() }, { true }, now = { 1000 })
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.home.collect {} }
+        runCurrent()
+        assertNull(model.home.value)
+        model.needed()
+        runCurrent()
+        assertEquals(listOf(vlc, zed), model.home.value?.apps?.others)
+        model.opened("zed")
+        model.needed()
+        runCurrent()
+        assertEquals(listOf(vlc, zed), model.home.value?.apps?.others)
     }
 
     @Test

@@ -8,11 +8,17 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Bundle
 import android.provider.Settings
+import android.speech.RecognitionService
 import android.speech.SpeechRecognizer
 import android.view.KeyEvent
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -20,6 +26,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowSpeechRecognizer
 import tv.tellypad.apps.Opener
 import tv.tellypad.apps.SearchIn
 import tv.tellypad.apps.SearchTarget
@@ -93,6 +100,34 @@ class SearchActivityTest {
                 assertTrue(it.onKeyDown(KeyEvent.KEYCODE_DEL, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL)))
                 assertFalse(it.onKeyDown(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_UP)))
             }
+        }
+    }
+
+    @Test
+    fun `typing stops listening, and nothing heard late replaces it`() {
+        packages.addServiceIfNotPresent(ComponentName("speech", "speech.Service"))
+        packages.addIntentFilterForService(ComponentName("speech", "speech.Service"), IntentFilter(RecognitionService.SERVICE_INTERFACE))
+        shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        ActivityScenario.launch<SearchActivity>(SearchActivity.intent(context, byVoice = true)).use { scenario ->
+            scenario.onActivity { activity ->
+                val recognizer = shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+                val heard = Bundle().apply { putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf("bear")) }
+                val query = ViewModelProvider(activity)[SearchActivity.Holder::class.java].model { error("already made") }.query
+                recognizer.triggerOnPartialResults(heard)
+                assertEquals("bear", query.value)
+                activity.type("s")
+                assertTrue(recognizer.isDestroyed)
+                recognizer.triggerOnResults(Bundle().apply { putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf("wrong")) })
+                assertEquals("bears", query.value)
+            }
+        }
+    }
+
+    @Test
+    fun `finds things when Android closed Tellypad and brought back only this page`() {
+        ActivityScenario.launch<SearchActivity>(SearchActivity.intent(context, byVoice = false)).use {
+            val app = context as TellypadApp
+            runBlocking { withTimeout(10_000) { app.home.home.filterNotNull().first() } }
         }
     }
 

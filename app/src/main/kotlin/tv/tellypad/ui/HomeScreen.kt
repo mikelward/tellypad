@@ -115,7 +115,7 @@ fun HomeScreen(home: HomeState?, audio: AudioDevice?, time: String, actions: Hom
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    TopBarButton(R.drawable.ic_mic, stringResource(R.string.search_hint), Modifier.width(380.dp), TellypadColors.TextSecondary, actions::openSearch)
+                    TopBarButton(R.drawable.ic_mic, stringResource(searchHint(home?.searchesTitles == true)), Modifier.width(380.dp), TellypadColors.TextSecondary, actions::openSearch)
                     Spacer(Modifier.weight(1f))
                     TopBarButton(R.drawable.ic_headset, audio?.name ?: stringResource(R.string.headphones), onClick = actions::openAudio)
                     Text(time, fontSize = TextSize.Display, modifier = Modifier.padding(start = 4.dp))

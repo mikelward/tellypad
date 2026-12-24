@@ -23,19 +23,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import tv.tellypad.R
 
 /** One setting. [value] is how it stands now, and [about] what it does. */
-data class SettingItem(val title: String, val about: String, val value: String, val onClick: () -> Unit)
+data class SettingItem(val title: String, val about: String?, val value: String, val onClick: () -> Unit)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun SettingsScreen(items: List<SettingItem>) {
+fun SettingsScreen(title: String, items: List<SettingItem>, start: Int = 0) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }
     val spec = with(LocalDensity.current) { remember { KeepClearOfEdges(44.dp.toPx()) } }
@@ -49,7 +47,7 @@ fun SettingsScreen(items: List<SettingItem>) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                stringResource(R.string.tellypad_settings),
+                title,
                 fontSize = TextSize.Display,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(bottom = 4.dp).semantics { heading() },
@@ -58,7 +56,7 @@ fun SettingsScreen(items: List<SettingItem>) {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .then(if (index == 0) Modifier.focusRequester(first) else Modifier)
+                        .then(if (index == start) Modifier.focusRequester(first) else Modifier)
                         .selectable(TileCorner, onClick = item.onClick)
                         .background(TellypadColors.Surface, RoundedCornerShape(TileCorner))
                         .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -67,7 +65,7 @@ fun SettingsScreen(items: List<SettingItem>) {
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(item.title, fontSize = TextSize.Heading, fontWeight = FontWeight.Medium)
-                        Text(item.about, fontSize = TextSize.Secondary, color = TellypadColors.TextSecondary)
+                        if (item.about != null) Text(item.about, fontSize = TextSize.Secondary, color = TellypadColors.TextSecondary)
                     }
                     Text(item.value, fontSize = TextSize.Heading, color = TellypadColors.Accent)
                 }

@@ -53,6 +53,11 @@ android {
         targetSdk = 36
         versionCode = commitCount
         versionName = "$commitCount+$shortSha"
+        // Optional: films and shows then work without each TV being given a key. Anyone can read it
+        // out of the APK, so it's only for a key whose owner accepts that (docs/RELEASES.md).
+        val tmdbKey = releaseEnv("TMDB_API_KEY").orEmpty()
+        check(tmdbKey.all { it.isLetterOrDigit() || it in "._-" }) { "TMDB_API_KEY has unexpected characters." }
+        buildConfigField("String", "TMDB_API_KEY", "\"$tmdbKey\"")
     }
 
     signingConfigs {
