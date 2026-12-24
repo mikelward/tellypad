@@ -4,9 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -19,10 +21,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -30,23 +38,27 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import tv.tellypad.R
 
 /**
- * Takes a key with the TV's own keyboard, not Tellypad's, so it can be pasted from the Google TV
- * app on a phone.
+ * Takes a key or address with the TV's own keyboard, or by scanning the local-Wi-Fi QR code from a
+ * phone when [phoneUrl] is available.
  */
 @Composable
 fun KeyEntry(
     label: String = stringResource(R.string.tmdb_key_enter),
     initial: String = "",
     secret: Boolean = true,
+    phoneUrl: String? = null,
+    phoneQr: QrCodeMatrix? = null,
     validate: (String) -> String? = { null },
     onSave: (String) -> Unit,
 ) {
     val key = rememberTextFieldState(initial)
     var error by remember { mutableStateOf<String?>(null) }
+    var typing by remember { mutableStateOf(false) }
     LaunchedEffect(key.text) { error = null }
     val save = {
         val value = key.text.trim().toString()
@@ -59,41 +71,91 @@ fun KeyEntry(
     }
     val field = remember { FocusRequester() }
     LaunchedEffect(Unit) { field.requestFocus() }
-    Column(
+    Row(
         Modifier.fillMaxSize().padding(horizontal = Overscan.Horizontal, vertical = Overscan.Vertical),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(32.dp),
+        verticalAlignment = Alignment.Top,
     ) {
-        Text(label, fontSize = TextSize.Display)
-        BasicTextField(
-            key,
-            Modifier
-                .fillMaxWidth()
-                .focusRequester(field)
-                .semantics { contentDescription = label }
-                .border(3.dp, TellypadColors.Accent, RoundedCornerShape(TileCorner))
-                .background(TellypadColors.Surface, RoundedCornerShape(TileCorner))
-                .padding(16.dp),
-            textStyle = TextStyle(color = TellypadColors.Text, fontSize = TextSize.Title),
-            cursorBrush = SolidColor(TellypadColors.Accent),
-            lineLimits = TextFieldLineLimits.SingleLine,
-            keyboardOptions = KeyboardOptions(
-                KeyboardCapitalization.None,
-                autoCorrectEnabled = false,
-                if (secret) KeyboardType.Password else KeyboardType.Uri,
-                ImeAction.Done,
-            ),
-            onKeyboardAction = { save() },
-        )
-        error?.let {
-            Text(it, color = TellypadColors.TextSecondary, fontSize = TextSize.Body)
+        Column(
+            Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(label, fontSize = TextSize.Display)
+            BasicTextField(
+                key,
+                Modifier
+                    .fillMaxWidth()
+                    .focusRequester(field)
+                    .onPreviewKeyEvent {
+                        if (
+                            !typing &&
+                            it.type == KeyEventType.KeyDown &&
+                            (it.key == Key.DirectionCenter || it.key == Key.Enter || it.key == Key.NumPadEnter)
+                        ) {
+                            typing = true
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    .semantics { contentDescription = label }
+                    .border(3.dp, TellypadColors.Accent, RoundedCornerShape(TileCorner))
+                    .background(TellypadColors.Surface, RoundedCornerShape(TileCorner))
+                    .padding(16.dp),
+                textStyle = TextStyle(color = TellypadColors.Text, fontSize = TextSize.Title),
+                cursorBrush = SolidColor(TellypadColors.Accent),
+                lineLimits = TextFieldLineLimits.SingleLine,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    autoCorrectEnabled = false,
+                    keyboardType = if (secret) KeyboardType.Password else KeyboardType.Uri,
+                    imeAction = ImeAction.Done,
+                    showKeyboardOnFocus = typing,
+                ),
+                onKeyboardAction = { save() },
+            )
+            error?.let {
+                Text(it, color = TellypadColors.TextSecondary, fontSize = TextSize.Body)
+            }
+            Text(
+                stringResource(R.string.save),
+                fontSize = TextSize.Heading,
+                modifier = Modifier
+                    .selectable(TileCorner, onClick = save)
+                    .background(TellypadColors.Surface, RoundedCornerShape(TileCorner))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            )
         }
-        Text(
-            stringResource(R.string.save),
-            fontSize = TextSize.Heading,
-            modifier = Modifier
-                .selectable(TileCorner, onClick = save)
-                .background(TellypadColors.Surface, RoundedCornerShape(TileCorner))
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-        )
+        if (!phoneUrl.isNullOrBlank()) {
+            Column(
+                Modifier
+                    .width(260.dp)
+                    .background(TellypadColors.Surface, RoundedCornerShape(TileCorner))
+                    .padding(18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(stringResource(R.string.phone_entry_title), fontSize = TextSize.Heading)
+                phoneQr?.let { matrix ->
+                    QrCodeCard(
+                        matrix = matrix,
+                        description = stringResource(R.string.phone_entry_qr),
+                        size = 168.dp,
+                    )
+                }
+                Text(
+                    stringResource(R.string.phone_entry_hint),
+                    color = TellypadColors.TextSecondary,
+                    fontSize = TextSize.Secondary,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    phoneUrl,
+                    color = TellypadColors.Text,
+                    fontSize = TextSize.Secondary,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
     }
 }

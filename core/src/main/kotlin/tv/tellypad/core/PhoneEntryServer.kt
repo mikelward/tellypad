@@ -1,0 +1,320 @@
+package tv.tellypad.core
+
+import com.mikelward.androidlog.safe
+import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketException
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Tiny local HTTP server that runs only while a long-text entry screen (such as TMDB API key) is
+ * open on the TV. Serves one mobile-friendly form under a random one-time path token (`/<token>`)
+ * and accepts one POST at the same path; every other request gets 404. Never logs submitted values.
+ */
+class PhoneEntryServer(
+    private val bindAddress: InetAddress,
+    private val title: String,
+    private val secret: Boolean = true,
+    private val validate: (String) -> String? = { null },
+    private val onSubmit: (String) -> Unit,
+    private val onStopped: () -> Unit = {},
+    val token: String = newToken(),
+    private val maxBodyBytes: Int = MAX_BODY_BYTES,
+    private val readTimeoutMillis: Int = READ_TIMEOUT_MILLIS,
+) {
+    private val stopped = AtomicBoolean(false)
+    private val activeClients: MutableSet<Socket> = ConcurrentHashMap.newKeySet()
+    @Volatile private var serverSocket: ServerSocket? = null
+    private val executor = Executors.newCachedThreadPool { task ->
+        Thread(task, "tellypad-phone-entry").apply { isDaemon = true }
+    }
+
+    val port: Int get() = serverSocket?.localPort ?: -1
+    val url: String get() = "http://${bindAddress.hostAddress}:$port/$token"
+    val isRunning: Boolean get() = serverSocket != null && !stopped.get()
+
+    fun start(): String {
+        val socket = ServerSocket(0, BACKLOG, bindAddress)
+        serverSocket = socket
+        TellypadLog.event("phone: entry page listening on port %s", safe(socket.localPort))
+        executor.execute { acceptLoop(socket) }
+        return url
+    }
+
+    fun stop() {
+        if (!stopped.compareAndSet(false, true)) return
+        try {
+            serverSocket?.close()
+        } catch (e: IOException) {
+            TellypadLog.failure(e, "phone: closing entry server socket failed")
+        }
+        for (client in activeClients) {
+            try {
+                client.close()
+            } catch (e: IOException) {
+                TellypadLog.failure(e, "phone: closing client socket failed")
+            }
+        }
+        activeClients.clear()
+        executor.shutdownNow()
+        TellypadLog.event("phone: entry page stopped")
+        onStopped()
+    }
+
+    private fun acceptLoop(socket: ServerSocket) {
+        try {
+            while (!stopped.get() && !socket.isClosed) {
+                val client = try {
+                    socket.accept()
+                } catch (e: IOException) {
+                    TellypadLog.failure(e, if (stopped.get()) "phone: accept ended during shutdown" else "phone: accept failed")
+                    break
+                }
+                activeClients += client
+                try {
+                    executor.execute {
+                        try {
+                            handleClient(client)
+                        } finally {
+                            activeClients -= client
+                            try {
+                                client.close()
+                            } catch (e: IOException) {
+                                TellypadLog.failure(e, "phone: closing client socket failed")
+                            }
+                        }
+                    }
+                } catch (e: java.util.concurrent.RejectedExecutionException) {
+                    activeClients -= client
+                    TellypadLog.failure(e, if (stopped.get()) "phone: client dispatch rejected during shutdown" else "phone: client dispatch rejected")
+                    try {
+                        client.close()
+                    } catch (closeError: IOException) {
+                        TellypadLog.failure(closeError, "phone: closing rejected client socket failed")
+                    }
+                    break
+                }
+            }
+        } finally {
+            if (!stopped.get()) stop()
+        }
+    }
+
+    private fun handleClient(socket: Socket) {
+        try {
+            socket.soTimeout = readTimeoutMillis
+            val input = BufferedInputStream(socket.getInputStream())
+            val requestLine = readLine(input) ?: return
+            val parts = requestLine.split(' ')
+            if (parts.size < 2) {
+                writeResponse(socket, 400, "Bad Request", "text/plain; charset=utf-8", "Bad request")
+                return
+            }
+            val method = parts[0]
+            val path = parts[1].substringBefore('?')
+            val headers = mutableMapOf<String, String>()
+            while (true) {
+                val line = readLine(input) ?: break
+                if (line.isEmpty()) break
+                val colon = line.indexOf(':')
+                if (colon > 0) {
+                    headers[line.substring(0, colon).trim().lowercase()] = line.substring(colon + 1).trim()
+                }
+            }
+
+            if (!matchesTokenPath(path)) {
+                writeResponse(socket, 404, "Not Found", "text/plain; charset=utf-8", "Not found")
+                return
+            }
+
+            when (method) {
+                "GET" -> writeResponse(socket, 200, "OK", "text/html; charset=utf-8", renderForm(error = null))
+                "POST" -> {
+                    val contentLength = headers["content-length"]?.toIntOrNull() ?: 0
+                    if (contentLength < 0 || contentLength > maxBodyBytes) {
+                        writeResponse(socket, 413, "Payload Too Large", "text/plain; charset=utf-8", "Too large")
+                        return
+                    }
+                    val rawBody = readExact(input, contentLength)
+                    if (rawBody == null) {
+                        writeResponse(socket, 400, "Bad Request", "text/plain; charset=utf-8", "Incomplete request")
+                        return
+                    }
+                    val body = rawBody.toString(StandardCharsets.UTF_8)
+                    val value = parseFormValue(body)?.trim()
+                    if (value == null) {
+                        writeResponse(socket, 400, "Bad Request", "text/html; charset=utf-8", renderForm(error = "Invalid form data."))
+                        return
+                    }
+                    if (value.isEmpty()) {
+                        writeResponse(socket, 400, "Bad Request", "text/html; charset=utf-8", renderForm(error = "Enter a value first."))
+                        return
+                    }
+                    val problem = validate(value)
+                    if (problem != null) {
+                        writeResponse(socket, 400, "Bad Request", "text/html; charset=utf-8", renderForm(error = problem))
+                        return
+                    }
+                    writeResponse(socket, 200, "OK", "text/html; charset=utf-8", renderDone())
+                    onSubmit(value)
+                }
+                else -> writeResponse(socket, 405, "Method Not Allowed", "text/plain; charset=utf-8", "Method not allowed")
+            }
+        } catch (e: IOException) {
+            TellypadLog.failure(e, if (stopped.get()) "phone: request ended during shutdown" else "phone: request failed")
+        }
+    }
+
+    private fun matchesTokenPath(path: String): Boolean {
+        val expected = "/$token".toByteArray(StandardCharsets.UTF_8)
+        val actual = path.toByteArray(StandardCharsets.UTF_8)
+        return MessageDigest.isEqual(expected, actual)
+    }
+
+    private fun renderForm(error: String?): String {
+        val escapedTitle = escapeHtml(title)
+        val inputAttrs = if (secret) """type="password"""" else """type="text" inputmode="url""""
+        val errorHtml = error?.let { "<p class=\"err\">${escapeHtml(it)}</p>" }.orEmpty()
+        return """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tellypad</title>
+<style>
+body{font-family:system-ui,-apple-system,sans-serif;background:#10141c;color:#f3f6fb;margin:0;padding:24px;display:flex;justify-content:center}
+main{width:100%;max-width:440px}
+h1{font-size:1.35rem;margin:0 0 8px}
+p{color:#b6c0d2;margin:0 0 16px;line-height:1.4}
+input{width:100%;box-sizing:border-box;padding:14px;font-size:1rem;border-radius:10px;border:1px solid #354156;background:#1b2230;color:#fff;margin-bottom:14px}
+button{width:100%;padding:14px;font-size:1rem;font-weight:600;border:0;border-radius:10px;background:#4fa3ff;color:#08121f;cursor:pointer}
+.err{color:#ff8a80}
+</style>
+</head>
+<body>
+<main>
+<h1>$escapedTitle</h1>
+<p>Paste or type it here to send directly to Tellypad on your TV.</p>
+$errorHtml
+<form method="post" action="/$token">
+<input name="value" $inputAttrs autocomplete="off" autocapitalize="none" spellcheck="false" autofocus required>
+<button type="submit">Send to TV</button>
+</form>
+</main>
+</body>
+</html>"""
+    }
+
+    private fun renderDone(): String = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tellypad</title>
+<style>
+body{font-family:system-ui,-apple-system,sans-serif;background:#10141c;color:#f3f6fb;margin:0;padding:24px;display:flex;justify-content:center}
+main{width:100%;max-width:440px}
+h1{font-size:1.35rem;margin:0 0 8px}
+p{color:#b6c0d2;margin:0;line-height:1.4}
+</style>
+</head>
+<body>
+<main>
+<h1>Sent to your TV</h1>
+<p>You can close this tab.</p>
+</main>
+</body>
+</html>"""
+
+    private fun writeResponse(socket: Socket, status: Int, reason: String, contentType: String, body: String) {
+        val bytes = body.toByteArray(StandardCharsets.UTF_8)
+        val header = buildString {
+            append("HTTP/1.1 ").append(status).append(' ').append(reason).append("\r\n")
+            append("Content-Type: ").append(contentType).append("\r\n")
+            append("Content-Length: ").append(bytes.size).append("\r\n")
+            append("Cache-Control: no-store\r\n")
+            append("Connection: close\r\n\r\n")
+        }.toByteArray(StandardCharsets.US_ASCII)
+        val out = socket.getOutputStream()
+        out.write(header)
+        out.write(bytes)
+        out.flush()
+    }
+
+    companion object {
+        private const val BACKLOG = 8
+        private const val MAX_BODY_BYTES = 16 * 1024
+        private const val READ_TIMEOUT_MILLIS = 10_000
+        private const val MAX_LINE_BYTES = 4096
+
+        fun newToken(): String {
+            val bytes = ByteArray(12)
+            SecureRandom().nextBytes(bytes)
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+        }
+
+        internal fun parseFormValue(body: String): String? = try {
+            var found = ""
+            for (pair in body.split('&')) {
+                val eq = pair.indexOf('=')
+                if (eq <= 0) continue
+                val key = URLDecoder.decode(pair.substring(0, eq), "UTF-8")
+                if (key == "value") {
+                    found = URLDecoder.decode(pair.substring(eq + 1), "UTF-8")
+                    break
+                }
+            }
+            found
+        } catch (e: IllegalArgumentException) {
+            TellypadLog.failure(e, "phone: invalid form encoding")
+            null
+        }
+
+        private fun escapeHtml(text: String): String = buildString(text.length) {
+            for (ch in text) {
+                when (ch) {
+                    '&' -> append("&amp;")
+                    '<' -> append("&lt;")
+                    '>' -> append("&gt;")
+                    '"' -> append("&quot;")
+                    '\'' -> append("&#39;")
+                    else -> append(ch)
+                }
+            }
+        }
+
+        private fun readLine(input: InputStream): String? {
+            val out = ByteArrayOutputStream()
+            while (out.size() < MAX_LINE_BYTES) {
+                val b = input.read()
+                if (b < 0) return if (out.size() == 0) null else out.toString(StandardCharsets.UTF_8.name())
+                if (b == '\n'.code) break
+                if (b != '\r'.code) out.write(b)
+            }
+            return out.toString(StandardCharsets.UTF_8.name())
+        }
+
+        private fun readExact(input: InputStream, length: Int): ByteArray? {
+            val data = ByteArray(length)
+            var offset = 0
+            while (offset < length) {
+                val n = input.read(data, offset, length - offset)
+                if (n < 0) return null
+                offset += n
+            }
+            return data
+        }
+    }
+}

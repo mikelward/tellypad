@@ -139,7 +139,7 @@ class SettingsActivity : ComponentActivity() {
                     }
                     Page.LIBRARY_URL -> {
                         val invalidAddress = stringResource(R.string.media_server_address_invalid)
-                        KeyEntry(
+                        PhoneKeyEntry(
                             label = stringResource(R.string.media_server_address_enter),
                             initial = state.mediaServer?.url.orEmpty(),
                             secret = false,
@@ -159,7 +159,7 @@ class SettingsActivity : ComponentActivity() {
                             page = Page.LIBRARY
                         }
                     }
-                    Page.LIBRARY_TOKEN -> KeyEntry(
+                    Page.LIBRARY_TOKEN -> PhoneKeyEntry(
                         label = stringResource(R.string.media_server_token_enter),
                         secret = true,
                     ) { entered ->
@@ -177,7 +177,10 @@ class SettingsActivity : ComponentActivity() {
                         onUpdateAction = { handleUpdateAction(updateState) },
                         onOpenPlayStore = { opening(getString(R.string.google_play)) { app.updater.openPlayStore() } },
                     )
-                    Page.KEY -> KeyEntry { key ->
+                    Page.KEY -> PhoneKeyEntry(
+                        label = stringResource(R.string.tmdb_key_enter),
+                        secret = true,
+                    ) { key ->
                         if (key.isNotEmpty()) app.home.setTmdbKey(key)
                         page = Page.MAIN
                     }
@@ -466,6 +469,117 @@ class SettingsActivity : ComponentActivity() {
         lifecycleScope.launch {
             if (!open()) Toast.makeText(this@SettingsActivity, getString(R.string.could_not_open, what), Toast.LENGTH_LONG).show()
         }
+    }
+
+    @Composable
+    private fun PhoneKeyEntry(
+        label: String,
+        initial: String = "",
+        secret: Boolean = true,
+        validate: (String) -> String? = { null },
+        onSave: (String) -> Unit,
+    ) {
+        var phoneUrl by androidx.compose.runtime.remember(label) { androidx.compose.runtime.mutableStateOf<String?>(null) }
+        var phoneQr by androidx.compose.runtime.remember(label) { androidx.compose.runtime.mutableStateOf<tv.tellypad.ui.QrCodeMatrix?>(null) }
+        val currentValidate by androidx.compose.runtime.rememberUpdatedState(validate)
+        val currentOnSave by androidx.compose.runtime.rememberUpdatedState(onSave)
+        val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+        androidx.compose.runtime.DisposableEffect(label, secret, lifecycle) {
+            val generation = java.util.concurrent.atomic.AtomicLong(0L)
+            val serverRef = java.util.concurrent.atomic.AtomicReference<tv.tellypad.core.PhoneEntryServer?>(null)
+            var startJob: kotlinx.coroutines.Job? = null
+
+            fun stopAsync(target: tv.tellypad.core.PhoneEntryServer?) {
+                if (target != null) kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch { target.stop() }
+            }
+
+            fun stopServer() {
+                generation.incrementAndGet()
+                startJob?.cancel()
+                startJob = null
+                stopAsync(serverRef.getAndSet(null))
+                phoneUrl = null
+                phoneQr = null
+            }
+
+            fun startServer() {
+                val myGen = generation.incrementAndGet()
+                startJob?.cancel()
+                stopAsync(serverRef.getAndSet(null))
+                startJob = lifecycleScope.launch {
+                    val lan = withContext(Dispatchers.IO) { tv.tellypad.apps.findLanAddress(app) } ?: return@launch
+                    if (generation.get() != myGen) return@launch
+                    val started = withContext(Dispatchers.IO) {
+                        try {
+                            val candidate = tv.tellypad.core.PhoneEntryServer(
+                                bindAddress = lan,
+                                title = label,
+                                secret = secret,
+                                validate = { currentValidate(it) },
+                                onSubmit = { value ->
+                                    if (generation.get() == myGen) {
+                                        lifecycleScope.launch {
+                                            if (generation.get() == myGen) currentOnSave(value)
+                                        }
+                                    }
+                                },
+                                onStopped = {
+                                    lifecycleScope.launch {
+                                        if (generation.get() == myGen) {
+                                            phoneUrl = null
+                                            phoneQr = null
+                                        }
+                                    }
+                                },
+                            )
+                            candidate.start()
+                            val qr = tv.tellypad.ui.QrCodeEncoder.encode(candidate.url)
+                            if (generation.get() != myGen || !serverRef.compareAndSet(null, candidate)) {
+                                candidate.stop()
+                                null
+                            } else if (generation.get() != myGen) {
+                                if (serverRef.compareAndSet(candidate, null)) candidate.stop()
+                                null
+                            } else {
+                                candidate to qr
+                            }
+                        } catch (e: java.io.IOException) {
+                            tv.tellypad.core.TellypadLog.failure(e, "phone: couldn't start entry page")
+                            null
+                        }
+                    }
+                    if (started != null && generation.get() == myGen) {
+                        phoneUrl = started.first.url
+                        phoneQr = started.second
+                    }
+                }
+            }
+
+            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                when (event) {
+                    androidx.lifecycle.Lifecycle.Event.ON_START -> startServer()
+                    androidx.lifecycle.Lifecycle.Event.ON_STOP -> stopServer()
+                    else -> Unit
+                }
+            }
+            lifecycle.addObserver(observer)
+            if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+                startServer()
+            }
+            onDispose {
+                lifecycle.removeObserver(observer)
+                stopServer()
+            }
+        }
+        KeyEntry(
+            label = label,
+            initial = initial,
+            secret = secret,
+            phoneUrl = phoneUrl,
+            phoneQr = phoneQr,
+            validate = validate,
+            onSave = onSave,
+        )
     }
 
     companion object {
