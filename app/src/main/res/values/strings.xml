@@ -37,6 +37,7 @@
     <string name="added">Added</string>
     <string name="none">None</string>
     <string name="your_services">Your services</string>
+    <string name="plan_about">Turn on if you subscribe.</string>
     <string name="your_services_about">Films and shows open in these.</string>
     <string name="open_in_region">Open apps in their region</string>
     <string name="open_in_region_about">Uses Tellyport for the apps it has a region for.</string>

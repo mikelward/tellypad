@@ -12,6 +12,8 @@ data class Service(
     val providerNames: List<String> = listOf(name.lowercase()),
     /** Whether this is the app a service uses in a country, where it has more than one. */
     val servesCountry: (String) -> Boolean = { true },
+    /** A subscription that adds titles the app alone doesn't include. */
+    val plan: Plan? = null,
 )
 
 /** A channel subscribed to inside another streaming app (such as Prime Video or Apple TV). */
@@ -22,10 +24,13 @@ data class AddonChannel(
     val providerNames: List<String>,
 )
 
+/** Nothing on the TV says whether someone subscribes, so its titles count only once they say they do. */
+data class Plan(val id: String, val name: String, val providerNames: List<String> = listOf(name.lowercase()))
+
 object Services {
     /** In the order they fill a new dock. */
     val all: List<Service> = listOf(
-        Service("youtube", "YouTube", listOf("com.google.android.youtube.tv"), listOf("youtube", "youtube free", "youtube premium")),
+        Service("youtube", "YouTube", listOf("com.google.android.youtube.tv"), listOf("youtube", "youtube free"), plan = Plan("youtube-premium", "YouTube Premium")),
         Service("netflix", "Netflix", listOf("com.netflix.ninja")),
         Service("iplayer", "BBC iPlayer", listOf("bbc.iplayer.android")),
         Service("prime", "Prime Video", listOf("com.amazon.amazonvideo.livingroom", "com.amazon.avod.thirdpartyclient"), listOf("amazon prime video", "prime video", "amazon video")),
@@ -33,7 +38,7 @@ object Services {
         Service("appletv", "Apple TV", listOf("com.apple.atve.androidtv.appletv"), listOf("apple tv", "apple tv plus", "apple tv+", "apple tv store")),
         Service("hulu", "Hulu", listOf("com.hulu.livingroomplus", "com.hulu.plus")),
         Service("hbomax", "HBO Max", listOf("com.wbd.stream"), listOf("hbo max", "max")),
-        Service("itvx", "ITVX", listOf("air.ITVMobilePlayer"), listOf("itvx", "itvx premium")),
+        Service("itvx", "ITVX", listOf("air.ITVMobilePlayer"), plan = Plan("itvx-premium", "ITVX Premium")),
         Service("channel4", "Channel 4", listOf("com.channel4.ondemand"), listOf("channel 4", "channel 4 plus")),
         Service("channel5", "5", listOf("com.channel5.my5", "com.mobileiq.demand5"), listOf("my5", "channel 5", "5")),
         Service("u", "U", listOf("uk.co.uktv.dave"), listOf("u", "uktv play")),
@@ -98,10 +103,14 @@ object Services {
     /**
      * The services TMDB's [providerName] could mean in [country]. Channels sold inside another
      * service ("… Amazon Channel") are matched separately by [channelsForProvider].
+     * A [Service.plan] matches only if it's one of [plans].
      */
-    fun forProvider(providerName: String, country: String): List<Service> {
+    fun forProvider(providerName: String, country: String, plans: Set<String> = emptySet()): List<Service> {
         val name = normalizeProvider(providerName)
-        return all.filter { name in it.providerNames && it.servesCountry(country) }
+        return all.filter { service ->
+            val plan = service.plan?.takeIf { it.id in plans }
+            (name in service.providerNames || name in plan?.providerNames.orEmpty()) && service.servesCountry(country)
+        }
     }
 
     /** Add-on channels matching TMDB's [providerName]. */

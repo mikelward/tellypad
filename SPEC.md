@@ -94,7 +94,9 @@ OK opens the best service, chosen in this order:
 3. Among those, one that doesn't need a region switch.
 
 Your services are a checklist in Tellypad's settings of the ones you have installed, all on
-to begin with. Tellypad can't tell what you subscribe to.
+to begin with. Tellypad can't tell what you subscribe to, so where a free app also has a paid
+plan, such as YouTube Premium or ITVX Premium, the plan has its own row, off to begin with. Films
+and shows that need a plan count only once it's on.
 
 Each result names the service OK opens, and its region if that means a switch, such as
 "Hulu · New York". A title on none of your services shows its year, and OK offers to look for

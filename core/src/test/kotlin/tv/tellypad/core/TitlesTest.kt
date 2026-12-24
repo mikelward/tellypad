@@ -150,6 +150,16 @@ class TitlesTest {
     }
 
     @Test
+    fun `a film that needs a paid plan is offered only to those who have it`() {
+        for ((id, provider, plan) in listOf(Triple("youtube", "YouTube Premium", "youtube-premium"), Triple("itvx", "ITVX Premium", "itvx-premium"))) {
+            val film = Title("movie/1", "Film", details = TitleDetails(listOf(Offer(provider, "GB", included = true))))
+            val without = Watchable("GB", mapOf(id to "app"))
+            assertEquals(emptyList<WatchOption>(), Titles.options(film, without))
+            assertEquals(listOf("app"), Titles.options(film, without.copy(plans = setOf(plan))).map { it.packageName })
+        }
+    }
+
+    @Test
     fun `offers films to rent, buy, or watch free on YouTube`() {
         val watchable = Watchable(
             home = "GB",

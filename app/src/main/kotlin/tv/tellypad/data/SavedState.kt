@@ -40,6 +40,8 @@ data class SavedState(
     val notMyServices: Set<String> = emptySet(),
     /** Add-on channels subscribed to inside another service, by [tv.tellypad.core.AddonChannel.id]. */
     val myChannels: Set<String> = emptySet(),
+    /** Plans the user says they have, by [tv.tellypad.core.Plan.id]. */
+    val myPlans: Set<String> = emptySet(),
     /** Whether the Home and mic buttons open Tellypad, once the user also allows it in Android's settings. */
     val homeButton: Boolean = false,
     val micButton: Boolean = false,
