@@ -54,6 +54,7 @@ import tv.tellypad.core.WatchItem
 interface HomeActions {
     fun open(app: TvApp)
     fun openInRegion(app: TvApp, profileId: String?) = open(app)
+    fun setRegion(app: TvApp, profileId: String?) {}
     fun resume(item: WatchItem)
     fun resumeInRegion(item: WatchItem, profileId: String?) = resume(item)
     fun hide(item: WatchItem)
@@ -89,6 +90,7 @@ fun HomeScreen(
     regions: Map<String, List<Tellyport.Region>> = emptyMap(),
     activeRegion: Tellyport.Region? = null,
     setupPrompt: tv.tellypad.core.SetupPrompt? = null,
+    profiles: List<Tellyport.Region> = emptyList(),
 ) {
     val scroll = rememberScrollState()
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
@@ -297,7 +299,23 @@ fun HomeScreen(
                 ),
                 onDismiss = { menuFor = null },
             )
-            is TvApp -> if (home != null) AppMenu(about, home.apps, regions[about.packageName].orEmpty(), actions, close = { menuFor = null })
+            is TvApp -> if (home != null) AppMenu(
+                about,
+                home.apps,
+                regions[about.packageName].orEmpty(),
+                profiles,
+                actions,
+                onPickRegion = { menuFor = RegionPicker(about) },
+                close = { menuFor = null },
+            )
+            is RegionPicker -> RegionPickerMenu(
+                about.app,
+                regions[about.app.packageName].orEmpty(),
+                profiles,
+                actions,
+                onBack = { menuFor = about.app },
+                close = { menuFor = null },
+            )
             is WatchItem -> SideMenu(
                 about.title,
                 buildList {
@@ -327,6 +345,7 @@ fun HomeScreen(
 
 private class Selection(var key: String? = null, var place: Int = 0)
 private data object SettingsMenu
+private data class RegionPicker(val app: TvApp)
 private const val TOP_SETTINGS_KEY = "top:settings"
 
 private fun List<Tellyport.Region>?.badgeLabel(): String? =
@@ -337,7 +356,9 @@ private fun AppMenu(
     app: TvApp,
     home: HomeApps,
     appRegions: List<Tellyport.Region>,
+    profiles: List<Tellyport.Region>,
     actions: HomeActions,
+    onPickRegion: () -> Unit,
     close: () -> Unit,
 ) {
     val place = home.dock.indexOf(app)
@@ -360,9 +381,53 @@ private fun AppMenu(
                 if (place < home.dock.lastIndex) add(item(stringResource(R.string.move_right)) { actions.moveInDock(app, 1) })
                 add(item(stringResource(R.string.remove_from_dock)) { actions.removeFromDock(app) })
             }
+            if (profiles.isNotEmpty() && appRegions.size <= 1 && app.packageName !in Tellyport.PACKAGES) {
+                val current = appRegions.badgeLabel()
+                val label = if (current == null) {
+                    stringResource(R.string.set_region)
+                } else {
+                    "${stringResource(R.string.set_region)} ($current)"
+                }
+                add(MenuItem(label, onPickRegion))
+            }
             add(item(stringResource(R.string.app_info)) { actions.openAppInfo(app) })
         },
         onDismiss = close,
+    )
+}
+
+@Composable
+private fun RegionPickerMenu(
+    app: TvApp,
+    appRegions: List<Tellyport.Region>,
+    profiles: List<Tellyport.Region>,
+    actions: HomeActions,
+    onBack: () -> Unit,
+    close: () -> Unit,
+) {
+    val activeIds = appRegions.mapNotNull { it.profileId }.toSet()
+    SideMenu(
+        stringResource(R.string.set_region),
+        buildList {
+            profiles.forEach { profile ->
+                val selected = profile.profileId != null && profile.profileId in activeIds
+                val label = if (selected) "${profile.name} ✓" else profile.name
+                add(
+                    MenuItem(label) {
+                        close()
+                        actions.setRegion(app, profile.profileId)
+                    },
+                )
+            }
+            val noneLabel = if (activeIds.isEmpty()) "${stringResource(R.string.none)} ✓" else stringResource(R.string.none)
+            add(
+                MenuItem(noneLabel) {
+                    close()
+                    actions.setRegion(app, null)
+                },
+            )
+        },
+        onDismiss = onBack,
     )
 }
 

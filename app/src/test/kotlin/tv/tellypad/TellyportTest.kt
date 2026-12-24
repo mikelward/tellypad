@@ -40,6 +40,11 @@ class TellyportTest {
                 val active = activeRegion ?: return MatrixCursor(arrayOf("region_code", "region_name"))
                 return MatrixCursor(arrayOf("region_code", "region_name")).apply { addRow(arrayOf(active.country, active.name)) }
             }
+            if (uri.lastPathSegment == "profiles" && !legacyProfilesFallback) {
+                return MatrixCursor(arrayOf("region_code", "region_name", "profile_id")).apply {
+                    configuredProfiles.forEach { p -> addRow(arrayOf(p.country, p.name, p.profileId)) }
+                }
+            }
             asked++
             val answer = mapped
             val regions = mappedRegions
@@ -63,13 +68,29 @@ class TellyportTest {
         override fun getType(uri: Uri) = null
         override fun insert(uri: Uri, values: ContentValues?) = null
         override fun delete(uri: Uri, selection: String?, args: Array<String>?) = 0
-        override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<String>?) = 0
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<String>?): Int {
+            if (uri.lastPathSegment != "apps") return 0
+            val pkg = values?.getAsString("package_name") ?: return 0
+            val profileId = values.getAsString("profile_id")
+            assignedUpdates += pkg to profileId
+            val match = configuredProfiles.firstOrNull { it.profileId == profileId }
+            mappedRegions = if (match == null) {
+                mappedRegions - pkg
+            } else {
+                mappedRegions + (pkg to listOf(match))
+            }
+            mapped = if (match == null) mapped - pkg else (mapped + pkg).distinct()
+            return 1
+        }
     }
 
     companion object {
         private var mapped = listOf<String>()
         private var mappedRegions = mapOf<String, List<Tellyport.Region>>()
         private var activeRegion: Tellyport.Region? = null
+        private var configuredProfiles = listOf<Tellyport.Region>()
+        private var assignedUpdates = mutableListOf<Pair<String, String?>>()
+        private var legacyProfilesFallback = false
         private var broken = false
         private var asked = 0
         private var whileAsked = {}
@@ -80,6 +101,9 @@ class TellyportTest {
         mapped = listOf("hulu")
         mappedRegions = emptyMap()
         activeRegion = null
+        configuredProfiles = emptyList()
+        assignedUpdates.clear()
+        legacyProfilesFallback = false
         broken = false
         asked = 0
         whileAsked = {}
@@ -225,5 +249,34 @@ class TellyportTest {
         installTellyport()
         broken = true
         assertEquals("tv.tellyport", tellyport.intentFor("plex")?.`package`)
+    }
+
+    @Test
+    fun `reads configured profiles and assigns or clears an app's profile`() = runTest {
+        val london = Tellyport.Region("GB", "London", "ldn")
+        val ny = Tellyport.Region("US", "New York", "ny")
+        configuredProfiles = listOf(london, ny)
+        installTellyport()
+        tellyport.prepare()
+        assertEquals(listOf(london, ny), tellyport.profiles.value)
+
+        assertTrue(tellyport.assignProfile("plex", "ny"))
+        assertEquals(listOf("plex" to "ny"), assignedUpdates)
+        assertEquals(listOf(ny), tellyport.regions.value["plex"])
+
+        assertTrue(tellyport.assignProfile("plex", null))
+        assertEquals(listOf("plex" to "ny", "plex" to null), assignedUpdates)
+        assertNull(tellyport.regions.value["plex"])
+    }
+
+    @Test
+    fun `ignores older Tellyport builds that return app rows for profiles`() = runTest {
+        val london = Tellyport.Region("GB", "London", "ldn")
+        mappedRegions = mapOf("hulu" to listOf(london))
+        legacyProfilesFallback = true
+        installTellyport()
+        tellyport.prepare()
+        assertEquals(listOf(london), tellyport.regions.value["hulu"])
+        assertEquals(emptyList<Tellyport.Region>(), tellyport.profiles.value)
     }
 }

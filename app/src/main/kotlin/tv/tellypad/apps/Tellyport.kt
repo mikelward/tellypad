@@ -29,6 +29,7 @@ open class Tellyport(private val context: Context, private val dispatcher: Corou
         val permission = "$packageName.permission.OPEN_APPS"
         val apps: Uri = Uri.parse("content://$packageName.apps/apps")
         val active: Uri = Uri.parse("content://$packageName.apps/active")
+        val profiles: Uri = Uri.parse("content://$packageName.apps/profiles")
     }
 
     /** A Tellyport profile's ISO country code (e.g. `US`), display name (e.g. `New York`), and optional profile ID. */
@@ -40,6 +41,7 @@ open class Tellyport(private val context: Context, private val dispatcher: Corou
         val apps: Set<String>,
         val regions: Map<String, List<Region>>,
         val active: Region?,
+        val profiles: List<Region>,
         val changes: Int,
     )
 
@@ -59,6 +61,10 @@ open class Tellyport(private val context: Context, private val dispatcher: Corou
     private val _activeRegion = MutableStateFlow<Region?>(null)
     /** The currently active Tellyport region, or null when none is active or Tellyport isn't allowed. */
     val activeRegion: StateFlow<Region?> = _activeRegion.asStateFlow()
+
+    private val _profiles = MutableStateFlow<List<Region>>(emptyList())
+    /** Every configured Tellyport profile, or empty until Tellyport reports them. */
+    val profiles: StateFlow<List<Region>> = _profiles.asStateFlow()
 
     private val observer = object : ContentObserver(null) {
         override fun onChange(selfChange: Boolean) = refresh()
@@ -104,6 +110,32 @@ open class Tellyport(private val context: Context, private val dispatcher: Corou
             }
     }
 
+    /** Assigns [packageName] to [profileId] in Tellyport, or unmaps it when [profileId] is null. */
+    suspend fun assignProfile(packageName: String, profileId: String?): Boolean = withContext(dispatcher) {
+        val install = installed()?.takeIf(::isAllowed) ?: return@withContext false
+        val values = android.content.ContentValues().apply {
+            put(COLUMN_PACKAGE, packageName)
+            if (profileId.isNullOrBlank()) putNull(COLUMN_PROFILE_ID) else put(COLUMN_PROFILE_ID, profileId.trim())
+        }
+        val updated = try {
+            context.contentResolver.update(install.apps, values, null, null) > 0
+        } catch (e: SecurityException) {
+            TellypadLog.failure(e, "tellyport: not allowed to assign profile")
+            false
+        } catch (e: UnsupportedOperationException) {
+            TellypadLog.failure(e, "tellyport: this version doesn't support assigning profiles")
+            false
+        } catch (e: RuntimeException) {
+            TellypadLog.failure(e, "tellyport: couldn't assign profile")
+            false
+        }
+        if (updated) {
+            refresh()
+            loading.withLock { appsWithRegion(install) }
+        }
+        updated
+    }
+
     /** Has the answer ready, so opening an app doesn't wait for Tellyport to start. */
     suspend fun prepare() = withContext(dispatcher) {
         refresh()
@@ -111,6 +143,7 @@ open class Tellyport(private val context: Context, private val dispatcher: Corou
         if (install == null) {
             _regions.value = emptyMap()
             _activeRegion.value = null
+            _profiles.value = emptyList()
             return@withContext
         }
         loading.withLock { appsWithRegion(install) }
@@ -128,10 +161,12 @@ open class Tellyport(private val context: Context, private val dispatcher: Corou
             val asOf = changes.get()
             queryApps(install)?.let { (apps, regions) ->
                 val active = queryActive(install)
-                Answer(install, apps, regions, active, asOf).also {
+                val profiles = queryProfiles(install)
+                Answer(install, apps, regions, active, profiles, asOf).also {
                     last = it
                     _regions.value = regions
                     _activeRegion.value = active
+                    _profiles.value = profiles
                 }
             }
         } catch (e: SecurityException) {
@@ -155,6 +190,7 @@ open class Tellyport(private val context: Context, private val dispatcher: Corou
         watching = null
         context.contentResolver.registerContentObserver(install.apps, false, observer)
         context.contentResolver.registerContentObserver(install.active, false, observer)
+        context.contentResolver.registerContentObserver(install.profiles, false, observer)
         watching = install
     }
 
@@ -200,6 +236,29 @@ open class Tellyport(private val context: Context, private val dispatcher: Corou
     } catch (e: RuntimeException) {
         TellypadLog.failure(e, "tellyport: couldn't read active region")
         null
+    }
+
+    private fun queryProfiles(install: Install): List<Region> = try {
+        context.contentResolver.query(install.profiles, null, null, null, null)?.use { rows ->
+            // Older Tellyport builds before /profiles return /apps rows, which include package_name.
+            if (rows.getColumnIndex(COLUMN_PACKAGE) >= 0) return emptyList()
+            val codeCol = rows.getColumnIndex(COLUMN_REGION_CODE)
+            val nameCol = rows.getColumnIndex(COLUMN_REGION_NAME)
+            val profileCol = rows.getColumnIndex(COLUMN_PROFILE_ID)
+            if (codeCol < 0 || nameCol < 0 || profileCol < 0) return emptyList()
+            val raw = mutableListOf<tv.tellypad.core.RawTellyportProfile>()
+            while (rows.moveToNext()) {
+                raw += tv.tellypad.core.RawTellyportProfile(
+                    country = rows.getString(codeCol),
+                    name = rows.getString(nameCol),
+                    profileId = rows.getString(profileCol),
+                )
+            }
+            tv.tellypad.core.parseTellyportProfiles(raw).map { Region(it.country, it.name, it.profileId) }
+        }.orEmpty()
+    } catch (e: RuntimeException) {
+        TellypadLog.failure(e, "tellyport: couldn't read profiles")
+        emptyList()
     }
 
     companion object {

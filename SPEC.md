@@ -48,7 +48,9 @@ From top to bottom:
 - **Apps with the same name** say which is which, such as "Paramount+ (US)" or "Netflix (phone)".
   Search still finds each by its own name.
 - **Regions.** An app that opens in another region shows that region on its tile. So does
-  anything from it in Continue watching, so it's clear that resuming will switch.
+  anything from it in Continue watching, so it's clear that resuming will switch. Hold OK on an
+  app with zero or one profile (excluding Tellyport itself) to set, change, or clear its
+  **Tellyport profile** when Tellyport exposes its configured profiles.
 - **Multiple regions per app.** An app mapped to more than one Tellyport profile (such as Netflix
   in both London and New York) shows its regions on Home, offers **Open in \<region\>** in its
   Hold OK menu, and appears as separate per-region options in Search.
@@ -132,11 +134,13 @@ it: in the wrong region it could show the wrong things, or lock. If Tellyport wo
 have a region, Tellypad uses its last answer, or without one asks it to open every app. Tellyport
 just opens an app that has no region.
 
-Tellyport exposes each mapped app's region (`region_code`, `region_name`, and `profile_id`) and
-the current region (`/active`), and accepts optional `tv.tellyport.extra.PROFILE_ID` and
-`tv.tellyport.extra.LINK_URI` extras so Home, Continue watching, and Search can open an app or
-in-app search in the chosen region. Older Tellyport builds without those columns or `/active`
-still work: Tellypad falls back to opening mapped apps without region labels or profile IDs.
+Tellyport exposes each mapped app's region (`region_code`, `region_name`, and `profile_id`),
+configured profiles (`/profiles`), and the current region (`/active`), supports `update()` on
+`/apps` to assign or clear an app's profile, and accepts optional `tv.tellyport.extra.PROFILE_ID`
+and `tv.tellyport.extra.LINK_URI` extras so Home, Continue watching, and Search can open an app or
+in-app search in the chosen region. Older Tellyport builds without those columns, `/active`, or
+`/profiles` still work: Tellypad ignores `/profiles` responses that fall back to `/apps` rows and
+falls back to opening mapped apps without region labels or profile IDs.
 
 ## To find out on a real TV
 

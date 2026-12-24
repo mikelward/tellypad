@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                     val audio by app.audio.collectAsStateWithLifecycle()
                     val regions by app.tellyport.regions.collectAsStateWithLifecycle()
                     val activeRegion by app.tellyport.activeRegion.collectAsStateWithLifecycle()
+                    val profiles by app.tellyport.profiles.collectAsStateWithLifecycle()
                     val buttonsConnected by ButtonService.connected.collectAsStateWithLifecycle()
                     val setupPrompt = state?.let { saved ->
                         allowed?.let {
@@ -75,7 +76,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                         }
                     }
                     // The apps wait until it's known whether there's a banner, which would move them.
-                    HomeScreen(home.takeIf { state != null && allowed != null }, audio, currentTime(), this, homePresses, regions, activeRegion, setupPrompt)
+                    HomeScreen(home.takeIf { state != null && allowed != null }, audio, currentTime(), this, homePresses, regions, activeRegion, setupPrompt, profiles)
                 }
             }
         }
@@ -117,6 +118,14 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     override fun openInRegion(app: TvApp, profileId: String?) = opening(app.label) {
         this.app.opener.openApp(app.packageName, profileId).also { if (it) this.app.home.opened(app.packageName) }
+    }
+
+    override fun setRegion(app: TvApp, profileId: String?) {
+        lifecycleScope.launch {
+            if (!this@MainActivity.app.tellyport.assignProfile(app.packageName, profileId)) {
+                say(getString(R.string.could_not_change_profile))
+            }
+        }
     }
 
     override fun resume(item: WatchItem) = opening(item.title) {
