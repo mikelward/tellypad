@@ -59,6 +59,7 @@ interface HomeActions {
     fun hide(item: WatchItem)
     fun openSettings()
     fun openSearch()
+    fun openVoiceSearch()
     fun openTvSettings()
     fun openAudio()
     fun openTellyport() {}
@@ -151,6 +152,7 @@ fun HomeScreen(
             Column(
                 Modifier.fillMaxSize().verticalScroll(scroll).padding(vertical = Overscan.Vertical),
             ) {
+                val voiceSearch = remember { FocusRequester() }
                 Row(
                     Modifier.fillMaxWidth().height(TopBarHeight).padding(horizontal = Overscan.Horizontal),
                     verticalAlignment = Alignment.CenterVertically,
@@ -158,10 +160,16 @@ fun HomeScreen(
                 ) {
                     val firstTile = if (home == null) FocusRequester.Default else all.firstOrNull()?.let(::requester) ?: settings
                     val searchDown = if (setupPrompt != null) setupButton else firstTile
-                    TopBarButton(
+                    TopBarIconButton(
                         R.drawable.ic_mic,
+                        stringResource(R.string.voice_search),
+                        Modifier.focusRequester(voiceSearch).focusProperties { down = searchDown },
+                        onClick = actions::openVoiceSearch,
+                    )
+                    TopBarButton(
+                        R.drawable.ic_search,
                         stringResource(searchHint(home?.searchesTitles == true)),
-                        Modifier.width(380.dp).focusProperties { down = searchDown },
+                        Modifier.width(330.dp).focusProperties { down = searchDown },
                         TellypadColors.TextSecondary,
                         actions::openSearch,
                     )
@@ -196,10 +204,11 @@ fun HomeScreen(
                         }
                     }
                     visibleSections.forEach { section ->
-                        val upToBanner = if (setupPrompt != null && section == firstVisibleSection) {
-                            Modifier.focusProperties { up = setupButton }
-                        } else {
-                            Modifier
+                        fun upFromFirstRow(index: Int): Modifier = when {
+                            section != firstVisibleSection -> Modifier
+                            setupPrompt != null -> Modifier.focusProperties { up = setupButton }
+                            index == 0 -> Modifier.focusProperties { up = voiceSearch }
+                            else -> Modifier
                         }
                         when (section) {
                             HomeSection.CONTINUE_WATCHING -> if (home.watching.isNotEmpty()) {
@@ -208,12 +217,12 @@ fun HomeScreen(
                                     Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Overscan.Horizontal),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    home.watching.forEach { item ->
+                                    home.watching.forEachIndexed { index, item ->
                                         key(item.key) {
                                             WatchCard(
                                                 item,
                                                 appName = appNames[item.packageName].orEmpty(),
-                                                Modifier.focusRequester(requester(item.key)).then(upToBanner),
+                                                Modifier.focusRequester(requester(item.key)).then(upFromFirstRow(index)),
                                                 regionName = regionBadges[item.packageName],
                                                 onLongClick = { menuFor = item },
                                                 onFocus = { onSelected(item.key) },
@@ -232,11 +241,11 @@ fun HomeScreen(
                                         .padding(12.dp),
                                     horizontalArrangement = Arrangement.spacedBy(TileGap),
                                 ) {
-                                    home.apps.dock.forEach { app ->
+                                    home.apps.dock.forEachIndexed { index, app ->
                                         key(app.packageName) {
                                             AppTile(
                                                 app,
-                                                DockTile.focusRequester(requester(app.packageName)).then(upToBanner),
+                                                DockTile.focusRequester(requester(app.packageName)).then(upFromFirstRow(index)),
                                                 regionName = regionBadges[app.packageName],
                                                 onLongClick = { menuFor = app },
                                                 onFocus = { onSelected(app.packageName) },
@@ -257,7 +266,7 @@ fun HomeScreen(
                                         key(app.packageName) {
                                             AppTile(
                                                 app,
-                                                GridTile.focusRequester(requester(app.packageName)).then(if (index < COLUMNS) upToBanner else Modifier),
+                                                GridTile.focusRequester(requester(app.packageName)).then(if (index < COLUMNS) upFromFirstRow(index) else Modifier),
                                                 regionName = regionBadges[app.packageName],
                                                 onLongClick = { menuFor = app },
                                                 onFocus = { onSelected(app.packageName) },

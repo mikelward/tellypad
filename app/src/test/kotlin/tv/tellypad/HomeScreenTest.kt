@@ -57,6 +57,7 @@ class HomeScreenTest {
         override fun hide(item: WatchItem) { watching = watching - item }
         override fun openSettings() { did += "settings" }
         override fun openSearch() { did += "search" }
+        override fun openVoiceSearch() { did += "voice" }
         override fun openTvSettings() { did += "TV settings" }
         override fun openAudio() { did += "audio" }
         override fun openAppInfo(app: TvApp) { did += "info ${app.label}" }
@@ -247,6 +248,7 @@ class HomeScreenTest {
     fun `search is up from the first row`() {
         show()
         compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("search"), did)
     }
@@ -412,7 +414,7 @@ class HomeScreenTest {
         show()
         // Up to Search, Right to Headphones, Right to Settings gear.
         compose.press(KeyEvent.KEYCODE_DPAD_UP)
-        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 2)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 3)
         assertSelected("Settings")
         // OK opens Settings menu with Tellypad settings focused; Back returns to the gear.
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -546,5 +548,24 @@ class HomeScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.press(KeyEvent.KEYCODE_DPAD_LEFT, 2)
         assertEquals("D-pad navigation should not recompose tiles", afterInitial, cachedReads)
+    }
+
+    @Test
+    fun `Up from the first tile focuses Voice search, OK launches it, and Right reaches Search`() {
+        watching = partWatched
+        val first = partWatched.first().title
+        show()
+        compose.onNodeWithContentDescription(first, substring = true).assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.onNodeWithContentDescription("Voice search").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("voice"), did)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithContentDescription(first, substring = true).assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.onNodeWithText("Search", substring = true).assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("voice", "search"), did)
     }
 }
