@@ -5,68 +5,54 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Same mark as ic_launcher_foreground.xml, shifted slightly up so the bottom DEBUG bar
-         clears the TV bezel and app tiles. -->
-    <group android:translateY="-4">
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.88"
+        android:scaleY="0.88"
+        android:translateY="-6">
         <path
-            android:fillColor="#2D3F57"
-            android:pathData="M27,27 H81 A5,5 0 0 1 86,32 V66 A5,5 0 0 1 81,71 H27 A5,5 0 0 1 22,66 V32 A5,5 0 0 1 27,27 Z"
-            android:strokeColor="#4A6280"
-            android:strokeWidth="1.2" />
+            android:pathData="M28,76.5 A26,6.2 0 1 1 80,76.5 A26,6.2 0 1 1 28,76.5 Z"
+            android:strokeColor="#38BDF8"
+            android:strokeWidth="2.1" />
         <path
-            android:fillColor="#1A2636"
-            android:pathData="M28,30 H80 A3,3 0 0 1 83,33 V65 A3,3 0 0 1 80,68 H28 A3,3 0 0 1 25,65 V33 A3,3 0 0 1 28,30 Z" />
+            android:pathData="M35,76.5 A19,4.2 0 1 1 73,76.5 A19,4.2 0 1 1 35,76.5 Z"
+            android:strokeColor="#6C7CF8"
+            android:strokeWidth="1.9" />
         <path
-            android:fillColor="#3E5470"
-            android:pathData="M30,33 H43 A2,2 0 0 1 45,35 V35 A2,2 0 0 1 43,37 H30 A2,2 0 0 1 28,35 V35 A2,2 0 0 1 30,33 Z" />
+            android:fillColor="#1B283B"
+            android:pathData="M36.5,58.5 H43.5 L44.7,62.3 H35.3 Z M64.5,58.5 H71.5 L72.7,62.3 H63.3 Z"
+            android:strokeColor="#3E516D"
+            android:strokeLineJoin="round"
+            android:strokeWidth="1.6" />
         <path
-            android:pathData="M30.5,33.9 A1.0,1.0 0 1 1 30.5,35.9 A1.0,1.0 0 1 1 30.5,33.9 Z M31.25,35.65 L32.2,36.6"
-            android:strokeColor="#CBD5E1"
-            android:strokeLineCap="round"
-            android:strokeWidth="0.7" />
+            android:fillColor="#38BDF8"
+            android:pathData="M36.8,62.6 C35.5,65.2 35.6,68.2 36.8,70.2 L38.0,68.7 L40.0,75.6 L42.0,68.7 L43.2,70.2 C44.4,68.2 44.5,65.2 43.2,62.6 Z M64.8,62.6 C63.5,65.2 63.6,68.2 64.8,70.2 L66.0,68.7 L68.0,75.6 L70.0,68.7 L71.2,70.2 C72.4,68.2 72.5,65.2 71.2,62.6 Z" />
         <path
-            android:pathData="M71.8,35.6 V34.8 A1.7,1.7 0 0 1 75.2,34.8 V35.6"
-            android:strokeColor="#CBD5E1"
-            android:strokeLineCap="round"
-            android:strokeWidth="0.75" />
+            android:fillColor="#F8FAFC"
+            android:pathData="M38.3,62.6 C37.8,65.0 38.6,67.6 40.0,69.2 C41.4,67.6 42.2,65.0 41.7,62.6 Z M66.3,62.6 C65.8,65.0 66.6,67.6 68.0,69.2 C69.4,67.6 70.2,65.0 69.7,62.6 Z" />
         <path
-            android:fillColor="#CBD5E1"
-            android:pathData="M71.3,35.2 H72.3 V36.8 H71.3 Z M74.7,35.2 H75.7 V36.8 H74.7 Z" />
+            android:fillColor="#192434"
+            android:pathData="M29.5,25.5 H78.5 A3.5,3.5 0 0 1 82,29 V55 A3.5,3.5 0 0 1 78.5,58.5 H29.5 A3.5,3.5 0 0 1 26,55 V29 A3.5,3.5 0 0 1 29.5,25.5 Z"
+            android:strokeColor="#3E516D"
+            android:strokeWidth="2.4" />
         <path
-            android:pathData="M79,33.5 A1.5,1.5 0 1 1 79,36.5 A1.5,1.5 0 1 1 79,33.5 Z"
-            android:strokeColor="#CBD5E1"
-            android:strokeWidth="0.85" />
+            android:fillColor="#3A4C66"
+            android:pathData="M31.7,29.8 H46.3 A1.7,1.7 0 0 1 48,31.5 V31.5 A1.7,1.7 0 0 1 46.3,33.2 H31.7 A1.7,1.7 0 0 1 30,31.5 V31.5 A1.7,1.7 0 0 1 31.7,29.8 Z" />
         <path
-            android:pathData="M79,32.7 V33.4 M79,36.6 V37.3 M76.7,35 H77.4 M80.6,35 H81.3 M77.4,33.4 L77.9,33.9 M80.1,36.1 L80.6,36.6 M80.6,33.4 L80.1,33.9 M77.9,36.1 L77.4,36.6"
-            android:strokeColor="#CBD5E1"
+            android:pathData="M31.6,31.3 A0.9,0.9 0 1 1 33.4,31.3 A0.9,0.9 0 1 1 31.6,31.3 Z M33.2,32.0 L34.0,32.8"
+            android:strokeColor="#94A3B8"
             android:strokeLineCap="round"
             android:strokeWidth="0.65" />
         <path
-            android:fillColor="#29B6F6"
-            android:pathData="M30,39.5 H41.5 A2,2 0 0 1 43.5,41.5 V48 A2,2 0 0 1 41.5,50 H30 A2,2 0 0 1 28,48 V41.5 A2,2 0 0 1 30,39.5 Z" />
+            android:fillColor="#F8FAFC"
+            android:pathData="M73.5,30.4 A1.1,1.1 0 1 1 73.5,32.6 A1.1,1.1 0 1 1 73.5,30.4 Z M76.9,30.4 A1.1,1.1 0 1 1 76.9,32.6 A1.1,1.1 0 1 1 76.9,30.4 Z" />
         <path
-            android:fillColor="#29B6F6"
-            android:pathData="M48.25,39.5 H59.75 A2,2 0 0 1 61.75,41.5 V48 A2,2 0 0 1 59.75,50 H48.25 A2,2 0 0 1 46.25,48 V41.5 A2,2 0 0 1 48.25,39.5 Z"
-            android:strokeColor="#FFFFFF"
-            android:strokeWidth="1.5" />
+            android:fillColor="#38BDF8"
+            android:pathData="M32.0,36.2 H42.2 A2,2 0 0 1 44.2,38.2 V42.8 A2,2 0 0 1 42.2,44.8 H32.0 A2,2 0 0 1 30.0,42.8 V38.2 A2,2 0 0 1 32.0,36.2 Z" />
         <path
-            android:fillColor="#FFFFFF"
-            android:pathData="M52.4,42.0 L57.1,44.75 L52.4,47.5 Z" />
-        <path
-            android:fillColor="#7C8CF8"
-            android:pathData="M66.5,39.5 H78 A2,2 0 0 1 80,41.5 V48 A2,2 0 0 1 78,50 H66.5 A2,2 0 0 1 64.5,48 V41.5 A2,2 0 0 1 66.5,39.5 Z" />
-        <path
-            android:fillColor="#7C8CF8"
-            android:pathData="M30,52.5 H41.5 A2,2 0 0 1 43.5,54.5 V61 A2,2 0 0 1 41.5,63 H30 A2,2 0 0 1 28,61 V54.5 A2,2 0 0 1 30,52.5 Z" />
-        <path
-            android:fillColor="#7C8CF8"
-            android:pathData="M48.25,52.5 H59.75 A2,2 0 0 1 61.75,54.5 V61 A2,2 0 0 1 59.75,63 H48.25 A2,2 0 0 1 46.25,61 V54.5 A2,2 0 0 1 48.25,52.5 Z" />
-        <path
-            android:fillColor="#29B6F6"
-            android:pathData="M66.5,52.5 H78 A2,2 0 0 1 80,54.5 V61 A2,2 0 0 1 78,63 H66.5 A2,2 0 0 1 64.5,61 V54.5 A2,2 0 0 1 66.5,52.5 Z" />
-        <path
-            android:fillColor="#5BA4F5"
-            android:pathData="M42.8,65.1 H65.2 A0.9,0.9 0 0 1 66.1,66.0 V66.0 A0.9,0.9 0 0 1 65.2,66.9 H42.8 A0.9,0.9 0 0 1 41.9,66.0 V66.0 A0.9,0.9 0 0 1 42.8,65.1 Z" />
+            android:fillColor="#6D7E9A"
+            android:pathData="M48.9,36.2 H59.1 A2,2 0 0 1 61.1,38.2 V42.8 A2,2 0 0 1 59.1,44.8 H48.9 A2,2 0 0 1 46.9,42.8 V38.2 A2,2 0 0 1 48.9,36.2 Z M65.8,36.2 H76.0 A2,2 0 0 1 78.0,38.2 V42.8 A2,2 0 0 1 76.0,44.8 H65.8 A2,2 0 0 1 63.8,42.8 V38.2 A2,2 0 0 1 65.8,36.2 Z M32.0,47.0 H42.2 A2,2 0 0 1 44.2,49.0 V53.6 A2,2 0 0 1 42.2,55.6 H32.0 A2,2 0 0 1 30.0,53.6 V49.0 A2,2 0 0 1 32.0,47.0 Z M48.9,47.0 H59.1 A2,2 0 0 1 61.1,49.0 V53.6 A2,2 0 0 1 59.1,55.6 H48.9 A2,2 0 0 1 46.9,53.6 V49.0 A2,2 0 0 1 48.9,47.0 Z M65.8,47.0 H76.0 A2,2 0 0 1 78.0,49.0 V53.6 A2,2 0 0 1 76.0,55.6 H65.8 A2,2 0 0 1 63.8,53.6 V49.0 A2,2 0 0 1 65.8,47.0 Z" />
     </group>
 
     <!-- Sibling-app debug badge: near-black bar with amber "DEBUG" lettering (512-unit grid
