@@ -67,6 +67,7 @@ class SetupTvTest(unittest.TestCase):
         calls = state["calls"]
         self.assertEqual(calls[0], ["install", "-r", str(self.apk)])
         self.assertIn(["cmd", "notification", "allow_listener", "tv.tellypad.debug/tv.tellypad.apps.PlaybackListener"], calls)
+        self.assertIn(["cmd", "package", "compile", "-m", "speed", "-f", "tv.tellypad.debug"], calls)
         self.assertIn(["settings", "put", "secure", "accessibility_enabled", "1"], calls)
         self.assertIn(["pm", "grant", "tv.tellypad.debug", "android.permission.READ_TV_LISTINGS"], calls)
         self.assertEqual(state["services"], SERVICE)

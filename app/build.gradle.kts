@@ -58,6 +58,8 @@ android {
         val tmdbKey = releaseEnv("TMDB_API_KEY").orEmpty()
         check(tmdbKey.all { it.isLetterOrDigit() || it in "._-" }) { "TMDB_API_KEY has unexpected characters." }
         buildConfigField("String", "TMDB_API_KEY", "\"$tmdbKey\"")
+        // Installed from GitHub rather than Google Play, so that's where its updates come from.
+        buildConfigField("boolean", "FROM_GITHUB", "false")
     }
 
     signingConfigs {
@@ -87,6 +89,7 @@ android {
             applicationIdSuffix = ".debug"
             manifestPlaceholders["appLabel"] = "Tellypad Debug"
             manifestPlaceholders["launcherIcon"] = "@mipmap/ic_launcher_debug"
+            buildConfigField("boolean", "FROM_GITHUB", "true")
         }
         release {
             manifestPlaceholders["appLabel"] = "Tellypad"
@@ -96,6 +99,22 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             if (releaseSigningConfigured) signingConfig = signingConfigs.getByName("release")
         }
+        // The APK on GitHub: as fast as the release, since Android runs debuggable apps slowly, but
+        // the same app, key and update path as debug, so each installs over the other.
+        create("sideload") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            applicationIdSuffix = ".debug"
+            manifestPlaceholders["appLabel"] = "Tellypad Debug"
+            manifestPlaceholders["launcherIcon"] = "@mipmap/ic_launcher_debug"
+            buildConfigField("boolean", "FROM_GITHUB", "true")
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+    // Installing its own updates, which only the builds from GitHub may ask to do.
+    sourceSets.getByName("sideload") {
+        manifest.srcFile("src/debug/AndroidManifest.xml")
+        res.directories.add("src/debug/res")
     }
 
     buildFeatures {

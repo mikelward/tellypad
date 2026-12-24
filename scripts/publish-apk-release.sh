@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Publishes the builds of this commit as the GitHub release v<versionCode>, marked
 # latest, so .../releases/latest/download/tellypad-debug.apk always serves the newest
-# debug APK (docs/RELEASES.md).
+# APK (docs/RELEASES.md).
 #
-# Adapted from mikelward/snoozemo's publish-github-release.sh. It attaches the debug APK
+# Adapted from mikelward/snoozemo's publish-github-release.sh. It attaches the APK
 # to install directly and, once release signing is set up, the signed Play bundle to
 # upload to Play; the release build is never published as an installable APK.
 #
-# Needs: GH_TOKEN, HEAD_SHA, DEBUG_APK_PATH; PLAY_AAB_PATH when release signing
+# Needs: GH_TOKEN, HEAD_SHA, APK_PATH; PLAY_AAB_PATH when release signing
 # is set up; and a complete (unshallow) clone, since the versionCode is the commit count.
 set -euo pipefail
 
@@ -28,9 +28,9 @@ if [ "$latest" -gt "$code" ]; then
   exit 0
 fi
 
-# Fixed names: the debug one is what the latest-download link names.
+# A fixed name, which the latest-download link and every installed build's updater ask for.
 assets=()
-cp "$DEBUG_APK_PATH" "${RUNNER_TEMP}/tellypad-debug.apk"
+cp "$APK_PATH" "${RUNNER_TEMP}/tellypad-debug.apk"
 assets+=("${RUNNER_TEMP}/tellypad-debug.apk")
 if [ -n "${PLAY_AAB_PATH:-}" ]; then
   cp "$PLAY_AAB_PATH" "${RUNNER_TEMP}/tellypad-${code}.aab"
@@ -41,7 +41,7 @@ notes="${RUNNER_TEMP}/release-notes.md"
 {
   printf 'versionCode %s, built from %s.\n\n' "$code" "$HEAD_SHA"
   printf 'To install: download tellypad-debug.apk on the TV and open it, '
-  printf 'and allow installing from this source when asked. It installs over the previous debug build and keeps '
+  printf 'and allow installing from this source when asked. It installs over the previous one and keeps '
   printf 'your data.\n'
   if [ -n "${PLAY_AAB_PATH:-}" ]; then
     printf '\ntellypad-%s.aab is the Google Play bundle, for uploading in Play Console; it cannot be installed directly.\n' "$code"

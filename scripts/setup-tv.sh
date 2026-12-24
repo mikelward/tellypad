@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs the newest Tellypad debug build on a TV from a computer, over Wi-Fi with adb, and
+# Installs the newest Tellypad build from GitHub on a TV from a computer, over Wi-Fi with adb, and
 # allows what a TV may refuse to an app that didn't come from Google Play.
 #
 # Usage: scripts/setup-tv.sh <tv-address:port> [app.apk]
@@ -60,6 +60,10 @@ esac
 
 say "Installing..."
 out=$(adb -s "$target" install -r "$apk" 2>&1) || fail "couldn't install: $out"
+
+# Otherwise Android prepares it only once the TV has been idle, and it's slow until then.
+say "Preparing it to run fast..."
+out=$(on_tv cmd package compile -m speed -f "$APP") || say "Couldn't, so it may be slow at first: $out"
 
 skipped=0
 # Android 13 and later hold these back from apps installed outside a store.

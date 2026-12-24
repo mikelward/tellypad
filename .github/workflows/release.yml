@@ -1,6 +1,6 @@
 name: release
 
-# Every push to main publishes the debug APK (and the signed Play bundle, once
+# Every push to main publishes the APK to install (and the signed Play bundle, once
 # its secrets exist) as the latest GitHub release, and uploads the Play bundle
 # to Google Play internal testing when PLAY_SERVICE_ACCOUNT_JSON is set (docs/RELEASES.md).
 on:
@@ -66,16 +66,16 @@ jobs:
         with:
           cache-read-only: true
 
-      - name: Build debug APK
+      - name: Build the APK to install
         # Signed with the committed debug key, so it installs over the last one.
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
-        run: ./gradlew assembleDebug
+        run: ./gradlew assembleSideload
 
       - name: Say release signing is missing
         if: env.HAS_RELEASE_KEYSTORE != 'true'
         run: |
-          echo "::notice::Publishing the debug APK only: RELEASE_KEYSTORE_BASE64 is not set in the production environment (docs/RELEASES.md)."
+          echo "::notice::Publishing the APK only: RELEASE_KEYSTORE_BASE64 is not set in the production environment (docs/RELEASES.md)."
 
       - name: Materialize release keystore
         if: env.HAS_RELEASE_KEYSTORE == 'true'
@@ -121,7 +121,7 @@ jobs:
         with:
           name: tellypad-builds
           path: |
-            app/build/outputs/apk/debug/
+            app/build/outputs/apk/sideload/
             app/build/outputs/bundle/release/
           if-no-files-found: error
           retention-days: 30
@@ -131,7 +131,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.sha }}
-          DEBUG_APK_PATH: app/build/outputs/apk/debug/app-debug.apk
+          APK_PATH: app/build/outputs/apk/sideload/app-sideload.apk
         run: scripts/publish-apk-release.sh
 
       - name: Say Play upload is skipped

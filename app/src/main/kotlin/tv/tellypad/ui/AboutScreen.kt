@@ -22,7 +22,7 @@ fun AboutScreen(
     version: String,
     onVersion: () -> Unit,
     updateState: UpdateState = UpdateState.Idle,
-    isDebug: Boolean = BuildConfig.DEBUG,
+    isDebug: Boolean = BuildConfig.FROM_GITHUB,
     onUpdateAction: () -> Unit = {},
     onOpenPlayStore: () -> Unit = {},
 ) {

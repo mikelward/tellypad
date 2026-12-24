@@ -38,14 +38,14 @@ sealed interface UpdateState {
  * Checks GitHub Releases for newer builds and updates Tellypad:
  * - Play / release builds open Google Play (`market://details?id=tv.tellypad`, since Play's
  *   In-App Updates API is not supported on Android TV).
- * - Debug builds download `tellypad-debug.apk` from the latest GitHub release and hand it to
- *   Android's package installer via the debug-only FileProvider.
+ * - Builds from GitHub (debug and sideload) download `tellypad-debug.apk` from the latest GitHub release and hand it to
+ *   Android's package installer via their FileProvider.
  *
  * Sends no user, app, or device identifiers.
  */
 open class AppUpdater(
     private val context: Context,
-    val isDebug: Boolean = BuildConfig.DEBUG,
+    val isDebug: Boolean = BuildConfig.FROM_GITHUB,
     private val currentVersionCode: Int = BuildConfig.VERSION_CODE,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val fetchText: (String) -> String? = ::httpGetText,
