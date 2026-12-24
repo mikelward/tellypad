@@ -1,0 +1,130 @@
+package tv.tellypad.apps
+
+import android.accessibilityservice.AccessibilityService
+import android.content.ActivityNotFoundException
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
+import android.view.KeyEvent
+import android.view.accessibility.AccessibilityEvent
+import androidx.annotation.WorkerThread
+import com.mikelward.androidlog.safe
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import tv.tellypad.MainActivity
+import tv.tellypad.SearchActivity
+import tv.tellypad.TellypadApp
+import tv.tellypad.core.TellypadLog
+import tv.tellypad.core.TvSetting
+
+/**
+ * Makes the Home and mic buttons open Tellypad, which Android allows only an accessibility
+ * service. The user turns it on. It can't read the screen, and keeps nothing it's told.
+ */
+class ButtonService : AccessibilityService(), ButtonPresses.Actions {
+    private val app get() = application as TellypadApp
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val handler = Handler(Looper.getMainLooper())
+    private var googleHome: ComponentName? = null
+    internal val presses = ButtonPresses(
+        this,
+        { millis, action ->
+            val run = Runnable(action)
+            handler.postDelayed(run, millis)
+            ({ handler.removeCallbacks(run) })
+        },
+        SystemClock::elapsedRealtime,
+    )
+
+    override fun onCreate() {
+        super.onCreate()
+        running = this
+    }
+
+    override fun onServiceConnected() {
+        TellypadLog.event("buttons: connected")
+        scope.launch { googleHome = withContext(Dispatchers.IO) { googleHome(this@ButtonService) } }
+        scope.launch {
+            app.home.state.collect {
+                presses.homeOn = it.homeButton
+                presses.micOn = it.micButton
+            }
+        }
+    }
+
+    override fun onKeyEvent(event: KeyEvent): Boolean = presses.key(event)
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        val home = googleHome ?: return
+        // Only that screen: the same app draws others, such as the quick settings panel.
+        if (event.packageName == home.packageName && event.className == home.className) presses.googleHomeShown()
+    }
+
+    override fun onInterrupt() = Unit
+
+    override fun onDestroy() {
+        super.onDestroy()
+        TellypadLog.event("buttons: disconnected")
+        if (running === this) running = null
+        handler.removeCallbacksAndMessages(null)
+        scope.cancel()
+    }
+
+    override fun openHome() = open(homeIntent(this), "home")
+
+    override fun openVoiceSearch() = open(SearchActivity.intent(this, byVoice = true), "voice search")
+
+    override fun openTvSettings() {
+        scope.launch { app.opener.open(TvSetting.TV) }
+    }
+
+    private fun open(intent: Intent, what: String) {
+        try {
+            startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            TellypadLog.event("buttons: opened %s", safe(what))
+        } catch (e: ActivityNotFoundException) {
+            TellypadLog.failure(e, "buttons: couldn't open %s", safe(what))
+        } catch (e: SecurityException) {
+            TellypadLog.failure(e, "buttons: not allowed to open %s", safe(what))
+        }
+    }
+
+    companion object {
+        /** The one Android is running, if it is. Main thread only. */
+        private var running: ButtonService? = null
+
+        private fun homeIntent(context: Context) =
+            Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+
+        /** Lets Google's home screen stay up when the user asks for it. */
+        fun visitGoogle(visiting: Boolean) {
+            running?.presses?.visitingGoogle = visiting
+        }
+
+        @WorkerThread
+        fun isAllowed(context: Context): Boolean {
+            val self = ComponentName(context, ButtonService::class.java)
+            return Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+                .orEmpty().split(':').any { ComponentName.unflattenFromString(it) == self }
+        }
+
+        /** The home screen the TV came with, or null if Android won't say or it's turned off. */
+        @WorkerThread
+        fun googleHome(context: Context): ComponentName? = context.packageManager
+            .queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
+            .filter { it.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0 }
+            // The TV's settings has a blank one, for while it's starting.
+            .filter { it.activityInfo.packageName != "com.android.tv.settings" && it.activityInfo.packageName != "com.android.settings" }
+            .maxByOrNull { it.priority }
+            ?.activityInfo?.run { ComponentName(packageName, name) }
+    }
+}

@@ -116,8 +116,8 @@ and opens an app that has a region at its own start screen.
 
 - **Home button.** Whether an accessibility service reliably brings up Tellypad instead of
   Google's home screen. The fallback is turning Google's off once over adb.
-- **Mic button.** Whether Tellypad can receive it, through accessibility or as the default
-  assistant. Some remotes may not send it to apps at all.
+- **Mic button.** Whether Tellypad can receive it through accessibility. If not, it could be
+  the default assistant. Some remotes may not send it to apps at all.
 - **Continue watching.** Which apps share it. Android TV has a shared list that apps can add
   to and a launcher may be able to read, with the user's permission. Netflix isn't expected
   to be in it, and YouTube may be patchy.

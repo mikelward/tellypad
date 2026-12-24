@@ -22,3 +22,9 @@ private fun AndroidComposeTestRule<*, out ComponentActivity>.key(action: Int, ke
     runOnUiThread { activity.dispatchKeyEvent(KeyEvent(0, 0, action, keyCode, repeat)) }
     waitForIdle()
 }
+
+/** Waits until [done], letting the app get on with what's queued: waitUntil alone leaves it queued. */
+internal fun AndroidComposeTestRule<*, out ComponentActivity>.waitFor(done: () -> Boolean) = waitUntil(10_000) {
+    waitForIdle()
+    done()
+}

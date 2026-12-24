@@ -20,6 +20,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import tv.tellypad.apps.ButtonService
 import tv.tellypad.core.TvApp
 import tv.tellypad.core.TvSetting
 import tv.tellypad.core.WatchItem
@@ -50,6 +51,7 @@ class MainActivity : ComponentActivity(), HomeActions {
     override fun onStart() {
         super.onStart()
         app.home.shown()
+        ButtonService.visitGoogle(false)
         lifecycleScope.launch { app.tellyport.prepare() }
     }
 

@@ -61,6 +61,12 @@ class Opener(
         return openFirst(SearchIn(context).intents(packageName, query), "a search") || openApp(packageName)
     }
 
+    /** The home screen the TV came with. */
+    suspend fun openGoogleHome(): Boolean {
+        val home = withContext(dispatcher) { ButtonService.googleHome(context) } ?: return false
+        return start(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setComponent(home), "Google's home screen")
+    }
+
     private suspend fun openFirst(intents: List<Intent>, what: String): Boolean {
         for (intent in intents) if (start(intent, what)) return true
         return false

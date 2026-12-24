@@ -26,6 +26,26 @@ either way:
   adb install -r tellypad-debug.apk
   ```
 
+### Turning everything on
+
+Everything is in Tellypad's settings: open Tellypad and go to the last
+tile under your apps. Each row asks
+for what it needs. A TV may refuse accessibility or notification access to an app installed with
+Downloader. From a computer, this allows both, and keeps any other accessibility service you
+use:
+
+```sh
+adb shell appops set tv.tellypad.debug ACCESS_RESTRICTED_SETTINGS allow
+adb shell cmd notification allow_listener tv.tellypad.debug/tv.tellypad.apps.PlaybackListener
+adb shell 'settings put secure enabled_accessibility_services "$(settings get secure enabled_accessibility_services):tv.tellypad.debug/tv.tellypad.apps.ButtonService"'
+adb shell settings put secure accessibility_enabled 1
+```
+
+Then turn on **Home button opens Tellypad** in Tellypad's settings.
+
+To go back to Google's home screen, open **Google's home screen** in Tellypad's settings, turn
+the Home button setting off, or uninstall Tellypad.
+
 Every debug build, from CI or a developer's machine, is signed with the same debug key,
 committed as `app/debug.keystore` (Android's standard debug key, password `android`). So each
 new debug APK installs over the last one and keeps your data. The key isn't a secret, and

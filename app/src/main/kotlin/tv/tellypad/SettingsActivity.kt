@@ -16,10 +16,12 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import tv.tellypad.apps.ButtonService
 import tv.tellypad.apps.PlaybackListener
 import tv.tellypad.apps.SharedWatching
 import tv.tellypad.apps.Tellyport
 import tv.tellypad.apps.installedServices
+import tv.tellypad.core.TvSetting
 import tv.tellypad.data.SavedState
 import tv.tellypad.ui.KeyEntry
 import tv.tellypad.ui.SettingItem
@@ -40,9 +42,14 @@ class SettingsActivity : ComponentActivity() {
         refresh()
     }
 
-    private enum class Page { MAIN, SERVICES, KEY }
+    private enum class Page { MAIN, SERVICES, KEY, BUTTONS }
 
     private var page by mutableStateOf(Page.MAIN)
+
+    private var usesButtons by mutableStateOf(false)
+
+    /** Turns on the setting the user asked for, once they agree to what it needs. */
+    private var onAgree: () -> Unit = {}
 
     /** The setting that led to another page, to come back to. */
     private var left = 0
@@ -68,6 +75,7 @@ class SettingsActivity : ComponentActivity() {
                 when (page) {
                     Page.MAIN -> SettingsScreen(stringResource(R.string.tellypad_settings), items(state, home), left)
                     Page.SERVICES -> SettingsScreen(stringResource(R.string.your_services), services(state, home))
+                    Page.BUTTONS -> SettingsScreen(stringResource(R.string.buttons_title), consent(), about = stringResource(R.string.buttons_consent))
                     Page.KEY -> KeyEntry { key ->
                         if (key.isNotEmpty()) app.home.setTmdbKey(key)
                         page = Page.MAIN
@@ -84,11 +92,13 @@ class SettingsActivity : ComponentActivity() {
 
     private fun refresh() {
         lifecycleScope.launch {
-            val (shares, remembers) = withContext(Dispatchers.IO) { app.sharedWatching.isAllowed() to PlaybackListener.isAllowed(app) }
-            sharesWatching = shares
-            opensInRegion = withContext(Dispatchers.IO) { app.tellyport.installed()?.let { it to app.tellyport.isAllowed(it) } }
+            withContext(Dispatchers.IO) {
+                sharesWatching = app.sharedWatching.isAllowed()
+                remembersPlaying = PlaybackListener.isAllowed(app)
+                usesButtons = ButtonService.isAllowed(app)
+                opensInRegion = app.tellyport.installed()?.let { it to app.tellyport.isAllowed(it) }
+            }
             app.tellyport.prepare()
-            remembersPlaying = remembers
         }
     }
 
@@ -114,12 +124,42 @@ class SettingsActivity : ComponentActivity() {
             stringResource(R.string.tmdb_key_about),
             stringResource(if (state.usableKey == null) R.string.none else R.string.added),
         ) { go(Page.KEY, 4) },
+        SettingItem(stringResource(R.string.home_button), stringResource(R.string.home_button_about), onOff(usesButtons && state.homeButton)) {
+            button(usesButtons && state.homeButton, 5, app.home::setHomeButton)
+        },
+        SettingItem(stringResource(R.string.mic_button), stringResource(R.string.mic_button_about), onOff(usesButtons && state.micButton)) {
+            button(usesButtons && state.micButton, 6, app.home::setMicButton)
+        },
+        SettingItem(stringResource(R.string.google_home), stringResource(R.string.google_home_about), stringResource(R.string.open)) {
+            ButtonService.visitGoogle(true)
+            opening(getString(R.string.google_home)) { app.opener.openGoogleHome() }
+        },
     ) + listOfNotNull(
         opensInRegion?.let { (install, allowed) ->
             SettingItem(stringResource(R.string.open_in_region), stringResource(R.string.open_in_region_about), onOff(allowed)) {
                 if (allowed) openAppInfo() else askForTellyport.launch(install.permission)
             }
         },
+    )
+
+    /** Turns a button on or off, first explaining the access it needs if Tellypad hasn't got it. */
+    private fun button(isOn: Boolean, from: Int, set: (Boolean) -> Unit) {
+        if (isOn || usesButtons) {
+            set(!isOn)
+        } else {
+            onAgree = { set(true) }
+            go(Page.BUTTONS, from)
+        }
+    }
+
+    @Composable
+    private fun consent(): List<SettingItem> = listOf(
+        SettingItem(stringResource(R.string.buttons_agree), null, "") {
+            onAgree()
+            page = Page.MAIN
+            opening(getString(R.string.setting_accessibility)) { app.opener.open(TvSetting.ACCESSIBILITY) }
+        },
+        SettingItem(stringResource(R.string.buttons_decline), null, "") { page = Page.MAIN },
     )
 
     @Composable
