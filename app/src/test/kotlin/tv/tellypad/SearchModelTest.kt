@@ -124,6 +124,139 @@ class SearchModelTest {
     }
 
     @Test
+    fun `searches personal library without TMDB and puts owned titles before streaming offers`() = runTest {
+        val jellyfinApp = TvApp(tv.tellypad.core.MediaServerKind.JELLYFIN.packageName, "Jellyfin")
+        val libraryHome = MutableStateFlow<HomeState?>(HomeState(listOf(film), HomeApps(listOf(plex, jellyfinApp), listOf(paramount))))
+        val lib = object : tv.tellypad.data.LibrarySource {
+            override suspend fun search(query: String) = listOf(
+                tv.tellypad.core.LibraryItem("101", bears.name, bears.year, tv.tellypad.core.MediaServerKind.JELLYFIN),
+                tv.tellypad.core.LibraryItem("102", "Home Movie", "2024", tv.tellypad.core.MediaServerKind.JELLYFIN),
+            )
+        }
+        // Without TMDB, personal library still returns owned titles.
+        val withoutTmdb = SearchModel(libraryHome, searchable, source, watchable, backgroundScope, kotlinx.coroutines.flow.flowOf(lib))
+        withoutTmdb.type("pa")
+        advanceTimeBy(400)
+        assertEquals(listOf(bears.name, "Home Movie"), withoutTmdb.results.value.titles.map { it.title.name })
+        assertEquals("Jellyfin", withoutTmdb.results.value.titles.first().options.first().serviceName)
+
+        // With TMDB, matching library title merges Jellyfin ahead of Netflix and keeps TMDB metadata.
+        source.value = online
+        val withTmdb = SearchModel(libraryHome, searchable, source, watchable, backgroundScope, kotlinx.coroutines.flow.flowOf(lib))
+        withTmdb.type("pa")
+        advanceTimeBy(400)
+        val merged = withTmdb.results.value.titles.first { it.title.name == bears.name }
+        assertEquals("12A", merged.age)
+        assertEquals(listOf("Jellyfin", "Netflix"), merged.options.map { it.serviceName })
+
+        // Library token refusal surfaces libraryProblem while keeping TMDB results intact.
+        val refusedLib = object : tv.tellypad.data.LibrarySource {
+            override suspend fun search(query: String): List<tv.tellypad.core.LibraryItem> =
+                throw tv.tellypad.data.LibraryTokenRefusedException()
+        }
+        val withRefused = SearchModel(libraryHome, searchable, source, watchable, backgroundScope, kotlinx.coroutines.flow.flowOf(refusedLib))
+        withRefused.type("pa")
+        advanceTimeBy(400)
+        assertEquals(LibraryProblem.TOKEN_REFUSED, withRefused.results.value.libraryProblem)
+        assertEquals(listOf(bears.name), withRefused.results.value.titles.map { it.title.name })
+    }
+
+    @Test
+    fun `a slow or switched-off media server does not delay TMDB results and late arrivals hold still`() = runTest {
+        val plexApp = TvApp(tv.tellypad.core.MediaServerKind.PLEX.packageName, "Plex")
+        val jellyfinApp = TvApp(tv.tellypad.core.MediaServerKind.JELLYFIN.packageName, "Jellyfin")
+        val libraryHome = MutableStateFlow<HomeState?>(HomeState(listOf(film), HomeApps(listOf(plexApp, jellyfinApp), listOf(paramount))))
+        val other = Title("movie/9", "Paris, Texas", "1984")
+        source.value = object : TitleSource {
+            override suspend fun search(query: String) = listOf(other, bears)
+            override suspend fun details(id: String) = if (id == bears.id) details else TitleDetails()
+        }
+        val failingSlowLib = object : tv.tellypad.data.LibrarySource {
+            override suspend fun search(query: String): List<tv.tellypad.core.LibraryItem> {
+                delay(3_000)
+                throw IOException("timed out")
+            }
+        }
+        val model = SearchModel(libraryHome, searchable, source, watchable, backgroundScope, kotlinx.coroutines.flow.flowOf(failingSlowLib))
+        model.type("pa")
+        // 1 second after typing, TMDB titles are already showing while the library is still timing out.
+        advanceTimeBy(1_000)
+        assertFalse(model.results.value.searching)
+        assertEquals(listOf("Paris, Texas", "Party Bears"), model.results.value.titles.map { it.title.name })
+        // Once the library fails at 3s, TMDB titles stay and libraryProblem is reported.
+        advanceTimeBy(2_500)
+        assertEquals(LibraryProblem.UNREACHABLE, model.results.value.libraryProblem)
+        assertEquals(listOf("Paris, Texas", "Party Bears"), model.results.value.titles.map { it.title.name })
+
+        // When a slow library succeeds after TMDB is already shown, it enriches in place and appends without shifting index 0.
+        val lateLib = object : tv.tellypad.data.LibrarySource {
+            override suspend fun search(query: String): List<tv.tellypad.core.LibraryItem> {
+                delay(2_000)
+                return listOf(
+                    tv.tellypad.core.LibraryItem("101", bears.name, bears.year, tv.tellypad.core.MediaServerKind.PLEX),
+                    tv.tellypad.core.LibraryItem("102", "Patio Clips", "2024", tv.tellypad.core.MediaServerKind.PLEX),
+                )
+            }
+        }
+        val lateModel = SearchModel(libraryHome, searchable, source, watchable, backgroundScope, kotlinx.coroutines.flow.flowOf(lateLib))
+        lateModel.type("pa")
+        advanceTimeBy(1_000)
+        assertEquals(listOf("Paris, Texas", "Party Bears"), lateModel.results.value.titles.map { it.title.name })
+        advanceTimeBy(2_000)
+        assertEquals(listOf("Paris, Texas", "Party Bears", "Patio Clips"), lateModel.results.value.titles.map { it.title.name })
+        assertEquals(listOf("Plex", "Netflix"), lateModel.results.value.titles[1].options.map { it.serviceName })
+
+        // When the library answers first and TMDB answers later, the library card keeps its ID while gaining TMDB options.
+        val slowTmdb = MutableStateFlow<TitleSource?>(
+            object : TitleSource {
+                override suspend fun search(query: String): List<Title> {
+                    delay(1_000)
+                    return listOf(other, bears)
+                }
+                override suspend fun details(id: String) = if (id == bears.id) details else TitleDetails()
+            },
+        )
+        val fastLib = object : tv.tellypad.data.LibrarySource {
+            override suspend fun search(query: String) = listOf(
+                tv.tellypad.core.LibraryItem("101", bears.name, bears.year, tv.tellypad.core.MediaServerKind.JELLYFIN),
+            )
+        }
+        val libFirst = SearchModel(libraryHome, searchable, slowTmdb, watchable, backgroundScope, kotlinx.coroutines.flow.flowOf(fastLib))
+        libFirst.type("pa")
+        advanceTimeBy(400)
+        assertEquals(listOf("jellyfin/101"), libFirst.results.value.titles.map { it.title.id })
+        advanceTimeBy(1_500)
+        assertEquals(listOf("jellyfin/101", "movie/9"), libFirst.results.value.titles.map { it.title.id })
+        assertEquals(listOf("Jellyfin", "Netflix"), libFirst.results.value.titles[0].options.map { it.serviceName })
+        // Typing another matching letter preserves the displayed jellyfin/101 identity immediately in the cached emission.
+        libFirst.type("r")
+        runCurrent()
+        assertEquals(listOf("jellyfin/101", "movie/9"), libFirst.results.value.titles.map { it.title.id })
+        advanceTimeBy(1_500)
+        assertEquals(listOf("jellyfin/101", "movie/9"), libFirst.results.value.titles.map { it.title.id })
+
+        // Across two successive queries with a slower library, matching library items stay visible when TMDB answers first.
+        var libDelay = 0L
+        val slowingLib = object : tv.tellypad.data.LibrarySource {
+            override suspend fun search(query: String): List<tv.tellypad.core.LibraryItem> {
+                delay(libDelay)
+                return listOf(tv.tellypad.core.LibraryItem("102", "Party Home Video", "2024", tv.tellypad.core.MediaServerKind.PLEX))
+            }
+        }
+        val successive = SearchModel(libraryHome, searchable, source, watchable, backgroundScope, kotlinx.coroutines.flow.flowOf(slowingLib))
+        successive.type("par")
+        advanceTimeBy(400)
+        assertTrue("Party Home Video" in successive.results.value.titles.map { it.title.name })
+        libDelay = 2_000L
+        successive.type("t")
+        // TMDB answers at 350ms while the library refresh is still pending: retained library match stays visible.
+        advanceTimeBy(500)
+        assertTrue("Party Home Video" in successive.results.value.titles.map { it.title.name })
+        advanceTimeBy(2_000)
+        assertTrue("Party Home Video" in successive.results.value.titles.map { it.title.name })
+    }
+
+    @Test
     fun `finds films and shows once typing pauses, with where to watch them`() = runTest {
         source.value = online
         val model = model()

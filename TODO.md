@@ -105,7 +105,7 @@ what it would send off the TV before using it.
       they let other apps ask. Nothing would leave the TV. Find out how many apps share enough.
 - [ ] Search live TV: channels and programs from the TV's own tuner and guide, and apps with
       live channels such as Pluto TV and Plex.
-- [ ] Search your own Plex, Jellyfin or Emby library.
+- [x] Search your own Plex, Jellyfin or Emby library.
 - [ ] Look for official listings from services TMDB covers thinly, starting with the free ones:
       BBC iPlayer, ITVX, Channel 4 and ABC iview.
 - [ ] Try Trakt, TVmaze and TheTVDB for shows and episodes TMDB is missing.

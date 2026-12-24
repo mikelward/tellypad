@@ -106,7 +106,9 @@ Each result names the service OK opens, and its region if that means a switch, s
 it in other apps. Holding OK lets you pick another service. The selected film or show says "Hold OK
 for more" when there is one.
 
-Search covers every region Tellyport has a profile for.
+Search covers every region Tellyport has a profile for. If you configure a **Personal library**
+server (Plex, Jellyfin or Emby) in Tellypad's settings, Search also queries your server and puts
+matching films and shows you own first, opening them in the Plex, Jellyfin or Emby app.
 
 ## Switching region
 

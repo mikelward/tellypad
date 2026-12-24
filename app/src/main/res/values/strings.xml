@@ -112,4 +112,14 @@
     <string name="headphone_battery">Headphone battery</string>
     <string name="headphone_battery_about">Shows battery percentage next to connected Bluetooth headphones. Needs nearby devices access.</string>
     <string name="open_in_region_name">Open in %1$s</string>
+    <string name="personal_library">Personal library</string>
+    <string name="personal_library_about">Search films and shows on your own Plex, Jellyfin or Emby server.</string>
+    <string name="media_server">Server</string>
+    <string name="media_server_address">Server address</string>
+    <string name="media_server_address_enter">Type or paste your server address (http://…)</string>
+    <string name="media_server_address_invalid">Enter a server address like 192.168.1.10:32400</string>
+    <string name="media_server_token">API token</string>
+    <string name="media_server_token_enter">Type or paste your Plex, Jellyfin or Emby token</string>
+    <string name="library_unreachable">Can\'t reach your media server right now</string>
+    <string name="library_token_refused">Your media server didn\'t accept your token. Check Personal library in Tellypad settings.</string>
 </resources>

@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import tv.tellypad.FoundTitle
+import tv.tellypad.LibraryProblem
 import tv.tellypad.R
 import tv.tellypad.SearchResults
 import tv.tellypad.TitleProblem
@@ -195,7 +196,7 @@ fun SearchScreen(
                         }
                     }
                 }
-                if (results.watching.isNotEmpty() || results.titles.isNotEmpty() || results.problem != null) {
+                if (results.watching.isNotEmpty() || results.titles.isNotEmpty() || results.problem != null || results.libraryProblem != null) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         SectionHeading(stringResource(R.string.films_and_shows))
                         // TMDB and JustWatch ask to be named wherever their data shows.
@@ -211,6 +212,14 @@ fun SearchScreen(
                     results.problem?.let {
                         Text(
                             stringResource(if (it == TitleProblem.KEY_REFUSED) R.string.key_refused else R.string.titles_unreachable),
+                            fontSize = TextSize.Body,
+                            color = TellypadColors.TextSecondary,
+                            modifier = Modifier.padding(start = Overscan.Horizontal, bottom = 8.dp),
+                        )
+                    }
+                    results.libraryProblem?.let {
+                        Text(
+                            stringResource(if (it == LibraryProblem.TOKEN_REFUSED) R.string.library_token_refused else R.string.library_unreachable),
                             fontSize = TextSize.Body,
                             color = TellypadColors.TextSecondary,
                             modifier = Modifier.padding(start = Overscan.Horizontal, bottom = 8.dp),

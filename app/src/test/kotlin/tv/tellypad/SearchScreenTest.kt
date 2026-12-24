@@ -444,4 +444,54 @@ class SearchScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("ny"), picked.map { it.profileId })
     }
+
+    @Test
+    fun `says when personal media server refuses the token`() {
+        results = found.copy(libraryProblem = LibraryProblem.TOKEN_REFUSED)
+        show()
+        compose.onNodeWithText("Your media server didn't accept your token. Check Personal library in Tellypad settings.").assertExists()
+    }
+
+    @Test
+    fun `library-first card keeps focus and open menu when TMDB enriches it`() {
+        val installed = mapOf(tv.tellypad.core.MediaServerKind.JELLYFIN.packageName to "Jellyfin")
+        val jellyfinItem = tv.tellypad.core.LibraryItem("abc", "Dune", "2021", tv.tellypad.core.MediaServerKind.JELLYFIN)
+        val initial = tv.tellypad.core.PersonalLibrary.merge(listOf(jellyfinItem), emptyList(), installed, keepLibraryId = true)
+            .map { FoundTitle(it.title, it.age, it.options, it.locating) }
+        query = "dune"
+        listening = Listening.HEARD
+        results = SearchResults(query = "dune", titles = initial, best = initial.first().title.id)
+        show()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Dune", substring = true).assertIsFocused()
+
+        // Open the service-choice menu before TMDB arrives.
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNode(androidx.compose.ui.test.hasText("Jellyfin") and androidx.compose.ui.test.hasClickAction()).assertIsFocused()
+
+        // TMDB arrives later and enriches the same card while keeping its jellyfin/abc identity.
+        val tmdbDune = tv.tellypad.core.PersonalLibrary.MergedTitle(
+            Title("movie/438631", "Dune", "2021"),
+            age = "12A",
+            options = listOf(WatchOption("HBO Max", "com.wbd.stream", "US", true)),
+            locating = false,
+        )
+        val enriched = tv.tellypad.core.PersonalLibrary.merge(listOf(jellyfinItem), listOf(tmdbDune), installed, keepLibraryId = true)
+            .map { FoundTitle(it.title, it.age, it.options, it.locating) }
+        results = SearchResults(query = "dune", titles = enriched, best = enriched.first().title.id)
+        compose.waitForIdle()
+        // The already-open menu finds the enriched result under its original jellyfin/abc ID.
+        compose.onNodeWithText("HBO Max").assertExists()
+
+        // Closing the menu returns focus to the card, and another enrichment keeps focus on it.
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithContentDescription("Dune", substring = true).assertIsFocused()
+        results = SearchResults(
+            query = "dune",
+            titles = enriched.map { it.copy(age = "PG-13") },
+            best = enriched.first().title.id,
+        )
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Dune", substring = true).assertIsFocused()
+    }
 }

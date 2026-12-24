@@ -24,10 +24,12 @@ TV.
 **Nearby devices**, if you turn on Headphone battery in Tellypad's settings, is used only on the
 TV to show the battery level of connected Bluetooth headphones. It is never kept or sent.
 
-**Your TMDB key** is kept in Tellypad's own storage and sent only to TMDB.
+**Your TMDB key** and any **Personal library** server address and API token are kept in
+Tellypad's own storage, never logged, and sent only to TMDB or your configured media server.
 
 **The debug log** stays on the TV. It has errors, app package names and the app's version, and
-never what you watch or search for, the names of your devices, or your TMDB key.
+never what you watch or search for, the names of your devices, your TMDB key, or your media
+server address or token.
 
 **What leaves the TV**:
 
@@ -38,6 +40,9 @@ never what you watch or search for, the names of your devices, or your TMDB key.
   with the key, sent to TMDB (themoviedb.org). It also gets requests for the pictures
   and details of what it finds. TMDB sees your TV's internet address, and its own privacy policy
   applies.
+- If you configure a **Personal library** server (Plex, Jellyfin or Emby) in Tellypad's settings:
+  what you search for, as you type or say it, with your API token in an HTTP header, sent only
+  to the server address you entered.
 - If you check for updates in **About Tellypad**: a request to GitHub for Tellypad's list of
   versions. A debug build also downloads the new version from there. Neither says which version
   you have or anything about you, but GitHub sees your TV's internet address, and its own privacy

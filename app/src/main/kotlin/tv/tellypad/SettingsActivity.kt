@@ -58,7 +58,7 @@ class SettingsActivity : ComponentActivity() {
         refresh()
     }
 
-    private enum class Page { MAIN, SERVICES, CHANNELS, KEY, BUTTONS, LAYOUT, ABOUT }
+    private enum class Page { MAIN, SERVICES, CHANNELS, KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, ABOUT }
 
     private var page by mutableStateOf(Page.MAIN)
     private var editingSection by mutableStateOf<HomeSection?>(null)
@@ -75,6 +75,7 @@ class SettingsActivity : ComponentActivity() {
     /** The app whose channels are showing, by service ID and name, and its row in Your services. */
     private var channelsApp by mutableStateOf("" to "")
     private var leftServices = 0
+    private var leftLibrary = 0
 
     private val askForWatching = registerForActivityResult(RequestPermission()) { allowed ->
         // Refused for good, Android stops asking: its own page is then the only way.
@@ -96,7 +97,11 @@ class SettingsActivity : ComponentActivity() {
                 val updateState by app.updater.state.collectAsStateWithLifecycle()
                 BackHandler(page != Page.MAIN) {
                     editingSection = null
-                    page = if (page == Page.CHANNELS) Page.SERVICES else Page.MAIN
+                    page = when (page) {
+                        Page.CHANNELS -> Page.SERVICES
+                        Page.LIBRARY_URL, Page.LIBRARY_TOKEN -> Page.LIBRARY
+                        else -> Page.MAIN
+                    }
                 }
                 when (page) {
                     Page.MAIN -> SettingsScreen(stringResource(R.string.tellypad_settings), items(state, home), left)
@@ -111,6 +116,47 @@ class SettingsActivity : ComponentActivity() {
                     )
                     Page.BUTTONS -> SettingsScreen(stringResource(R.string.buttons_title), consent(), about = stringResource(R.string.buttons_consent))
                     Page.LAYOUT -> LayoutPage(state.homeLayout)
+                    Page.LIBRARY -> {
+                        val rows = libraryItems(state)
+                        SettingsScreen(
+                            stringResource(R.string.personal_library),
+                            rows,
+                            leftLibrary.coerceIn(0, rows.lastIndex.coerceAtLeast(0)),
+                            about = stringResource(R.string.personal_library_about),
+                        )
+                    }
+                    Page.LIBRARY_URL -> {
+                        val invalidAddress = stringResource(R.string.media_server_address_invalid)
+                        KeyEntry(
+                            label = stringResource(R.string.media_server_address_enter),
+                            initial = state.mediaServer?.url.orEmpty(),
+                            secret = false,
+                            validate = { entered ->
+                                if (entered.isNotEmpty() && tv.tellypad.core.PersonalLibrary.normalizeBaseUrl(entered) == null) {
+                                    invalidAddress
+                                } else {
+                                    null
+                                }
+                            },
+                        ) { entered ->
+                            val current = state.mediaServer
+                            if (current != null && entered.isNotEmpty()) {
+                                val normalized = tv.tellypad.core.PersonalLibrary.normalizeBaseUrl(entered) ?: entered
+                                app.home.setMediaServer(current.copy(url = normalized))
+                            }
+                            page = Page.LIBRARY
+                        }
+                    }
+                    Page.LIBRARY_TOKEN -> KeyEntry(
+                        label = stringResource(R.string.media_server_token_enter),
+                        secret = true,
+                    ) { entered ->
+                        val current = state.mediaServer
+                        if (current != null && entered.isNotEmpty()) {
+                            app.home.setMediaServer(current.copy(token = entered))
+                        }
+                        page = Page.LIBRARY
+                    }
                     Page.ABOUT -> AboutScreen(
                         version = BuildConfig.VERSION_NAME,
                         onVersion = ::openAppInfo,
@@ -195,6 +241,14 @@ class SettingsActivity : ComponentActivity() {
         SettingItem(stringResource(R.string.headphone_battery), stringResource(R.string.headphone_battery_about), onOff(showsBattery)) {
             if (showsBattery) openAppInfo() else askForBluetooth.launch(android.Manifest.permission.BLUETOOTH_CONNECT)
         },
+        SettingItem(
+            stringResource(R.string.personal_library),
+            stringResource(R.string.personal_library_about),
+            state.mediaServer?.kind?.label ?: stringResource(R.string.off),
+        ) {
+            leftLibrary = 0
+            go(Page.LIBRARY, 10)
+        },
     ) + listOfNotNull(
         opensInRegion?.let { (install, allowed) ->
             SettingItem(stringResource(R.string.open_in_region), stringResource(R.string.open_in_region_about), onOff(allowed)) {
@@ -202,6 +256,45 @@ class SettingsActivity : ComponentActivity() {
             }
         },
     )
+
+    @Composable
+    private fun libraryItems(state: SavedState): List<SettingItem> {
+        val server = state.mediaServer
+        val kinds = tv.tellypad.core.MediaServerKind.entries
+        return buildList {
+            add(
+                SettingItem(stringResource(R.string.media_server), null, server?.kind?.label ?: stringResource(R.string.off)) {
+                    val nextKind = when (val current = server?.kind) {
+                        null -> kinds.first()
+                        else -> kinds.getOrNull(kinds.indexOf(current) + 1)
+                    }
+                    app.home.setActiveMediaServer(nextKind)
+                },
+            )
+            if (server != null) {
+                add(
+                    SettingItem(
+                        stringResource(R.string.media_server_address),
+                        null,
+                        server.normalizedUrl ?: stringResource(R.string.none),
+                    ) {
+                        leftLibrary = 1
+                        page = Page.LIBRARY_URL
+                    },
+                )
+                add(
+                    SettingItem(
+                        stringResource(R.string.media_server_token),
+                        null,
+                        stringResource(if (server.token.isBlank()) R.string.none else R.string.added),
+                    ) {
+                        leftLibrary = 2
+                        page = Page.LIBRARY_TOKEN
+                    },
+                )
+            }
+        }
+    }
 
     @Composable
     private fun LayoutPage(layout: HomeLayout) {

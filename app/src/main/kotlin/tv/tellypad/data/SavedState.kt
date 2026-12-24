@@ -49,11 +49,18 @@ data class SavedState(
     val homeOrder: List<tv.tellypad.core.HomeSection> = tv.tellypad.core.HomeSection.entries,
     /** Sections the user chose to hide on Home (Apps can never be hidden). */
     val hiddenSections: Set<tv.tellypad.core.HomeSection> = emptySet(),
+    /** Which personal media server is active, or null when Personal library is off. */
+    val activeMediaServer: tv.tellypad.core.MediaServerKind? = null,
+    /** Saved address and token per server kind, kept when switching or turning off. Token is a secret: never logged. */
+    val mediaServers: Map<tv.tellypad.core.MediaServerKind, tv.tellypad.core.MediaServerConfig> = emptyMap(),
 ) {
     val homeLayout: tv.tellypad.core.HomeLayout get() = tv.tellypad.core.HomeLayout(homeOrder, hiddenSections)
     /** The user's key, or the one this build came with, if either exists. */
     val usableKey: String? get() = tmdbKey ?: BuildConfig.TMDB_API_KEY.ifEmpty { null }
     val canSearchTitles: Boolean get() = searchesTitles && usableKey != null
+    val mediaServer: tv.tellypad.core.MediaServerConfig?
+        get() = activeMediaServer?.let { kind -> mediaServers[kind] ?: tv.tellypad.core.MediaServerConfig(kind, "") }
+    val canSearchLibrary: Boolean get() = mediaServer?.isReady == true
 }
 
 object SavedStateSerializer : Serializer<SavedState> {
