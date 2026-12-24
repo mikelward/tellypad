@@ -59,6 +59,13 @@ class SearchTest {
     }
 
     @Test
+    fun `a typo keeps its match with each further letter`() {
+        for ((typed, name) in listOf("netfflix" to "Netflix", "disnney" to "Disney+", "spotfiy" to "Spotify", "twitchh" to "Twitch", "pllex" to "Plex")) {
+            for (length in 4..typed.length) assertEquals(typed.take(length), listOf(name), find(typed.take(length), name))
+        }
+    }
+
+    @Test
     fun `tolerates one typo for queries of four or more letters at lowest rank`() {
         // Adjacent transposition, substitution, extra letter, and prefix typo.
         assertEquals(listOf("Netflix"), find("netflxi", "Netflix", "Plex"))
