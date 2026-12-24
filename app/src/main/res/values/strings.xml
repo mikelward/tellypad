@@ -137,4 +137,6 @@
     <string name="phone_entry_qr">QR code to paste from your phone</string>
     <string name="set_region">Tellyport profile</string>
     <string name="could_not_change_profile">Couldn\'t change Tellyport profile</string>
+    <string name="setting_assistant">Default assistant</string>
+    <string name="default_assistant_about">Set Tellypad as the TV\'s digital assistant so the remote\'s mic button opens Tellypad voice search instead of Google Assistant.</string>
 </resources>

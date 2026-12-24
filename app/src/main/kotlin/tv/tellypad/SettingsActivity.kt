@@ -66,6 +66,7 @@ class SettingsActivity : ComponentActivity() {
     private var lastEditedSection by mutableStateOf<HomeSection?>(null)
 
     private var usesButtons by mutableStateOf(false)
+    private var isDefaultAssistant by mutableStateOf(false)
 
     /** Turns on the setting the user asked for, once they agree to what it needs. */
     private var onAgree: () -> Unit = {}
@@ -201,6 +202,7 @@ class SettingsActivity : ComponentActivity() {
                 remembersPlaying = PlaybackListener.isAllowed(app)
                 showsBattery = tv.tellypad.apps.hasBluetoothPermission(app)
                 usesButtons = ButtonService.isAllowed(app)
+                isDefaultAssistant = tv.tellypad.apps.AssistantService.isDefault(app)
                 opensInRegion = app.tellyport.installed()?.let { it to app.tellyport.isAllowed(it) }
             }
             app.tellyport.prepare()
@@ -241,6 +243,9 @@ class SettingsActivity : ComponentActivity() {
         SettingItem(stringResource(R.string.mic_button), stringResource(R.string.mic_button_about), onOff(usesButtons && state.micButton)) {
             button(usesButtons && state.micButton, 6, app.home::setMicButton)
         },
+        SettingItem(stringResource(R.string.setting_assistant), stringResource(R.string.default_assistant_about), onOff(isDefaultAssistant)) {
+            opening(getString(R.string.setting_assistant)) { app.opener.open(TvSetting.ASSISTANT) }
+        },
         SettingItem(stringResource(R.string.google_home), stringResource(R.string.google_home_about), stringResource(R.string.open)) {
             ButtonService.visitGoogle(true)
             opening(getString(R.string.google_home)) { app.opener.openGoogleHome() }
@@ -251,7 +256,7 @@ class SettingsActivity : ComponentActivity() {
             state.homeLayout.visible.map { sectionName(it) }.joinToString(" · "),
         ) {
             lastEditedSection = null
-            go(Page.LAYOUT, 8)
+            go(Page.LAYOUT, 9)
         },
         SettingItem(stringResource(R.string.headphone_battery), stringResource(R.string.headphone_battery_about), onOff(showsBattery)) {
             if (showsBattery) openAppInfo() else askForBluetooth.launch(android.Manifest.permission.BLUETOOTH_CONNECT)
@@ -262,7 +267,7 @@ class SettingsActivity : ComponentActivity() {
             state.mediaServer?.kind?.label ?: stringResource(R.string.off),
         ) {
             leftLibrary = 0
-            go(Page.LIBRARY, 10)
+            go(Page.LIBRARY, 11)
         },
     ) + listOfNotNull(
         opensInRegion?.let { (install, allowed) ->
