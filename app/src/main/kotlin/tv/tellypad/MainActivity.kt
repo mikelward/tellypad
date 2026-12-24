@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -18,9 +19,15 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import tv.tellypad.apps.ButtonService
+import tv.tellypad.core.Setup
+import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.TvApp
 import tv.tellypad.core.TvSetting
 import tv.tellypad.core.WatchItem
@@ -34,8 +41,15 @@ import java.util.Date
 class MainActivity : ComponentActivity(), HomeActions {
     private val app get() = application as TellypadApp
     private var homePresses by mutableIntStateOf(0)
-    private var buttonsAllowed by androidx.compose.runtime.mutableStateOf(true)
-    private var sharesWatching by androidx.compose.runtime.mutableStateOf(true)
+
+    /** What the TV allows, as it stood when Home came up; null until it's known. */
+    private data class Allowed(val buttons: Boolean, val watching: Boolean, val buttonsLost: Boolean)
+
+    private var allowed by mutableStateOf<Allowed?>(null)
+
+    /** Android didn't start the accessibility service, given time to. */
+    private var buttonsLost = false
+    private var waitingForButtons: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,20 +57,25 @@ class MainActivity : ComponentActivity(), HomeActions {
             TellypadTheme {
                 CompositionLocalProvider(LocalAppArt provides app.appArt, LocalArt provides app.art) {
                     val home by app.home.home.collectAsStateWithLifecycle()
-                    val state by app.home.state.collectAsStateWithLifecycle(tv.tellypad.data.SavedState())
+                    val state by app.home.state.collectAsStateWithLifecycle(null)
                     val audio by app.audio.collectAsStateWithLifecycle()
                     val regions by app.tellyport.regions.collectAsStateWithLifecycle()
                     val activeRegion by app.tellyport.activeRegion.collectAsStateWithLifecycle()
                     val buttonsConnected by ButtonService.connected.collectAsStateWithLifecycle()
-                    val setupPrompt = tv.tellypad.core.Setup.banner(
-                        homeButton = state.homeButton,
-                        micButton = state.micButton,
-                        buttonsAllowed = buttonsAllowed,
-                        buttonsConnected = buttonsConnected,
-                        sharesWatching = sharesWatching,
-                        setupBannerDismissed = state.setupBannerDismissed,
-                    )
-                    HomeScreen(home, audio, currentTime(), this, homePresses, regions, activeRegion, setupPrompt)
+                    val setupPrompt = state?.let { saved ->
+                        allowed?.let {
+                            Setup.banner(
+                                homeButton = saved.homeButton,
+                                micButton = saved.micButton,
+                                buttonsAllowed = it.buttons,
+                                buttonsLost = it.buttonsLost && !buttonsConnected,
+                                sharesWatching = it.watching,
+                                setupBannerDismissed = saved.setupBannerDismissed,
+                            )
+                        }
+                    }
+                    // The apps wait until it's known whether there's a banner, which would move them.
+                    HomeScreen(home.takeIf { state != null && allowed != null }, audio, currentTime(), this, homePresses, regions, activeRegion, setupPrompt)
                 }
             }
         }
@@ -66,12 +85,24 @@ class MainActivity : ComponentActivity(), HomeActions {
         super.onStart()
         app.home.shown()
         ButtonService.visitGoogle(false)
-        lifecycleScope.launch {
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                buttonsAllowed = ButtonService.isAllowed(app)
-                sharesWatching = app.sharedWatching.isAllowed()
-            }
-            app.tellyport.prepare()
+        lifecycleScope.launch { app.tellyport.prepare() }
+        checkSetup()
+    }
+
+    /**
+     * Android can take a moment to start the accessibility service after Tellypad starts, so it isn't
+     * called lost until it's had time to. That shows the next time Home comes up, so nothing moves
+     * while the user is choosing.
+     */
+    private fun checkSetup() {
+        waitingForButtons?.cancel()
+        // Already known, so it's there from the first frame rather than once the rest is read again.
+        allowed = allowed?.copy(buttonsLost = buttonsLost)
+        waitingForButtons = lifecycleScope.launch {
+            val now = withContext(app.io) { ButtonService.isAllowed(app) to app.sharedWatching.isAllowed() }
+            allowed = Allowed(now.first, now.second, buttonsLost)
+            buttonsLost = now.first && withTimeoutOrNull(SERVICE_START_MILLIS) { ButtonService.connected.first { it } } == null
+            if (buttonsLost) TellypadLog.warning("buttons: allowed, but Android didn't start the service")
         }
     }
 
@@ -156,3 +187,6 @@ private fun currentTime(): String {
 }
 
 private const val MINUTE = 60_000L
+
+/** Long enough for Android to start an accessibility service, even just after the TV turns on. */
+internal const val SERVICE_START_MILLIS = 10_000L

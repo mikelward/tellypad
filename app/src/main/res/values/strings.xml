@@ -125,10 +125,10 @@
     <string name="library_token_refused">Your media server didn\'t accept your token. Check Personal library in Tellypad settings.</string>
     <string name="setup_title">Set up Tellypad</string>
     <string name="setup_about">Turn on what you want. You can change these anytime in Tellypad settings.</string>
-    <string name="setup_banner">Finish setting up Home button and Continue watching</string>
+    <string name="setup_banner">Finish setting up Tellypad</string>
     <string name="setup_action">Set up</string>
     <string name="dismiss">Dismiss</string>
-    <string name="rebind_buttons_banner">Home button isn\'t active — turn Tellypad back on in Accessibility</string>
+    <string name="rebind_buttons_banner">The remote\'s buttons aren\'t opening Tellypad. In Accessibility, turn it off, then on.</string>
     <string name="fix">Fix</string>
     <string name="done">Done</string>
 </resources>

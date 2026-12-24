@@ -13,7 +13,7 @@ class SetupTest {
                 homeButton = false,
                 micButton = false,
                 buttonsAllowed = false,
-                buttonsConnected = false,
+                buttonsLost = false,
                 sharesWatching = false,
                 setupBannerDismissed = false,
             ),
@@ -25,7 +25,7 @@ class SetupTest {
                 homeButton = false,
                 micButton = false,
                 buttonsAllowed = true,
-                buttonsConnected = true,
+                buttonsLost = false,
                 sharesWatching = true,
                 setupBannerDismissed = false,
             ),
@@ -36,7 +36,7 @@ class SetupTest {
                 homeButton = false,
                 micButton = false,
                 buttonsAllowed = false,
-                buttonsConnected = false,
+                buttonsLost = false,
                 sharesWatching = false,
                 setupBannerDismissed = true,
             ),
@@ -47,7 +47,7 @@ class SetupTest {
                 homeButton = true,
                 micButton = false,
                 buttonsAllowed = true,
-                buttonsConnected = true,
+                buttonsLost = false,
                 sharesWatching = true,
                 setupBannerDismissed = false,
             ),
@@ -55,28 +55,24 @@ class SetupTest {
     }
 
     @Test
-    fun `warns when Home or mic button is enabled but accessibility service is unbound, even if setup was dismissed`() {
-        assertEquals(
-            SetupPrompt.REBIND_BUTTONS,
-            Setup.banner(
-                homeButton = true,
-                micButton = false,
-                buttonsAllowed = true,
-                buttonsConnected = false,
-                sharesWatching = true,
-                setupBannerDismissed = true,
-            ),
-        )
-        assertEquals(
-            SetupPrompt.REBIND_BUTTONS,
-            Setup.banner(
-                homeButton = false,
-                micButton = true,
-                buttonsAllowed = false,
-                buttonsConnected = false,
-                sharesWatching = true,
-                setupBannerDismissed = true,
-            ),
-        )
+    fun `warns when Android isn't running the service for a button that's on, even if setup was dismissed`() {
+        for ((home, mic) in listOf(true to false, false to true)) {
+            assertEquals(SetupPrompt.REBIND_BUTTONS, banner(home, mic, allowed = true, lost = true))
+        }
+        assertNull(banner(home = false, mic = false, allowed = true, lost = true))
     }
+
+    @Test
+    fun `turning the service off on purpose isn't warned about`() {
+        assertNull(banner(home = true, mic = false, allowed = false, lost = true))
+    }
+
+    private fun banner(home: Boolean, mic: Boolean, allowed: Boolean, lost: Boolean) = Setup.banner(
+        homeButton = home,
+        micButton = mic,
+        buttonsAllowed = allowed,
+        buttonsLost = lost,
+        sharesWatching = true,
+        setupBannerDismissed = true,
+    )
 }
