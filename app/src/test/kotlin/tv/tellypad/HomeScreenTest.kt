@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
@@ -297,9 +298,10 @@ class HomeScreenTest {
             }
         }
         compose.waitForIdle()
-        compose.onNodeWithText("New York").assertIsDisplayed()
+        compose.onAllNodesWithText("New York").fetchSemanticsNodes().let { assertEquals(2, it.size) }
         compose.onNodeWithText("London · New York").assertIsDisplayed()
-        compose.onNodeWithText("Hulu · New York · 9 min left").assertIsDisplayed()
+        compose.onNodeWithText("Hulu · New York · 9 min left").assertDoesNotExist()
+        compose.onNodeWithContentDescription("The Kitchen, Hulu · New York · 9 min left").assertIsDisplayed()
         compose.onNodeWithText("London").assertIsDisplayed()
 
         // Navigate to Netflix in the dock and Hold OK to pick a specific region.
