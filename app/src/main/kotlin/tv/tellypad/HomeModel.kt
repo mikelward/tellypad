@@ -138,6 +138,14 @@ class HomeModel(
         scope.launch { update("the TMDB key") { it.copy(tmdbKey = key, searchesTitles = true) } }
     }
 
+    fun setHomeButton(on: Boolean) {
+        scope.launch { update("the Home button") { it.copy(homeButton = on) } }
+    }
+
+    fun setMicButton(on: Boolean) {
+        scope.launch { update("the mic button") { it.copy(micButton = on) } }
+    }
+
     fun setMine(serviceId: String, mine: Boolean) {
         scope.launch { update("your services") { it.copy(notMyServices = if (mine) it.notMyServices - serviceId else it.notMyServices + serviceId) } }
     }

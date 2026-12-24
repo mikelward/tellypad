@@ -11,6 +11,11 @@ the TV's settings deletes it.
 Continue watching. Tellypad doesn't read notifications. Taking the access away deletes what it
 remembered.
 
+**The Home and mic buttons** need accessibility access, which is off until you turn it on. Android
+then tells Tellypad about every button you press and which screen opens. Tellypad acts only on
+Home, the mic button and Google's home screen opening. It can't see what's on your screen, and
+doesn't keep or send any of this.
+
 **Tellyport**, if you have it and allow this, tells Tellypad which apps have a region, and
 Tellypad tells it which one you opened. That stays on your TV.
 

@@ -1,5 +1,10 @@
 package tv.tellypad
 
+import android.content.ComponentName
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
 import android.provider.Settings
 import android.view.KeyEvent
 import androidx.compose.ui.test.assertIsFocused
@@ -12,6 +17,7 @@ import androidx.compose.ui.test.performTextInput
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,7 +47,7 @@ class SettingsActivityTest {
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         val app = shadowOf(compose.activity.application)
-        compose.waitUntil(10_000) { app.peekNextStartedActivity() != null }
+        compose.waitFor { app.peekNextStartedActivity() != null }
         assertEquals(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS, app.nextStartedActivity.action)
     }
 
@@ -51,13 +57,13 @@ class SettingsActivityTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithContentDescription("Type or paste your TMDB key").assertIsFocused().performTextInput(" abc123 ")
         compose.onNodeWithContentDescription("Type or paste your TMDB key").performImeAction()
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("Added").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitFor { compose.onAllNodesWithText("Added").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Search films and shows").assertIsFocused()
         val app = compose.activity.application as TellypadApp
         assertEquals("abc123", runBlocking { app.home.state.first().tmdbKey })
         // Now OK turns it off.
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.waitUntil(10_000) { runBlocking { !app.home.state.first().searchesTitles } }
+        compose.waitFor { runBlocking { !app.home.state.first().searchesTitles } }
     }
 
     @Test
@@ -66,5 +72,47 @@ class SettingsActivityTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithText("TMDB key").assertIsFocused()
+    }
+
+    @Test
+    fun `explains the access the Home button needs, and asks only if the user agrees`() {
+        val app = compose.activity.application as TellypadApp
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 5)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Continue").assertIsFocused()
+        compose.captureNow("settings-buttons")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Home button opens Tellypad").assertIsFocused()
+        assertEquals(false, runBlocking { app.home.state.first().homeButton })
+        assertNull(shadowOf(app).peekNextStartedActivity())
+
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { shadowOf(app).peekNextStartedActivity() != null }
+        assertEquals(Settings.ACTION_ACCESSIBILITY_SETTINGS, shadowOf(app).nextStartedActivity.action)
+        compose.waitFor { runBlocking { app.home.state.first().homeButton } }
+    }
+
+    @Test
+    fun `Google's home screen is always a way out`() {
+        val app = compose.activity.application as TellypadApp
+        val packages = shadowOf(app.packageManager)
+        val google = ComponentName("com.google.android.apps.tv.launcherx", "Home")
+        packages.addOrUpdateActivity(
+            ActivityInfo().apply {
+                packageName = google.packageName
+                name = google.className
+                applicationInfo = ApplicationInfo().apply {
+                    packageName = google.packageName
+                    flags = ApplicationInfo.FLAG_SYSTEM
+                }
+            },
+        )
+        packages.addIntentFilterForActivity(google, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_HOME) })
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 7)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { shadowOf(app).peekNextStartedActivity() != null }
+        assertEquals(google, shadowOf(app).nextStartedActivity.component)
     }
 }

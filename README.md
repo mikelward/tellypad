@@ -11,7 +11,8 @@ A home screen for Google TV that gets you to something to watch in a few presses
 - **Installing it on a TV**: [docs/RELEASES.md](docs/RELEASES.md)
 - **Engineering conventions**: [AGENTS.md](AGENTS.md)
 
-**Status: being built.** It has never run on a real TV.
+**Status: ready to try.** It has never run on a real TV; what's still to find out is in
+[SPEC.md](SPEC.md#to-find-out-on-a-real-tv).
 
 ## Modules
 

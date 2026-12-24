@@ -13,7 +13,7 @@
   - [ ] Show each app's region and the current one, and find films and shows in every region.
         Tellyport has to say which they are first.
   - [ ] Open a particular film or show in its region. Tellyport has to take a link first.
-- [ ] The Home and mic buttons, and Tellypad's settings.
+- [x] The Home and mic buttons, and Tellypad's settings.
 
 ## Decisions needing review
 
@@ -33,6 +33,12 @@ Made while building without asking (maintainer, 2026-12-24: "on autopilot").
 - **Search in** offers only apps that say they take a search, so some may be missing.
 - **Film and show data** comes from TMDB, with a key each person adds in settings. A build can
   carry one (`TMDB_API_KEY`), but anyone could read it out of the APK.
+- **Holding Home** opens the TV's settings, not Google's quick settings panel, which Android
+  gives apps no sure way to open.
+- **Google's home screen** gives way to Tellypad whenever it comes up, such as when the TV
+  starts. It stays if it's back within three seconds, or was opened from Tellypad's settings.
+- **The mic button** goes through accessibility only. Tellypad doesn't offer to be the TV's
+  assistant, which would replace Google's everywhere.
 - **The TV's country** is where its time zone is, since many people keep a TV in US English.
 - **Your services** lists only the ones installed, all on to begin with.
 - **Opening a film or show** searches for it in the service's app, or just opens the app:

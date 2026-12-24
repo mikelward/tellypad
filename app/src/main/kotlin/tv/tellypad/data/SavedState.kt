@@ -38,6 +38,9 @@ data class SavedState(
     val tmdbKey: String? = null,
     /** Installed services the user doesn't watch, by [tv.tellypad.core.Service.id]. */
     val notMyServices: Set<String> = emptySet(),
+    /** Whether the Home and mic buttons open Tellypad, once the user also allows it in Android's settings. */
+    val homeButton: Boolean = false,
+    val micButton: Boolean = false,
 ) {
     /** The user's key, or the one this build came with, if either exists. */
     val usableKey: String? get() = tmdbKey ?: BuildConfig.TMDB_API_KEY.ifEmpty { null }

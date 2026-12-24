@@ -33,7 +33,7 @@ data class SettingItem(val title: String, val about: String?, val value: String,
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun SettingsScreen(title: String, items: List<SettingItem>, start: Int = 0) {
+fun SettingsScreen(title: String, items: List<SettingItem>, start: Int = 0, about: String? = null) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }
     val spec = with(LocalDensity.current) { remember { KeepClearOfEdges(44.dp.toPx()) } }
@@ -52,6 +52,7 @@ fun SettingsScreen(title: String, items: List<SettingItem>, start: Int = 0) {
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(bottom = 4.dp).semantics { heading() },
             )
+            if (about != null) Text(about, fontSize = TextSize.Heading, color = TellypadColors.TextSecondary, modifier = Modifier.padding(bottom = 12.dp))
             items.forEachIndexed { index, item ->
                 Row(
                     Modifier
