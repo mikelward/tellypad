@@ -167,4 +167,28 @@ class TitlesTest {
         assertEquals(listOf(WatchOption("YouTube", "com.google.android.youtube.tv", "GB", true)), Titles.options(free, watchable))
         assertEquals(listOf("Netflix", "YouTube"), Titles.options(both, watchable).map { it.serviceName })
     }
+
+    @Test
+    fun `matches add-on channels only when opted in and host app is installed`() {
+        val title = Title(
+            "tv/99",
+            "Prestige Show",
+            details = TitleDetails(listOf(Offer("HBO Max Amazon Channel", "US", included = true))),
+        )
+        val base = Watchable(
+            home = "US",
+            packages = mapOf("prime" to "com.amazon.amazonvideo.livingroom"),
+            names = mapOf("com.amazon.amazonvideo.livingroom" to "Prime Video"),
+        )
+        // Not opted in -> ignored.
+        assertEquals(emptyList<WatchOption>(), Titles.options(title, base))
+        // Opted in -> opens Prime Video.
+        val optedIn = base.copy(channels = setOf("prime-hbomax"))
+        assertEquals(
+            listOf(WatchOption("HBO Max (Prime Video)", "com.amazon.amazonvideo.livingroom", "US", true)),
+            Titles.options(title, optedIn),
+        )
+        // Host app missing -> ignored even if opted in.
+        assertEquals(emptyList<WatchOption>(), Titles.options(title, optedIn.copy(packages = emptyMap())))
+    }
 }

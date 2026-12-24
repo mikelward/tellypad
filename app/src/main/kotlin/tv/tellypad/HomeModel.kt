@@ -163,6 +163,10 @@ class HomeModel(
         scope.launch { update("your services") { it.copy(notMyServices = if (mine) it.notMyServices - serviceId else it.notMyServices + serviceId) } }
     }
 
+    fun setChannel(channelId: String, mine: Boolean) {
+        scope.launch { update("your channels") { it.copy(myChannels = if (mine) it.myChannels + channelId else it.myChannels - channelId) } }
+    }
+
     fun moveHomeSection(section: tv.tellypad.core.HomeSection, by: Int) {
         scope.launch {
             update("the home layout") {

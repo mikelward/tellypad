@@ -14,6 +14,14 @@ data class Service(
     val servesCountry: (String) -> Boolean = { true },
 )
 
+/** A channel subscribed to inside another streaming app (such as Prime Video or Apple TV). */
+data class AddonChannel(
+    val id: String,
+    val name: String,
+    val hostServiceId: String,
+    val providerNames: List<String>,
+)
+
 object Services {
     /** In the order they fill a new dock. */
     val all: List<Service> = listOf(
@@ -58,17 +66,50 @@ object Services {
         Service("plex", "Plex", listOf("com.plexapp.android"), emptyList()),
     )
 
+    /** Popular add-on channels sold inside Prime Video or Apple TV (opt-in in Your services). */
+    val channels: List<AddonChannel> = listOf(
+        AddonChannel("prime-hbomax", "HBO Max", "prime", listOf("hbo max amazon channel", "max amazon channel")),
+        AddonChannel("prime-paramount", "Paramount+", "prime", listOf("paramount+ amazon channel", "paramount plus amazon channel")),
+        AddonChannel("prime-appletv", "Apple TV+", "prime", listOf("apple tv+ amazon channel", "apple tv plus amazon channel")),
+        AddonChannel("prime-amcplus", "AMC+", "prime", listOf("amc+ amazon channel", "amc plus amazon channel")),
+        AddonChannel("prime-britbox", "BritBox", "prime", listOf("britbox amazon channel")),
+        AddonChannel("prime-mgmplus", "MGM+", "prime", listOf("mgm+ amazon channel", "mgm plus amazon channel")),
+        AddonChannel("prime-starz", "Starz", "prime", listOf("starz amazon channel", "lionsgate+ amazon channels")),
+        AddonChannel("prime-discovery", "discovery+", "prime", listOf("discovery+ amazon channel", "discovery plus amazon channel")),
+        AddonChannel("prime-crunchyroll", "Crunchyroll", "prime", listOf("crunchyroll amazon channel")),
+        AddonChannel("prime-mubi", "MUBI", "prime", listOf("mubi amazon channel")),
+        AddonChannel("prime-bfi", "BFI Player", "prime", listOf("bfi player amazon channel")),
+        AddonChannel("prime-acorn", "Acorn TV", "prime", listOf("acorn tv amazon channel")),
+        AddonChannel("prime-shudder", "Shudder", "prime", listOf("shudder amazon channel")),
+        AddonChannel("prime-hayu", "Hayu", "prime", listOf("hayu amazon channel")),
+        AddonChannel("appletv-paramount", "Paramount+", "appletv", listOf("paramount+ apple tv channel", "paramount plus apple tv channel")),
+        AddonChannel("appletv-amcplus", "AMC+", "appletv", listOf("amc+ apple tv channel", "amc plus apple tv channel")),
+        AddonChannel("appletv-britbox", "BritBox", "appletv", listOf("britbox apple tv channel")),
+        AddonChannel("appletv-mgmplus", "MGM+", "appletv", listOf("mgm+ apple tv channel", "mgm plus apple tv channel")),
+        AddonChannel("appletv-starz", "Starz", "appletv", listOf("starz apple tv channel")),
+        AddonChannel("appletv-acorn", "Acorn TV", "appletv", listOf("acorn tv apple tv channel")),
+        AddonChannel("appletv-shudder", "Shudder", "appletv", listOf("shudder apple tv channel")),
+    )
+
     private val byPackage = all.flatMap { service -> service.packages.map { it to service } }.toMap()
 
     fun forPackage(packageName: String): Service? = byPackage[packageName]
 
     /**
      * The services TMDB's [providerName] could mean in [country]. Channels sold inside another
-     * service ("… Amazon Channel") aren't that service's own app, so they match nothing.
+     * service ("… Amazon Channel") are matched separately by [channelsForProvider].
      */
     fun forProvider(providerName: String, country: String): List<Service> {
-        val name = providerName.trim().lowercase()
-            .replace(Regex("""\s+(basic\s+|standard\s+|free\s+)?with ads$"""), "")
+        val name = normalizeProvider(providerName)
         return all.filter { name in it.providerNames && it.servesCountry(country) }
     }
+
+    /** Add-on channels matching TMDB's [providerName]. */
+    fun channelsForProvider(providerName: String): List<AddonChannel> {
+        val name = normalizeProvider(providerName)
+        return channels.filter { name in it.providerNames }
+    }
+
+    private fun normalizeProvider(providerName: String): String = providerName.trim().lowercase()
+        .replace(Regex("""\s+(basic\s+|standard\s+|free\s+)?with ads$"""), "")
 }

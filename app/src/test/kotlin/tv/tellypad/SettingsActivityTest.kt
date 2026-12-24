@@ -152,4 +152,38 @@ class SettingsActivityTest {
         compose.waitFor { shadowOf(app).peekNextStartedActivity() != null }
         assertEquals(google, shadowOf(app).nextStartedActivity.component)
     }
+
+    @Test
+    fun `add-on channels under Your services can be toggled with the remote`() {
+        val app = compose.activity.application as TellypadApp
+        val packages = shadowOf(app.packageManager)
+        val prime = ComponentName("com.amazon.amazonvideo.livingroom", "Main")
+        packages.addOrUpdateActivity(
+            ActivityInfo().apply {
+                packageName = prime.packageName
+                name = prime.className
+                nonLocalizedLabel = "Prime Video"
+                applicationInfo = ApplicationInfo().apply {
+                    packageName = prime.packageName
+                    nonLocalizedLabel = "Prime Video"
+                }
+            },
+        )
+        packages.addIntentFilterForActivity(prime, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER) })
+        app.home.shown()
+        compose.waitFor { compose.onAllNodesWithText("Prime Video").fetchSemanticsNodes().isNotEmpty() }
+
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
+        compose.onNodeWithText("Your services").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Prime Video").assertIsFocused()
+        compose.captureNow("settings-services")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("HBO Max (Prime Video)").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { "prime-hbomax" in app.home.state.first().myChannels } }
+        compose.onNodeWithText("HBO Max (Prime Video)").assertIsFocused()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("Your services").assertIsFocused()
+    }
 }
