@@ -232,7 +232,7 @@ class SearchModel(
         val watching = Search.find(query, home.watching) { it.title }
         val current = online.query == query.trim()
         // Already in order: the dock, then the most used.
-        val apps = Search.find(query, home.apps.dock + home.apps.others) { it.label }
+        val apps = Search.findApps(query, home.apps.dock + home.apps.others)
         val settings = Search.findSettings(query, searchable.settings.keys.toList()) { searchable.settings.getValue(it) }
         val appLabels = (home.apps.dock + home.apps.others).associate { it.packageName to it.label }
         // Something part-watched goes back to where it was, so it isn't listed twice.
@@ -255,7 +255,7 @@ class SearchModel(
         )
         if (firstAnswer) orderedFor = online.query
         val titles = shown.map { FoundTitle(it.title, it.age, it.options, it.locating) }
-        val page = apps.map { Candidate(resultKey(it), Search.match(query, it.label)) } +
+        val page = apps.map { Candidate(resultKey(it), Search.matchApp(query, it)) } +
             settings.map { Candidate(resultKey(it), Search.matchSetting(query, it, searchable.settings.getValue(it))) } +
             watching.map { Candidate(resultKey(it), Search.match(query, it.title)) } +
             titles.map { Candidate(resultKey(it), Search.match(query, it.title.name), online = true) }

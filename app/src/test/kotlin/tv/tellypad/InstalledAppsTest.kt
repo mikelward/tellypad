@@ -32,13 +32,13 @@ class InstalledAppsTest {
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val packages = shadowOf(context.packageManager)
 
-    private fun install(name: String, category: String, system: Boolean = false) {
+    private fun install(name: String, category: String, system: Boolean = false, label: String = name.uppercase()) {
         packages.installPackage(
             PackageInfo().apply {
                 packageName = name
                 applicationInfo = ApplicationInfo().apply {
                     packageName = name
-                    nonLocalizedLabel = name.uppercase()
+                    nonLocalizedLabel = label
                     flags = ApplicationInfo.FLAG_INSTALLED or if (system) ApplicationInfo.FLAG_SYSTEM else 0
                 }
             },
@@ -54,6 +54,13 @@ class InstalledAppsTest {
         install("phone", Intent.CATEGORY_LAUNCHER)
         install("hidden", Intent.CATEGORY_LAUNCHER, system = true)
         assertEquals(listOf("tv", "phone"), InstalledApps(context).load().map(TvApp::packageName))
+    }
+
+    @Test
+    fun `says which is the phone version when a TV app has the same name`() {
+        install("tv", Intent.CATEGORY_LEANBACK_LAUNCHER, label = "Netflix")
+        install("phone", Intent.CATEGORY_LAUNCHER, label = "Netflix")
+        assertEquals(listOf("Netflix", "Netflix (phone)"), InstalledApps(context).load().map(TvApp::label))
     }
 
     @Test

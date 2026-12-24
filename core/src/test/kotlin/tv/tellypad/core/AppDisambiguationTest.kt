@@ -14,8 +14,8 @@ class AppDisambiguationTest {
         )
         assertEquals(
             listOf(
-                TvApp("com.cbs.ott", "Paramount+ (US)"),
-                TvApp("com.cbs.ca", "Paramount+ (International)"),
+                TvApp("com.cbs.ott", "Paramount+ (US)", "Paramount+"),
+                TvApp("com.cbs.ca", "Paramount+ (International)", "Paramount+"),
                 TvApp("com.netflix.ninja", "Netflix"),
             ),
             disambiguateApps(apps),
@@ -39,8 +39,8 @@ class AppDisambiguationTest {
         )
         assertEquals(
             listOf(
-                TvApp("com.example.stream.uk", "Stream (UK)"),
-                TvApp("com.example.stream.us", "Stream (US)"),
+                TvApp("com.example.stream.uk", "Stream (UK)", "Stream"),
+                TvApp("com.example.stream.us", "Stream (US)", "Stream"),
             ),
             disambiguateApps(apps),
         )
@@ -55,7 +55,7 @@ class AppDisambiguationTest {
         assertEquals(
             listOf(
                 TvApp("com.chase.sig.android", "Chase"),
-                TvApp("com.chase.intl", "Chase (INTL)"),
+                TvApp("com.chase.intl", "Chase (INTL)", "Chase"),
             ),
             disambiguateApps(apps),
         )
@@ -70,7 +70,7 @@ class AppDisambiguationTest {
         assertEquals(
             listOf(
                 TvApp("com.example.app.uk", "Example UK"),
-                TvApp("com.example.app.us", "Example (US)"),
+                TvApp("com.example.app.us", "Example (US)", "Example"),
             ),
             disambiguateApps(apps),
         )
@@ -84,10 +84,46 @@ class AppDisambiguationTest {
         )
         assertEquals(
             listOf(
-                TvApp("com.alpha.player", "Player (com.alpha.player)"),
-                TvApp("com.beta.player", "Player (com.beta.player)"),
+                TvApp("com.alpha.player", "Player (com.alpha.player)", "Player"),
+                TvApp("com.beta.player", "Player (com.beta.player)", "Player"),
             ),
             disambiguateApps(apps),
+        )
+    }
+
+    @Test
+    fun `an app is still found by exactly its own name`() {
+        val apps = disambiguateApps(listOf(TvApp("com.cbs.ott", "Paramount+"), TvApp("com.cbs.ca", "Paramount+")))
+        assertEquals(listOf(Match.EXACT, Match.EXACT), apps.map { Search.matchApp("paramount+", it) })
+        assertEquals("com.cbs.ca", Search.findApps("paramount international", apps).single().packageName)
+        assertEquals(Match.EXACT, Search.matchApp("paramount plus us", apps.first()))
+    }
+
+    @Test
+    fun `the phone version of a TV app says so, and the TV one keeps its name`() {
+        assertEquals(
+            listOf("Netflix", "Netflix (phone)", "Paramount+ (US)", "Paramount+ (US, phone)", "Paramount+ (International)"),
+            disambiguateApps(
+                listOf(
+                    TvApp("com.netflix.ninja", "Netflix"),
+                    TvApp("com.netflix.mediaclient", "Netflix"),
+                    TvApp("com.cbs.ott", "Paramount+"),
+                    TvApp("com.cbs.app", "Paramount+"),
+                    TvApp("com.cbs.ca", "Paramount+"),
+                ),
+                phoneApps = setOf("com.netflix.mediaclient", "com.cbs.app"),
+            ).map { it.label },
+        )
+    }
+
+    @Test
+    fun `two phone apps with one name still need their package names`() {
+        assertEquals(
+            listOf("Player", "Player (com.beta.player)", "Player (com.gamma.player)"),
+            disambiguateApps(
+                listOf(TvApp("com.alpha.player", "Player"), TvApp("com.beta.player", "Player"), TvApp("com.gamma.player", "Player")),
+                phoneApps = setOf("com.beta.player", "com.gamma.player"),
+            ).map { it.label },
         )
     }
 }

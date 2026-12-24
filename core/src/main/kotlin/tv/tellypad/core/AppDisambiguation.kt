@@ -150,23 +150,30 @@ fun indistinguishablePackages(apps: List<TvApp>, tags: Map<String, String>): Set
         .toSet()
 
 /**
- * Adds a short regional tag or package name to any app whose name collides with another installed
- * app's (for example, `Paramount+ (US)` and `Paramount+ (International)` when both are installed).
+ * Labels any app whose name collides with another installed app's: with a short regional tag (for
+ * example, `Paramount+ (US)` and `Paramount+ (International)` when both are installed), as the phone
+ * version when it's one of [phoneApps] and the other is for TVs, or else with its package name.
  */
-fun disambiguateApps(apps: List<TvApp>): List<TvApp> {
+fun disambiguateApps(apps: List<TvApp>, phoneApps: Set<String> = emptySet()): List<TvApp> {
     if (apps.size < 2) return apps
     val tags = computeDisambiguators(apps)
     val packageOnly = indistinguishablePackages(apps, tags)
     if (tags.isEmpty() && packageOnly.isEmpty()) return apps
     return apps.map { app ->
         val label = app.label.trim().ifEmpty { app.packageName }
-        val updated = when {
-            app.packageName in packageOnly && label != app.packageName -> "$label (${app.packageName})"
-            else -> {
-                val tag = tags[app.packageName]
-                if (tag != null && !alreadyCarriesTag(label, tag)) "$label ($tag)" else label
-            }
+        val tag = tags[app.packageName]?.takeUnless { alreadyCarriesTag(label, it) }
+        val isPhone = app.packageName in phoneApps
+        val ambiguous = app.packageName in packageOnly
+        val onlyOneOfItsKind = ambiguous && apps.none {
+            it.packageName != app.packageName && it.packageName in packageOnly && (it.packageName in phoneApps) == isPhone &&
+                it.label.trim().equals(app.label.trim(), ignoreCase = true) && tags[it.packageName] == tags[app.packageName]
         }
+        val details = when {
+            ambiguous && !onlyOneOfItsKind -> app.packageName.takeIf { it != label }
+            ambiguous && isPhone -> listOfNotNull(tag, "phone").joinToString(", ")
+            else -> tag
+        }
+        val updated = if (details == null) label else "$label ($details)"
         if (updated == app.label) app else app.copy(label = updated)
     }
 }

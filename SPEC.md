@@ -45,6 +45,8 @@ From top to bottom:
 - **Apps' order** counts opens from Tellypad, with older ones counting less. It changes only
   when Home comes up, never while you're looking at it.
 - **Phone apps you installed** are listed too, though Google's home screen hides them.
+- **Apps with the same name** say which is which, such as "Paramount+ (US)" or "Netflix (phone)".
+  Search still finds each by its own name.
 - **Regions.** An app that opens in another region shows that region on its tile. So does
   anything from it in Continue watching, so it's clear that resuming will switch.
 - **Multiple regions per app.** An app mapped to more than one Tellyport profile (such as Netflix

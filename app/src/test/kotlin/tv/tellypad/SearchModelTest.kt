@@ -72,7 +72,7 @@ class SearchModelTest {
 
     /** The best result for [query], by [resultKey], with [names] for the films TMDB finds. */
     private fun TestScope.best(query: String, vararg names: String): Any? {
-        home.value = HomeState(listOf(film), HomeApps(emptyList(), listOf(TvApp("hulu", "Hulu"), TvApp("prime", "Prime Video"), TvApp("netflix", "Netflix"))))
+        home.value = HomeState(listOf(film), HomeApps(emptyList(), listOf(TvApp("hulu", "Hulu"), TvApp("prime", "Prime Video"), TvApp("netflix", "Netflix"), TvApp("cbs", "Paramount+ (US)", "Paramount+"))))
         source.value = object : TitleSource {
             override suspend fun search(query: String) = names.map { Title(it, it) }
             override suspend fun details(id: String) = TitleDetails()
@@ -88,6 +88,7 @@ class SearchModelTest {
         assertEquals("Hulk", best("hulk", "The Incredible Hulk", "Hulk"))
         assertEquals("Prime", best("prime", "Prime"))
         assertEquals("netflix", best("netflix", "Netflix"))
+        assertEquals("cbs", best("paramount plus", "Paramount Plus"))
         assertEquals("plex/Paper Boats", best("paper boats", "Paper Boats 2"))
         assertEquals(TvSetting.PAIR, best("headset settings", "The Headset"))
     }
