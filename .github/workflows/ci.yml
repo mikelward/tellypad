@@ -1,23 +1,16 @@
 name: ci
 
-# Trusted publishing, per mikelward/lanes's README ("Trusted publishing"), as
-# travelmo does: the required `lanes` status is posted by the lanes App, not
-# by this workflow's own check run, so a pull request cannot forge it.
-#
-# pull_request_target, not pull_request: the job definitions load from main,
-# so a pull request editing this file cannot rewrite them into a pass, and the
-# `lanes` environment (restricted to main) admits the jobs that read the App
-# credential. Two rules keep that safe: every job that reads the pull request
-# checks out its merge ref explicitly, and no job that runs its code names
-# `secrets.*` or declares an environment. Its token is read-only, and only a
-# push to main writes the caches.
+# Pull requests run on `pull_request`, not `pull_request_target` as in the sibling apps: GitHub
+# blocks that trigger on public repositories unless an Actions policy allows it. So a pull
+# request's run has no secrets and a read-only token, and posts no `lanes` status; the
+# **Build, test and lint** job is its verdict. `init` and `lanes` run only for pushes to main.
+# docs/RELEASES.md, "Checks on pull requests", says how to turn on the siblings' setup.
 on:
   push:
     branches:
       - main
-  # `edited` re-runs on a retarget, which changes the diff without changing
-  # the head, so the `lanes` verdict follows the new base.
-  pull_request_target:
+  # `edited` re-runs on a retarget, which changes the diff without changing the head.
+  pull_request:
     types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
     inputs:

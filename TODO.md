@@ -19,6 +19,8 @@ Made while building without asking (maintainer, 2026-12-24: "on autopilot").
 - **English only** until the wording has been used for a while.
 - **Test coverage** must stay at 80% of lines, not rangemo's 95%: much of the app talks to the
   TV, which only a TV can test.
+- **Checks on pull requests** use GitHub's ordinary trigger and post no `lanes` status, unlike
+  the sibling apps. `docs/RELEASES.md` lists the settings that would match them.
 - **Banners.** Tiles show each app's own banner, so they won't match the mocks' plain tiles.
 
 These are wanted, but come later.
