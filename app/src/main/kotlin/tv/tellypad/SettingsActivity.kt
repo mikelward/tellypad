@@ -82,6 +82,7 @@ class SettingsActivity : ComponentActivity() {
             TellypadTheme {
                 val state by app.home.state.collectAsStateWithLifecycle(SavedState())
                 val home by app.home.home.collectAsStateWithLifecycle()
+                val updateState by app.updater.state.collectAsStateWithLifecycle()
                 BackHandler(page != Page.MAIN) {
                     editingSection = null
                     page = Page.MAIN
@@ -91,7 +92,14 @@ class SettingsActivity : ComponentActivity() {
                     Page.SERVICES -> SettingsScreen(stringResource(R.string.your_services), services(state, home))
                     Page.BUTTONS -> SettingsScreen(stringResource(R.string.buttons_title), consent(), about = stringResource(R.string.buttons_consent))
                     Page.LAYOUT -> LayoutPage(state.homeLayout)
-                    Page.ABOUT -> AboutScreen(BuildConfig.VERSION_NAME, ::openAppInfo)
+                    Page.ABOUT -> AboutScreen(
+                        version = BuildConfig.VERSION_NAME,
+                        onVersion = ::openAppInfo,
+                        updateState = updateState,
+                        isDebug = app.updater.isDebug,
+                        onUpdateAction = { handleUpdateAction(updateState) },
+                        onOpenPlayStore = { opening(getString(R.string.google_play)) { app.updater.openPlayStore() } },
+                    )
                     Page.KEY -> KeyEntry { key ->
                         if (key.isNotEmpty()) app.home.setTmdbKey(key)
                         page = Page.MAIN
@@ -260,6 +268,20 @@ class SettingsActivity : ComponentActivity() {
     }
 
     private fun openAppInfo() = opening(getString(R.string.app_info)) { app.opener.openAppInfo(packageName) }
+
+    private fun handleUpdateAction(current: tv.tellypad.apps.UpdateState) {
+        lifecycleScope.launch {
+            when (current) {
+                is tv.tellypad.apps.UpdateState.Available -> {
+                    if (!app.updater.install(current.update)) {
+                        Toast.makeText(this@SettingsActivity, getString(R.string.could_not_open, getString(R.string.updates)), Toast.LENGTH_LONG).show()
+                    }
+                }
+                tv.tellypad.apps.UpdateState.Checking, tv.tellypad.apps.UpdateState.Downloading -> Unit
+                else -> app.updater.check()
+            }
+        }
+    }
 
     /** Runs [open], and says so if nothing opened. */
     private fun opening(what: String, open: suspend () -> Boolean) {

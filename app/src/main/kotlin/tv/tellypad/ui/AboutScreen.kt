@@ -9,17 +9,48 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import tv.tellypad.BuildConfig
 import tv.tellypad.R
+import tv.tellypad.apps.UpdateState
 
 /**
- * Tellypad's version, and who its film and show data comes from. TMDB's terms ask for its logo
- * and this notice, with the logo less prominent than Tellypad's own name.
+ * Tellypad's version, update actions, and who its film and show data comes from. TMDB's terms ask
+ * for its logo and this notice, with the logo less prominent than Tellypad's own name.
  */
 @Composable
-fun AboutScreen(version: String, onVersion: () -> Unit) {
+fun AboutScreen(
+    version: String,
+    onVersion: () -> Unit,
+    updateState: UpdateState = UpdateState.Idle,
+    isDebug: Boolean = BuildConfig.DEBUG,
+    onUpdateAction: () -> Unit = {},
+    onOpenPlayStore: () -> Unit = {},
+) {
+    val updateValue = when (updateState) {
+        UpdateState.Idle -> stringResource(R.string.check_now)
+        UpdateState.Checking -> stringResource(R.string.checking_updates)
+        UpdateState.UpToDate -> stringResource(R.string.up_to_date)
+        is UpdateState.Available -> if (isDebug) {
+            stringResource(R.string.install_update, updateState.update.tagName)
+        } else {
+            stringResource(R.string.update_on_play, updateState.update.tagName)
+        }
+        UpdateState.Downloading -> stringResource(R.string.downloading_update)
+        UpdateState.PermissionNeeded -> stringResource(R.string.allow_installs)
+        UpdateState.Failed -> stringResource(R.string.update_check_failed)
+    }
     SettingsScreen(
         stringResource(R.string.about),
-        listOf(SettingItem(stringResource(R.string.version), null, version, onVersion)),
+        listOf(
+            SettingItem(stringResource(R.string.version), null, version, onVersion),
+            SettingItem(
+                stringResource(R.string.updates),
+                stringResource(if (isDebug) R.string.updates_about_debug else R.string.updates_about_play),
+                updateValue,
+                onUpdateAction,
+            ),
+            SettingItem(stringResource(R.string.google_play), null, stringResource(R.string.open), onOpenPlayStore),
+        ),
     ) {
         Image(
             painterResource(R.drawable.tmdb_logo),

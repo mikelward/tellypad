@@ -93,4 +93,16 @@
     <string name="move_down">Move down</string>
     <string name="show">Show</string>
     <string name="hide">Hide</string>
+    <string name="updates">Updates</string>
+    <string name="updates_about_debug">Checks GitHub for a newer debug APK and installs it.</string>
+    <string name="updates_about_play">Checks GitHub for a newer release and opens Google Play.</string>
+    <string name="check_now">Check now</string>
+    <string name="checking_updates">Checking…</string>
+    <string name="up_to_date">Up to date</string>
+    <string name="install_update">Install %1$s</string>
+    <string name="update_on_play">Update %1$s on Play</string>
+    <string name="downloading_update">Downloading…</string>
+    <string name="allow_installs">Allow installs</string>
+    <string name="update_check_failed">Couldn\'t check</string>
+    <string name="google_play">Google Play</string>
 </resources>
