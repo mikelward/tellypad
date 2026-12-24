@@ -86,9 +86,11 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             manifestPlaceholders["appLabel"] = "Tellypad Debug"
+            manifestPlaceholders["launcherIcon"] = "@mipmap/ic_launcher_debug"
         }
         release {
             manifestPlaceholders["appLabel"] = "Tellypad"
+            manifestPlaceholders["launcherIcon"] = "@mipmap/ic_launcher"
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))

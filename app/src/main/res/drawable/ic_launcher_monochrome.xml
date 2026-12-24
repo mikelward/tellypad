@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- TV frame outline + stand -->
+    <path
+        android:pathData="M27,27 H81 A5,5 0 0 1 86,32 V66 A5,5 0 0 1 81,71 H27 A5,5 0 0 1 22,66 V32 A5,5 0 0 1 27,27 Z"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.8" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M49,71 H59 V74 H49 Z M42.5,73.5 H65.5 A1.5,1.5 0 0 1 67,75 V75 A1.5,1.5 0 0 1 65.5,76.5 H42.5 A1.5,1.5 0 0 1 41,75 V75 A1.5,1.5 0 0 1 42.5,73.5 Z" />
+
+    <!-- Top bar: search pill + headphones/settings dots -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M30,33 H43 A2,2 0 0 1 45,35 V35 A2,2 0 0 1 43,37 H30 A2,2 0 0 1 28,35 V35 A2,2 0 0 1 30,33 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M73.5,33.4 A1.6,1.6 0 1 1 73.5,36.6 A1.6,1.6 0 1 1 73.5,33.4 Z M79,33.4 A1.6,1.6 0 1 1 79,36.6 A1.6,1.6 0 1 1 79,33.4 Z" />
+
+    <!-- 2x3 tiles, with the focused center-top tile punching out the play triangle -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M30,39.5 H41.5 A2,2 0 0 1 43.5,41.5 V48 A2,2 0 0 1 41.5,50 H30 A2,2 0 0 1 28,48 V41.5 A2,2 0 0 1 30,39.5 Z M48.25,39.5 H59.75 A2,2 0 0 1 61.75,41.5 V48 A2,2 0 0 1 59.75,50 H48.25 A2,2 0 0 1 46.25,48 V41.5 A2,2 0 0 1 48.25,39.5 Z M52.4,42.0 L57.1,44.75 L52.4,47.5 Z M66.5,39.5 H78 A2,2 0 0 1 80,41.5 V48 A2,2 0 0 1 78,50 H66.5 A2,2 0 0 1 64.5,48 V41.5 A2,2 0 0 1 66.5,39.5 Z M30,52.5 H41.5 A2,2 0 0 1 43.5,54.5 V61 A2,2 0 0 1 41.5,63 H30 A2,2 0 0 1 28,61 V54.5 A2,2 0 0 1 30,52.5 Z M48.25,52.5 H59.75 A2,2 0 0 1 61.75,54.5 V61 A2,2 0 0 1 59.75,63 H48.25 A2,2 0 0 1 46.25,61 V54.5 A2,2 0 0 1 48.25,52.5 Z M66.5,52.5 H78 A2,2 0 0 1 80,54.5 V61 A2,2 0 0 1 78,63 H66.5 A2,2 0 0 1 64.5,61 V54.5 A2,2 0 0 1 66.5,52.5 Z" />
+
+    <!-- Bottom dock pill -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M42.8,65.1 H65.2 A0.9,0.9 0 0 1 66.1,66.0 V66.0 A0.9,0.9 0 0 1 65.2,66.9 H42.8 A0.9,0.9 0 0 1 41.9,66.0 V66.0 A0.9,0.9 0 0 1 42.8,65.1 Z" />
+</vector>
