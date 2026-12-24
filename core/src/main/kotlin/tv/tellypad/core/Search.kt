@@ -141,9 +141,10 @@ object Search {
 
     private fun matchesCandidateWithOneTypo(query: String, target: String): Boolean {
         if (isWithinOneEdit(query, target)) return true
+        // Part-way through a name with a letter too many: "netffli" is "netfli".
+        if (target.length >= query.length && isWithinOneEdit(query, target.substring(0, query.length - 1))) return true
         if (target.length > query.length) {
             if (isWithinOneEdit(query, target.substring(0, query.length))) return true
-            if (isWithinOneEdit(query, target.substring(0, query.length - 1))) return true
             if (isWithinOneEdit(query, target.substring(0, query.length + 1))) return true
         }
         return false
