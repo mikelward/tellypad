@@ -1,3 +1,12 @@
 <resources>
-    <string name="app_name" translatable="false">Tellypad</string>
+    <string name="apps">Apps</string>
+    <string name="tv_settings">TV settings</string>
+    <string name="headphones">Headphones</string>
+    <string name="add_to_dock">Add to dock</string>
+    <string name="remove_from_dock">Remove from dock</string>
+    <string name="move_left">Move left</string>
+    <string name="move_right">Move right</string>
+    <string name="app_info">App info</string>
+    <string name="dock_full">The dock is full. Remove an app first.</string>
+    <string name="could_not_open">Couldn\'t open %1$s</string>
 </resources>

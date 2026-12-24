@@ -1,0 +1,61 @@
+package tv.tellypad.apps
+
+import android.content.ActivityNotFoundException
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import com.mikelward.androidlog.safe
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import tv.tellypad.core.TellypadLog
+
+/** Opens apps and the TV's settings, off the main thread. Each call says whether something opened. */
+class Opener(private val context: Context, private val dispatcher: CoroutineDispatcher = Dispatchers.IO) {
+
+    suspend fun openApp(packageName: String): Boolean = withContext(dispatcher) {
+        val packageManager = context.packageManager
+        val intent = packageManager.getLeanbackLaunchIntentForPackage(packageName)
+            ?: packageManager.getLaunchIntentForPackage(packageName)
+        if (intent == null) {
+            TellypadLog.warning("open: %s has nothing to open", packageName)
+            false
+        } else {
+            start(intent, "app")
+        }
+    }
+
+    suspend fun openAppInfo(packageName: String): Boolean =
+        start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)), "app info")
+
+    suspend fun openTvSettings(): Boolean = start(Intent(Settings.ACTION_SETTINGS), "TV settings")
+
+    /**
+     * Where Bluetooth headphones are connected: Android's own page, Google TV's page for remotes
+     * and accessories, or else the TV's settings.
+     */
+    suspend fun openBluetoothSettings(): Boolean =
+        start(Intent(Settings.ACTION_BLUETOOTH_SETTINGS), "Bluetooth settings") ||
+            start(Intent().setComponent(ACCESSORIES), "accessory settings") ||
+            openTvSettings()
+
+    private suspend fun start(intent: Intent, what: String): Boolean = withContext(dispatcher) {
+        try {
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            TellypadLog.event("open: opened %s", safe(what))
+            true
+        } catch (e: ActivityNotFoundException) {
+            TellypadLog.failure(e, "open: nothing opens %s", safe(what))
+            false
+        } catch (e: SecurityException) {
+            TellypadLog.failure(e, "open: not allowed to open %s", safe(what))
+            false
+        }
+    }
+
+    private companion object {
+        val ACCESSORIES = ComponentName("com.android.tv.settings", "com.android.tv.settings.accessories.AccessoriesActivity")
+    }
+}

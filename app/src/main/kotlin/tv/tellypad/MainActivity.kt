@@ -1,28 +1,100 @@
 package tv.tellypad
 
+import android.content.Intent
 import android.os.Bundle
+import android.text.format.DateFormat
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import tv.tellypad.core.TvApp
+import tv.tellypad.ui.HomeActions
+import tv.tellypad.ui.HomeScreen
+import tv.tellypad.ui.LocalAppArt
 import tv.tellypad.ui.TellypadTheme
-import tv.tellypad.ui.TextSize
+import java.util.Date
 
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), HomeActions {
+    private val app get() = application as TellypadApp
+    private var homePresses by mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { TellypadTheme { HomeScreen() } }
+        setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides app.appArt) {
+                    val home by app.home.home.collectAsStateWithLifecycle()
+                    val audio by app.audio.collectAsStateWithLifecycle()
+                    HomeScreen(home, audio, currentTime(), this, homePresses)
+                }
+            }
+        }
     }
+
+    override fun onStart() {
+        super.onStart()
+        app.home.shown()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) homePresses++
+    }
+
+    override fun open(app: TvApp) = opening(app.label) {
+        this.app.opener.openApp(app.packageName).also { if (it) this.app.home.opened(app.packageName) }
+    }
+
+    override fun openTvSettings() = opening(getString(R.string.tv_settings)) { app.opener.openTvSettings() }
+
+    override fun openAudio() = opening(getString(R.string.tv_settings)) { app.opener.openBluetoothSettings() }
+
+    override fun openAppInfo(app: TvApp) = opening(getString(R.string.app_info)) { this.app.opener.openAppInfo(app.packageName) }
+
+    /** Runs [open], and says so if nothing opened. */
+    private fun opening(what: String, open: suspend () -> Boolean) {
+        lifecycleScope.launch { if (!open()) say(getString(R.string.could_not_open, what)) }
+    }
+
+    override fun addToDock(app: TvApp) {
+        if (!this.app.home.addToDock(app.packageName)) say(getString(R.string.dock_full))
+    }
+
+    override fun removeFromDock(app: TvApp) = this.app.home.removeFromDock(app.packageName)
+
+    override fun moveInDock(app: TvApp, by: Int) = this.app.home.moveInDock(app.packageName, by)
+
+    private fun say(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 }
 
+/** The time in the TV's own format, changing on the minute while Home is showing. */
 @Composable
-internal fun HomeScreen() {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(stringResource(R.string.app_name), fontSize = TextSize.Display)
+private fun currentTime(): String {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    fun now() = DateFormat.getTimeFormat(context).format(Date())
+    val time by produceState(now(), lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = now()
+                delay(MINUTE - System.currentTimeMillis() % MINUTE)
+            }
+        }
     }
+    return time
 }
+
+private const val MINUTE = 60_000L

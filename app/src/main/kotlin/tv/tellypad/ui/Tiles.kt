@@ -1,0 +1,117 @@
+package tv.tellypad.ui
+
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import tv.tellypad.core.TvApp
+
+val TileCorner = 8.dp
+
+/** An app: its banner, or its icon and name until there is one. */
+@Composable
+fun AppTile(app: TvApp, modifier: Modifier = Modifier, onLongClick: () -> Unit, onFocus: () -> Unit = {}, onClick: () -> Unit) {
+    val loader = LocalAppArt.current
+    val art by produceState(loader.cached(app.packageName), app.packageName, loader) { value = loader.load(app.packageName) }
+    Tile(app.label, modifier, TellypadColors.Surface, onLongClick, onFocus, onClick) {
+        val shown = art
+        if (shown?.isBanner == true) {
+            Image(shown.image, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        } else {
+            Column(
+                Modifier.fillMaxSize().padding(horizontal = 4.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (shown != null) Image(shown.image, contentDescription = null, Modifier.size(24.dp))
+                TileLabel(app.label, maxLines = if (shown == null) 2 else 1)
+            }
+        }
+    }
+}
+
+/** A tile that opens settings, told apart from apps by its color. */
+@Composable
+fun SettingTile(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Tile(label, modifier, TellypadColors.SettingTile, onLongClick = null, onFocus = {}, onClick = onClick) {
+        TileLabel(label, maxLines = 2)
+    }
+}
+
+@Composable
+private fun Tile(
+    label: String,
+    modifier: Modifier,
+    color: Color,
+    onLongClick: (() -> Unit)?,
+    onFocus: () -> Unit,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier
+            .selectable(TileCorner, onLongClick, onFocus, onClick)
+            .semantics { contentDescription = label }
+            .clip(RoundedCornerShape(TileCorner))
+            .background(color),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+@Composable
+private fun TileLabel(label: String, maxLines: Int) {
+    Text(
+        label,
+        fontSize = TextSize.Body,
+        fontWeight = FontWeight.Bold,
+        textAlign = TextAlign.Center,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(horizontal = 4.dp),
+    )
+}
+
+/** A rounded button in the top bar. */
+@Composable
+fun TopBarButton(@DrawableRes icon: Int, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(
+        modifier
+            .height(TopBarHeight)
+            .selectable(TopBarHeight / 2, onClick = onClick)
+            .background(TellypadColors.Surface, RoundedCornerShape(TopBarHeight / 2))
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(painterResource(icon), contentDescription = null, Modifier.size(18.dp))
+        Text(label, fontSize = TextSize.Heading, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp))
+    }
+}
+
+val TopBarHeight = 44.dp

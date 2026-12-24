@@ -83,7 +83,7 @@ android {
             manifestPlaceholders["appLabel"] = "Tellypad Debug"
         }
         release {
-            manifestPlaceholders["appLabel"] = "@string/app_name"
+            manifestPlaceholders["appLabel"] = "Tellypad"
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))

@@ -1,7 +1,7 @@
 # Tellypad spec
 
-What Tellypad does and why. Nothing is built yet: the pictures are mocks, with made-up
-artwork and ratings. This is the first version; `TODO.md` has what comes later.
+What Tellypad does and why. The pictures are mocks, with made-up artwork and ratings. This is
+the first version; `TODO.md` has what's still to build, and what comes later.
 
 ## Product
 
@@ -37,6 +37,11 @@ From top to bottom:
   2026-12-24). It uses that access only for this, and what it sees stays on the TV.
 - **The audio device** button shows the name of the connected headphones, speaker or
   soundbar. It says "Headphones" when none is connected. It opens the TV's Bluetooth settings.
+- **The dock** starts with the streaming apps you have, and holds up to seven. Hold OK on an
+  app to add, move or remove it.
+- **Apps' order** counts opens from Tellypad, with older ones counting less. It changes only
+  when Home comes up, never while you're looking at it.
+- **Phone apps you installed** are listed too, though Google's home screen hides them.
 - **Regions.** An app that opens in another region shows that region under its name. So does
   anything from it in Continue watching, so it's clear that resuming will switch.
 - **One region per app**, as in Tellyport. Paramount+ appears twice because its UK and US

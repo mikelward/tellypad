@@ -1,0 +1,191 @@
+package tv.tellypad.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import tv.tellypad.R
+import tv.tellypad.core.AudioDevice
+import tv.tellypad.core.Home
+import tv.tellypad.core.HomeApps
+import tv.tellypad.core.TvApp
+
+/** What the user can do on Home. */
+interface HomeActions {
+    fun open(app: TvApp)
+    fun openTvSettings()
+    fun openAudio()
+    fun openAppInfo(app: TvApp)
+    fun addToDock(app: TvApp)
+    fun removeFromDock(app: TvApp)
+    fun moveInDock(app: TvApp, by: Int)
+}
+
+private val DockTile = Modifier.size(width = 115.dp, height = 63.dp)
+private val GridTile = Modifier.size(width = 99.dp, height = 55.dp)
+private val TileGap = 10.dp
+private const val COLUMNS = 8
+
+/** [homePresses] goes up each time Home is pressed while Home is showing: it returns to the top. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun HomeScreen(home: HomeApps?, audio: AudioDevice?, time: String, actions: HomeActions, homePresses: Int = 0) {
+    val scroll = rememberScrollState()
+    val requesters = remember { mutableMapOf<String, FocusRequester>() }
+    val settings = remember { FocusRequester() }
+    var menuFor by remember { mutableStateOf<TvApp?>(null) }
+    var toTop by remember { mutableIntStateOf(0) }
+
+    fun requester(app: TvApp) = requesters.getOrPut(app.packageName) { FocusRequester() }
+
+    // Something is always selected. When what was selected goes (a menu closing, an app moving in
+    // or out of the dock or being removed), its app is selected again, or whatever took its place.
+    val all = home?.let { it.dock + it.others }.orEmpty()
+    var selected by remember { mutableStateOf<TvApp?>(null) }
+    var selectedPlace by remember { mutableIntStateOf(0) }
+    var hasFocus by remember { mutableStateOf(false) }
+    fun select(app: TvApp?) = (app?.let(::requester) ?: settings).requestFocus()
+    fun onSelected(app: TvApp) {
+        selected = app
+        selectedPlace = all.indexOf(app)
+    }
+    LaunchedEffect(home, menuFor, hasFocus) {
+        if (home == null || menuFor != null || hasFocus) return@LaunchedEffect
+        select(selected.takeIf { it in all } ?: all.getOrNull(selectedPlace.coerceAtMost(all.lastIndex)))
+    }
+
+    BackHandler { toTop++ }
+    LaunchedEffect(homePresses, toTop) {
+        if (home == null || homePresses + toTop == 0) return@LaunchedEffect
+        menuFor = null
+        select(all.firstOrNull())
+        scroll.animateScrollTo(0)
+    }
+
+    Box(Modifier.fillMaxSize().onFocusChanged { hasFocus = it.hasFocus }) {
+        val spec = with(LocalDensity.current) { remember { KeepClearOfEdges(44.dp.toPx()) } }
+        CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(scroll).padding(vertical = Overscan.Vertical),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().height(TopBarHeight).padding(horizontal = Overscan.Horizontal),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Spacer(Modifier.weight(1f))
+                    TopBarButton(R.drawable.ic_headset, audio?.name ?: stringResource(R.string.headphones), onClick = actions::openAudio)
+                    Text(time, fontSize = TextSize.Display, modifier = Modifier.padding(start = 4.dp))
+                }
+                if (home != null) {
+                    if (home.dock.isNotEmpty()) {
+                        Row(
+                            Modifier
+                                .padding(top = 16.dp)
+                                .padding(horizontal = Overscan.Horizontal - 12.dp)
+                                .fillMaxWidth()
+                                .background(TellypadColors.Surface.copy(alpha = 0.7f), RoundedCornerShape(16.dp))
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(TileGap),
+                        ) {
+                            home.dock.forEach { app ->
+                                key(app.packageName) {
+                                    AppTile(app, DockTile.focusRequester(requester(app)), onLongClick = { menuFor = app }, onFocus = { onSelected(app) }) { actions.open(app) }
+                                }
+                            }
+                        }
+                    }
+                    SectionHeading(stringResource(R.string.apps))
+                    FlowRow(
+                        Modifier.padding(horizontal = Overscan.Horizontal),
+                        horizontalArrangement = Arrangement.spacedBy(TileGap),
+                        verticalArrangement = Arrangement.spacedBy(TileGap),
+                        maxItemsInEachRow = COLUMNS,
+                    ) {
+                        home.others.forEach { app ->
+                            key(app.packageName) {
+                                AppTile(app, GridTile.focusRequester(requester(app)), onLongClick = { menuFor = app }, onFocus = { onSelected(app) }) { actions.open(app) }
+                            }
+                        }
+                        SettingTile(stringResource(R.string.tv_settings), GridTile.focusRequester(settings), onClick = actions::openTvSettings)
+                    }
+                }
+            }
+        }
+        val app = menuFor
+        if (app != null && home != null) {
+            AppMenu(app, home, actions, close = { menuFor = null })
+        }
+    }
+}
+
+@Composable
+private fun AppMenu(app: TvApp, home: HomeApps, actions: HomeActions, close: () -> Unit) {
+    val place = home.dock.indexOf(app)
+    fun item(label: String, action: () -> Unit) = MenuItem(label) {
+        close()
+        action()
+    }
+    SideMenu(
+        app.label,
+        buildList {
+            if (place < 0) {
+                add(item(stringResource(R.string.add_to_dock)) { actions.addToDock(app) })
+            } else {
+                if (place > 0) add(item(stringResource(R.string.move_left)) { actions.moveInDock(app, -1) })
+                if (place < home.dock.lastIndex) add(item(stringResource(R.string.move_right)) { actions.moveInDock(app, 1) })
+                add(item(stringResource(R.string.remove_from_dock)) { actions.removeFromDock(app) })
+            }
+            add(item(stringResource(R.string.app_info)) { actions.openAppInfo(app) })
+        },
+        onDismiss = close,
+    )
+}
+
+@Composable
+fun SectionHeading(text: String) {
+    Text(
+        text,
+        fontSize = TextSize.Heading,
+        fontWeight = FontWeight.Medium,
+        color = TellypadColors.TextSecondary,
+        modifier = Modifier
+            .padding(start = Overscan.Horizontal, top = 14.dp, bottom = 8.dp)
+            .semantics { heading() },
+    )
+}
