@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -143,7 +144,14 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    TopBarButton(R.drawable.ic_mic, stringResource(searchHint(home?.searchesTitles == true)), Modifier.width(380.dp), TellypadColors.TextSecondary, actions::openSearch)
+                    val firstTile = if (home == null) FocusRequester.Default else all.firstOrNull()?.let(::requester) ?: settings
+                    TopBarButton(
+                        R.drawable.ic_mic,
+                        stringResource(searchHint(home?.searchesTitles == true)),
+                        Modifier.width(380.dp).focusProperties { down = firstTile },
+                        TellypadColors.TextSecondary,
+                        actions::openSearch,
+                    )
                     Row(
                         Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
