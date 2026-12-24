@@ -148,4 +148,23 @@ class TitlesTest {
         )
         assertEquals(listOf("Hulu", "BBC iPlayer"), Titles.options(title, watchable).map { it.serviceName })
     }
+
+    @Test
+    fun `offers films to rent, buy, or watch free on YouTube`() {
+        val watchable = Watchable(
+            home = "GB",
+            packages = mapOf("youtube" to "com.google.android.youtube.tv", "netflix" to "com.netflix.ninja"),
+            names = mapOf("com.google.android.youtube.tv" to "YouTube", "com.netflix.ninja" to "Netflix"),
+        )
+        val rented = Title("movie/1", "Film", details = TitleDetails(listOf(Offer("YouTube", "GB", included = false))))
+        val free = Title("movie/2", "Free Film", details = TitleDetails(listOf(Offer("YouTube Free", "GB", included = true))))
+        val both = Title(
+            "movie/3",
+            "Both",
+            details = TitleDetails(listOf(Offer("YouTube", "GB", included = false), Offer("Netflix", "GB", included = true))),
+        )
+        assertEquals(listOf(WatchOption("YouTube", "com.google.android.youtube.tv", "GB", false)), Titles.options(rented, watchable))
+        assertEquals(listOf(WatchOption("YouTube", "com.google.android.youtube.tv", "GB", true)), Titles.options(free, watchable))
+        assertEquals(listOf("Netflix", "YouTube"), Titles.options(both, watchable).map { it.serviceName })
+    }
 }

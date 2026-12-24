@@ -93,7 +93,7 @@ what it would send off the TV before using it.
       Sky Go, MUBI, BFI Player, Rakuten TV and Crunchyroll in the UK; 7plus, 9Now, 10, SBS On
       Demand and Foxtel Now in Australia; Fandango at Home, Philo, fuboTV, AMC+ and PBS in the
       US. Check each app's package name first.
-- [ ] Offer films to rent, buy or watch free on YouTube. TMDB lists them.
+- [x] Offer films to rent, buy or watch free on YouTube. TMDB lists them.
 - [ ] Count channels bought inside another service, such as HBO Max through Prime Video. TMDB
       lists them, but Tellypad would have to ask which ones you have.
 - [ ] Open titles directly, instead of searching for them in the service's app:
