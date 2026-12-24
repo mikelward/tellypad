@@ -90,8 +90,12 @@ skipped.
 
 ## Checks on pull requests
 
-Like the sibling apps, CI posts a `lanes` status through the lanes App. It needs two secrets,
-`LANES_APP_ID` and `LANES_APP_PRIVATE_KEY`, in a `lanes` environment limited to `main`, and the
-App installed on this repository. Until then CI warns that no status was posted, and the
-**Build, test and lint** job is the verdict. Once `lanes` and `codex` report,
-`scripts/repo-rules.sh` makes them required on `main`.
+The **Build, test and lint** job is the verdict. The sibling apps instead require a `lanes`
+status that a pull request can't forge, which needs settings only the maintainer can change:
+
+1. An Actions policy that allows `pull_request_target`, which GitHub blocks on public
+   repositories by default. Then change `pull_request` to `pull_request_target` in `ci.yml`.
+2. The lanes App installed on this repository, and its `LANES_APP_ID` and
+   `LANES_APP_PRIVATE_KEY` in a `lanes` environment limited to `main`. Until then CI warns that
+   no status was posted.
+3. `scripts/repo-rules.sh`, once `lanes` and `codex` report, to require them on `main`.
