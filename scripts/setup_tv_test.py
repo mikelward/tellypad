@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Runs scripts/setup-tv.sh against a stand-in for adb that records what the TV was asked to do.
+
+Standard library only. Run it directly: python3 scripts/setup_tv_test.py
+"""
+
+import json
+import os
+import shlex
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parent / "setup-tv.sh"
+SERVICE = "tv.tellypad.debug/tv.tellypad.apps.ButtonService"
+
+FAKE_ADB = r'''#!/usr/bin/env python3
+import json, os, shlex, sys
+state = json.load(open(os.environ["STATE"]))
+args = sys.argv[1:]
+if args[0] == "connect":
+    print("connected to " + args[1] if state["reachable"] else "failed to connect to " + args[1])
+    sys.exit(0)
+args = args[2:]
+# As adb does: the words are joined, and the TV's shell splits them again.
+words = shlex.split(" ".join(args[1:])) if args[0] == "shell" else args
+state["calls"].append(words)
+status = 0
+if words[:2] == ["getprop", "ro.build.version.sdk"]:
+    print(state["sdk"])
+elif words[:3] == ["settings", "get", "secure"]:
+    print(state["services"] + "\r")
+elif words[:4] == ["settings", "put", "secure", "enabled_accessibility_services"]:
+    state["services"] = words[4]
+for refused in state["refused"]:
+    if refused in words:
+        print("java.lang.SecurityException: no")
+json.dump(state, open(os.environ["STATE"], "w"))
+'''
+
+
+class SetupTvTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.folder = Path(temporary.name)
+        adb = self.folder / "adb"
+        adb.write_text(FAKE_ADB)
+        adb.chmod(0o755)
+        self.apk = self.folder / "app.apk"
+        self.apk.write_text("apk")
+
+    def run_script(self, *arguments, services="null", sdk="34", reachable=True, refused=()):
+        state = self.folder / "state.json"
+        state.write_text(json.dumps({"services": services, "sdk": sdk, "reachable": reachable, "refused": list(refused), "calls": []}))
+        path = f"{self.folder}{os.pathsep}{os.environ['PATH']}"
+        result = subprocess.run(
+            ["bash", str(SCRIPT), *(arguments or ("192.0.2.10:40123", str(self.apk)))],
+            env={**os.environ, "PATH": path, "STATE": str(state)}, capture_output=True, text=True,
+        )
+        return result, json.loads(state.read_text())
+
+    def test_installs_allows_and_opens(self):
+        result, state = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = state["calls"]
+        self.assertEqual(calls[0], ["install", "-r", str(self.apk)])
+        self.assertIn(["cmd", "notification", "allow_listener", "tv.tellypad.debug/tv.tellypad.apps.PlaybackListener"], calls)
+        self.assertIn(["settings", "put", "secure", "accessibility_enabled", "1"], calls)
+        self.assertIn(["pm", "grant", "tv.tellypad.debug", "android.permission.READ_TV_LISTINGS"], calls)
+        self.assertEqual(state["services"], SERVICE)
+        self.assertEqual(calls[-1][:2], ["am", "start"])
+
+    def test_keeps_other_accessibility_services(self):
+        other = "com.example.reader/com.example.reader.Service$Main"
+        _, state = self.run_script(services=other)
+        self.assertEqual(state["services"], f"{other}:{SERVICE}")
+
+    def test_running_it_again_changes_nothing(self):
+        both = f"com.example.reader/.Service:{SERVICE}"
+        result, state = self.run_script(services=both)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(state["services"], both)
+
+    def test_android_12_has_no_restricted_settings(self):
+        result, state = self.run_script(sdk="31", refused=["ACCESS_RESTRICTED_SETTINGS"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse([call for call in state["calls"] if "ACCESS_RESTRICTED_SETTINGS" in call])
+
+    def test_says_why_restricted_settings_stayed(self):
+        result, _ = self.run_script(refused=["ACCESS_RESTRICTED_SETTINGS"])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("SecurityException", result.stdout)
+
+    def test_never_replaces_services_it_could_not_read(self):
+        result, state = self.run_script(refused=["get"])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse([call for call in state["calls"] if "put" in call])
+
+    def test_says_what_was_refused_but_still_opens_tellypad(self):
+        result, state = self.run_script(refused=["allow_listener"])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Couldn't allow notification access", result.stdout)
+        self.assertEqual(state["calls"][-1][:2], ["am", "start"])
+
+    def test_explains_pairing_when_it_cannot_connect(self):
+        result, state = self.run_script(reachable=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("adb pair", result.stderr)
+        self.assertEqual(state["calls"], [])
+
+    def test_stops_before_touching_the_tv_when_the_apk_is_missing(self):
+        result, state = self.run_script("192.0.2.10", str(self.folder / "missing.apk"))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(state["calls"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

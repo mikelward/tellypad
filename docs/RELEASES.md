@@ -13,33 +13,37 @@ Every push to `main` publishes a GitHub release tagged `v<versionCode>`, marked 
 ## Installing the debug build on a TV
 
 The newest build is always at
-<https://github.com/mikelward/tellypad/releases/latest/download/tellypad-debug.apk>. Install it
-either way:
+<https://github.com/mikelward/tellypad/releases/latest/download/tellypad-debug.apk>.
 
-- **On the TV**: install the **Downloader** app from the Play Store, allow it to install
-  unknown apps when asked, and enter that address.
-- **From a computer**: turn on **Developer options** and **Wireless debugging** or **USB
-  debugging** on the TV, then:
+### Over Wi-Fi, from a computer
 
-  ```sh
-  curl -LO https://github.com/mikelward/tellypad/releases/latest/download/tellypad-debug.apk
-  adb install -r tellypad-debug.apk
-  ```
+This also allows what a TV may refuse to an app that didn't come from Play. You need `adb`,
+from Android's platform tools.
+
+1. On the TV: **Settings → System → About**, and press OK on **Android TV OS build** seven
+   times. Then **Settings → System → Developer options → Wireless debugging**, and turn it on.
+2. The first time, choose **Pair device with pairing code** there, and on the computer run
+   `adb pair` with the address, port and code it shows.
+3. Run this with the address and port on the **Wireless debugging** page itself, which differ
+   from the pairing ones:
+
+   ```sh
+   curl -fsSLO https://raw.githubusercontent.com/mikelward/tellypad/main/scripts/setup-tv.sh
+   bash setup-tv.sh 192.0.2.10:40123
+   ```
+
+Run it again to update. It keeps your settings and any other accessibility services.
+
+### Without a computer
+
+Install the **Downloader** app from the Play Store, allow it to install unknown apps when
+asked, and enter the address above. The TV may then refuse Tellypad accessibility or
+notification access.
 
 ### Turning everything on
 
-Everything is in Tellypad's settings: open Tellypad and go to the last
-tile under your apps. Each row asks
-for what it needs. A TV may refuse accessibility or notification access to an app installed with
-Downloader. From a computer, this allows both, and keeps any other accessibility service you
-use:
-
-```sh
-adb shell appops set tv.tellypad.debug ACCESS_RESTRICTED_SETTINGS allow
-adb shell cmd notification allow_listener tv.tellypad.debug/tv.tellypad.apps.PlaybackListener
-adb shell 'settings put secure enabled_accessibility_services "$(settings get secure enabled_accessibility_services):tv.tellypad.debug/tv.tellypad.apps.ButtonService"'
-adb shell settings put secure accessibility_enabled 1
-```
+Everything is in Tellypad's settings: open Tellypad and go to the last tile under your apps.
+Each row asks for what it needs.
 
 Then turn on **Home button opens Tellypad** in Tellypad's settings.
 
@@ -110,6 +114,20 @@ upload every push to `main` straight to the **Internal testing** track automatic
 3. In GitHub under `https://github.com/mikelward/tellypad/settings/environments` → `production` →
    **Environment secrets**, add `PLAY_SERVICE_ACCOUNT_JSON` with the full contents of the JSON key
    file.
+
+Each upload's "What's new" lists the commits since the last one that reached Play
+(`scripts/play_release_notes.py`). A push with nothing users would notice isn't uploaded. To
+upload anyway, run the **release** workflow from the Actions tab.
+
+Things a TV app needs in Play Console:
+
+- **Android TV**: under **Advanced settings → Form factors**, add Android TV. It asks for a TV
+  screenshot and banner in the store listing.
+- **A new app** takes only draft releases until its setup is finished. Until then, set the
+  repository variable `PLAY_RELEASE_STATUS` to `draft`, and roll each one out in Play Console.
+- **A separate TV track**, if you choose one: set the repository variable `PLAY_TRACK` to its
+  name in Play's API. It's `internal` otherwise.
+- **Accessibility**: declare why Tellypad uses it, with a video of the consent screen.
 
 Until `PLAY_SERVICE_ACCOUNT_JSON` is set, the workflow still builds and attaches
 `tellypad-<versionCode>.aab` to GitHub Releases and leaves a notice that the Play upload was
