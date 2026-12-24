@@ -46,6 +46,8 @@ data class Watchable(
     val appRegions: Map<String, String> = emptyMap(),
     /** Currently active Tellyport country, if any; used to prefer options that avoid a region switch. */
     val activeCountry: String? = null,
+    /** Add-on channels the user subscribes to inside another service, by [AddonChannel.id]. */
+    val channels: Set<String> = emptySet(),
 )
 
 object Titles {
@@ -59,12 +61,21 @@ object Titles {
         val currentCountry = watchable.activeCountry?.takeIf { it.isNotBlank() } ?: watchable.home
         return title.details?.offers.orEmpty()
             .flatMap { offer ->
-                Services.forProvider(offer.provider, offer.country).mapNotNull { service ->
+                val direct = Services.forProvider(offer.provider, offer.country).mapNotNull { service ->
                     val packageName = watchable.packages[service.id] ?: return@mapNotNull null
                     val appCountry = watchable.appRegions[packageName]?.takeIf { it.isNotBlank() } ?: watchable.home
                     if (offer.country != appCountry) return@mapNotNull null
                     WatchOption(watchable.names[packageName] ?: service.name, packageName, offer.country, offer.included)
                 }
+                val viaChannel = Services.channelsForProvider(offer.provider).mapNotNull { channel ->
+                    if (channel.id !in watchable.channels) return@mapNotNull null
+                    val packageName = watchable.packages[channel.hostServiceId] ?: return@mapNotNull null
+                    val appCountry = watchable.appRegions[packageName]?.takeIf { it.isNotBlank() } ?: watchable.home
+                    if (offer.country != appCountry) return@mapNotNull null
+                    val hostName = watchable.names[packageName] ?: channel.hostServiceId
+                    WatchOption("${channel.name} ($hostName)", packageName, offer.country, offer.included)
+                }
+                direct + viaChannel
             }
             .sortedWith(compareBy<WatchOption>({ !it.included }, { it.country != currentCountry }))
             .distinctBy { it.packageName }

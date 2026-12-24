@@ -253,9 +253,21 @@ class SettingsActivity : ComponentActivity() {
     )
 
     @Composable
-    private fun services(state: SavedState, home: HomeState?): List<SettingItem> = servicesOf(home).map { (service, tvApp) ->
-        val mine = service.id !in state.notMyServices
-        SettingItem(tvApp.label, null, onOff(mine)) { app.home.setMine(service.id, !mine) }
+    private fun services(state: SavedState, home: HomeState?): List<SettingItem> {
+        val installed = servicesOf(home)
+        val appItems = installed.map { (service, tvApp) ->
+            val mine = service.id !in state.notMyServices
+            SettingItem(tvApp.label, null, onOff(mine)) { app.home.setMine(service.id, !mine) }
+        }
+        val hostLabels = installed.associate { (service, tvApp) -> service.id to tvApp.label }
+        val channelItems = tv.tellypad.core.Services.channels
+            .filter { it.hostServiceId in hostLabels }
+            .map { channel ->
+                val mine = channel.id in state.myChannels
+                val hostLabel = hostLabels[channel.hostServiceId].orEmpty()
+                SettingItem("${channel.name} ($hostLabel)", null, onOff(mine)) { app.home.setChannel(channel.id, !mine) }
+            }
+        return appItems + channelItems
     }
 
     private fun servicesOf(home: HomeState?) = installedServices(home?.apps?.run { dock + others }.orEmpty())

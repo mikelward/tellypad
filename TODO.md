@@ -94,8 +94,8 @@ what it would send off the TV before using it.
       Demand and Foxtel Now in Australia; Fandango at Home, Philo, fuboTV, AMC+ and PBS in the
       US. Check each app's package name first.
 - [x] Offer films to rent, buy or watch free on YouTube. TMDB lists them.
-- [ ] Count channels bought inside another service, such as HBO Max through Prime Video. TMDB
-      lists them, but Tellypad would have to ask which ones you have.
+- [x] Count channels bought inside another service, such as HBO Max through Prime Video. TMDB
+      lists them, and Tellypad lets you opt in under Your services.
 - [ ] Open titles directly, instead of searching for them in the service's app:
   - [ ] Wikidata, which is free to use, and holds some services' own IDs beside TMDB's. Find out
         how many titles have one, and which apps open from it.
