@@ -132,4 +132,7 @@
     <string name="fix">Fix</string>
     <string name="done">Done</string>
     <string name="voice_search">Voice search</string>
+    <string name="phone_entry_title">Send from your phone</string>
+    <string name="phone_entry_hint">Scan on the same Wi-Fi, or open:</string>
+    <string name="phone_entry_qr">QR code to paste from your phone</string>
 </resources>

@@ -43,6 +43,11 @@ server address or token.
 - If you configure a **Personal library** server (Plex, Jellyfin or Emby) in Tellypad's settings:
   what you search for, as you type or say it, with your API token in an HTTP header, sent only
   to the server address you entered.
+- If you open a key or server entry screen (such as **TMDB API key** or **Personal library**):
+  Tellypad runs a temporary plain-HTTP web page on your home Wi-Fi under a random one-time address
+  so you can paste from your phone. Because it uses plain HTTP, what you submit crosses your local
+  network unencrypted. It stops as soon as you leave that screen, sends nothing off your network,
+  and never logs what you paste.
 - If you check for updates in **About Tellypad**: a request to GitHub for Tellypad's list of
   versions. A build from GitHub also downloads the new version from there. Neither says which version
   you have or anything about you, but GitHub sees your TV's internet address, and its own privacy
