@@ -147,4 +147,25 @@ fun TopBarButton(
     }
 }
 
+/** A circular icon button in the top bar. */
+@Composable
+fun TopBarIconButton(
+    @DrawableRes icon: Int,
+    label: String,
+    modifier: Modifier = Modifier,
+    onFocus: () -> Unit = {},
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier
+            .size(TopBarHeight)
+            .selectable(TopBarHeight / 2, onFocus = onFocus, onClick = onClick)
+            .semantics { contentDescription = label }
+            .background(TellypadColors.Surface, RoundedCornerShape(TopBarHeight / 2)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(icon), contentDescription = null, Modifier.size(20.dp))
+    }
+}
+
 val TopBarHeight = 44.dp

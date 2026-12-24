@@ -4,6 +4,7 @@
     <string name="hours_left">%1$d hr %2$d min left</string>
     <string name="new_episode">New</string>
     <string name="remove">Remove</string>
+    <string name="settings">Settings</string>
     <string name="tellypad_settings">Tellypad settings</string>
     <string name="on">On</string>
     <string name="off">Off</string>

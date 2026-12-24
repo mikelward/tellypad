@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -88,6 +87,7 @@ fun HomeScreen(
     val scroll = rememberScrollState()
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
     val settings = remember { FocusRequester() }
+    val topSettings = remember { FocusRequester() }
     var menuFor by remember { mutableStateOf<Any?>(null) }
     var toTop by remember { mutableIntStateOf(0) }
 
@@ -110,14 +110,18 @@ fun HomeScreen(
     var selected by remember { mutableStateOf<String?>(null) }
     var selectedPlace by remember { mutableIntStateOf(0) }
     var hasFocus by remember { mutableStateOf(false) }
-    fun select(key: String?) = (key?.let(::requester) ?: settings).requestFocus()
+    fun select(key: String?) = when (key) {
+        TOP_SETTINGS_KEY -> topSettings.requestFocus()
+        null -> settings.requestFocus()
+        else -> requester(key).requestFocus()
+    }
     fun onSelected(key: String) {
         selected = key
         selectedPlace = all.indexOf(key)
     }
     LaunchedEffect(home, menuFor, hasFocus) {
         if (home == null || menuFor != null || hasFocus) return@LaunchedEffect
-        select(selected.takeIf { it in all } ?: all.getOrNull(selectedPlace.coerceAtMost(all.lastIndex)))
+        select(selected.takeIf { it == TOP_SETTINGS_KEY || it in all } ?: all.getOrNull(selectedPlace.coerceAtMost(all.lastIndex)))
     }
 
     BackHandler { toTop++ }
@@ -140,12 +144,23 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     TopBarButton(R.drawable.ic_mic, stringResource(searchHint(home?.searchesTitles == true)), Modifier.width(380.dp), TellypadColors.TextSecondary, actions::openSearch)
-                    Spacer(Modifier.weight(1f))
-                    TopBarButton(R.drawable.ic_headset, audio?.label() ?: stringResource(R.string.headphones), onClick = actions::openAudio)
-                    if (activeRegion != null) {
-                        TopBarButton(R.drawable.ic_location, activeRegion.name, onClick = actions::openTellyport)
+                    Row(
+                        Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+                    ) {
+                        TopBarButton(R.drawable.ic_headset, audio?.label() ?: stringResource(R.string.headphones), Modifier.weight(1f, fill = false), onClick = actions::openAudio)
+                        if (activeRegion != null) {
+                            TopBarButton(R.drawable.ic_location, activeRegion.name, Modifier.weight(1f, fill = false), onClick = actions::openTellyport)
+                        }
                     }
-                    Text(time, fontSize = TextSize.Display, modifier = Modifier.padding(start = 4.dp))
+                    TopBarIconButton(
+                        R.drawable.ic_settings,
+                        stringResource(R.string.settings),
+                        Modifier.focusRequester(topSettings),
+                        onFocus = { selected = TOP_SETTINGS_KEY },
+                    ) { menuFor = SettingsMenu }
+                    Text(time, fontSize = TextSize.Display, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 4.dp))
                 }
                 if (home != null) {
                     visibleSections.forEach { section ->
@@ -222,6 +237,20 @@ fun HomeScreen(
             }
         }
         when (val about = menuFor) {
+            SettingsMenu -> SideMenu(
+                stringResource(R.string.settings),
+                listOf(
+                    MenuItem(stringResource(R.string.tellypad_settings)) {
+                        menuFor = null
+                        actions.openSettings()
+                    },
+                    MenuItem(stringResource(R.string.tv_settings)) {
+                        menuFor = null
+                        actions.openTvSettings()
+                    },
+                ),
+                onDismiss = { menuFor = null },
+            )
             is TvApp -> if (home != null) AppMenu(about, home.apps, regions[about.packageName].orEmpty(), actions, close = { menuFor = null })
             is WatchItem -> SideMenu(
                 about.title,
@@ -249,6 +278,9 @@ fun HomeScreen(
         }
     }
 }
+
+private data object SettingsMenu
+private const val TOP_SETTINGS_KEY = "top:settings"
 
 private fun List<Tellyport.Region>?.badgeLabel(): String? =
     this?.map { it.name }?.distinct()?.joinToString(" · ")?.ifBlank { null }
