@@ -54,14 +54,14 @@ fun Modifier.selectable(
     onClick: () -> Unit,
 ): Modifier {
     var focused by remember { mutableStateOf(false) }
-    var pressed by remember { mutableStateOf(false) }
+    val hold = remember { KeyHold() }
     val click by rememberUpdatedState(onClick)
     val longClick by rememberUpdatedState(onLongClick)
     return this
         .onFocusChanged {
             if (it.isFocused && !focused) onFocus?.invoke()
             focused = it.isFocused
-            if (!focused) pressed = false
+            if (!focused) hold.pressed = false
         }
         .drawWithContent {
             drawContent()
@@ -81,15 +81,15 @@ fun Modifier.selectable(
             when (event.type) {
                 KeyEventType.KeyDown -> {
                     if (event.repeatCount == 0) {
-                        pressed = true
-                    } else if (pressed && longClick != null) {
+                        hold.pressed = true
+                    } else if (hold.pressed && longClick != null) {
                         // Android starts repeating a held key once it counts as a long press.
-                        pressed = false
+                        hold.pressed = false
                         longClick?.invoke()
                     }
                 }
-                KeyEventType.KeyUp -> if (pressed) {
-                    pressed = false
+                KeyEventType.KeyUp -> if (hold.pressed) {
+                    hold.pressed = false
                     if (!event.nativeKeyEvent.isCanceled) click()
                 }
             }
@@ -109,6 +109,8 @@ fun Modifier.selectable(
             if (onLongClick != null) onLongClick { longClick?.invoke(); true }
         }
 }
+
+private class KeyHold(var pressed: Boolean = false)
 
 private val KeyEvent.repeatCount: Int get() = nativeKeyEvent.repeatCount
 

@@ -519,4 +519,32 @@ class HomeScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("setup", "dismiss", "accessibility"), did)
     }
+
+    @Test
+    fun `moving focus around Home does not recompose tiles`() {
+        var cachedReads = 0
+        val countingArt = object : AppArtLoader(ApplicationProvider.getApplicationContext()) {
+            override fun cached(packageName: String): AppArt? {
+                cachedReads++
+                return art.cached(packageName)
+            }
+            override suspend fun load(packageName: String): AppArt? = art.load(packageName)
+        }
+        watching = partWatched
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides countingArt, LocalArt provides pictures) {
+                    HomeScreen(home?.let { HomeState(watching, it) }, null, "20:14", actions)
+                }
+            }
+        }
+        compose.waitForIdle()
+        val afterInitial = cachedReads
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 3)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 3)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_LEFT, 2)
+        assertEquals("D-pad navigation should not recompose tiles", afterInitial, cachedReads)
+    }
 }

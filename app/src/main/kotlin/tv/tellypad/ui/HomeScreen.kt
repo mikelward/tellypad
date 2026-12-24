@@ -101,20 +101,25 @@ fun HomeScreen(
 
     // Something is always selected. When what was selected goes (a menu closing, an app moving in
     // or out of the dock or being removed), its app is selected again, or whatever took its place.
-    val visibleSections = home?.layout?.visible.orEmpty()
+    val visibleSections = remember(home) { home?.layout?.visible.orEmpty() }
     val showDock = HomeSection.DOCK in visibleSections
-    val gridApps = home?.let { if (showDock) it.apps.others else it.apps.dock + it.apps.others }.orEmpty()
-    val all = home?.let { h ->
-        visibleSections.flatMap { section ->
-            when (section) {
-                HomeSection.CONTINUE_WATCHING -> h.watching.map { it.key }
-                HomeSection.DOCK -> h.apps.dock.map { it.packageName }
-                HomeSection.APPS -> gridApps.map { it.packageName }
+    val gridApps = remember(home, showDock) { home?.let { if (showDock) it.apps.others else it.apps.dock + it.apps.others }.orEmpty() }
+    val all = remember(home, visibleSections, gridApps) {
+        home?.let { h ->
+            visibleSections.flatMap { section ->
+                when (section) {
+                    HomeSection.CONTINUE_WATCHING -> h.watching.map { it.key }
+                    HomeSection.DOCK -> h.apps.dock.map { it.packageName }
+                    HomeSection.APPS -> gridApps.map { it.packageName }
+                }
             }
-        }
-    }.orEmpty()
-    var selected by remember { mutableStateOf<String?>(null) }
-    var selectedPlace by remember { mutableIntStateOf(0) }
+        }.orEmpty()
+    }
+    val allIndex = remember(all) { all.withIndex().associate { it.value to it.index } }
+    val appNames = remember(home) { home?.apps?.let { (it.dock + it.others).associate { app -> app.packageName to app.label } }.orEmpty() }
+    val regionBadges = remember(regions) { regions.mapValues { it.value.badgeLabel() } }
+    // Plain holder (not snapshot state): focus moves must not recompose the entire Home screen.
+    val selection = remember { Selection() }
     var hasFocus by remember { mutableStateOf(false) }
     fun select(key: String?) = when (key) {
         TOP_SETTINGS_KEY -> topSettings.requestFocus()
@@ -122,12 +127,14 @@ fun HomeScreen(
         else -> requester(key).requestFocus()
     }
     fun onSelected(key: String) {
-        selected = key
-        selectedPlace = all.indexOf(key)
+        selection.key = key
+        selection.place = allIndex[key] ?: -1
     }
     LaunchedEffect(home, menuFor, hasFocus) {
         if (home == null || menuFor != null || hasFocus) return@LaunchedEffect
-        select(selected.takeIf { it == TOP_SETTINGS_KEY || it in all } ?: all.getOrNull(selectedPlace.coerceAtMost(all.lastIndex)))
+        val key = selection.key.takeIf { it == TOP_SETTINGS_KEY || it in allIndex }
+            ?: all.getOrNull(selection.place.coerceAtMost(all.lastIndex))
+        select(key)
     }
 
     BackHandler { toTop++ }
@@ -172,7 +179,7 @@ fun HomeScreen(
                         R.drawable.ic_settings,
                         stringResource(R.string.settings),
                         Modifier.focusRequester(topSettings),
-                        onFocus = { selected = TOP_SETTINGS_KEY },
+                        onFocus = { selection.key = TOP_SETTINGS_KEY },
                     ) { menuFor = SettingsMenu }
                     Text(time, fontSize = TextSize.Display, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 4.dp))
                 }
@@ -205,9 +212,9 @@ fun HomeScreen(
                                         key(item.key) {
                                             WatchCard(
                                                 item,
-                                                appName = home.apps.name(item.packageName),
+                                                appName = appNames[item.packageName].orEmpty(),
                                                 Modifier.focusRequester(requester(item.key)).then(upToBanner),
-                                                regionName = regions[item.packageName].badgeLabel(),
+                                                regionName = regionBadges[item.packageName],
                                                 onLongClick = { menuFor = item },
                                                 onFocus = { onSelected(item.key) },
                                             ) { actions.resume(item) }
@@ -230,7 +237,7 @@ fun HomeScreen(
                                             AppTile(
                                                 app,
                                                 DockTile.focusRequester(requester(app.packageName)).then(upToBanner),
-                                                regionName = regions[app.packageName].badgeLabel(),
+                                                regionName = regionBadges[app.packageName],
                                                 onLongClick = { menuFor = app },
                                                 onFocus = { onSelected(app.packageName) },
                                             ) { actions.open(app) }
@@ -251,7 +258,7 @@ fun HomeScreen(
                                             AppTile(
                                                 app,
                                                 GridTile.focusRequester(requester(app.packageName)).then(if (index < COLUMNS) upToBanner else Modifier),
-                                                regionName = regions[app.packageName].badgeLabel(),
+                                                regionName = regionBadges[app.packageName],
                                                 onLongClick = { menuFor = app },
                                                 onFocus = { onSelected(app.packageName) },
                                             ) { actions.open(app) }
@@ -309,13 +316,12 @@ fun HomeScreen(
     }
 }
 
+private class Selection(var key: String? = null, var place: Int = 0)
 private data object SettingsMenu
 private const val TOP_SETTINGS_KEY = "top:settings"
 
 private fun List<Tellyport.Region>?.badgeLabel(): String? =
     this?.map { it.name }?.distinct()?.joinToString(" · ")?.ifBlank { null }
-
-private fun HomeApps.name(packageName: String) = (dock + others).find { it.packageName == packageName }?.label.orEmpty()
 
 @Composable
 private fun AppMenu(
