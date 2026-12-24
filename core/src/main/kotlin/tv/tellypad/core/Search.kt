@@ -24,12 +24,13 @@ object Search {
     const val MAX_RESULTS = 12
 
     private const val FUZZY_MIN_QUERY_LENGTH = 2
+    private const val TYPO_MIN_QUERY_LENGTH = 4
 
     /**
      * How well [text] answers [query], best first from 0, or null if it doesn't:
      * 0 exact, 1 prefix, 2 every query word starts a word of [text], 3 anchored CamelCase /
      * word-boundary subsequence (as in Type Launcher), 4 contiguous substring (≥ 3 chars),
-     * 5 anchored fuzzy subsequence (≥ 2 chars).
+     * 5 anchored fuzzy subsequence (≥ 2 chars), 6 one-typo Damerau-Levenshtein match (≥ 4 chars).
      */
     fun rank(query: String, text: String, allowFuzzy: Boolean = true): Int? {
         val asked = words(query)
@@ -45,6 +46,7 @@ object Search {
             plainText.matchesAnchored(askedTogether) -> 3
             askedTogether.length >= 3 && askedTogether in together -> 4
             allowFuzzy && askedTogether.length >= FUZZY_MIN_QUERY_LENGTH && plainText.matchesFuzzy(askedTogether) -> 5
+            allowFuzzy && askedTogether.length >= TYPO_MIN_QUERY_LENGTH && matchesOneTypo(askedTogether, together, there) -> 6
             else -> null
         }
     }
@@ -131,6 +133,46 @@ object Search {
 
     private fun String.isSkipBoundary(index: Int): Boolean =
         index == 0 || this[index].isUpperCase() || this[index - 1].isWhitespace()
+
+    private fun matchesOneTypo(query: String, together: String, targetWords: List<String>): Boolean {
+        if (matchesCandidateWithOneTypo(query, together)) return true
+        return targetWords.any { word -> word.length >= TYPO_MIN_QUERY_LENGTH - 1 && matchesCandidateWithOneTypo(query, word) }
+    }
+
+    private fun matchesCandidateWithOneTypo(query: String, target: String): Boolean {
+        if (isWithinOneEdit(query, target)) return true
+        if (target.length > query.length) {
+            if (isWithinOneEdit(query, target.substring(0, query.length))) return true
+            if (isWithinOneEdit(query, target.substring(0, query.length - 1))) return true
+            if (isWithinOneEdit(query, target.substring(0, query.length + 1))) return true
+        }
+        return false
+    }
+
+    /** True if [a] and [b] are within 1 substitution, insertion, deletion, or adjacent transposition. */
+    internal fun isWithinOneEdit(a: String, b: String): Boolean {
+        val lenDiff = a.length - b.length
+        if (lenDiff < -1 || lenDiff > 1) return false
+        var i = 0
+        val minLen = minOf(a.length, b.length)
+        while (i < minLen && a[i] == b[i]) i++
+        if (i == minLen) return true
+        return when (lenDiff) {
+            0 -> matchesRemainder(a, i + 1, b, i + 1) ||
+                (i + 1 < a.length && a[i] == b[i + 1] && a[i + 1] == b[i] && matchesRemainder(a, i + 2, b, i + 2))
+            1 -> matchesRemainder(a, i + 1, b, i)
+            else -> matchesRemainder(a, i, b, i + 1)
+        }
+    }
+
+    private fun matchesRemainder(a: String, aStart: Int, b: String, bStart: Int): Boolean {
+        val len = a.length - aStart
+        if (len != b.length - bStart) return false
+        for (offset in 0 until len) {
+            if (a[aStart + offset] != b[bStart + offset]) return false
+        }
+        return true
+    }
 
     private fun Char.equalsIgnoreCase(other: Char): Boolean =
         this == other || lowercaseChar() == other.lowercaseChar()

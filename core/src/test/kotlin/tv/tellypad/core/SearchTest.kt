@@ -57,4 +57,20 @@ class SearchTest {
         assertNull(Search.rank("ub", "YouTube"))
         assertNull(Search.rank("lx", "Netflix"))
     }
+
+    @Test
+    fun `tolerates one typo for queries of four or more letters at lowest rank`() {
+        // Adjacent transposition, substitution, extra letter, and prefix typo.
+        assertEquals(listOf("Netflix"), find("netflxi", "Netflix", "Plex"))
+        assertEquals(listOf("Disney+"), find("diseny", "Disney+", "Plex"))
+        assertEquals(listOf("Netflix"), find("netfflix", "Netflix", "Plex"))
+        assertEquals(listOf("Netflix"), find("netfk", "Netflix", "Plex"))
+        assertEquals(listOf("BBC iPlayer"), find("iplayre", "BBC iPlayer", "Plex"))
+        // Clean matches outrank typo matches.
+        assertEquals(listOf("Netfix Tools", "Netflix"), find("netfix", "Netflix", "Netfix Tools"))
+        // Short queries (< 4 chars) and 2-typo queries do not match.
+        assertNull(Search.rank("nez", "Netflix"))
+        assertNull(Search.rank("plx", "Disney+"))
+        assertNull(Search.rank("netfflxii", "Netflix"))
+    }
 }
