@@ -21,9 +21,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 import tv.tellypad.apps.SearchTarget
+import tv.tellypad.core.Title
 import tv.tellypad.core.TvApp
 import tv.tellypad.core.TvSetting
 import tv.tellypad.core.WatchItem
+import tv.tellypad.core.WatchOption
 import tv.tellypad.data.ArtLoader
 import tv.tellypad.data.LocalArt
 import tv.tellypad.ui.AppArt
@@ -44,7 +46,7 @@ class SearchScreenTest {
         listOf(TvApp("p1", "Paramount+"), TvApp("p2", "Pandora")),
         listOf(TvSetting.PAIR),
         listOf(WatchItem("p1", "Paper Boats", 600_000, 6_000_000)),
-        listOf("Play Store", "YouTube", "Netflix", "Google TV").map { SearchTarget(it, it) },
+        searchIn = listOf("Play Store", "YouTube", "Netflix", "Google TV").map { SearchTarget(it, it) },
     )
     private var query by mutableStateOf("pa")
     private var results by mutableStateOf(found)
@@ -55,10 +57,15 @@ class SearchScreenTest {
         override fun type(text: String) { did += text }
         override fun delete() { did += "delete" }
         override fun listen() { did += "listen" }
+        override fun stopListening() {
+            did += "stop"
+            listening = Listening.NO
+        }
         override fun open(app: TvApp) { did += app.label }
         override fun open(setting: TvSetting) { did += setting.name }
         override fun resume(item: WatchItem) { did += item.title }
-        override fun searchIn(target: SearchTarget) { did += "in ${target.label}" }
+        override fun watch(title: Title, option: WatchOption) { did += "${title.name} on ${option.serviceName}" }
+        override fun searchIn(target: SearchTarget, title: Title?) { did += "in ${target.label}" + title?.let { " for ${it.name}" }.orEmpty() }
         override fun close() { did += "close" }
     }
 
@@ -67,18 +74,28 @@ class SearchScreenTest {
             override suspend fun load(packageName: String) = AppArt(banner(if (packageName == "p1") 210f else 20f), isBanner = packageName == "p1")
         }
         val pictures = object : ArtLoader(ApplicationProvider.getApplicationContext()) {
-            override suspend fun load(address: String) = null
+            override suspend fun load(address: String) = banner(address.toFloat())
         }
         compose.setContent {
             TellypadTheme {
                 CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
-                    SearchScreen(query, results, listening, mapOf(TvSetting.PAIR to "Pair new headphones"), mapOf("p1" to "Paramount+"), actions)
+                    SearchScreen(query, results, listening, true, mapOf(TvSetting.PAIR to "Pair new headphones"), mapOf("p1" to "Paramount+"), actions)
                 }
             }
         }
     }
 
     private fun banner(hue: Float) = createBitmap(320, 180).apply { eraseColor(Color.HSVToColor(floatArrayOf(hue, 0.7f, 0.5f))) }.asImageBitmap()
+
+    private fun title(id: Int, name: String, vararg options: WatchOption) = FoundTitle(Title("movie/$id", name, "2019", art = "${id * 50}", score = 8.2), "15", options.toList())
+    private val hulu = WatchOption("Hulu", "hulu", "US", true)
+    private val prime = WatchOption("Prime Video", "prime", "GB", false)
+    private val films = found.copy(
+        apps = emptyList(),
+        settings = emptyList(),
+        watching = emptyList(),
+        titles = listOf(title(1, "The Kitchen", hulu, prime), title(2, "Kitchen Bears", prime), title(3, "Not Here")),
+    )
 
     private fun assertKey(label: String) = compose.onNodeWithText(label).assertIsFocused()
     private fun assertResult(label: String) = compose.onNodeWithContentDescription(label).assertIsFocused()
@@ -159,6 +176,30 @@ class SearchScreenTest {
     }
 
     @Test
+    fun `Back while listening stops it and goes back to typing`() {
+        listening = Listening.YES
+        show()
+        compose.press(KeyEvent.KEYCODE_BACK)
+        assertEquals(listOf("stop"), did)
+        assertKey("g")
+    }
+
+    @Test
+    fun `a menu opened early fills in once it's known where to watch`() {
+        val early = title(1, "The Kitchen").copy(locating = true)
+        results = films.copy(titles = listOf(early))
+        listening = Listening.HEARD
+        show()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Finding where to watch…").assertIsFocused()
+        results = films
+        compose.waitForIdle()
+        compose.onNodeWithText("Finding where to watch…").assertDoesNotExist()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("The Kitchen on Hulu"), did)
+    }
+
+    @Test
     fun `nothing heard goes back to typing`() {
         listening = Listening.YES
         query = ""
@@ -199,5 +240,70 @@ class SearchScreenTest {
         results = SearchResults("pa", listOf(TvApp("p2", "Pandora")))
         compose.waitForIdle()
         assertResult("Pandora")
+    }
+
+    @Test
+    fun screenshotTitles() {
+        query = "kitchen"
+        results = films.copy(query = "kitchen")
+        listening = Listening.HEARD
+        show()
+        compose.captureNow("search-films")
+    }
+
+    @Test
+    fun screenshotTitleMenu() {
+        results = films
+        listening = Listening.HEARD
+        show()
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.captureNow("search-film-menu")
+    }
+
+    @Test
+    fun `OK opens the best service, and holding it offers the others`() {
+        results = films
+        listening = Listening.HEARD
+        show()
+        assertResult("The Kitchen, Hulu, 15, rated 8.2 out of 10")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Rent or buy on Prime Video").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("The Kitchen on Hulu", "The Kitchen on Prime Video"), did)
+        assertResult("The Kitchen, Hulu, 15, rated 8.2 out of 10")
+    }
+
+    @Test
+    fun `a film that's nowhere offers to look for it in other apps`() {
+        results = films
+        listening = Listening.HEARD
+        show()
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 2)
+        assertResult("Not Here, 2019, 15, rated 8.2 out of 10")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("in YouTube for Not Here"), did)
+    }
+
+    @Test
+    fun `waits for films and shows before offering other apps`() {
+        listening = Listening.HEARD
+        results = SearchResults("pa", searching = true, searchIn = found.searchIn)
+        show()
+        compose.onNodeWithText("Search in").assertDoesNotExist()
+        results = films
+        compose.waitForIdle()
+        assertResult("The Kitchen, Hulu, 15, rated 8.2 out of 10")
+        compose.onNodeWithText("Search in").assertExists()
+    }
+
+    @Test
+    fun `says when films and shows can't be reached`() {
+        results = found.copy(problem = TitleProblem.UNREACHABLE)
+        show()
+        compose.onNodeWithText("Can't reach TMDB right now").assertExists()
     }
 }

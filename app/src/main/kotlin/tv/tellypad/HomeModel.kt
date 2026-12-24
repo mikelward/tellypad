@@ -30,7 +30,7 @@ import tv.tellypad.core.Watching
 import tv.tellypad.data.SavedState
 import java.io.IOException
 
-data class HomeState(val watching: List<WatchItem>, val apps: HomeApps)
+data class HomeState(val watching: List<WatchItem>, val apps: HomeApps, val searchesTitles: Boolean = false)
 
 /** What Home shows and the changes it makes. Lives as long as the process, like the launcher itself. */
 class HomeModel(
@@ -52,7 +52,7 @@ class HomeModel(
     private val snapshot = MutableStateFlow<Snapshot?>(null)
 
     /** Failing storage reads as nothing saved, so the apps and settings stay in reach. */
-    private val state: Flow<SavedState> = saved.data.catch { e ->
+    val state: Flow<SavedState> = saved.data.catch { e ->
         if (e !is IOException) throw e
         TellypadLog.failure(e, "home: couldn't read what was saved")
         emit(SavedState())
@@ -63,14 +63,15 @@ class HomeModel(
         .onStart { emit(state.first().apps) }
 
     /** What the user changes on Home itself, which shows at once. */
-    private val choices = state.map { it.dock to it.hidden }.distinctUntilChanged()
+    private val choices = state.map { Triple(it.dock, it.hidden, it.canSearchTitles) }.distinctUntilChanged()
 
     /** Null until the saved state is read. */
-    val home: StateFlow<HomeState?> = combine(apps, choices, snapshot) { apps, (dock, hidden), snapshot ->
+    val home: StateFlow<HomeState?> = combine(apps, choices, snapshot) { apps, (dock, hidden, searchesTitles), snapshot ->
         if (snapshot == null) return@combine null
         HomeState(
             Watching.row(snapshot.shared, snapshot.seen, apps.mapTo(HashSet()) { it.packageName }, hidden),
             Home.arrange(apps, dock, snapshot.usage, snapshot.at),
+            searchesTitles,
         )
     }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -94,6 +95,11 @@ class HomeModel(
             val shared = asked.await() ?: return@launch
             if (shared != last.shared) update("Continue watching") { it.copy(shared = shared) }
         }
+    }
+
+    /** Another page came up. Android may have closed Tellypad since Home was, and nothing's read until this. */
+    fun needed() {
+        if (snapshot.value == null && visit?.isActive != true) shown()
     }
 
     /** What was playing, saved one at a time and in order, so a finished film can't be put back by an earlier report. */
@@ -121,6 +127,19 @@ class HomeModel(
                 it.copy(hidden = it.hidden.filterKeys { key -> key in current } + (item.key to at))
             }
         }
+    }
+
+    fun setSearchesTitles(on: Boolean) {
+        scope.launch { update("searching films and shows") { it.copy(searchesTitles = on) } }
+    }
+
+    /** Adding a key is asking to use it. */
+    fun setTmdbKey(key: String) {
+        scope.launch { update("the TMDB key") { it.copy(tmdbKey = key, searchesTitles = true) } }
+    }
+
+    fun setMine(serviceId: String, mine: Boolean) {
+        scope.launch { update("your services") { it.copy(notMyServices = if (mine) it.notMyServices - serviceId else it.notMyServices + serviceId) } }
     }
 
     fun opened(packageName: String) {

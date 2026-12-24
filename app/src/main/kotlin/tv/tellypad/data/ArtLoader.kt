@@ -103,7 +103,8 @@ open class ArtLoader(private val context: Context, private val dispatcher: Corou
     }
 }
 
-private fun InputStream.readUpTo(limit: Int): ByteArray {
+/** Everything in it. @throws IOException past [limit] bytes, so a bad answer can't use up the memory. */
+internal fun InputStream.readUpTo(limit: Int): ByteArray {
     val out = ByteArrayOutputStream()
     val buffer = ByteArray(16 * 1024)
     while (true) {

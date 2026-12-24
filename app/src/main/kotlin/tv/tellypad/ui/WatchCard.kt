@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -24,6 +25,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import tv.tellypad.R
 import tv.tellypad.core.WatchItem
@@ -39,14 +41,15 @@ fun WatchCard(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     onFocus: () -> Unit = {},
+    width: Dp = CardWidth,
     onClick: () -> Unit,
 ) {
     val details = listOfNotNull(appName.ifEmpty { null }, status(item)).joinToString(" · ")
-    Column(Modifier.width(CardWidth)) {
+    Column(Modifier.width(width)) {
         Box(
             modifier
                 .fillMaxWidth()
-                .height(92.dp)
+                .aspectRatio(163f / 92)
                 .selectable(TileCorner, onLongClick, onFocus, onClick)
                 .semantics { contentDescription = "${item.title}, $details" }
                 .clip(RoundedCornerShape(TileCorner))

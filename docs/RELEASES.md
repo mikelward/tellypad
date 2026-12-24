@@ -31,6 +31,13 @@ committed as `app/debug.keystore` (Android's standard debug key, password `andro
 new debug APK installs over the last one and keeps your data. The key isn't a secret, and
 nobody should treat a debug build as more than a test build.
 
+## A TMDB key in the build (optional)
+
+Film and show search needs a TMDB key, normally added on each TV in Tellypad's settings. To
+build one in, add it as `TMDB_API_KEY` in the `production` environment's secrets (below).
+Releases here are public, and anyone can read the key out of the APK, so do this only with a
+key you accept being used by others.
+
 ## Release signing (for Play)
 
 The signed Play bundle needs four secrets in the repository's `production` environment. Until they exist, the workflow

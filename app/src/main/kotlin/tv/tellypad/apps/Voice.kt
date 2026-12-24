@@ -29,7 +29,7 @@ class Voice(private val context: Context, private val listener: Listener) {
             return false
         }
         recognizer = SpeechRecognizer.createSpeechRecognizer(context).apply {
-            setRecognitionListener(Events())
+            setRecognitionListener(Events(this))
             startListening(speechIntent().putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true))
         }
         TellypadLog.event("voice: listening")
@@ -41,12 +41,17 @@ class Voice(private val context: Context, private val listener: Listener) {
         recognizer = null
     }
 
-    private inner class Events : RecognitionListener {
+    /** What [from] hears. Anything that arrives once it's been stopped is dropped. */
+    private inner class Events(private val from: SpeechRecognizer) : RecognitionListener {
+        private val stopped get() = recognizer !== from
+
         override fun onPartialResults(partial: Bundle?) {
+            if (stopped) return
             best(partial)?.let(listener::onHearing)
         }
 
         override fun onResults(results: Bundle?) {
+            if (stopped) return
             stop()
             val text = best(results)
             TellypadLog.event("voice: heard %s characters", safe(text?.length ?: 0))
@@ -54,6 +59,7 @@ class Voice(private val context: Context, private val listener: Listener) {
         }
 
         override fun onError(error: Int) {
+            if (stopped) return
             stop()
             TellypadLog.warning("voice: stopped with error %s", safe(error))
             listener.onNothingHeard()

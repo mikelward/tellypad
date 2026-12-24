@@ -7,7 +7,7 @@
 - [x] Home: the dock, apps by use, the audio device and the time.
 - [x] Continue watching, including what was playing in apps that don't share it.
 - [x] Search: apps and settings, by typing and by voice, and "Search in".
-- [ ] Film and show search.
+- [x] Film and show search.
 - [ ] Regions through Tellyport.
 - [ ] The Home and mic buttons, and Tellypad's settings.
 
@@ -27,7 +27,15 @@ Made while building without asking (maintainer, 2026-12-24: "on autopilot").
   takes over 0.3 seconds to answer, the change shows the next time.
 - **Voice** uses the TV's own speech service, usually Google's, so what you say goes to it.
 - **Search in** offers only apps that say they take a search, so some may be missing.
+- **Film and show data** comes from TMDB, with a key each person adds in settings. A build can
+  carry one (`TMDB_API_KEY`), but anyone could read it out of the APK.
+- **The TV's country** is where its time zone is, since many people keep a TV in US English.
+- **Your services** lists only the ones installed, all on to begin with.
+- **Opening a film or show** searches for it in the service's app, or just opens the app:
+  TMDB doesn't say how to go straight to a title.
 - **Banners.** Tiles show each app's own banner, so they won't match the mocks' plain tiles.
+
+# Later
 
 These are wanted, but come later.
 
@@ -63,10 +71,37 @@ These are wanted, but come later.
 - [ ] Show IMDb, Rotten Tomatoes and Metacritic scores, as an option for people who add their
       own OMDb key. First check that OMDb's terms allow it. IMDb's own free data is for
       personal, non-commercial use and can't be republished, so Tellypad can't ship with it.
-- [ ] Open titles directly in more services. Compare Watchmode with the Streaming Availability
-      API, including cost.
+- [ ] Show TMDB's logo with its credit, which its terms ask for.
 - [ ] Show YouTube videos in the results, instead of only searching inside YouTube. Look at the
       YouTube Data API and its limits.
+
+## Fuller coverage
+
+Ways to find more films and shows, and to open them directly. Check each one's terms, cost and
+what it would send off the TV before using it.
+
+- [ ] Add services TMDB already lists but Tellypad doesn't know: 5, U (UKTV Play), STV Player,
+      Sky Go, MUBI, BFI Player, Rakuten TV and Crunchyroll in the UK; 7plus, 9Now, 10, SBS On
+      Demand and Foxtel Now in Australia; Fandango at Home, Philo, fuboTV, AMC+ and PBS in the
+      US. Check each app's package name first.
+- [ ] Offer films to rent, buy or watch free on YouTube. TMDB lists them.
+- [ ] Count channels bought inside another service, such as HBO Max through Prime Video. TMDB
+      lists them, but Tellypad would have to ask which ones you have.
+- [ ] Open titles directly, instead of searching for them in the service's app:
+  - [ ] Wikidata, which is free to use, and holds some services' own IDs beside TMDB's. Find out
+        how many titles have one, and which apps open from it.
+  - [ ] Watchmode and the Streaming Availability API, which sell links to titles. Compare their
+        cost, countries and free plans.
+- [ ] Use what apps already share on the TV: their rows on Google's home screen, and any search
+      they let other apps ask. Nothing would leave the TV. Find out how many apps share enough.
+- [ ] Search live TV: channels and programs from the TV's own tuner and guide, and apps with
+      live channels such as Pluto TV and Plex.
+- [ ] Search your own Plex, Jellyfin or Emby library.
+- [ ] Look for official listings from services TMDB covers thinly, starting with the free ones:
+      BBC iPlayer, ITVX, Channel 4 and ABC iview.
+- [ ] Try Trakt, TVmaze and TheTVDB for shows and episodes TMDB is missing.
+- [ ] Measure it: for a set list of titles in each country, count how many each source finds, and
+      how many it says the right service for.
 
 ## Regions
 

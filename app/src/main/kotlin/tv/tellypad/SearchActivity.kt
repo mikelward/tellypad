@@ -29,9 +29,11 @@ import kotlinx.coroutines.plus
 import tv.tellypad.apps.SearchTarget
 import tv.tellypad.apps.Voice
 import tv.tellypad.core.TellypadLog
+import tv.tellypad.core.Title
 import tv.tellypad.core.TvApp
 import tv.tellypad.core.TvSetting
 import tv.tellypad.core.WatchItem
+import tv.tellypad.core.WatchOption
 import tv.tellypad.data.LocalArt
 import tv.tellypad.ui.Listening
 import tv.tellypad.ui.LocalAppArt
@@ -50,7 +52,7 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
 
     private val app get() = application as TellypadApp
     private val holder by viewModels<Holder>()
-    private val model by lazy { holder.model { SearchModel(app.home.home, app.searchable, it) } }
+    private val model by lazy { holder.model { SearchModel(app.home.home, app.searchable, app.titles, app.watchable, it) } }
     private val voice by lazy { Voice(this, this) }
     private var listening by mutableStateOf(Listening.NO)
 
@@ -74,7 +76,7 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
                     val searchable by app.searchable.collectAsStateWithLifecycle()
                     val home by app.home.home.collectAsStateWithLifecycle()
                     val names = home?.apps?.run { dock + others }.orEmpty().associate { it.packageName to it.label }
-                    SearchScreen(query, results, listening, searchable.settings, names, this)
+                    SearchScreen(query, results, listening, home?.searchesTitles == true, searchable.settings, names, this)
                 }
             }
         }
@@ -83,6 +85,11 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (wantsVoice(intent)) listen()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        app.home.needed()
     }
 
     override fun onStop() {
@@ -108,13 +115,18 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
         return true
     }
 
-    override fun type(text: String) {
+    override fun stopListening() {
+        voice.stop()
         listening = Listening.NO
+    }
+
+    override fun type(text: String) {
+        stopListening()
         model.type(text)
     }
 
     override fun delete() {
-        listening = Listening.NO
+        stopListening()
         model.delete()
     }
 
@@ -162,8 +174,14 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
         app.opener.resume(item).also { if (it) app.home.opened(item.packageName) }
     }
 
-    override fun searchIn(target: SearchTarget) = opening(target.label) {
-        app.opener.searchIn(target.packageName, model.query.value.trim()).also { if (it) app.home.opened(target.packageName) }
+    override fun watch(title: Title, option: WatchOption) = searchIn(option.packageName, option.serviceName, title.name)
+
+    override fun searchIn(target: SearchTarget, title: Title?) =
+        searchIn(target.packageName, target.label, title?.name ?: model.query.value.trim())
+
+    /** No service says how to open one title, so this searches for it there. */
+    private fun searchIn(packageName: String, label: String, query: String) = opening(label) {
+        app.opener.searchIn(packageName, query).also { if (it) app.home.opened(packageName) }
     }
 
     override fun close() = finish()

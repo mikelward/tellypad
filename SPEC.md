@@ -82,11 +82,12 @@ OK opens the best service, chosen in this order:
 2. One of your services that includes it, before any that only rent or sell it.
 3. Among those, one that doesn't need a region switch.
 
-Your services are a checklist in Tellypad's settings, starting with the ones you have
-installed. Tellypad can't tell what you subscribe to.
+Your services are a checklist in Tellypad's settings of the ones you have installed, all on
+to begin with. Tellypad can't tell what you subscribe to.
 
 Each result names the service OK opens, and its region if that means a switch, such as
-"Hulu · New York". Holding OK lets you pick another. The selected film or show says "Hold OK
+"Hulu · New York". A title on none of your services shows its year, and OK offers to look for
+it in other apps. Holding OK lets you pick another service. The selected film or show says "Hold OK
 for more" when there is one.
 
 Search covers every region Tellyport has a profile for.
@@ -115,21 +116,26 @@ region. Tellypad needs two additions there:
 - **Now playing.** Whether TVs let you turn on notification access, which apps give a title
   and position while playing, and whether Tellypad can reopen that title or only the app.
 - **Opening a title.** Which services can be sent straight to a film or show. The fallback is
-  a search inside the app, or just opening it.
+  a search inside the app, or just opening it. Netflix may ignore a `netflix.com` link and open
+  its home screen unless the link ends in `&source=30`.
+- **Search in.** Which apps take a search, and whether they show results or just open.
+- **Voice.** Whether the TV lets apps use its speech service and the remote's microphone.
 - **Audio device.** Whether Tellypad can always tell which device sound is going to, and its
   battery level. Apps can't connect Bluetooth headphones themselves, so connecting and
   pairing happen in the TV's settings, and which page that is may vary by TV.
 
-## Not decided
+## Where film and show data comes from
 
-- **Where film and show data comes from.** It needs titles, artwork, ratings and which service
-  has what in each country. The likely start is TMDB, which is free for non-commercial use and
-  gets availability from JustWatch, which must be credited. One request covers every country,
-  so searching several regions costs no more. Services that can't open a title directly get a
-  search inside the app, as does YouTube. If opening titles directly becomes essential,
-  compare Watchmode (paid plans from $349 a month in December 2026) with the Streaming
-  Availability API (has a free plan; limits not checked).
-- **What leaves the TV.** Searching films and shows sends the search text to whichever
-  provider is chosen, and voice may send audio to a speech service. With online search turned
-  off, Tellypad still searches apps, settings and Continue watching, and still offers
-  "Search in".
+TMDB: titles, artwork, ratings and which service has what in each country. It's free for
+non-commercial use, and gets availability from JustWatch, which must be credited. One request
+covers every country, so searching several regions costs no more. It needs a key, which each
+person adds in Tellypad's settings.
+
+It doesn't say how to open a title, so Tellypad searches for the title inside the service's
+app. If opening titles directly becomes essential, compare Watchmode (paid plans from $349 a
+month in December 2026) with the Streaming Availability API (has a free plan; limits not
+checked).
+
+**What leaves the TV.** Searching films and shows sends the search to TMDB, and voice may send
+audio to the TV's speech service. With film and show search off, or no key, Tellypad still
+searches apps, settings and Continue watching, and still offers "Search in".

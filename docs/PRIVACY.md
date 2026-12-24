@@ -11,12 +11,20 @@ the TV's settings deletes it.
 Continue watching. Tellypad doesn't read notifications. Taking the access away deletes what it
 remembered.
 
-**The debug log** stays on the TV. It has errors, app package names and the app's version, and
-never what you watch or search for, or the names of your devices.
+**Your TMDB key** is kept in Tellypad's own storage and sent only to TMDB.
 
-**What leaves the TV**: requests for the pictures in Continue watching, sent to the addresses
-the apps in it gave. Whoever runs that address can see your TV's internet address and which
-picture was asked for.
+**The debug log** stays on the TV. It has errors, app package names and the app's version, and
+never what you watch or search for, the names of your devices, or your TMDB key.
+
+**What leaves the TV**:
+
+- Requests for the pictures in Continue watching, sent to the addresses the apps in it gave.
+  Whoever runs that address can see your TV's internet address and which picture was asked for.
+- If you add a TMDB key, or your copy of Tellypad was built with one, and **Search films and
+  shows** is on (it is unless you turn it off): what you search for, as you type or say it,
+  with the key, sent to TMDB (themoviedb.org). It also gets requests for the pictures
+  and details of what it finds. TMDB sees your TV's internet address, and its own privacy policy
+  applies.
 
 **Search** of your apps, the TV's settings and Continue watching happens on the TV, and searches
 aren't saved. If you search by voice, the TV's speech service (usually Google's) hears you, and

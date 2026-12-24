@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import tv.tellypad.BuildConfig
 import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.TvApp
 import tv.tellypad.core.Usage
@@ -18,7 +19,7 @@ import tv.tellypad.core.WatchItem
 import java.io.InputStream
 import java.io.OutputStream
 
-/** Everything Tellypad remembers. It never leaves the TV. */
+/** Everything Tellypad remembers. It never leaves the TV, except [tmdbKey], which TMDB gets with each search. */
 @Serializable
 data class SavedState(
     val usage: Map<String, Usage> = emptyMap(),
@@ -32,7 +33,16 @@ data class SavedState(
     val seen: List<WatchItem> = emptyList(),
     /** What the user removed from Continue watching, by [WatchItem.key], and when it was last watched. */
     val hidden: Map<String, Long> = emptyMap(),
-)
+    val searchesTitles: Boolean = true,
+    /** The user's own key for TMDB. A secret: never logged or shown again. */
+    val tmdbKey: String? = null,
+    /** Installed services the user doesn't watch, by [tv.tellypad.core.Service.id]. */
+    val notMyServices: Set<String> = emptySet(),
+) {
+    /** The user's key, or the one this build came with, if either exists. */
+    val usableKey: String? get() = tmdbKey ?: BuildConfig.TMDB_API_KEY.ifEmpty { null }
+    val canSearchTitles: Boolean get() = searchesTitles && usableKey != null
+}
 
 object SavedStateSerializer : Serializer<SavedState> {
     private val json = Json {

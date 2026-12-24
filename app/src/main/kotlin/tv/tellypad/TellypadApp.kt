@@ -11,8 +11,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
@@ -30,9 +32,13 @@ import tv.tellypad.apps.SharedWatching
 import tv.tellypad.apps.audioDevice
 import tv.tellypad.apps.label
 import tv.tellypad.apps.settingsOnThisTv
+import tv.tellypad.apps.watchable
 import tv.tellypad.core.AudioDevice
 import tv.tellypad.core.TellypadLog
+import tv.tellypad.core.Watchable
 import tv.tellypad.data.ArtLoader
+import tv.tellypad.data.TitleSource
+import tv.tellypad.data.TmdbSource
 import tv.tellypad.data.createSavedState
 import tv.tellypad.ui.AppArtLoader
 
@@ -63,6 +69,18 @@ open class TellypadApp : Application() {
         home.home.filterNotNull().map { it.apps.dock + it.apps.others }.distinctUntilChanged().map { apps ->
             Searchable(settingsOnThisTv(this).associateWith { getString(it.label) }, SearchIn(this).targets(apps))
         }.flowOn(Dispatchers.IO).stateIn(appScope, SharingStarted.WhileSubscribed(5_000), Searchable())
+    }
+
+    /** Null while searching films and shows is off, or has no key. */
+    open val titles: StateFlow<TitleSource?> by lazy {
+        home.state.map { it.usableKey.takeIf { _ -> it.canSearchTitles } }.distinctUntilChanged()
+            .map { key -> key?.let { TmdbSource(it) } }
+            .stateIn(appScope, SharingStarted.Eagerly, null)
+    }
+
+    val watchable: Flow<Watchable> by lazy {
+        combine(home.home.filterNotNull().map { it.apps.dock + it.apps.others }, home.state.map { it.notMyServices }) { apps, notMine -> watchable(apps, notMine) }
+            .distinctUntilChanged()
     }
 
     /** What sound is coming out of, or null for the TV's own speakers. */
