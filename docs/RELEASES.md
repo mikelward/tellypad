@@ -3,14 +3,15 @@
 Every push to `main` publishes a GitHub release tagged `v<versionCode>`, marked latest
 ([`.github/workflows/release.yml`](../.github/workflows/release.yml)):
 
-- `tellypad-debug.apk`: the debug build (`tv.tellypad.debug`, "Tellypad Debug"), the one to
-  install from GitHub. It's a separate app from the Play one, so both can be installed.
+- `tellypad-debug.apk`: the one to install from GitHub (`tv.tellypad.debug`, "Tellypad Debug").
+  It's optimized like the Play build (the `sideload` build type), because Android runs debug
+  builds much more slowly. It's a separate app from the Play one, so both can be installed.
 - `tellypad-<versionCode>.aab`: the signed Google Play bundle (`tv.tellypad`), once release signing is set up (below), for uploading in Play Console. It can't be
   installed directly. The release build is published only through Play: Play App Signing
   re-signs it with Google's key, so an installable release APK signed with ours couldn't be
   updated from Play.
 
-## Installing the debug build on a TV
+## Installing it on a TV
 
 The newest build is always at
 <https://github.com/mikelward/tellypad/releases/latest/download/tellypad-debug.apk>.
@@ -50,10 +51,10 @@ Then turn on **Home button opens Tellypad** in Tellypad's settings.
 To go back to Google's home screen, open **Google's home screen** in Tellypad's settings, turn
 the Home button setting off, or uninstall Tellypad.
 
-Every debug build, from CI or a developer's machine, is signed with the same debug key,
-committed as `app/debug.keystore` (Android's standard debug key, password `android`). So each
-new debug APK installs over the last one and keeps your data. The key isn't a secret, and
-nobody should treat a debug build as more than a test build.
+The build from GitHub and a developer's debug build (`./gradlew assembleDebug`) are both
+signed with the same debug key, committed as `app/debug.keystore` (Android's standard debug
+key, password `android`). So each installs over the other and keeps your data. The key isn't
+a secret, and nobody should treat these as more than test builds.
 
 ## A TMDB key in the build (optional)
 
@@ -65,7 +66,7 @@ key you accept being used by others.
 ## Release signing (for Play)
 
 The signed Play bundle needs four secrets in the repository's `production` environment. Until they exist, the workflow
-publishes the debug APK only and leaves a notice saying so. Create the key once, on your own
+publishes the APK only and leaves a notice saying so. Create the key once, on your own
 computer, and keep the keystore file and passwords safe: losing them means the next release
 can't install over the old one.
 

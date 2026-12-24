@@ -158,8 +158,8 @@ jobs:
             fi
           done
 
-      - name: Lint, debug APK and shrunk release build
-        run: ./gradlew lint assembleDebug assembleRelease
+      - name: Lint, debug APK and shrunk builds
+        run: ./gradlew lint assembleDebug assembleSideload assembleRelease
 
       - name: Upload debug APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2

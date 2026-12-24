@@ -44,7 +44,7 @@ server address or token.
   what you search for, as you type or say it, with your API token in an HTTP header, sent only
   to the server address you entered.
 - If you check for updates in **About Tellypad**: a request to GitHub for Tellypad's list of
-  versions. A debug build also downloads the new version from there. Neither says which version
+  versions. A build from GitHub also downloads the new version from there. Neither says which version
   you have or anything about you, but GitHub sees your TV's internet address, and its own privacy
   policy applies. Updating from Google Play is between your TV and Google.
 

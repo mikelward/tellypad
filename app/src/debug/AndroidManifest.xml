@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Debug builds only: lets the in-app updater hand downloaded tellypad-debug.apk to Android's installer. -->
+    <!-- Debug and sideload builds only (app/build.gradle.kts): lets the in-app updater hand downloaded tellypad-debug.apk to Android's installer. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application>

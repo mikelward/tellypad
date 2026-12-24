@@ -162,7 +162,7 @@ covers every country, so searching several regions costs no more. It needs a key
 person adds in Tellypad's settings. **About Tellypad**, at the end of those settings, shows
 TMDB's logo, the notice its terms ask for, the JustWatch credit, and update controls: checking
 GitHub Releases for newer `v<versionCode>` builds (installing `tellypad-debug.apk` directly on
-debug builds, or opening Google Play on Play builds).
+builds from GitHub, or opening Google Play on Play builds).
 
 It doesn't say how to open a title, so Tellypad searches for the title inside the service's
 app. If opening titles directly becomes essential, compare Watchmode (paid plans from $349 a
