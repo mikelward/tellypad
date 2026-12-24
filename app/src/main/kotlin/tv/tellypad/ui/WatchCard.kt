@@ -63,6 +63,20 @@ fun WatchCard(
             item.progress?.let {
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(it).height(4.dp).background(TellypadColors.Accent))
             }
+            if (!regionName.isNullOrBlank()) {
+                Text(
+                    regionName,
+                    fontSize = TextSize.Badge,
+                    color = TellypadColors.Text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(4.dp)
+                        .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.72f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                )
+            }
         }
         Text(
             item.title,
@@ -72,7 +86,6 @@ fun WatchCard(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp),
         )
-        Text(details, fontSize = TextSize.Secondary, color = TellypadColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
