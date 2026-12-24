@@ -96,7 +96,9 @@ OK opens the best service, chosen in this order:
 Your services are a checklist in Tellypad's settings of the ones you have installed, all on
 to begin with. Tellypad can't tell what you subscribe to, so where a free app also has a paid
 plan, such as YouTube Premium or ITVX Premium, the plan has its own row, off to begin with. Films
-and shows that need a plan count only once it's on.
+and shows that need a plan count only once it's on. An app that sells other services' channels,
+such as Prime Video or Apple TV, has one row that opens a page of them, all off to begin with.
+An app's plan and channels show only while the app is on.
 
 Each result names the service OK opens, and its region if that means a switch, such as
 "Hulu · New York". A title on none of your services shows its year, and OK offers to look for

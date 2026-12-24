@@ -9,12 +9,14 @@ import android.provider.Settings
 import android.view.KeyEvent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -221,16 +223,28 @@ class SettingsActivityTest {
         compose.onNodeWithText("Your services").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Prime Video").assertIsFocused()
-        compose.captureNow("settings-services")
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        compose.onNodeWithText("HBO Max (Prime Video)").assertIsFocused()
+        compose.onNodeWithText("Prime Video channels").assertIsFocused()
+        compose.captureNow("settings-services")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("HBO Max").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { runBlocking { "prime-hbomax" in app.home.state.first().myChannels } }
-        compose.onNodeWithText("HBO Max (Prime Video)").assertIsFocused()
+        compose.onNodeWithText("HBO Max").assertIsFocused()
+        compose.captureNow("settings-channels")
+        // Back goes to the row that led here, which now names the channel.
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("Prime Video channels").assertIsFocused()
+        compose.onNodeWithText("HBO Max").assertIsDisplayed()
+        // However many are on, the row still says what it is.
+        tv.tellypad.core.Services.channelsIn("prime").forEach { app.home.setChannel(it.id, true) }
+        compose.waitFor { compose.onAllNodesWithText("Hayu", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Prime Video channels", useUnmergedTree = true).assertWidthIsAtLeast(120.dp)
+        compose.captureNow("settings-many-channels")
         // An app that's off has no channels to choose.
         compose.press(KeyEvent.KEYCODE_DPAD_UP)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.waitFor { compose.onAllNodesWithText("HBO Max (Prime Video)").fetchSemanticsNodes().isEmpty() }
+        compose.waitFor { compose.onAllNodesWithText("Prime Video channels").fetchSemanticsNodes().isEmpty() }
         compose.onNodeWithText("Prime Video").assertIsFocused()
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithText("Your services").assertIsFocused()

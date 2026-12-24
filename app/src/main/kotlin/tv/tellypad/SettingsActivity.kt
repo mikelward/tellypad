@@ -27,6 +27,7 @@ import tv.tellypad.apps.Tellyport
 import tv.tellypad.apps.installedServices
 import tv.tellypad.core.HomeLayout
 import tv.tellypad.core.HomeSection
+import tv.tellypad.core.Services
 import tv.tellypad.core.TvSetting
 import tv.tellypad.data.SavedState
 import tv.tellypad.ui.AboutScreen
@@ -57,7 +58,7 @@ class SettingsActivity : ComponentActivity() {
         refresh()
     }
 
-    private enum class Page { MAIN, SERVICES, KEY, BUTTONS, LAYOUT, ABOUT }
+    private enum class Page { MAIN, SERVICES, CHANNELS, KEY, BUTTONS, LAYOUT, ABOUT }
 
     private var page by mutableStateOf(Page.MAIN)
     private var editingSection by mutableStateOf<HomeSection?>(null)
@@ -70,6 +71,10 @@ class SettingsActivity : ComponentActivity() {
 
     /** The setting that led to another page, to come back to. */
     private var left = 0
+
+    /** The app whose channels are showing, by service ID and name, and its row in Your services. */
+    private var channelsApp by mutableStateOf("" to "")
+    private var leftServices = 0
 
     private val askForWatching = registerForActivityResult(RequestPermission()) { allowed ->
         // Refused for good, Android stops asking: its own page is then the only way.
@@ -91,11 +96,19 @@ class SettingsActivity : ComponentActivity() {
                 val updateState by app.updater.state.collectAsStateWithLifecycle()
                 BackHandler(page != Page.MAIN) {
                     editingSection = null
-                    page = Page.MAIN
+                    page = if (page == Page.CHANNELS) Page.SERVICES else Page.MAIN
                 }
                 when (page) {
                     Page.MAIN -> SettingsScreen(stringResource(R.string.tellypad_settings), items(state, home), left)
-                    Page.SERVICES -> SettingsScreen(stringResource(R.string.your_services), services(state, home))
+                    Page.SERVICES -> {
+                        val rows = services(state, home)
+                        SettingsScreen(stringResource(R.string.your_services), rows, leftServices.coerceIn(0, rows.lastIndex.coerceAtLeast(0)))
+                    }
+                    Page.CHANNELS -> SettingsScreen(
+                        stringResource(R.string.app_channels, channelsApp.second),
+                        channels(state),
+                        about = stringResource(R.string.app_channels_about),
+                    )
                     Page.BUTTONS -> SettingsScreen(stringResource(R.string.buttons_title), consent(), about = stringResource(R.string.buttons_consent))
                     Page.LAYOUT -> LayoutPage(state.homeLayout)
                     Page.ABOUT -> AboutScreen(
@@ -264,27 +277,34 @@ class SettingsActivity : ComponentActivity() {
 
     @Composable
     private fun services(state: SavedState, home: HomeState?): List<SettingItem> {
-        val installed = servicesOf(home)
-        val appItems = installed.flatMap { (service, tvApp) ->
+        val rows = mutableListOf<SettingItem>()
+        for ((service, tvApp) in servicesOf(home)) {
             val mine = service.id !in state.notMyServices
-            listOfNotNull(
-                SettingItem(tvApp.label, null, onOff(mine)) { app.home.setMine(service.id, !mine) },
-                service.plan?.takeIf { mine }?.let { plan ->
-                    val has = plan.id in state.myPlans
-                    SettingItem(plan.name, stringResource(R.string.plan_about), onOff(has)) { app.home.setHasPlan(plan.id, !has) }
-                },
-            )
-        }
-        val hostLabels = installed.filter { (service, _) -> service.id !in state.notMyServices }
-            .associate { (service, tvApp) -> service.id to tvApp.label }
-        val channelItems = tv.tellypad.core.Services.channels
-            .filter { it.hostServiceId in hostLabels }
-            .map { channel ->
-                val mine = channel.id in state.myChannels
-                val hostLabel = hostLabels[channel.hostServiceId].orEmpty()
-                SettingItem("${channel.name} ($hostLabel)", null, onOff(mine)) { app.home.setChannel(channel.id, !mine) }
+            rows += SettingItem(tvApp.label, null, onOff(mine)) { app.home.setMine(service.id, !mine) }
+            // An app that's off offers nothing, so neither do its plan and channels.
+            if (!mine) continue
+            service.plan?.let { plan ->
+                val has = plan.id in state.myPlans
+                rows += SettingItem(plan.name, stringResource(R.string.plan_about), onOff(has)) { app.home.setHasPlan(plan.id, !has) }
             }
-        return appItems + channelItems
+            val channels = Services.channelsIn(service.id)
+            if (channels.isNotEmpty()) {
+                val row = rows.size
+                val chosen = channels.filter { it.id in state.myChannels }.joinToString { it.name }.ifEmpty { stringResource(R.string.none) }
+                rows += SettingItem(stringResource(R.string.app_channels, tvApp.label), null, chosen) {
+                    channelsApp = service.id to tvApp.label
+                    leftServices = row
+                    page = Page.CHANNELS
+                }
+            }
+        }
+        return rows
+    }
+
+    @Composable
+    private fun channels(state: SavedState): List<SettingItem> = Services.channelsIn(channelsApp.first).map { channel ->
+        val mine = channel.id in state.myChannels
+        SettingItem(channel.name, null, onOff(mine)) { app.home.setChannel(channel.id, !mine) }
     }
 
     private fun servicesOf(home: HomeState?) = installedServices(home?.apps?.run { dock + others }.orEmpty())
@@ -293,6 +313,7 @@ class SettingsActivity : ComponentActivity() {
         // With no services there'd be nothing to select.
         if (to == Page.SERVICES && servicesOf(app.home.home.value).isEmpty()) return
         left = from
+        leftServices = 0
         page = to
     }
 
