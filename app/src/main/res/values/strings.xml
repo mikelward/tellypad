@@ -25,7 +25,13 @@
     <string name="search_titles">Search films and shows</string>
     <string name="search_titles_about">Sends what you search for to TMDB. Needs a free key from themoviedb.org.</string>
     <string name="tmdb_key">TMDB key</string>
-    <string name="tmdb_key_about">This product uses the TMDB API but is not endorsed or certified by TMDB. Where to watch comes from JustWatch.</string>
+    <string name="tmdb_key_about">Lets Tellypad look up films and shows.</string>
+    <string name="about">About Tellypad</string>
+    <string name="about_about">Version and credits</string>
+    <string name="version">Version</string>
+    <string name="tmdb" translatable="false">TMDB</string>
+    <string name="tmdb_notice">This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.</string>
+    <string name="justwatch_credit">Where to watch comes from JustWatch.</string>
     <string name="tmdb_key_enter">Type or paste your TMDB key</string>
     <string name="save">Save</string>
     <string name="added">Added</string>

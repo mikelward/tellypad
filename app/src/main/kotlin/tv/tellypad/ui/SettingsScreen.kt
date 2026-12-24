@@ -33,7 +33,7 @@ data class SettingItem(val title: String, val about: String?, val value: String,
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun SettingsScreen(title: String, items: List<SettingItem>, start: Int = 0, about: String? = null) {
+fun SettingsScreen(title: String, items: List<SettingItem>, start: Int = 0, about: String? = null, below: @Composable () -> Unit = {}) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }
     val spec = with(LocalDensity.current) { remember { KeepClearOfEdges(44.dp.toPx()) } }
@@ -71,6 +71,7 @@ fun SettingsScreen(title: String, items: List<SettingItem>, start: Int = 0, abou
                     Text(item.value, fontSize = TextSize.Heading, color = TellypadColors.Accent)
                 }
             }
+            below()
         }
     }
 }

@@ -81,7 +81,7 @@ These are wanted, but come later.
 - [ ] Show IMDb, Rotten Tomatoes and Metacritic scores, as an option for people who add their
       own OMDb key. First check that OMDb's terms allow it. IMDb's own free data is for
       personal, non-commercial use and can't be republished, so Tellypad can't ship with it.
-- [ ] Show TMDB's logo with its credit, which its terms ask for.
+- [x] Show TMDB's logo with its credit, which its terms ask for.
 - [ ] Show YouTube videos in the results, instead of only searching inside YouTube. Look at the
       YouTube Data API and its limits.
 

@@ -7,6 +7,7 @@ import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.provider.Settings
 import android.view.KeyEvent
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -72,6 +73,19 @@ class SettingsActivityTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithText("TMDB key").assertIsFocused()
+    }
+
+    @Test
+    fun `credits TMDB and JustWatch in About, and Back returns to it`() {
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 8)
+        compose.onNodeWithText("About Tellypad").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Version").assertIsFocused()
+        compose.onNodeWithContentDescription("TMDB").assertIsDisplayed()
+        compose.onNodeWithText("not endorsed, certified, or otherwise approved by TMDB", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("JustWatch", substring = true).assertIsDisplayed()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("About Tellypad").assertIsFocused()
     }
 
     @Test
