@@ -30,7 +30,12 @@ import tv.tellypad.core.Watching
 import tv.tellypad.data.SavedState
 import java.io.IOException
 
-data class HomeState(val watching: List<WatchItem>, val apps: HomeApps, val searchesTitles: Boolean = false)
+data class HomeState(
+    val watching: List<WatchItem>,
+    val apps: HomeApps,
+    val searchesTitles: Boolean = false,
+    val layout: tv.tellypad.core.HomeLayout = tv.tellypad.core.HomeLayout(),
+)
 
 /** What Home shows and the changes it makes. Lives as long as the process, like the launcher itself. */
 class HomeModel(
@@ -44,6 +49,13 @@ class HomeModel(
 ) {
     /** The opens that order the apps, and what was being watched, as they stood [at] a moment. */
     private data class Snapshot(val usage: Map<String, Usage>, val shared: List<WatchItem>, val seen: List<WatchItem>, val at: Long)
+
+    private data class Choices(
+        val dock: List<String>?,
+        val hidden: Map<String, Long>,
+        val searchesTitles: Boolean,
+        val layout: tv.tellypad.core.HomeLayout,
+    )
 
     /**
      * Taken when Home comes up. Counting an app as it's opened would shuffle the tiles while the
@@ -63,15 +75,16 @@ class HomeModel(
         .onStart { emit(state.first().apps) }
 
     /** What the user changes on Home itself, which shows at once. */
-    private val choices = state.map { Triple(it.dock, it.hidden, it.canSearchTitles) }.distinctUntilChanged()
+    private val choices = state.map { Choices(it.dock, it.hidden, it.canSearchTitles, it.homeLayout) }.distinctUntilChanged()
 
     /** Null until the saved state is read. */
-    val home: StateFlow<HomeState?> = combine(apps, choices, snapshot) { apps, (dock, hidden, searchesTitles), snapshot ->
+    val home: StateFlow<HomeState?> = combine(apps, choices, snapshot) { apps, choices, snapshot ->
         if (snapshot == null) return@combine null
         HomeState(
-            Watching.row(snapshot.shared, snapshot.seen, apps.mapTo(HashSet()) { it.packageName }, hidden),
-            Home.arrange(apps, dock, snapshot.usage, snapshot.at),
-            searchesTitles,
+            Watching.row(snapshot.shared, snapshot.seen, apps.mapTo(HashSet()) { it.packageName }, choices.hidden),
+            Home.arrange(apps, choices.dock, snapshot.usage, snapshot.at),
+            choices.searchesTitles,
+            choices.layout,
         )
     }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -148,6 +161,24 @@ class HomeModel(
 
     fun setMine(serviceId: String, mine: Boolean) {
         scope.launch { update("your services") { it.copy(notMyServices = if (mine) it.notMyServices - serviceId else it.notMyServices + serviceId) } }
+    }
+
+    fun moveHomeSection(section: tv.tellypad.core.HomeSection, by: Int) {
+        scope.launch {
+            update("the home layout") {
+                val next = it.homeLayout.move(section, by)
+                it.copy(homeOrder = next.order)
+            }
+        }
+    }
+
+    fun setHomeSectionVisible(section: tv.tellypad.core.HomeSection, visible: Boolean) {
+        scope.launch {
+            update("the home layout") {
+                val next = it.homeLayout.setVisible(section, visible)
+                it.copy(hiddenSections = next.hidden)
+            }
+        }
     }
 
     fun opened(packageName: String) {

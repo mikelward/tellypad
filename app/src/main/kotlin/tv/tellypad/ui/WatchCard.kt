@@ -39,12 +39,13 @@ fun WatchCard(
     item: WatchItem,
     appName: String,
     modifier: Modifier = Modifier,
+    regionName: String? = null,
     onLongClick: (() -> Unit)? = null,
     onFocus: () -> Unit = {},
     width: Dp = CardWidth,
     onClick: () -> Unit,
 ) {
-    val details = listOfNotNull(appName.ifEmpty { null }, status(item)).joinToString(" · ")
+    val details = listOfNotNull(appName.ifEmpty { null }, regionName?.ifBlank { null }, status(item)).joinToString(" · ")
     Column(Modifier.width(width)) {
         Box(
             modifier

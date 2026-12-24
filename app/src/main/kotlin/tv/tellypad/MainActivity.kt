@@ -42,7 +42,9 @@ class MainActivity : ComponentActivity(), HomeActions {
                 CompositionLocalProvider(LocalAppArt provides app.appArt, LocalArt provides app.art) {
                     val home by app.home.home.collectAsStateWithLifecycle()
                     val audio by app.audio.collectAsStateWithLifecycle()
-                    HomeScreen(home, audio, currentTime(), this, homePresses)
+                    val regions by app.tellyport.regions.collectAsStateWithLifecycle()
+                    val activeRegion by app.tellyport.activeRegion.collectAsStateWithLifecycle()
+                    HomeScreen(home, audio, currentTime(), this, homePresses, regions, activeRegion)
                 }
             }
         }
@@ -83,6 +85,8 @@ class MainActivity : ComponentActivity(), HomeActions {
     override fun openTvSettings() = opening(getString(R.string.tv_settings)) { app.opener.open(TvSetting.TV) }
 
     override fun openAudio() = opening(getString(R.string.tv_settings)) { app.opener.open(TvSetting.BLUETOOTH) }
+
+    override fun openTellyport() = opening(getString(R.string.tellyport)) { app.opener.openTellyport() }
 
     override fun openAppInfo(app: TvApp) = opening(getString(R.string.app_info)) { this.app.opener.openAppInfo(app.packageName) }
 

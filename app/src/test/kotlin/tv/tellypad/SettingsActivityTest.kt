@@ -77,7 +77,7 @@ class SettingsActivityTest {
 
     @Test
     fun `credits TMDB and JustWatch in About, and Back returns to it`() {
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 8)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 9)
         compose.onNodeWithText("About Tellypad").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Version").assertIsFocused()
@@ -86,6 +86,29 @@ class SettingsActivityTest {
         compose.onNodeWithText("JustWatch", substring = true).assertIsDisplayed()
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithText("About Tellypad").assertIsFocused()
+    }
+
+    @Test
+    fun `Home sections can be reordered and hidden from settings`() {
+        val app = compose.activity.application as TellypadApp
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 8)
+        compose.onNodeWithText("Home sections").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        // First item is Continue watching; OK opens its menu (Move down, Hide).
+        compose.onNodeWithText("Continue watching").assertIsFocused()
+        compose.captureNow("settings-layout")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Move down").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { app.home.state.first().homeLayout.order.first() == tv.tellypad.core.HomeSection.DOCK } }
+        // Hide Continue watching via its menu (Move up, Move down, Hide).
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.onNodeWithText("Hide").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { tv.tellypad.core.HomeSection.CONTINUE_WATCHING in app.home.state.first().homeLayout.hidden } }
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("Home sections").assertIsFocused()
     }
 
     @Test

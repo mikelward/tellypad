@@ -265,4 +265,50 @@ class HomeScreenTest {
         compose.waitForIdle()
         assertSelected("Spotify")
     }
+
+    @Test
+    fun `shows app regions and active region pill that opens Tellyport`() {
+        watching = listOf(partWatched[1])
+        val regions = mapOf("Hulu" to tv.tellypad.apps.Tellyport.Region("US", "New York"))
+        val active = tv.tellypad.apps.Tellyport.Region("GB", "London")
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        home?.let { HomeState(watching, it) },
+                        audio = null,
+                        time = "20:14",
+                        actions = object : HomeActions by actions {
+                            override fun openTellyport() { did += "tellyport" }
+                        },
+                        regions = regions,
+                        activeRegion = active,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("New York").assertIsDisplayed()
+        compose.onNodeWithText("Hulu · New York · 9 min left").assertIsDisplayed()
+        compose.onNodeWithText("London").assertIsDisplayed()
+    }
+
+    @Test
+    fun `hiding the dock keeps its apps in the Apps grid`() {
+        val layout = tv.tellypad.core.HomeLayout(
+            order = listOf(tv.tellypad.core.HomeSection.APPS, tv.tellypad.core.HomeSection.DOCK, tv.tellypad.core.HomeSection.CONTINUE_WATCHING),
+            hidden = setOf(tv.tellypad.core.HomeSection.DOCK, tv.tellypad.core.HomeSection.CONTINUE_WATCHING),
+        )
+        watching = partWatched
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(home?.let { HomeState(watching, it, layout = layout) }, null, "20:14", actions)
+                }
+            }
+        }
+        compose.waitForIdle()
+        assertSelected("YouTube")
+        compose.onNodeWithContentDescription("Plex").assertIsDisplayed()
+    }
 }

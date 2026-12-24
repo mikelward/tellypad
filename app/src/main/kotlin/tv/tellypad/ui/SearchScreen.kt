@@ -102,6 +102,7 @@ fun SearchScreen(
     settingNames: Map<TvSetting, String>,
     appNames: Map<String, String>,
     actions: SearchActions,
+    regionNames: Map<String, String> = emptyMap(),
 ) {
     var typing by remember { mutableStateOf(listening == Listening.NO) }
     var hasFocus by remember { mutableStateOf(false) }
@@ -164,7 +165,9 @@ fun SearchScreen(
                 if (results.apps.isNotEmpty() || results.settings.isNotEmpty()) {
                     ResultRow(Modifier.padding(top = 16.dp)) {
                         results.apps.forEach { app ->
-                            key(app.packageName) { AppTile(app, ResultTile.firstOnPage()) { actions.open(app) } }
+                            key(app.packageName) {
+                                AppTile(app, ResultTile.firstOnPage(), regionName = regionNames[app.packageName]) { actions.open(app) }
+                            }
                         }
                         results.settings.forEach { setting ->
                             key(setting) { SettingTile(settingNames[setting].orEmpty(), ResultTile.firstOnPage(), stringResource(R.string.setting)) { actions.open(setting) } }
@@ -195,12 +198,13 @@ fun SearchScreen(
                     ResultRow {
                         results.watching.forEach { item ->
                             key(item.key) {
-                                WatchCard(item, appNames[item.packageName].orEmpty(), Modifier.firstOnPage(), width = ResultWidth) { actions.resume(item) }
+                                WatchCard(item, appNames[item.packageName].orEmpty(), Modifier.firstOnPage(), regionName = regionNames[item.packageName], width = ResultWidth) { actions.resume(item) }
                             }
                         }
                         results.titles.forEach { found ->
                             key(found.title.id) {
-                                TitleCard(found, Modifier.firstOnPage(), onLongClick = { choosing = found }) {
+                                val region = found.options.firstOrNull()?.let { regionNames[it.packageName] }
+                                TitleCard(found, Modifier.firstOnPage(), regionName = region, onLongClick = { choosing = found }) {
                                     if (found.options.isEmpty()) choosing = found else actions.watch(found.title, found.options.first())
                                 }
                             }
@@ -222,13 +226,19 @@ fun SearchScreen(
     choosing?.let { chosen ->
         // Where to watch it may only have been found since the menu opened.
         val found = results.titles.find { it.title.id == chosen.title.id } ?: chosen
-        SideMenu(found.title.name, choices(found, results.searchIn, actions) { choosing = null }) { choosing = null }
+        SideMenu(found.title.name, choices(found, results.searchIn, regionNames, actions) { choosing = null }) { choosing = null }
     }
 }
 
 /** Where to watch it, or, with nowhere known, where else to look. */
 @Composable
-private fun choices(found: FoundTitle, searchIn: List<SearchTarget>, actions: SearchActions, close: () -> Unit): List<MenuItem> =
+private fun choices(
+    found: FoundTitle,
+    searchIn: List<SearchTarget>,
+    regionNames: Map<String, String>,
+    actions: SearchActions,
+    close: () -> Unit,
+): List<MenuItem> =
     if (found.locating) {
         listOf(MenuItem(stringResource(R.string.finding_where), onClick = {}))
     } else if (found.options.isEmpty()) {
@@ -240,7 +250,9 @@ private fun choices(found: FoundTitle, searchIn: List<SearchTarget>, actions: Se
         }.ifEmpty { listOf(MenuItem(stringResource(R.string.not_on_your_services), close)) }
     } else {
         found.options.map { option ->
-            MenuItem(if (option.included) option.serviceName else stringResource(R.string.rent_or_buy, option.serviceName)) {
+            val base = if (option.included) option.serviceName else stringResource(R.string.rent_or_buy, option.serviceName)
+            val label = listOfNotNull(base, regionNames[option.packageName]?.ifBlank { null }).joinToString(" · ")
+            MenuItem(label) {
                 close()
                 actions.watch(found.title, option)
             }

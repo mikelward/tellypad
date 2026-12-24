@@ -34,12 +34,27 @@ class TellyportTest {
 
     class Apps : ContentProvider() {
         override fun onCreate() = true
-        override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, order: String?): MatrixCursor {
+        override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, order: String?): MatrixCursor? {
+            if (uri.lastPathSegment == "active") {
+                if (broken) throw IllegalStateException("broken")
+                val active = activeRegion ?: return MatrixCursor(arrayOf("region_code", "region_name"))
+                return MatrixCursor(arrayOf("region_code", "region_name")).apply { addRow(arrayOf(active.country, active.name)) }
+            }
             asked++
             val answer = mapped
+            val regions = mappedRegions
             whileAsked()
             if (broken) throw IllegalStateException("broken")
-            return MatrixCursor(arrayOf("package_name")).apply { answer.forEach { addRow(arrayOf(it)) } }
+            return if (regions.isEmpty()) {
+                MatrixCursor(arrayOf("package_name")).apply { answer.forEach { addRow(arrayOf(it)) } }
+            } else {
+                MatrixCursor(arrayOf("package_name", "region_code", "region_name")).apply {
+                    answer.forEach { pkg ->
+                        val r = regions[pkg]
+                        addRow(arrayOf(pkg, r?.country, r?.name))
+                    }
+                }
+            }
         }
         override fun getType(uri: Uri) = null
         override fun insert(uri: Uri, values: ContentValues?) = null
@@ -49,6 +64,8 @@ class TellyportTest {
 
     companion object {
         private var mapped = listOf<String>()
+        private var mappedRegions = mapOf<String, Tellyport.Region>()
+        private var activeRegion: Tellyport.Region? = null
         private var broken = false
         private var asked = 0
         private var whileAsked = {}
@@ -57,6 +74,8 @@ class TellyportTest {
     @Before
     fun setUp() {
         mapped = listOf("hulu")
+        mappedRegions = emptyMap()
+        activeRegion = null
         broken = false
         asked = 0
         whileAsked = {}
@@ -93,12 +112,35 @@ class TellyportTest {
     }
 
     @Test
-    fun `resuming or searching an app with a region goes through Tellyport too`() = runTest {
+    fun `resuming or searching an app with a region goes through Tellyport with its link`() = runTest {
         installTellyport("tv.tellyport.debug")
-        assertTrue(opener.resume(WatchItem("hulu", "The Kitchen", link = "https://example.com")))
-        assertEquals("tv.tellyport.debug", opened().`package`)
+        assertTrue(opener.resume(WatchItem("hulu", "The Kitchen", link = "https://example.com/watch/1")))
+        opened().run {
+            assertEquals("tv.tellyport.debug", `package`)
+            assertEquals("https://example.com/watch/1", getStringExtra(Tellyport.EXTRA_LINK_URI))
+        }
+        install("hulu", Intent.ACTION_SEARCH, Intent.CATEGORY_DEFAULT)
         assertTrue(opener.searchIn("hulu", "kitchen"))
-        assertEquals("tv.tellyport.debug", opened().`package`)
+        opened().run {
+            assertEquals("tv.tellyport.debug", `package`)
+            assertTrue(getStringExtra(Tellyport.EXTRA_LINK_URI)?.contains("kitchen") == true)
+        }
+    }
+
+    @Test
+    fun `reads each app's region and the active region from Tellyport`() = runTest {
+        mappedRegions = mapOf("hulu" to Tellyport.Region("US", "New York"))
+        activeRegion = Tellyport.Region("GB", "London")
+        installTellyport()
+        tellyport.prepare()
+        assertEquals(mapOf("hulu" to Tellyport.Region("US", "New York")), tellyport.regions.value)
+        assertEquals(Tellyport.Region("GB", "London"), tellyport.activeRegion.value)
+
+        activeRegion = Tellyport.Region("US", "New York")
+        context.contentResolver.notifyChange(Uri.parse("content://tv.tellyport.apps/active"), null)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        tellyport.intentFor("hulu")
+        assertEquals(Tellyport.Region("US", "New York"), tellyport.activeRegion.value)
     }
 
     @Test

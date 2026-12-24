@@ -81,4 +81,49 @@ class TitlesTest {
         assertTrue(Titles.sameName("Paris, Texas", "paris texas"))
         assertFalse(Titles.sameName("Paris", "Paris, Texas"))
     }
+
+    @Test
+    fun `finds offers in an app's Tellyport region, preferring no region switch`() {
+        val watchable = Watchable(
+            home = "GB",
+            packages = mapOf("disney" to "disney", "hulu" to "hulu", "paramount-us" to "p-us"),
+            names = mapOf("hulu" to "Hulu"),
+            appRegions = mapOf("hulu" to "US", "p-us" to "US"),
+        )
+        assertEquals(
+            listOf(
+                WatchOption("Disney+", "disney", "GB", true),
+                WatchOption("Hulu", "hulu", "US", true),
+                WatchOption("Paramount+ (US)", "p-us", "US", true),
+            ),
+            Titles.options(Title("tv/1", "x", details = Tmdb.details(details)), watchable),
+        )
+    }
+
+    @Test
+    fun `knows UK, AU and US services without duplicate packages`() {
+        val allPackages = Services.all.flatMap { it.packages }
+        assertEquals(allPackages.distinct(), allPackages)
+        assertEquals(listOf("channel5"), Services.forProvider("My5", "GB").map { it.id })
+        assertEquals(listOf("u"), Services.forProvider("UKTV Play", "GB").map { it.id })
+        assertEquals(listOf("7plus"), Services.forProvider("7plus", "AU").map { it.id })
+        assertEquals(listOf("9now"), Services.forProvider("9Now", "AU").map { it.id })
+        assertEquals(listOf("tenplay"), Services.forProvider("10 Play", "AU").map { it.id })
+        assertEquals(listOf("fandango"), Services.forProvider("Fandango at Home", "US").map { it.id })
+        assertEquals(listOf("amcplus"), Services.forProvider("AMC+", "US").map { it.id })
+    }
+
+    @Test
+    fun `home sections can be reordered and hidden, except Apps`() {
+        val defaultLayout = HomeLayout()
+        assertEquals(listOf(HomeSection.CONTINUE_WATCHING, HomeSection.DOCK, HomeSection.APPS), defaultLayout.visible)
+
+        val dockFirst = defaultLayout.move(HomeSection.DOCK, -1)
+        assertEquals(listOf(HomeSection.DOCK, HomeSection.CONTINUE_WATCHING, HomeSection.APPS), dockFirst.visible)
+
+        val hidden = dockFirst.setVisible(HomeSection.CONTINUE_WATCHING, false).setVisible(HomeSection.APPS, false)
+        assertEquals(listOf(HomeSection.DOCK, HomeSection.APPS), hidden.visible)
+        assertTrue(hidden.isVisible(HomeSection.APPS))
+        assertFalse(hidden.isVisible(HomeSection.CONTINUE_WATCHING))
+    }
 }

@@ -15,9 +15,19 @@ fun installedServices(apps: List<TvApp>): List<Pair<Service, TvApp>> {
         .mapNotNull { service -> service.packages.firstNotNullOfOrNull(byPackage::get)?.let { service to it } }
 }
 
-fun watchable(apps: List<TvApp>, notMine: Set<String>, home: String = homeCountry()): Watchable {
+fun watchable(
+    apps: List<TvApp>,
+    notMine: Set<String>,
+    home: String = homeCountry(),
+    appRegions: Map<String, String> = emptyMap(),
+): Watchable {
     val mine = installedServices(apps).filter { (service, _) -> service.id !in notMine }
-    return Watchable(home, mine.associate { (service, app) -> service.id to app.packageName }, mine.associate { (_, app) -> app.packageName to app.label })
+    return Watchable(
+        home,
+        mine.associate { (service, app) -> service.id to app.packageName },
+        mine.associate { (_, app) -> app.packageName to app.label },
+        appRegions,
+    )
 }
 
 /** Where the TV is, going by its time zone: people often keep a TV's language in US English elsewhere. */

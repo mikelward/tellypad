@@ -81,8 +81,13 @@ open class TellypadApp : Application() {
     }
 
     val watchable: Flow<Watchable> by lazy {
-        combine(home.home.filterNotNull().map { it.apps.dock + it.apps.others }, home.state.map { it.notMyServices }) { apps, notMine -> watchable(apps, notMine) }
-            .distinctUntilChanged()
+        combine(
+            home.home.filterNotNull().map { it.apps.dock + it.apps.others },
+            home.state.map { it.notMyServices },
+            tellyport.regions,
+        ) { apps, notMine, regions ->
+            watchable(apps, notMine, appRegions = regions.mapValues { it.value.country })
+        }.distinctUntilChanged()
     }
 
     /** What sound is coming out of, or null for the TV's own speakers. */
