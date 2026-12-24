@@ -53,6 +53,8 @@ data class SavedState(
     val activeMediaServer: tv.tellypad.core.MediaServerKind? = null,
     /** Saved address and token per server kind, kept when switching or turning off. Token is a secret: never logged. */
     val mediaServers: Map<tv.tellypad.core.MediaServerKind, tv.tellypad.core.MediaServerConfig> = emptyMap(),
+    /** True once the user dismissed the Finish setup banner on Home. */
+    val setupBannerDismissed: Boolean = false,
 ) {
     val homeLayout: tv.tellypad.core.HomeLayout get() = tv.tellypad.core.HomeLayout(homeOrder, hiddenSections)
     /** The user's key, or the one this build came with, if either exists. */

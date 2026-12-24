@@ -52,6 +52,7 @@ class ButtonService : AccessibilityService(), ButtonPresses.Actions {
 
     override fun onServiceConnected() {
         TellypadLog.event("buttons: connected")
+        _connected.value = true
         scope.launch { googleHome = withContext(Dispatchers.IO) { googleHome(this@ButtonService) } }
         scope.launch {
             app.home.state.collect {
@@ -74,7 +75,10 @@ class ButtonService : AccessibilityService(), ButtonPresses.Actions {
     override fun onDestroy() {
         super.onDestroy()
         TellypadLog.event("buttons: disconnected")
-        if (running === this) running = null
+        if (running === this) {
+            running = null
+            _connected.value = false
+        }
         handler.removeCallbacksAndMessages(null)
         scope.cancel()
     }
@@ -101,6 +105,10 @@ class ButtonService : AccessibilityService(), ButtonPresses.Actions {
     companion object {
         /** The one Android is running, if it is. Main thread only. */
         private var running: ButtonService? = null
+        private val _connected = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+        /** True while Android has bound [ButtonService] and [onServiceConnected] has run. */
+        val connected: kotlinx.coroutines.flow.StateFlow<Boolean> = _connected
 
         private fun homeIntent(context: Context) =
             Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)

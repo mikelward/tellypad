@@ -472,4 +472,51 @@ class HomeScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("Search apps and settings").assertIsDisplayed()
     }
+
+    @Test
+    fun `setup banner offers Set up and Dismiss, and rebind banner offers Fix`() {
+        var prompt by mutableStateOf<tv.tellypad.core.SetupPrompt?>(tv.tellypad.core.SetupPrompt.FINISH_SETUP)
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        home?.let { HomeState(watching, it) },
+                        audio = null,
+                        time = "20:14",
+                        actions = object : HomeActions by actions {
+                            override fun openSetup() { did += "setup" }
+                            override fun openAccessibility() { did += "accessibility" }
+                            override fun dismissSetup() {
+                                did += "dismiss"
+                                prompt = null
+                            }
+                        },
+                        setupPrompt = prompt,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Finish setting up Home button and Continue watching").assertIsDisplayed()
+        compose.captureNow("home-setup-banner")
+        // Up from dock reaches the setup banner; OK opens Setup; Right + OK dismisses it.
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.onNodeWithText("Set up").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.onNodeWithText("Dismiss").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("setup", "dismiss"), did)
+        assertSelected("YouTube")
+
+        // When accessibility is unbound, REBIND_BUTTONS shows Fix with no Dismiss.
+        prompt = tv.tellypad.core.SetupPrompt.REBIND_BUTTONS
+        compose.waitForIdle()
+        compose.onNodeWithText("Home button isn't active — turn Tellypad back on in Accessibility").assertIsDisplayed()
+        compose.onNodeWithText("Dismiss").assertDoesNotExist()
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.onNodeWithText("Fix").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("setup", "dismiss", "accessibility"), did)
+    }
 }

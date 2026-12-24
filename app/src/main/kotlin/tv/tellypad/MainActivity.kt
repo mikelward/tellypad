@@ -34,6 +34,8 @@ import java.util.Date
 class MainActivity : ComponentActivity(), HomeActions {
     private val app get() = application as TellypadApp
     private var homePresses by mutableIntStateOf(0)
+    private var buttonsAllowed by androidx.compose.runtime.mutableStateOf(true)
+    private var sharesWatching by androidx.compose.runtime.mutableStateOf(true)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,10 +43,20 @@ class MainActivity : ComponentActivity(), HomeActions {
             TellypadTheme {
                 CompositionLocalProvider(LocalAppArt provides app.appArt, LocalArt provides app.art) {
                     val home by app.home.home.collectAsStateWithLifecycle()
+                    val state by app.home.state.collectAsStateWithLifecycle(tv.tellypad.data.SavedState())
                     val audio by app.audio.collectAsStateWithLifecycle()
                     val regions by app.tellyport.regions.collectAsStateWithLifecycle()
                     val activeRegion by app.tellyport.activeRegion.collectAsStateWithLifecycle()
-                    HomeScreen(home, audio, currentTime(), this, homePresses, regions, activeRegion)
+                    val buttonsConnected by ButtonService.connected.collectAsStateWithLifecycle()
+                    val setupPrompt = tv.tellypad.core.Setup.banner(
+                        homeButton = state.homeButton,
+                        micButton = state.micButton,
+                        buttonsAllowed = buttonsAllowed,
+                        buttonsConnected = buttonsConnected,
+                        sharesWatching = sharesWatching,
+                        setupBannerDismissed = state.setupBannerDismissed,
+                    )
+                    HomeScreen(home, audio, currentTime(), this, homePresses, regions, activeRegion, setupPrompt)
                 }
             }
         }
@@ -54,7 +66,13 @@ class MainActivity : ComponentActivity(), HomeActions {
         super.onStart()
         app.home.shown()
         ButtonService.visitGoogle(false)
-        lifecycleScope.launch { app.tellyport.prepare() }
+        lifecycleScope.launch {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                buttonsAllowed = ButtonService.isAllowed(app)
+                sharesWatching = app.sharedWatching.isAllowed()
+            }
+            app.tellyport.prepare()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -81,6 +99,12 @@ class MainActivity : ComponentActivity(), HomeActions {
     override fun hide(item: WatchItem) = app.home.hide(item)
 
     override fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
+
+    override fun openSetup() = startActivity(SettingsActivity.setupIntent(this))
+
+    override fun openAccessibility() = opening(getString(R.string.setting_accessibility)) { app.opener.open(TvSetting.ACCESSIBILITY) }
+
+    override fun dismissSetup() = app.home.dismissSetupBanner()
 
     override fun openSearch() = startActivity(SearchActivity.intent(this, byVoice = false))
 
