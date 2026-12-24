@@ -139,6 +139,8 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     override fun openSearch() = startActivity(SearchActivity.intent(this, byVoice = false))
 
+    override fun openVoiceSearch() = startActivity(SearchActivity.intent(this, byVoice = true))
+
     /** The mic or search button, on remotes that send it to apps. */
     override fun onSearchRequested(): Boolean {
         startActivity(SearchActivity.intent(this, byVoice = true))

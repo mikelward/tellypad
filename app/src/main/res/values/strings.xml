@@ -131,4 +131,5 @@
     <string name="rebind_buttons_banner">The remote\'s buttons aren\'t opening Tellypad. In Accessibility, turn it off, then on.</string>
     <string name="fix">Fix</string>
     <string name="done">Done</string>
+    <string name="voice_search">Voice search</string>
 </resources>

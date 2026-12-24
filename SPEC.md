@@ -26,7 +26,7 @@ app in the right region through [Tellyport](https://github.com/mikelward/tellypo
 
 From top to bottom:
 
-1. **The top bar**: search, the audio device, the current region, settings, and the time.
+1. **The top bar**: voice search, search, the audio device, the current region, settings, and the time.
    The settings gear opens a menu with **Tellypad settings** and **TV settings**.
 2. **Continue watching**: what you were part-way through. Hidden when it's empty or not
    allowed yet.
