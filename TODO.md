@@ -132,6 +132,16 @@ what it would send off the TV before using it.
 - [ ] Measure it: for a set list of titles in each country, count how many each source finds, and
       how many it says the right service for.
 
+## Live TV
+
+- [ ] Favorite channels: mark them from the Hold OK menu, and find them quickly in the guide. Decide
+      how that fits with **Move to top**, which does part of this now.
+- [ ] Reorder channels: move one up or down to any place, as apps move in the dock. Today a channel
+      only goes to the top or back.
+- [ ] Channel logos beside the names, ideally. Try the ones the TV and its apps already share
+      (`TvContract.Channels.Logo`) first, so nothing new leaves the TV, and keep the name where there's
+      none. Check on a real TV how many channels have one.
+
 ## More live channels
 
 Live TV shows only what the TV and its apps share. These could add the rest. Each needs two things:
