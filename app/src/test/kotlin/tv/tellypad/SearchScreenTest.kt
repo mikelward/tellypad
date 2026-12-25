@@ -8,11 +8,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
@@ -20,6 +24,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import tv.tellypad.apps.SearchTarget
 import tv.tellypad.core.Title
@@ -125,6 +130,20 @@ class SearchScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("g", "h", " "), did)
         assertKey("Space")
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun `on a phone, tapping types, swiping the results hides the keyboard, and Back brings it back`() {
+        show()
+        compose.captureNow("phone-search")
+        compose.onNodeWithText("s").performClick()
+        assertEquals(listOf("s"), did)
+        compose.onNodeWithContentDescription("Pandora").performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        compose.onNodeWithText("s").assertDoesNotExist()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("s").assertIsDisplayed()
     }
 
     @Test

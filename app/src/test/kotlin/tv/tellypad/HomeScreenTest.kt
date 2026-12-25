@@ -16,6 +16,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
@@ -24,6 +25,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import tv.tellypad.core.AudioDevice
 import tv.tellypad.core.Home
@@ -115,6 +117,16 @@ class HomeScreenTest {
         watching = partWatched
         show(AudioDevice(AudioDevice.Kind.BLUETOOTH, "WH-1000XM5"))
         compose.captureNow("home")
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun `fits a TV's worth on a phone, and opens what's tapped`() {
+        watching = partWatched
+        show()
+        compose.captureNow("phone-home")
+        compose.onNodeWithContentDescription("Netflix").assertIsDisplayed().performClick()
+        assertEquals(listOf("open Netflix"), did)
     }
 
     @Test

@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.map
 import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.TvApp
 import tv.tellypad.core.disambiguateApps
+import tv.tellypad.ui.isTv
 
 /** The apps installed on the TV, kept current as they come and go. */
 class InstalledApps(private val context: Context, private val dispatcher: CoroutineDispatcher = Dispatchers.IO) {
@@ -44,13 +45,14 @@ class InstalledApps(private val context: Context, private val dispatcher: Corout
 
     /**
      * Every TV app, plus phone apps the user installed, which Google's home screen hides. The
-     * TV's own phone-style apps are left out: they aren't meant to be opened.
+     * TV's own phone-style apps are left out: they aren't meant to be opened. A phone's are listed,
+     * since YouTube and others come with it.
      */
     @WorkerThread
     internal fun load(): List<TvApp> {
         val tv = query(Intent.CATEGORY_LEANBACK_LAUNCHER)
         val phone = query(Intent.CATEGORY_LAUNCHER)
-            .filter { it.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM == 0 }
+            .filter { !context.isTv || it.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM == 0 }
         val packageManager = context.packageManager
         val apps = disambiguateApps(
             (tv + phone)
