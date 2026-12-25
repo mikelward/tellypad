@@ -24,6 +24,7 @@ import tv.tellypad.core.Home
 import tv.tellypad.core.HomeApps
 import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.TvApp
+import tv.tellypad.core.UpdateRecord
 import tv.tellypad.core.Usage
 import tv.tellypad.core.WatchItem
 import tv.tellypad.core.Watching
@@ -150,6 +151,12 @@ class HomeModel(
     fun setTmdbKey(key: String) {
         scope.launch { update("the TMDB key") { it.copy(tmdbKey = key, searchesTitles = true) } }
     }
+
+    fun setChecksForUpdates(on: Boolean) {
+        scope.launch { update("checking for updates") { it.copy(checksForUpdates = on) } }
+    }
+
+    suspend fun saveUpdates(change: (UpdateRecord) -> UpdateRecord) = update("the new version") { it.copy(updates = change(it.updates)) }
 
     fun setHomeButton(on: Boolean) {
         scope.launch { update("the Home button") { it.copy(homeButton = on) } }

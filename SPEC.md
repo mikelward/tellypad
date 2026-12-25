@@ -60,6 +60,10 @@ From top to bottom:
   Apps).
 - **Two kinds of settings.** "Tellypad settings" and "TV settings" are separate and named in
   full.
+- **New version.** Settings in the top bar has a dot when there's a new version, and its menu then
+  offers **Update available**, which opens the update in About Tellypad. Tellypad checks GitHub at
+  most once a day, when Home comes up; About Tellypad can turn that off. A dot rather than a banner,
+  so nothing on Home moves (maintainer, 2026-12-25).
 - **Setup banner.** Until Home button and Continue watching are set up (or the banner is
   dismissed), Home shows a compact **Finish setting up** banner that opens a single-page setup
   checklist. If the Home or mic button is on and allowed but Android doesn't start Tellypad's

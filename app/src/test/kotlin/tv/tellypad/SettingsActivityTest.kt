@@ -92,6 +92,14 @@ class SettingsActivityTest {
     }
 
     @Test
+    fun `says in About's row when there's a new version`() {
+        val app = compose.activity.application as TestTellypadApp
+        app.releases = """[{"tag_name": "v20", "html_url": "https://github.com/mikelward/tellypad/releases/tag/v20"}]"""
+        runBlocking { app.updater.check() }
+        compose.waitFor { compose.onAllNodesWithText("Update available").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
     fun `configures a personal Jellyfin library from settings`() {
         val app = compose.activity.application as TellypadApp
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 11)

@@ -60,7 +60,8 @@ class SettingsActivity : ComponentActivity() {
 
     private enum class Page { MAIN, SETUP, SERVICES, CHANNELS, KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, ABOUT }
 
-    private var startedInSetup = false
+    /** The page Settings opened on, which Back leaves from. */
+    private var rootPage = Page.MAIN
     private var page by mutableStateOf(Page.MAIN)
     private var editingSection by mutableStateOf<HomeSection?>(null)
     private var lastEditedSection by mutableStateOf<HomeSection?>(null)
@@ -92,16 +93,18 @@ class SettingsActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (intent.getBooleanExtra(EXTRA_SETUP, false)) {
-            startedInSetup = true
-            page = Page.SETUP
+        rootPage = when {
+            intent.getBooleanExtra(EXTRA_SETUP, false) -> Page.SETUP
+            intent.getBooleanExtra(EXTRA_UPDATE, false) -> Page.ABOUT
+            else -> Page.MAIN
         }
+        page = rootPage
         setContent {
             TellypadTheme {
                 val state by app.home.state.collectAsStateWithLifecycle(SavedState())
                 val home by app.home.home.collectAsStateWithLifecycle()
                 val updateState by app.updater.state.collectAsStateWithLifecycle()
-                val rootPage = if (startedInSetup) Page.SETUP else Page.MAIN
+                val newVersion by app.newVersion.collectAsStateWithLifecycle()
                 BackHandler(page != rootPage) {
                     editingSection = null
                     page = when (page) {
@@ -111,7 +114,7 @@ class SettingsActivity : ComponentActivity() {
                     }
                 }
                 when (page) {
-                    Page.MAIN -> SettingsScreen(stringResource(R.string.tellypad_settings), items(state, home), left)
+                    Page.MAIN -> SettingsScreen(stringResource(R.string.tellypad_settings), items(state, home, newVersion != null), left)
                     Page.SETUP -> SettingsScreen(
                         stringResource(R.string.setup_title),
                         setupItems(state),
@@ -177,6 +180,10 @@ class SettingsActivity : ComponentActivity() {
                         isDebug = app.updater.isDebug,
                         onUpdateAction = { handleUpdateAction(updateState) },
                         onOpenPlayStore = { opening(getString(R.string.google_play)) { app.updater.openPlayStore() } },
+                        checksForUpdates = state.checksForUpdates,
+                        onChecksForUpdates = { app.home.setChecksForUpdates(!state.checksForUpdates) },
+                        // Opened for the update, so that's what's selected.
+                        start = if (rootPage == Page.ABOUT) 1 else 0,
                     )
                     Page.KEY -> PhoneKeyEntry(
                         label = stringResource(R.string.tmdb_key_enter),
@@ -210,9 +217,10 @@ class SettingsActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun items(state: SavedState, home: HomeState?): List<SettingItem> {
+    private fun items(state: SavedState, home: HomeState?, updateAvailable: Boolean): List<SettingItem> {
         val choices = choices(state, home)
-        return choices + SettingItem(stringResource(R.string.about), stringResource(R.string.about_about), "") { go(Page.ABOUT, choices.size) }
+        val news = if (updateAvailable) stringResource(R.string.update_available) else ""
+        return choices + SettingItem(stringResource(R.string.about), stringResource(R.string.about_about), news) { go(Page.ABOUT, choices.size) }
     }
 
     @Composable
@@ -380,7 +388,7 @@ class SettingsActivity : ComponentActivity() {
 
     @Composable
     private fun consent(): List<SettingItem> {
-        val returnPage = if (startedInSetup) Page.SETUP else Page.MAIN
+        val returnPage = rootPage
         return listOf(
             SettingItem(stringResource(R.string.buttons_agree), null, "") {
                 onAgree()
@@ -593,9 +601,14 @@ class SettingsActivity : ComponentActivity() {
 
     companion object {
         private const val EXTRA_SETUP = "tv.tellypad.SETUP"
+        private const val EXTRA_UPDATE = "tv.tellypad.UPDATE"
 
         fun setupIntent(context: android.content.Context): android.content.Intent =
             android.content.Intent(context, SettingsActivity::class.java).putExtra(EXTRA_SETUP, true)
+
+        /** Opens on About Tellypad's update. */
+        fun updateIntent(context: android.content.Context): android.content.Intent =
+            android.content.Intent(context, SettingsActivity::class.java).putExtra(EXTRA_UPDATE, true)
     }
 }
 

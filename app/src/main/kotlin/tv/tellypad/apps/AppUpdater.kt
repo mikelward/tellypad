@@ -9,14 +9,21 @@ import androidx.core.content.FileProvider
 import com.mikelward.androidlog.safe
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import tv.tellypad.BuildConfig
 import tv.tellypad.core.AvailableUpdate
 import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.UpdateCheck
+import tv.tellypad.core.UpdateRecord
 import tv.tellypad.core.Updates
 import java.io.File
 import java.io.IOException
@@ -32,6 +39,12 @@ sealed interface UpdateState {
     data object Downloading : UpdateState
     data object PermissionNeeded : UpdateState
     data object Failed : UpdateState
+}
+
+/** Where [AppUpdater] keeps what it found. Only in memory unless told otherwise. */
+class UpdateMemory(val saved: Flow<UpdateRecord>, val save: suspend ((UpdateRecord) -> UpdateRecord) -> Unit) {
+    private constructor(state: MutableStateFlow<UpdateRecord>) : this(state, { change -> state.update(change) })
+    constructor() : this(MutableStateFlow(UpdateRecord()))
 }
 
 /**
@@ -52,20 +65,71 @@ open class AppUpdater(
     private val downloadFile: (String, File) -> Boolean = ::httpDownloadFile,
     private val uriForFile: (File) -> Uri = { file -> FileProvider.getUriForFile(context, "${context.packageName}.updates", file) },
     private val canInstallPackages: () -> Boolean = { context.packageManager.canRequestPackageInstalls() },
+    private val now: () -> Long = System::currentTimeMillis,
+    private val memory: UpdateMemory = UpdateMemory(),
 ) {
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state.asStateFlow()
+
+    /** The newer version last found, which a check that fails doesn't take back. Null once it's installed. */
+    val newVersion: Flow<AvailableUpdate?> = memory.saved.map { it.newer() }.distinctUntilChanged()
+
+    private fun UpdateRecord.newer() = found?.takeIf { it.versionCode > currentVersionCode }
+
+    private val checkingInBackground = Mutex()
+
+    /**
+     * Checks without being asked: once a day, or an hour after a check that failed, however often
+     * Android closes Tellypad in between. Only what it finds shows, so a failure doesn't replace
+     * what About Tellypad says.
+     */
+    suspend fun checkInBackground() {
+        if (!checkingInBackground.tryLock()) return
+        try {
+            val last = memory.saved.first()
+            // Found before Tellypad was last closed.
+            last.newer()?.let { _state.compareAndSet(UpdateState.Idle, UpdateState.Available(it)) }
+            val started = now()
+            // Further off than it's ever set means the TV's clock has been put back since.
+            if (started < last.nextCheckAt && last.nextCheckAt - started <= CHECK_EVERY_MILLIS) return
+            // Before asking, so being closed halfway doesn't mean asking again at once.
+            memory.save { it.copy(nextCheckAt = started + RETRY_MILLIS) }
+            val before = _state.value
+            val result = withContext(dispatcher) { checkPages() }
+            TellypadLog.event("update: checked by itself, %s", safe(result.javaClass.simpleName))
+            if (result == UpdateCheck.Failed) return
+            remember(result)
+            memory.save { it.copy(nextCheckAt = started + CHECK_EVERY_MILLIS) }
+            // Not over a check, download or question the user started.
+            if (before is UpdateState.Idle || before is UpdateState.UpToDate || before is UpdateState.Available || before is UpdateState.Failed) {
+                _state.compareAndSet(before, shownAs(result))
+            }
+        } finally {
+            checkingInBackground.unlock()
+        }
+    }
+
+    private suspend fun remember(result: UpdateCheck) {
+        when (result) {
+            is UpdateCheck.Available -> memory.save { it.copy(found = result.update) }
+            UpdateCheck.UpToDate -> memory.save { it.copy(found = null) }
+            UpdateCheck.Failed -> Unit
+        }
+    }
+
+    private fun shownAs(result: UpdateCheck): UpdateState = when (result) {
+        is UpdateCheck.Available -> UpdateState.Available(result.update)
+        UpdateCheck.UpToDate -> UpdateState.UpToDate
+        UpdateCheck.Failed -> UpdateState.Failed
+    }
 
     suspend fun check(): UpdateCheck {
         val previous = _state.value
         _state.value = UpdateState.Checking
         return try {
             val result = withContext(dispatcher) { checkPages() }
-            _state.value = when (result) {
-                is UpdateCheck.Available -> UpdateState.Available(result.update)
-                UpdateCheck.UpToDate -> UpdateState.UpToDate
-                UpdateCheck.Failed -> UpdateState.Failed
-            }
+            remember(result)
+            _state.value = shownAs(result)
             result
         } catch (e: kotlinx.coroutines.CancellationException) {
             _state.value = previous
@@ -202,6 +266,8 @@ open class AppUpdater(
 
     companion object {
         const val PLAY_PACKAGE = "tv.tellypad"
+        internal const val CHECK_EVERY_MILLIS = 24 * 60 * 60_000L
+        internal const val RETRY_MILLIS = 60 * 60_000L
         private const val APK_MIME = "application/vnd.android.package-archive"
         private const val CONNECT_TIMEOUT_MS = 5_000
         private const val READ_TIMEOUT_MS = 15_000

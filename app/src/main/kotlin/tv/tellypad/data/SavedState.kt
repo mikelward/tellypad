@@ -14,6 +14,7 @@ import kotlinx.serialization.json.Json
 import tv.tellypad.BuildConfig
 import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.TvApp
+import tv.tellypad.core.UpdateRecord
 import tv.tellypad.core.Usage
 import tv.tellypad.core.WatchItem
 import java.io.InputStream
@@ -55,6 +56,9 @@ data class SavedState(
     val mediaServers: Map<tv.tellypad.core.MediaServerKind, tv.tellypad.core.MediaServerConfig> = emptyMap(),
     /** True once the user dismissed the Finish setup banner on Home. */
     val setupBannerDismissed: Boolean = false,
+    /** Whether Tellypad looks for a new version by itself. */
+    val checksForUpdates: Boolean = true,
+    val updates: UpdateRecord = UpdateRecord(),
 ) {
     val homeLayout: tv.tellypad.core.HomeLayout get() = tv.tellypad.core.HomeLayout(homeOrder, hiddenSections)
     /** The user's key, or the one this build came with, if either exists. */

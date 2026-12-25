@@ -38,6 +38,7 @@ class AboutScreenTest {
                     isDebug = true,
                     onUpdateAction = { clicked += "update" },
                     onOpenPlayStore = { clicked += "play" },
+                    onChecksForUpdates = { clicked += "automatic" },
                 )
             }
         }
@@ -47,8 +48,11 @@ class AboutScreenTest {
         compose.onNodeWithText("Install v200").assertExists()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Check for updates automatically").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("Google Play").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertEquals(listOf("update", "play"), clicked)
+        assertEquals(listOf("update", "automatic", "play"), clicked)
     }
 }
