@@ -762,4 +762,81 @@ class HomeScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("play YouTube"), did)
     }
+
+    @Test
+    fun `Hold OK on a streaming service offers Browse catalog and opens it with OK`() {
+        val hbo = TvApp("com.wbd.stream", "HBO Max")
+        var browsed: TvApp? = null
+        val customActions = object : tv.tellypad.ui.HomeActions {
+            override fun open(app: TvApp) {}
+            override fun resume(item: WatchItem) {}
+            override fun hide(item: WatchItem) {}
+            override fun openSettings() {}
+            override fun openSearch() {}
+            override fun openVoiceSearch() {}
+            override fun openTvSettings() {}
+            override fun openAudio() {}
+            override fun openAppInfo(app: TvApp) {}
+            override fun openPlayStore(app: TvApp) {}
+            override fun openCatalog(app: TvApp) { browsed = app }
+            override fun addToDock(app: TvApp) {}
+            override fun removeFromDock(app: TvApp) {}
+            override fun moveInDock(app: TvApp, by: Int) {}
+        }
+        val state = HomeState(emptyList(), HomeApps(dock = listOf(hbo), others = emptyList()))
+        compose.setContent {
+            tv.tellypad.ui.TellypadTheme {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    tv.tellypad.ui.LocalAppArt provides art,
+                    tv.tellypad.data.LocalArt provides pictures,
+                ) {
+                    HomeScreen(state, null, "12:00", customActions)
+                }
+            }
+        }
+        // Single dock app: Remove from dock, Browse catalog, App info, Play Store.
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Browse catalog").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(hbo, browsed)
+    }
+
+    @Test
+    fun `Hold OK offers Browse catalog for an app with on-TV shared programs`() {
+        val plex = TvApp("com.plexapp.android", "Plex")
+        var browsed: TvApp? = null
+        val customActions = object : tv.tellypad.ui.HomeActions {
+            override fun open(app: TvApp) {}
+            override fun resume(item: WatchItem) {}
+            override fun hide(item: WatchItem) {}
+            override fun openSettings() {}
+            override fun openSearch() {}
+            override fun openVoiceSearch() {}
+            override fun openTvSettings() {}
+            override fun openAudio() {}
+            override fun openAppInfo(app: TvApp) {}
+            override fun openPlayStore(app: TvApp) {}
+            override fun openCatalog(app: TvApp) { browsed = app }
+            override fun addToDock(app: TvApp) {}
+            override fun removeFromDock(app: TvApp) {}
+            override fun moveInDock(app: TvApp, by: Int) {}
+        }
+        val state = HomeState(emptyList(), HomeApps(dock = listOf(plex), others = emptyList()))
+        compose.setContent {
+            tv.tellypad.ui.TellypadTheme {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    tv.tellypad.ui.LocalAppArt provides art,
+                    tv.tellypad.data.LocalArt provides pictures,
+                ) {
+                    HomeScreen(state, null, "12:00", customActions, sharedCatalogPackages = setOf("com.plexapp.android"))
+                }
+            }
+        }
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Browse catalog").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(plex, browsed)
+    }
 }

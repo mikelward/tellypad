@@ -201,4 +201,14 @@
     <string name="sync_error_no_account">Add a Google account in TV settings first.</string>
     <string name="sync_error_refused">Google Play services refused sign-in for this build.</string>
     <string name="sync_error_failed">Couldn\'t sign in right now. Try again.</string>
+    <string name="browse_catalog">Browse catalog</string>
+    <string name="films">Films</string>
+    <string name="shows">Shows</string>
+    <string name="catalog_popular">Popular</string>
+    <string name="catalog_new">New</string>
+    <string name="catalog_region">Region</string>
+    <string name="catalog_loading">Loading catalog…</string>
+    <string name="catalog_needs_key">Turn on Search films and shows with a TMDB key in Tellypad settings to browse this catalog.</string>
+    <string name="catalog_empty">Nothing listed for this service in this region.</string>
+    <string name="open_app_name">Open %1$s</string>
 </resources>

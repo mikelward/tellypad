@@ -67,6 +67,7 @@ interface HomeActions {
     fun openTellyport() {}
     fun openAppInfo(app: TvApp)
     fun openPlayStore(app: TvApp)
+    fun openCatalog(app: TvApp) {}
     fun addToDock(app: TvApp)
     fun removeFromDock(app: TvApp)
     fun moveInDock(app: TvApp, by: Int)
@@ -95,6 +96,7 @@ fun HomeScreen(
     setupPrompt: tv.tellypad.core.SetupPrompt? = null,
     profiles: List<Tellyport.Region> = emptyList(),
     updateAvailable: Boolean = false,
+    sharedCatalogPackages: Set<String> = emptySet(),
 ) {
     val scroll = rememberScrollState()
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
@@ -323,6 +325,7 @@ fun HomeScreen(
                 home.apps,
                 regions[about.packageName].orEmpty(),
                 profiles,
+                sharedCatalogPackages,
                 actions,
                 onPickRegion = { menuFor = RegionPicker(about) },
                 close = { menuFor = null },
@@ -376,6 +379,7 @@ private fun AppMenu(
     home: HomeApps,
     appRegions: List<Tellyport.Region>,
     profiles: List<Tellyport.Region>,
+    sharedCatalogPackages: Set<String>,
     actions: HomeActions,
     onPickRegion: () -> Unit,
     close: () -> Unit,
@@ -411,6 +415,9 @@ private fun AppMenu(
                 add(MenuItem(label, onPickRegion))
             }
             if (!isOwn) {
+                if (tv.tellypad.core.ServiceCatalog.canBrowse(app.packageName, sharedCatalogPackages)) {
+                    add(item(stringResource(R.string.browse_catalog)) { actions.openCatalog(app) })
+                }
                 add(item(stringResource(R.string.app_info)) { actions.openAppInfo(app) })
                 add(item(stringResource(R.string.play_store)) { actions.openPlayStore(app) })
             }

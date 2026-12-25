@@ -110,7 +110,7 @@ what it would send off the TV before using it.
 - [x] Offer films to rent, buy or watch free on YouTube. TMDB lists them.
 - [x] Count channels bought inside another service, such as HBO Max through Prime Video. TMDB
       lists them, and Tellypad lets you opt in under Your services.
-- [ ] Browse on-demand catalogs by service (such as NOW, HBO Max, Paramount+, Peacock, fuboTV,
+- [x] Browse on-demand catalogs by service (such as NOW, HBO Max, Paramount+, Peacock, fuboTV,
       and YouTube TV) via TMDB `/discover` and on-device `PreviewPrograms` rows.
 - [ ] Open titles directly, instead of searching for them in the service's app:
   - [ ] Wikidata, which is free to use, and holds some services' own IDs beside TMDB's. Lazy

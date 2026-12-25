@@ -62,6 +62,58 @@ class TmdbSourceTest {
     }
 
     @Test
+    fun `discovers films and shows for a service using cached watch providers`() = runTest {
+        val requests = java.util.Collections.synchronizedList(mutableListOf<Uri>())
+        val src = object : TmdbSource("short") {
+            override fun fetch(address: String, authorization: String?): String {
+                val uri = Uri.parse(address)
+                requests += uri
+                return when (uri.path) {
+                    "/3/watch/providers/movie", "/3/watch/providers/tv" ->
+                        """{"results": [{"provider_id": 591, "provider_name": "Now TV"}, {"provider_id": 39, "provider_name": "Now TV Cinema"}]}"""
+                    "/3/discover/movie" ->
+                        """{"results": [{"id": 10, "title": "Dune", "release_date": "2021-10-22", "vote_average": 8.0, "vote_count": 100}]}"""
+                    "/3/discover/tv" ->
+                        """{"results": [{"id": 20, "name": "Succession", "first_air_date": "2018-06-03", "vote_average": 8.7, "vote_count": 200}]}"""
+                    else -> """{"results": []}"""
+                }
+            }
+        }
+        val first = src.discover("now", "GB")
+        assertEquals(listOf("Dune"), first.films.map { it.name })
+        assertEquals(listOf("Succession"), first.shows.map { it.name })
+        val movieDiscover = requests.first { it.path == "/3/discover/movie" }
+        assertEquals("GB", movieDiscover.getQueryParameter("watch_region"))
+        assertEquals("39|591", movieDiscover.getQueryParameter("with_watch_providers"))
+
+        requests.clear()
+        src.discover("now", "GB", sort = tv.tellypad.core.CatalogSort.NEW)
+        // Watch providers are cached per country, so only /discover endpoints are called again.
+        assertEquals(setOf("/3/discover/movie", "/3/discover/tv"), requests.map { it.path }.toSet())
+    }
+
+    @Test
+    fun `marks partialFailure when one of movie or tv discovery fails`() = runTest {
+        val src = object : TmdbSource("short") {
+            override fun fetch(address: String, authorization: String?): String {
+                val uri = Uri.parse(address)
+                return when (uri.path) {
+                    "/3/watch/providers/movie", "/3/watch/providers/tv" ->
+                        """{"results": [{"provider_id": 591, "provider_name": "Now TV"}]}"""
+                    "/3/discover/movie" ->
+                        """{"results": [{"id": 10, "title": "Dune", "release_date": "2021-10-22"}]}"""
+                    "/3/discover/tv" -> throw IOException("tv endpoint down")
+                    else -> """{"results": []}"""
+                }
+            }
+        }
+        val result = src.discover("now", "GB")
+        assertEquals(listOf("Dune"), result.films.map { it.name })
+        assertTrue(result.shows.isEmpty())
+        assertTrue(result.partialFailure)
+    }
+
+    @Test
     fun `an unreadable answer fails without quoting it`() {
         answer = "<html>secret"
         val failure = assertThrows(IOException::class.java) { runTest { source("k").search("bears") } }

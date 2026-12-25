@@ -46,8 +46,9 @@ your media server address or token.
 - If you add a TMDB key, or your copy of Tellypad was built with one, and **Search films and
   shows** is on (it is unless you turn it off): what you search for, as you type or say it,
   with the key, sent to TMDB (themoviedb.org). It also gets requests for the pictures
-  and details of what it finds. TMDB sees your TV's internet address, and its own privacy policy
-  applies.
+  and details of what it finds, and — when you open **Browse catalog** on a streaming app —
+  for that service's films and shows in the chosen region. TMDB sees your TV's internet address,
+  and its own privacy policy applies.
 - If you add an **OMDb key** in Tellypad's settings: when you focus a film or show in Search and
   TMDB knows its IMDb ID, Tellypad asks OMDb (omdbapi.com) for that title's IMDb, Rotten Tomatoes,
   and Metacritic scores using its IMDb ID and your OMDb key (never your search text, and redirects

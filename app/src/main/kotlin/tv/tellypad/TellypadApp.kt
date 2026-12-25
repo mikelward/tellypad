@@ -98,6 +98,10 @@ open class TellypadApp : Application() {
     /** Live TV channels and currently-airing programs from this TV's guide; never leaves the TV. */
     open val liveChannels: StateFlow<List<tv.tellypad.core.LiveChannel>> get() = _liveChannels
 
+    fun refreshSharedCatalog() {
+        _catalog.value = sharedPrograms.load()
+    }
+
     fun refreshCatalog() {
         appScope.launch(io) {
             _catalog.value = sharedPrograms.load()

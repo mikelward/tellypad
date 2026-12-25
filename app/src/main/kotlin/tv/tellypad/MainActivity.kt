@@ -64,6 +64,10 @@ class MainActivity : ComponentActivity(), HomeActions {
                     val profiles by app.tellyport.profiles.collectAsStateWithLifecycle()
                     val buttonsConnected by ButtonService.connected.collectAsStateWithLifecycle()
                     val newVersion by app.newVersion.collectAsStateWithLifecycle()
+                    val sharedCatalog by app.catalog.collectAsStateWithLifecycle()
+                    val sharedCatalogPackages = androidx.compose.runtime.remember(sharedCatalog) {
+                        sharedCatalog.mapTo(HashSet()) { it.packageName }
+                    }
                     val setupPrompt = state?.let { saved ->
                         allowed?.let {
                             Setup.banner(
@@ -77,7 +81,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                         }
                     }
                     // The apps wait until it's known whether there's a banner, which would move them.
-                    HomeScreen(home.takeIf { state != null && allowed != null }, audio, currentTime(), this, homePresses, regions, activeRegion, setupPrompt, profiles, updateAvailable = newVersion != null)
+                    HomeScreen(home.takeIf { state != null && allowed != null }, audio, currentTime(), this, homePresses, regions, activeRegion, setupPrompt, profiles, updateAvailable = newVersion != null, sharedCatalogPackages = sharedCatalogPackages)
                 }
             }
         }
@@ -86,6 +90,7 @@ class MainActivity : ComponentActivity(), HomeActions {
     override fun onStart() {
         super.onStart()
         app.home.shown()
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { app.refreshSharedCatalog() }
         ButtonService.visitGoogle(false)
         lifecycleScope.launch { app.tellyport.prepare() }
         checkSetup()
@@ -169,6 +174,8 @@ class MainActivity : ComponentActivity(), HomeActions {
     override fun openAppInfo(app: TvApp) = opening(getString(R.string.app_info)) { this.app.opener.openAppInfo(app.packageName) }
 
     override fun openPlayStore(app: TvApp) = opening(getString(R.string.play_store)) { this.app.opener.openPlayStore(app.packageName) }
+
+    override fun openCatalog(app: TvApp) = startActivity(CatalogActivity.intent(this, app))
 
     /** Runs [open], and says so if nothing opened. */
     private fun opening(what: String, open: suspend () -> Boolean) {

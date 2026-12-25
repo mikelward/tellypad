@@ -109,6 +109,13 @@
             android:exported="false"
             android:screenOrientation="sensorLandscape" />
 
+        <activity
+            android:name=".CatalogActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape" />
+
         <!-- Optional TV digital assistant: makes the remote's mic button open Tellypad voice search. -->
         <service
             android:name=".apps.AssistantService"
