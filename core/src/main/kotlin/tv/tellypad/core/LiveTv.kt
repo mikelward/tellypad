@@ -11,8 +11,17 @@ data class ChannelRow(
     /** What the app that shares the channel says opens it. */
     val link: String? = null,
 ) {
+    /** From an app, rather than one the TV receives. */
+    val isFromApp: Boolean get() = type == null || type == LiveTv.TYPE_OTHER
+
+    /**
+     * Only the TV can set [browsable], and an app's channels start without it. So it says what's
+     * hidden only of the channels the TV receives.
+     */
+    val isHiddenByTv: Boolean get() = browsable == 0L && !isFromApp
+
     /** False for what the TV hides, rows of films that aren't channels, and channels with no name. */
-    val isShown: Boolean get() = browsable != 0L && type != LiveTv.TYPE_PREVIEW && !name.isNullOrBlank()
+    val isShown: Boolean get() = !isHiddenByTv && type != LiveTv.TYPE_PREVIEW && !name.isNullOrBlank()
 }
 
 /** Raw columns from Android TV's `TvContract.Programs` table for one EPG entry. */
@@ -53,9 +62,12 @@ object LiveTv {
     /** Matches `TvContract.Channels.TYPE_PREVIEW` (preview rows are not live TV channels). */
     const val TYPE_PREVIEW = "TYPE_PREVIEW"
 
+    /** `TvContract.Channels.TYPE_OTHER`: a channel an app shares, rather than one the TV receives. */
+    const val TYPE_OTHER = "TYPE_OTHER"
+
     /**
-     * Combines [channels] with currently-airing [programs] at [nowMillis], dropping hidden
-     * (`browsable = 0`), preview (`TYPE_PREVIEW`), and unnamed channels.
+     * Combines [channels] with currently-airing [programs] at [nowMillis], dropping those
+     * the TV hides, preview (`TYPE_PREVIEW`), and unnamed channels.
      */
     fun build(
         channels: List<ChannelRow>,
