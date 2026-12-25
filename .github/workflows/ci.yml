@@ -134,6 +134,7 @@ jobs:
           python3 scripts/setup_tv_test.py
           python3 scripts/play_release_notes_test.py
           python3 scripts/generate_play_assets_test.py
+          python3 scripts/materialize_google_services_test.py
 
       - name: Unit tests, screenshots and coverage
         # Re-records every screenshot and verifies coverage in one Gradle run so

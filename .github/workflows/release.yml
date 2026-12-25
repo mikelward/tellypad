@@ -48,6 +48,7 @@ jobs:
     env:
       HAS_RELEASE_KEYSTORE: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
       HAS_PLAY_SERVICE_ACCOUNT: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
+      HAS_GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES_JSON != '' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
@@ -66,11 +67,29 @@ jobs:
         with:
           cache-read-only: true
 
+      - name: Materialize Firebase config
+        id: firebase
+        if: env.HAS_GOOGLE_SERVICES == 'true'
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: python3 scripts/materialize_google_services.py "${RUNNER_TEMP}/google-services.json"
+
       - name: Build the APK to install
         # Signed with the committed debug key, so it installs over the last one.
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
-        run: ./gradlew assembleSideload
+          HAS_SIDELOAD_FIREBASE: ${{ steps.firebase.outputs.has_sideload }}
+        run: |
+          if [ "$HAS_SIDELOAD_FIREBASE" = "true" ]; then
+            install -m 600 "${RUNNER_TEMP}/google-services.json" app/google-services.json
+          else
+            rm -f app/google-services.json
+            if [ "$HAS_GOOGLE_SERVICES" = "true" ]; then
+              echo "::notice::Building sideload APK with Firebase sync dormant: tv.tellypad.debug is not registered in GOOGLE_SERVICES_JSON."
+            fi
+          fi
+          ./gradlew assembleSideload
+          rm -f app/google-services.json
 
       - name: Say release signing is missing
         if: env.HAS_RELEASE_KEYSTORE != 'true'
@@ -110,8 +129,18 @@ jobs:
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          HAS_RELEASE_FIREBASE: ${{ steps.firebase.outputs.has_release }}
         run: |
+          if [ "$HAS_RELEASE_FIREBASE" = "true" ]; then
+            install -m 600 "${RUNNER_TEMP}/google-services.json" app/google-services.json
+          elif [ "$HAS_GOOGLE_SERVICES" = "true" ]; then
+            echo "::error::GOOGLE_SERVICES_JSON is set but does not include package tv.tellypad."
+            exit 1
+          else
+            rm -f app/google-services.json
+          fi
           ./gradlew :app:bundleRelease
+          rm -f app/google-services.json
           aab=app/build/outputs/bundle/release/app-release.aab
           jarsigner -verify "$aab"
           echo "PLAY_AAB_PATH=$aab" >> "${GITHUB_ENV}"
@@ -209,6 +238,6 @@ jobs:
             sudo -n dmesg 2>/dev/null | grep -iE "out of memory|oom-kill" || echo "No out-of-memory kills."
           fi
 
-      - name: Remove release keystore
+      - name: Remove release keystore and Firebase config
         if: always()
-        run: rm -f "${RUNNER_TEMP}/release.keystore"
+        run: rm -f "${RUNNER_TEMP}/release.keystore" "${RUNNER_TEMP}/google-services.json" app/google-services.json
