@@ -124,6 +124,28 @@ class PhoneEntryServerTest {
     }
 
     @Test
+    fun `an https connection is closed at once instead of left waiting`() {
+        val server = PhoneEntryServer(InetAddress.getLoopbackAddress(), "Key", onSubmit = {})
+        server.start()
+        try {
+            Socket(InetAddress.getLoopbackAddress(), server.port).use { socket ->
+                socket.soTimeout = 3_000
+                socket.getOutputStream().write(byteArrayOf(0x16, 3, 1, 2, 0, 1))
+                val answer = try {
+                    socket.getInputStream().read()
+                } catch (e: java.net.SocketException) {
+                    // Closed with some of the hello unread.
+                    TellypadLog.failure(e, "test: the https connection was reset")
+                    -1
+                }
+                assertEquals(-1, answer)
+            }
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
     fun `headers that never end are refused`() {
         val server = loopbackServer()
         try {

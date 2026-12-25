@@ -139,6 +139,13 @@ class PhoneEntryServer(
         try {
             socket.soTimeout = readTimeoutMillis
             val input = BufferedInputStream(socket.getInputStream())
+            // A browser trying https first: closing at once lets it try http, or say so.
+            input.mark(1)
+            if (input.read() == TLS_HANDSHAKE) {
+                TellypadLog.event("phone: closed an https connection")
+                return
+            }
+            input.reset()
             val head = readHead(input)
             if (head == null) {
                 writeResponse(socket, 431, "Request Header Fields Too Large", "text/plain; charset=utf-8", "Too large")
@@ -285,6 +292,8 @@ p{color:#b6c0d2;margin:0;line-height:1.4}
         private const val MAX_BODY_BYTES = 16 * 1024
         private const val READ_TIMEOUT_MILLIS = 10_000
         private const val MAX_CLIENTS = 16
+        /** The first byte of every https connection. */
+        private const val TLS_HANDSHAKE = 0x16
         internal const val MAX_HEAD_BYTES = 16 * 1024
 
         fun newToken(): String {
