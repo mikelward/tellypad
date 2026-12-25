@@ -1,23 +1,28 @@
 package tv.tellypad
 
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.mikelward.androidlog.safe
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import tv.tellypad.apps.ButtonService
@@ -29,6 +34,10 @@ import tv.tellypad.core.AppSort
 import tv.tellypad.core.HomeLayout
 import tv.tellypad.core.HomeSection
 import tv.tellypad.core.Services
+import tv.tellypad.core.Setup
+import tv.tellypad.core.SetupAccess
+import tv.tellypad.core.SetupHint
+import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.TvSetting
 import tv.tellypad.data.SavedState
 import tv.tellypad.ui.AboutScreen
@@ -45,6 +54,7 @@ class SettingsActivity : ComponentActivity() {
     private var sharesWatching by mutableStateOf(false)
     private var remembersPlaying by mutableStateOf(false)
     private var showsBattery by mutableStateOf(false)
+    private var usesVoice by mutableStateOf(false)
 
     /** Null without Tellyport; otherwise whether Tellypad may ask it. */
     private var opensInRegion by mutableStateOf<Pair<Tellyport.Install, Boolean>?>(null)
@@ -52,12 +62,20 @@ class SettingsActivity : ComponentActivity() {
     private val askForTellyport = registerForActivityResult(RequestPermission()) { allowed ->
         val permission = opensInRegion?.first?.permission
         if (!allowed && permission != null && !shouldShowRequestPermissionRationale(permission)) openAppInfo()
-        refresh()
+        refresh(advanceSetup = allowed)
     }
 
     private val askForBluetooth = registerForActivityResult(RequestPermission()) { allowed ->
         if (!allowed && !shouldShowRequestPermissionRationale(android.Manifest.permission.BLUETOOTH_CONNECT)) openAppInfo()
-        refresh()
+        refresh(advanceSetup = allowed)
+    }
+
+    private val askForPermissions = registerForActivityResult(RequestMultiplePermissions()) { results ->
+        val granted = results.values.count { it }
+        TellypadLog.event("setup: %s of %s runtime permissions allowed", safe(granted), safe(results.size))
+        val denied = results.filterValues { !it }.keys
+        if (granted == 0 && denied.isNotEmpty() && denied.none { shouldShowRequestPermissionRationale(it) }) openAppInfo()
+        refresh(advanceSetup = granted > 0)
     }
 
     private enum class Page { MAIN, SETUP, SERVICES, CHANNELS, KEY, OMDB_KEY, YOUTUBE_KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, TRANSFER, SYNC, ABOUT, BUG_REPORT }
@@ -70,6 +88,9 @@ class SettingsActivity : ComponentActivity() {
 
     private var usesButtons by mutableStateOf(false)
     private var isDefaultAssistant by mutableStateOf(false)
+    private var pendingAccess: SetupAccess? = null
+    private var setupHint by mutableStateOf<SetupHint?>(null)
+    private var setupFocusVersion by mutableIntStateOf(0)
 
     /** Turns on the setting the user asked for, once they agree to what it needs. */
     private var onAgree: () -> Unit = {}
@@ -86,7 +107,7 @@ class SettingsActivity : ComponentActivity() {
     private val askForWatching = registerForActivityResult(RequestPermission()) { allowed ->
         // Refused for good, Android stops asking: its own page is then the only way.
         if (!allowed && !shouldShowRequestPermissionRationale(SharedWatching.PERMISSION)) openAppInfo()
-        refresh()
+        refresh(advanceSetup = allowed)
     }
 
     override fun onStart() {
@@ -124,12 +145,18 @@ class SettingsActivity : ComponentActivity() {
                 }
                 when (page) {
                     Page.MAIN -> SettingsScreen(stringResource(R.string.tellypad_settings), items(state, home, newVersion != null), left)
-                    Page.SETUP -> SettingsScreen(
-                        stringResource(R.string.setup_title),
-                        setupItems(state),
-                        left,
-                        about = stringResource(R.string.setup_about),
-                    )
+                    Page.SETUP -> {
+                        val rows = setupItems(state)
+                        val about = setupHint?.let { stringResource(hintString(it)) } ?: stringResource(R.string.setup_about)
+                        key(setupFocusVersion) {
+                            SettingsScreen(
+                                stringResource(R.string.setup_title),
+                                rows,
+                                left.coerceIn(0, rows.lastIndex.coerceAtLeast(0)),
+                                about = about,
+                            )
+                        }
+                    }
                     Page.SERVICES -> {
                         val rows = services(state, home)
                         SettingsScreen(stringResource(R.string.your_services), rows, leftServices.coerceIn(0, rows.lastIndex.coerceAtLeast(0)))
@@ -223,13 +250,13 @@ class SettingsActivity : ComponentActivity() {
                             lifecycleScope.launch {
                                 if (app.home.importSettingsNow(bundle)) {
                                     Toast.makeText(this@SettingsActivity, R.string.transfer_settings_imported, Toast.LENGTH_SHORT).show()
-                                    page = Page.MAIN
+                                    page = rootPage
                                 } else {
                                     Toast.makeText(this@SettingsActivity, R.string.transfer_settings_failed, Toast.LENGTH_LONG).show()
                                 }
                             }
                         },
-                        onDone = { page = Page.MAIN },
+                        onDone = { page = rootPage },
                     )
                     Page.SYNC -> {
                         val syncUser by app.sync.user.collectAsStateWithLifecycle()
@@ -252,15 +279,44 @@ class SettingsActivity : ComponentActivity() {
         refresh()
     }
 
-    private fun refresh() {
+    private fun refresh(advanceSetup: Boolean = false) {
         lifecycleScope.launch {
             withContext(Dispatchers.IO) {
                 sharesWatching = app.sharedWatching.isAllowed()
                 remembersPlaying = PlaybackListener.isAllowed(app)
                 showsBattery = tv.tellypad.apps.hasBluetoothPermission(app)
+                usesVoice = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                 usesButtons = ButtonService.isAllowed(app)
                 isDefaultAssistant = tv.tellypad.apps.AssistantService.isDefault(app)
                 opensInRegion = app.tellyport.installed()?.let { it to app.tellyport.isAllowed(it) }
+            }
+            var grantedAccess = false
+            val pending = pendingAccess
+            if (pending != null) {
+                pendingAccess = null
+                val nowAllowed = when (pending) {
+                    SetupAccess.ACCESSIBILITY -> usesButtons
+                    SetupAccess.NOTIFICATION -> remembersPlaying
+                }
+                val hint = Setup.accessStillOffHint(pending, nowAllowed, BuildConfig.FROM_GITHUB)
+                setupHint = hint
+                if (hint != null) {
+                    TellypadLog.warning("setup: %s still off after returning from TV settings", safe(pending.name))
+                    Toast.makeText(this@SettingsActivity, hintString(hint), Toast.LENGTH_LONG).show()
+                } else {
+                    grantedAccess = true
+                }
+            } else if (setupHint != null) {
+                val cleared = when (setupHint) {
+                    SetupHint.ACCESSIBILITY_STILL_OFF, SetupHint.ACCESSIBILITY_STILL_OFF_SIDELOAD -> usesButtons
+                    SetupHint.NOTIFICATION_STILL_OFF, SetupHint.NOTIFICATION_STILL_OFF_SIDELOAD -> remembersPlaying
+                    null -> false
+                }
+                if (cleared) setupHint = null
+            }
+            if ((advanceSetup || grantedAccess) && page == Page.SETUP) {
+                left = nextSetupRow(app.home.state.first())
+                setupFocusVersion++
             }
             app.tellyport.prepare()
         }
@@ -346,7 +402,10 @@ class SettingsActivity : ComponentActivity() {
             if (sharesWatching) openAppInfo() else askForWatching.launch(SharedWatching.PERMISSION)
         },
         SettingItem(stringResource(R.string.remember_playing), stringResource(R.string.remember_playing_about), onOff(remembersPlaying)) {
-            opening(getString(R.string.notification_access)) { app.opener.openNotificationAccess() }
+            if (!remembersPlaying) pendingAccess = SetupAccess.NOTIFICATION
+            opening(getString(R.string.notification_access)) {
+                app.opener.openNotificationAccess().also { if (!it && pendingAccess == SetupAccess.NOTIFICATION) pendingAccess = null }
+            }
         },
         SettingItem(stringResource(R.string.search_titles), stringResource(R.string.search_titles_about), onOff(state.canSearchTitles)) {
             if (state.usableKey == null) go(Page.KEY, 2) else app.home.setSearchesTitles(!state.searchesTitles)
@@ -525,32 +584,127 @@ class SettingsActivity : ComponentActivity() {
         return listOf(
             SettingItem(stringResource(R.string.buttons_agree), null, "") {
                 onAgree()
+                pendingAccess = SetupAccess.ACCESSIBILITY
                 page = returnPage
-                opening(getString(R.string.setting_accessibility)) { app.opener.open(TvSetting.ACCESSIBILITY) }
+                opening(getString(R.string.setting_accessibility)) {
+                    app.opener.open(TvSetting.ACCESSIBILITY).also { if (!it && pendingAccess == SetupAccess.ACCESSIBILITY) pendingAccess = null }
+                }
             },
             SettingItem(stringResource(R.string.buttons_decline), null, "") { page = returnPage },
         )
     }
 
     @Composable
-    private fun setupItems(state: SavedState): List<SettingItem> = listOf(
-        SettingItem(stringResource(R.string.home_button), stringResource(R.string.home_button_about), onOff(usesButtons && state.homeButton)) {
-            button(usesButtons && state.homeButton, 0, app.home::setHomeButton)
-        },
-        SettingItem(stringResource(R.string.mic_button), stringResource(R.string.mic_button_about), onOff(usesButtons && state.micButton)) {
-            button(usesButtons && state.micButton, 1, app.home::setMicButton)
-        },
-        SettingItem(stringResource(R.string.continue_watching), stringResource(R.string.shared_watching_about), onOff(sharesWatching)) {
-            if (sharesWatching) openAppInfo() else askForWatching.launch(SharedWatching.PERMISSION)
-        },
-        SettingItem(stringResource(R.string.remember_playing), stringResource(R.string.remember_playing_about), onOff(remembersPlaying)) {
-            opening(getString(R.string.notification_access)) { app.opener.openNotificationAccess() }
-        },
-        SettingItem(stringResource(R.string.headphone_battery), stringResource(R.string.headphone_battery_about), onOff(showsBattery)) {
-            if (showsBattery) openAppInfo() else askForBluetooth.launch(android.Manifest.permission.BLUETOOTH_CONNECT)
-        },
-        SettingItem(stringResource(R.string.done), null, "") { finish() },
+    private fun setupItems(state: SavedState): List<SettingItem> {
+        val syncUser by app.sync.user.collectAsStateWithLifecycle()
+        val missing = missingRuntimePermissions()
+        return buildList {
+            if (missing.isNotEmpty()) {
+                val aboutId = if (opensInRegion?.second == false) {
+                    R.string.allow_permissions_about_tellyport
+                } else {
+                    R.string.allow_permissions_about
+                }
+                add(
+                    SettingItem(stringResource(R.string.allow_permissions), stringResource(aboutId), stringResource(R.string.allow)) {
+                        askForPermissions.launch(missing.toTypedArray())
+                    },
+                )
+            }
+            val homeRow = size
+            add(
+                SettingItem(stringResource(R.string.home_button), stringResource(R.string.home_button_about), onOff(usesButtons && state.homeButton)) {
+                    button(usesButtons && state.homeButton, homeRow, app.home::setHomeButton)
+                },
+            )
+            val micRow = size
+            add(
+                SettingItem(stringResource(R.string.mic_button), stringResource(R.string.mic_button_about), onOff(usesButtons && state.micButton)) {
+                    button(usesButtons && state.micButton, micRow, app.home::setMicButton)
+                },
+            )
+            add(
+                SettingItem(stringResource(R.string.setting_assistant), stringResource(R.string.default_assistant_about), onOff(isDefaultAssistant)) {
+                    opening(getString(R.string.setting_assistant)) { app.opener.open(TvSetting.ASSISTANT) }
+                },
+            )
+            add(
+                SettingItem(stringResource(R.string.continue_watching), stringResource(R.string.shared_watching_about), onOff(sharesWatching)) {
+                    if (sharesWatching) openAppInfo() else askForWatching.launch(SharedWatching.PERMISSION)
+                },
+            )
+            add(
+                SettingItem(stringResource(R.string.remember_playing), stringResource(R.string.remember_playing_about), onOff(remembersPlaying)) {
+                    if (!remembersPlaying) pendingAccess = SetupAccess.NOTIFICATION
+                    opening(getString(R.string.notification_access)) {
+                        app.opener.openNotificationAccess().also { if (!it && pendingAccess == SetupAccess.NOTIFICATION) pendingAccess = null }
+                    }
+                },
+            )
+            add(
+                SettingItem(stringResource(R.string.headphone_battery), stringResource(R.string.headphone_battery_about), onOff(showsBattery)) {
+                    if (showsBattery) openAppInfo() else askForBluetooth.launch(android.Manifest.permission.BLUETOOTH_CONNECT)
+                },
+            )
+            opensInRegion?.let { (install, allowed) ->
+                add(
+                    SettingItem(stringResource(R.string.open_in_region), stringResource(R.string.open_in_region_about), onOff(allowed)) {
+                        if (allowed) openAppInfo() else askForTellyport.launch(install.permission)
+                    },
+                )
+            }
+            if (app.sync.available) {
+                val syncRow = size
+                add(
+                    SettingItem(
+                        stringResource(R.string.sync_settings),
+                        stringResource(R.string.sync_settings_about),
+                        syncUser?.email ?: stringResource(if (syncUser != null) R.string.sync_signed_in else R.string.sync_signed_out),
+                    ) { go(Page.SYNC, syncRow) },
+                )
+            }
+            val transferRow = size
+            add(
+                SettingItem(
+                    stringResource(R.string.transfer_settings),
+                    stringResource(R.string.transfer_settings_about),
+                    stringResource(R.string.open),
+                ) { go(Page.TRANSFER, transferRow) },
+            )
+            add(SettingItem(stringResource(R.string.done), null, "") { finish() })
+        }
+    }
+
+    private fun missingRuntimePermissions(): List<String> = Setup.missingRuntimePermissions(
+        sharesWatching = sharesWatching,
+        showsBattery = showsBattery,
+        usesVoice = usesVoice,
+        tellyportPermission = opensInRegion?.first?.permission,
+        tellyportAllowed = opensInRegion?.second == true,
     )
+
+    private fun nextSetupRow(state: SavedState): Int {
+        val completed = buildList {
+            if (missingRuntimePermissions().isNotEmpty()) add(false)
+            add(usesButtons && state.homeButton)
+            add(true) // Mic button (optional)
+            add(true) // Default assistant (optional)
+            add(sharesWatching)
+            add(remembersPlaying)
+            add(showsBattery)
+            opensInRegion?.let { (_, allowed) -> add(allowed) }
+            if (app.sync.available) add(true) // Sync settings (optional)
+            add(true) // Transfer settings (optional)
+        }
+        return Setup.nextFocusIndex(completed, fallback = completed.size)
+    }
+
+    private fun hintString(hint: SetupHint): Int = when (hint) {
+        SetupHint.ACCESSIBILITY_STILL_OFF -> R.string.accessibility_still_off
+        SetupHint.ACCESSIBILITY_STILL_OFF_SIDELOAD -> R.string.accessibility_still_off_sideload
+        SetupHint.NOTIFICATION_STILL_OFF -> R.string.notification_still_off
+        SetupHint.NOTIFICATION_STILL_OFF_SIDELOAD -> R.string.notification_still_off_sideload
+    }
 
     @Composable
     private fun services(state: SavedState, home: HomeState?): List<SettingItem> {

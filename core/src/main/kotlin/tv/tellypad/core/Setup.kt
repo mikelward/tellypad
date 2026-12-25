@@ -8,8 +8,23 @@ enum class SetupPrompt {
     FINISH_SETUP,
 }
 
-/** Pure-Kotlin rules for the Home setup banner. */
+/** Special TV settings page Tellypad sent the user to during setup. */
+enum class SetupAccess { ACCESSIBILITY, NOTIFICATION }
+
+/** Guidance shown when the user returns from TV Settings and access is still off. */
+enum class SetupHint {
+    ACCESSIBILITY_STILL_OFF,
+    ACCESSIBILITY_STILL_OFF_SIDELOAD,
+    NOTIFICATION_STILL_OFF,
+    NOTIFICATION_STILL_OFF_SIDELOAD,
+}
+
+/** Pure-Kotlin rules for the Home setup banner and Setup checklist. */
 object Setup {
+    const val PERMISSION_WATCHING = "android.permission.READ_TV_LISTINGS"
+    const val PERMISSION_BLUETOOTH = "android.permission.BLUETOOTH_CONNECT"
+    const val PERMISSION_VOICE = "android.permission.RECORD_AUDIO"
+
     /**
      * [buttonsLost] is that Android was given time to start the accessibility service and didn't.
      * With the service not allowed, that's the user's choice, so there's nothing to warn about.
@@ -26,4 +41,31 @@ object Setup {
         !setupBannerDismissed && (!(homeButton && buttonsAllowed) || !sharesWatching) -> SetupPrompt.FINISH_SETUP
         else -> null
     }
+
+    /** Runtime permissions still not granted, in the order Android should prompt for them. */
+    fun missingRuntimePermissions(
+        sharesWatching: Boolean,
+        showsBattery: Boolean,
+        usesVoice: Boolean,
+        tellyportPermission: String? = null,
+        tellyportAllowed: Boolean = false,
+    ): List<String> = buildList {
+        if (!sharesWatching) add(PERMISSION_WATCHING)
+        if (!showsBattery) add(PERMISSION_BLUETOOTH)
+        if (!usesVoice) add(PERMISSION_VOICE)
+        if (tellyportPermission != null && !tellyportAllowed) add(tellyportPermission)
+    }
+
+    /** Guidance when returning from TV Settings with access still off; GitHub builds also note possible sideload blocking. */
+    fun accessStillOffHint(pending: SetupAccess?, allowed: Boolean, fromGithub: Boolean): SetupHint? {
+        if (pending == null || allowed) return null
+        return when (pending) {
+            SetupAccess.ACCESSIBILITY -> if (fromGithub) SetupHint.ACCESSIBILITY_STILL_OFF_SIDELOAD else SetupHint.ACCESSIBILITY_STILL_OFF
+            SetupAccess.NOTIFICATION -> if (fromGithub) SetupHint.NOTIFICATION_STILL_OFF_SIDELOAD else SetupHint.NOTIFICATION_STILL_OFF
+        }
+    }
+
+    /** First unfinished setup step, or [fallback] (such as Done) once every step is complete. */
+    fun nextFocusIndex(completed: List<Boolean>, fallback: Int): Int =
+        completed.indexOfFirst { !it }.takeIf { it >= 0 } ?: fallback
 }

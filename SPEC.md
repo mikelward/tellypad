@@ -80,7 +80,11 @@ From top to bottom:
   quote an address or a key.
 - **Setup banner.** Until Home button and Continue watching are set up (or the banner is
   dismissed), Home shows a compact **Finish setting up** banner that opens a single-page setup
-  checklist. If the Home or mic button is on and allowed but Android doesn't start Tellypad's
+  checklist with one-click **Allow permissions** (requesting missing runtime permissions together),
+  Home/mic button and Default assistant controls, Continue watching, Headphone battery, Tellyport
+  access (when installed), and Sync/Transfer settings. Returning from Accessibility or Notification
+  access while it is still off explains what to turn on (and notes on GitHub builds that Android
+  may block sideloaded apps). If the Home or mic button is on and allowed but Android doesn't start Tellypad's
   accessibility service (for example after a sideloaded update), Home shows a **Fix** banner
   linking directly to Accessibility settings, the next time Home comes up. Turning the service off
   on purpose isn't warned about. Home shows its apps only once it knows whether there's a banner,
@@ -212,6 +216,10 @@ falls back to opening mapped apps without region labels or profile IDs.
 
 ## To find out on a real TV
 
+- **Setup checklist.** Whether Google TV walks through `RequestMultiplePermissions`
+  (`READ_TV_LISTINGS`, `BLUETOOTH_CONNECT`, `RECORD_AUDIO`, and Tellyport's permission) cleanly
+  in one sequence, and whether installs from Google Play clear Android 13+'s Restricted Settings
+  gate for Accessibility and Notification access without ADB.
 - **Home button.** Whether an accessibility service reliably brings up Tellypad instead of
   Google's home screen. The fallback is turning Google's off once over adb.
 - **Mic button.** Whether Google TV lets you choose Tellypad as the TV's optional **Default
