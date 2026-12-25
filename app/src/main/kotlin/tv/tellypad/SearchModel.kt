@@ -15,12 +15,14 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import tv.tellypad.apps.SearchTarget
 import tv.tellypad.core.Candidate
 import tv.tellypad.core.Search
@@ -107,6 +109,9 @@ class SearchModel(
     youtube: Flow<tv.tellypad.data.YouTubeSource?> = kotlinx.coroutines.flow.flowOf(null),
 ) {
     val query = MutableStateFlow("")
+
+    /** The last search that was spoken, which is finished as soon as it's heard. */
+    private val heard = MutableStateFlow<String?>(null)
 
     private data class Online(
         val query: String,
@@ -238,6 +243,7 @@ class SearchModel(
         }
         if (yt != null) {
             launch {
+                withTimeoutOrNull(YOUTUBE_PAUSE_MILLIS - TYPING_PAUSE_MILLIS) { heard.first { it == query } }
                 val (found, error) = searchYouTube(yt, query)
                 lock.withLock {
                     lastYouTube = found
@@ -388,6 +394,12 @@ class SearchModel(
         query.value = (query.value + text).trimStart()
     }
 
+    /** Searches for something spoken. */
+    fun hear(text: String) {
+        heard.value = text.trim()
+        query.value = text
+    }
+
     fun delete() {
         query.value = query.value.dropLast(1)
     }
@@ -395,5 +407,11 @@ class SearchModel(
     private companion object {
         /** Long enough that typing a word isn't a search for each letter. */
         const val TYPING_PAUSE_MILLIS = 350L
+
+        /**
+         * Longer than moving between letters with a remote usually takes: YouTube allows only about 100
+         * searches a day.
+         */
+        const val YOUTUBE_PAUSE_MILLIS = 2_000L
     }
 }

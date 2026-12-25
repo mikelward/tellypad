@@ -137,7 +137,8 @@ Emby) in Tellypad's settings, Search also queries your server and puts matching 
 own first, opening them in the Plex, Jellyfin or Emby app. If you add your own **YouTube key**
 (YouTube Data API v3, about 100 searches per day on the free 10,000-unit quota) in Tellypad's
 settings, Search also shows a **YouTube** row of matching videos that open directly in YouTube
-(through Tellyport when YouTube is mapped to a region). Once a search starts to answer, what
+(through Tellyport when YouTube is mapped to a region). YouTube is asked only after a longer pause in typing, or once a spoken search is
+heard, so that one search doesn't use up several of the day's. Once a search starts to answer, what
 comes in later never moves what's already showing.
 
 ## Switching region
