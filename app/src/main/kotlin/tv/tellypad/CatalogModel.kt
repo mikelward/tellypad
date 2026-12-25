@@ -44,6 +44,7 @@ class CatalogModel(
     watchable: Flow<Watchable>,
     sharedCatalog: StateFlow<List<SharedProgram>>,
     scope: CoroutineScope,
+    profiles: Flow<List<AppRegion>> = MutableStateFlow(emptyList()),
 ) {
     private val sort = MutableStateFlow(CatalogSort.POPULAR)
     private val chosenRegion = MutableStateFlow<AppRegion?>(null)
@@ -53,6 +54,7 @@ class CatalogModel(
         val source: TitleSource?,
         val watchable: Watchable,
         val shared: List<SharedProgram>,
+        val profiles: List<AppRegion>,
         val sort: CatalogSort,
         val chosenRegion: AppRegion?,
         val attempt: Int,
@@ -66,23 +68,29 @@ class CatalogModel(
         titles,
         watchable,
         sharedCatalog,
+        profiles,
         sort,
-        chosenRegion,
-    ) { source, watch, shared, currentSort, region ->
-        Request(source, watch, shared, currentSort, region, 0)
+    ) { source, watch, shared, allProfiles, currentSort ->
+        Request(source, watch, shared, allProfiles, currentSort, null, 0)
+    }.combine(chosenRegion) { req, region ->
+        req.copy(chosenRegion = region)
     }.combine(retries) { req, attempt ->
         req.copy(attempt = attempt)
     }.transformLatest { req ->
-        val regions = req.watchable.appRegions[packageName].orEmpty().filter { it.country.isNotBlank() }
+        val mapped = req.watchable.appRegions[packageName].orEmpty().filter { it.country.isNotBlank() }
+        val regions = ServiceCatalog.availableRegions(mapped, req.profiles, req.watchable.home)
+        val defaultPool = mapped.ifEmpty { regions }
         val selectedRegion = when {
-            req.chosenRegion != null && req.chosenRegion in regions -> req.chosenRegion
-            regions.isNotEmpty() -> regions.firstOrNull {
-                req.watchable.activeProfileId != null && it.profileId == req.watchable.activeProfileId
-            } ?: regions.firstOrNull {
-                req.watchable.activeCountry != null && it.country == req.watchable.activeCountry
-            } ?: regions.first()
+            req.chosenRegion != null -> regions.firstOrNull {
+                val id = req.chosenRegion.profileId
+                if (id != null) it.profileId == id else it == req.chosenRegion
+            }
             else -> null
-        }
+        } ?: defaultPool.firstOrNull {
+            req.watchable.activeProfileId != null && it.profileId == req.watchable.activeProfileId
+        } ?: defaultPool.firstOrNull {
+            req.watchable.activeCountry != null && it.country == req.watchable.activeCountry
+        } ?: defaultPool.firstOrNull()
         val country = selectedRegion?.country ?: req.watchable.home
         val regionName = selectedRegion?.name?.ifBlank { null }
         val profileId = selectedRegion?.profileId

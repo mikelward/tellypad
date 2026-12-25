@@ -290,6 +290,18 @@ class TellyportTest {
     }
 
     @Test
+    fun `an explicit profileId opens even an unmapped app through Tellyport`() = runTest {
+        installTellyport()
+        mapped = listOf("hulu")
+        assertNull(tellyport.intentFor("com.netflix.ninja"))
+        val intent = tellyport.intentFor("com.netflix.ninja", linkUri = "https://www.netflix.com/title/1", profileId = "jp")
+        assertEquals("tv.tellyport", intent?.`package`)
+        assertEquals("com.netflix.ninja", intent?.getStringExtra(Intent.EXTRA_PACKAGE_NAME))
+        assertEquals("jp", intent?.getStringExtra(Tellyport.EXTRA_PROFILE_ID))
+        assertEquals("https://www.netflix.com/title/1", intent?.getStringExtra(Tellyport.EXTRA_LINK_URI))
+    }
+
+    @Test
     fun `reads configured profiles and assigns or clears an app's profile`() = runTest {
         val london = Tellyport.Region("GB", "London", "ldn")
         val ny = Tellyport.Region("US", "New York", "ny")

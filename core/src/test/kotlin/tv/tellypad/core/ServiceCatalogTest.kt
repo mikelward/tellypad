@@ -215,4 +215,26 @@ class ServiceCatalogTest {
         val newest = ServiceCatalog.build("com.plexapp.android", "Plex", "US", sharedPrograms = shared, sort = CatalogSort.NEW)
         assertEquals(listOf("Dec Release", "Jan Release", "Older Film", "Undated Film"), newest.films.map { it.title.name })
     }
+
+    @Test
+    fun `availableRegions lists mapped regions first, appends other Tellyport profiles without duplicates, and includes home when unmapped`() {
+        val uk = AppRegion("GB", "London", "ldn")
+        val us = AppRegion("US", "New York", "ny")
+        val jp = AppRegion("JP", "Tokyo", "jp")
+
+        // App mapped to UK; Tellyport also has US and JP -> UK first, then US, JP.
+        assertEquals(
+            listOf(uk, us, jp),
+            ServiceCatalog.availableRegions(mapped = listOf(uk), allProfiles = listOf(us, uk, jp), homeCountry = "GB"),
+        )
+
+        // Unmapped app in GB when Tellyport has US and JP -> home GB first, then US, JP.
+        assertEquals(
+            listOf(AppRegion("GB", "GB", null), us, jp),
+            ServiceCatalog.availableRegions(mapped = emptyList(), allProfiles = listOf(us, jp), homeCountry = "GB"),
+        )
+
+        // No Tellyport profiles at all -> empty list.
+        assertEquals(emptyList<AppRegion>(), ServiceCatalog.availableRegions(emptyList(), emptyList(), "GB"))
+    }
 }

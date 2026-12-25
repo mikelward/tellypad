@@ -16,6 +16,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import tv.tellypad.core.AppRegion
@@ -52,6 +53,9 @@ class CatalogActivity : ComponentActivity(), CatalogActions {
                 watchable = app.watchable,
                 sharedCatalog = app.catalog,
                 scope = it,
+                profiles = app.tellyport.profiles.map { list ->
+                    list.map { region -> AppRegion(region.country, region.name, region.profileId) }
+                },
             )
         }
     }

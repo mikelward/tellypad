@@ -330,4 +330,42 @@ class CatalogScreenTest {
         assertEquals(listOf("Dune"), state.sections.films.map { it.title.name })
         assertEquals(TitleProblem.UNREACHABLE, state.problem)
     }
+
+    @Test
+    fun `CatalogModel lets an unmapped app browse any configured Tellyport profile country`() = runTest {
+        val seenCountries = mutableListOf<String>()
+        val source = object : TitleSource {
+            override suspend fun search(query: String) = emptyList<Title>()
+            override suspend fun details(id: String) = TitleDetails()
+            override suspend fun discover(
+                serviceId: String,
+                country: String,
+                plans: Set<String>,
+                sort: CatalogSort,
+            ): DiscoveredCatalog {
+                seenCountries += country
+                return DiscoveredCatalog(films = listOf(Title("movie/1", "Film in $country", year = "2024")))
+            }
+        }
+        val jp = AppRegion("JP", "Tokyo", "jp")
+        val us = AppRegion("US", "New York", "ny")
+        val model = CatalogModel(
+            packageName = "com.netflix.ninja",
+            appLabel = "Netflix",
+            titles = MutableStateFlow(source),
+            watchable = MutableStateFlow(Watchable(home = "GB")),
+            sharedCatalog = MutableStateFlow(emptyList()),
+            scope = backgroundScope,
+            profiles = MutableStateFlow(listOf(us, jp)),
+        )
+        val initial = model.state.first { !it.loading }
+        assertEquals("GB", initial.selectedRegion?.country)
+        assertEquals(listOf("GB", "US", "JP"), initial.regions.map { it.country })
+
+        model.selectRegion(jp)
+        val inJapan = model.state.first { !it.loading && it.selectedRegion?.profileId == "jp" }
+        assertEquals("Film in JP", inJapan.sections.films.single().title.name)
+        assertEquals("jp", inJapan.sections.films.single().option.profileId)
+        assertTrue("JP" in seenCountries)
+    }
 }
