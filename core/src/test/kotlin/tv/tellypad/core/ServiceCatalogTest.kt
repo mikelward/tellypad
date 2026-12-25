@@ -278,4 +278,64 @@ class ServiceCatalogTest {
         // No Tellyport profiles at all -> empty list.
         assertEquals(emptyList<AppRegion>(), ServiceCatalog.availableRegions(emptyList(), emptyList(), "GB"))
     }
+
+    @Test
+    fun `groups shared programs with rowName into namedRows, keeps directLink enrichment on TMDB rows, and omits namedRows when genre-filtered`() {
+        val shared = listOf(
+            SharedProgram("bbc.iplayer.android", "Slow Horses", link = "iplayer://sh", year = "2022", isMovie = false, rowName = "Trending on iPlayer"),
+            SharedProgram("bbc.iplayer.android", "Doctor Who", link = "iplayer://dw", year = "2024", releaseDate = "2024-05-11", isMovie = false, rowName = "Trending on iPlayer"),
+            SharedProgram("bbc.iplayer.android", "Happy Valley", link = "iplayer://hv", year = "2014", isMovie = false, rowName = "Drama"),
+            SharedProgram("bbc.iplayer.android", "Unnamed Film", link = "iplayer://uf", year = "2023", isMovie = true, rowName = null),
+        )
+        val tmdbShows = listOf(Title("tv/10", "Slow Horses", year = "2022", score = 8.4))
+        val sections = ServiceCatalog.build(
+            packageName = "bbc.iplayer.android",
+            serviceName = "BBC iPlayer",
+            country = "GB",
+            regionName = "London",
+            profileId = "ldn",
+            tmdbShows = tmdbShows,
+            sharedPrograms = shared,
+        )
+
+        assertEquals(listOf("Trending on iPlayer", "Drama"), sections.namedRows.map { it.name })
+        assertEquals(listOf("Slow Horses", "Doctor Who"), sections.namedRows[0].entries.map { it.title.name })
+        assertEquals("iplayer://sh", sections.namedRows[0].entries[0].option.directLink)
+        assertEquals(listOf("Happy Valley"), sections.namedRows[1].entries.map { it.title.name })
+        // Named-row items enrich matching TMDB shows with directLink, while only unnamed items append to Films/Shows.
+        assertEquals(listOf("Slow Horses"), sections.shows.map { it.title.name })
+        assertEquals("iplayer://sh", sections.shows.single().option.directLink)
+        assertEquals(listOf("Unnamed Film"), sections.films.map { it.title.name })
+        // Named-row stableKeys stay distinct from TMDB/generic row keys.
+        assertFalse(sections.namedRows[0].entries[0].stableKey == sections.shows.single().stableKey)
+
+        // CatalogSort.NEW sorts entries within each named row newest-first.
+        val newest = ServiceCatalog.build(
+            packageName = "bbc.iplayer.android",
+            serviceName = "BBC iPlayer",
+            country = "GB",
+            sharedPrograms = shared,
+            sort = CatalogSort.NEW,
+        )
+        assertEquals(listOf("Doctor Who", "Slow Horses"), newest.namedRows[0].entries.map { it.title.name })
+
+        // Genre filter hides unfiltered namedRows while still enriching matching TMDB titles.
+        val filtered = ServiceCatalog.build(
+            packageName = "bbc.iplayer.android",
+            serviceName = "BBC iPlayer",
+            country = "GB",
+            tmdbShows = tmdbShows,
+            sharedPrograms = shared,
+            genre = CatalogGenre.DRAMA,
+        )
+        assertTrue(filtered.namedRows.isEmpty())
+        assertEquals("iplayer://sh", filtered.shows.single().option.directLink)
+
+        // holdStill preserves namedRows order and keys when TMDB rows arrive later.
+        val localOnly = ServiceCatalog.build("bbc.iplayer.android", "BBC iPlayer", "GB", sharedPrograms = shared)
+        val held = ServiceCatalog.holdStill(localOnly, sections)
+        assertEquals(localOnly.namedRows.map { it.name }, held.namedRows.map { it.name })
+        assertEquals(localOnly.namedRows[0].entries.map { it.stableKey }, held.namedRows[0].entries.map { it.stableKey })
+        assertEquals(listOf("Slow Horses"), held.shows.map { it.title.name })
+    }
 }

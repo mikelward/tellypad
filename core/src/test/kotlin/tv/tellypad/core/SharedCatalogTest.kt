@@ -288,4 +288,37 @@ class SharedCatalogTest {
         assertEquals("gb-1", iplayerOpt.profileId)
         assertEquals("GB", iplayerOpt.country)
     }
+
+    @Test
+    fun `reads trimmed preview rowName and keeps the first non-blank rowName when deduplicating`() {
+        val first = SharedCatalog.read(
+            PreviewRow(
+                packageName = "bbc.iplayer.android",
+                title = "Blue Planet",
+                browsable = 1L,
+                poster = null,
+                thumbnail = null,
+                link = "iplayer://bp",
+                type = SharedCatalog.TYPE_TV_SERIES,
+                rowName = "  Trending on iPlayer  ",
+            ),
+        )!!
+        val second = SharedCatalog.read(
+            PreviewRow(
+                packageName = "bbc.iplayer.android",
+                title = "Blue Planet",
+                browsable = 1L,
+                poster = null,
+                thumbnail = null,
+                link = "iplayer://bp-2",
+                type = SharedCatalog.TYPE_TV_SERIES,
+                rowName = "Box Sets",
+            ),
+        )!!
+        assertEquals("Trending on iPlayer", first.rowName)
+        val deduped = SharedCatalog.deduplicate(listOf(first.copy(rowName = null), second))
+        assertEquals("Box Sets", deduped.single().rowName)
+        val keepsFirst = SharedCatalog.deduplicate(listOf(first, second))
+        assertEquals("Trending on iPlayer", keepsFirst.single().rowName)
+    }
 }

@@ -65,7 +65,8 @@ From top to bottom:
 - **The dock** starts with [Live TV](#live-tv) and the streaming apps you have, and holds up to
   seven. Hold OK on an app to add, move or remove it, open its **App info** or **Play Store** page,
   or **Browse catalog** on streaming services to see Popular, New, or Top rated films and shows
-  for that app (from TMDB and on-device `PreviewPrograms` rows), with a genre filter and a region
+  for that app (from TMDB and on-device `PreviewPrograms` rows, keeping the app's own named
+  Android TV preview rows for its local or mapped region), with a genre filter and a region
   picker listing every configured Tellyport profile so you can browse another country's catalog and
   launch it through Tellyport in that country.
 - **Apps' order** counts opens from Tellypad, with older ones counting less. It changes only

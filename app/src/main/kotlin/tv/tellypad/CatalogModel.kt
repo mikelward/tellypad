@@ -110,13 +110,18 @@ class CatalogModel(
         val profileId = selectedRegion?.profileId
         val service = Services.forPackage(packageName)?.takeIf { it.providerNames.isNotEmpty() }
         val effectiveGenre = if (service != null) req.genre else null
+        val useShared = selectedRegion == null ||
+            selectedRegion in mapped ||
+            (mapped.isEmpty() && selectedRegion.country == req.watchable.home)
+        val regionalShared = if (useShared) req.shared else emptyList()
+        val seedShared = effectiveGenre == null && req.sort != CatalogSort.TOP_RATED
         val localSections = ServiceCatalog.build(
             packageName = packageName,
             serviceName = appLabel,
             country = country,
             regionName = regionName,
             profileId = profileId,
-            sharedPrograms = if (effectiveGenre == null) req.shared else emptyList(),
+            sharedPrograms = if (seedShared) regionalShared else emptyList(),
             sort = req.sort,
             genre = effectiveGenre,
         )
@@ -164,7 +169,7 @@ class CatalogModel(
                 profileId = profileId,
                 tmdbFilms = discovered.films,
                 tmdbShows = discovered.shows,
-                sharedPrograms = req.shared,
+                sharedPrograms = regionalShared,
                 sort = req.sort,
                 genre = effectiveGenre,
             )

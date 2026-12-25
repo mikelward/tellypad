@@ -210,10 +210,61 @@ class SharedProgramsAppTest {
         assertNull(shadowOf(context).nextStartedActivity)
     }
 
+    @Test
+    fun `SharedPrograms joins preview channel display names from TvContract Channels`() {
+        val channels = MatrixCursor(
+            arrayOf(
+                android.provider.BaseColumns._ID,
+                TvContract.Channels.COLUMN_PACKAGE_NAME,
+                TvContract.Channels.COLUMN_TYPE,
+                TvContract.Channels.COLUMN_DISPLAY_NAME,
+            ),
+        ).apply {
+            addRow(arrayOf<Any?>(10L, "bbc.iplayer.android", TvContract.Channels.TYPE_PREVIEW, "Trending on iPlayer"))
+            addRow(arrayOf<Any?>(11L, "bbc.iplayer.android", TvContract.Channels.TYPE_PREVIEW, "Drama"))
+            // Non-preview channel and another app's channel must not match.
+            addRow(arrayOf<Any?>(12L, "bbc.iplayer.android", TvContract.Channels.TYPE_DVB_T, "BBC One"))
+            addRow(arrayOf<Any?>(13L, "com.other.app", TvContract.Channels.TYPE_PREVIEW, "Other Row"))
+        }
+        val programs = MatrixCursor(
+            arrayOf(
+                PreviewPrograms.COLUMN_PACKAGE_NAME,
+                PreviewPrograms.COLUMN_CHANNEL_ID,
+                PreviewPrograms.COLUMN_TITLE,
+                PreviewPrograms.COLUMN_BROWSABLE,
+                PreviewPrograms.COLUMN_INTENT_URI,
+                PreviewPrograms.COLUMN_TYPE,
+            ),
+        ).apply {
+            addRow(arrayOf<Any?>("bbc.iplayer.android", 10L, "Blue Planet", 1L, "iplayer://bp", PreviewPrograms.TYPE_TV_SERIES.toLong()))
+            addRow(arrayOf<Any?>("bbc.iplayer.android", 11L, "Happy Valley", 1L, "iplayer://hv", PreviewPrograms.TYPE_TV_SERIES.toLong()))
+            addRow(arrayOf<Any?>("bbc.iplayer.android", 12L, "News", 1L, "iplayer://news", PreviewPrograms.TYPE_TV_SERIES.toLong()))
+            addRow(arrayOf<Any?>("bbc.iplayer.android", 13L, "Cross Pkg", 1L, "iplayer://x", PreviewPrograms.TYPE_TV_SERIES.toLong()))
+        }
+        val info = ProviderInfo().apply { authority = TvContract.AUTHORITY }
+        val provider = Robolectric.buildContentProvider(FakePreviewProvider::class.java).create(info).get()
+        provider.channelsCursor = channels
+        provider.cursor = programs
+        shadowOf(context).grantPermissions(SharedWatching.PERMISSION)
+
+        val items = SharedPrograms(context).load()
+        assertEquals(
+            listOf(
+                "Blue Planet" to "Trending on iPlayer",
+                "Happy Valley" to "Drama",
+                "News" to null,
+                "Cross Pkg" to null,
+            ),
+            items.map { it.title to it.rowName },
+        )
+    }
+
     class FakePreviewProvider : ContentProvider() {
         var cursor: Cursor? = null
+        var channelsCursor: Cursor? = null
         override fun onCreate(): Boolean = true
-        override fun query(uri: Uri, p: Array<out String>?, s: String?, sa: Array<out String>?, so: String?): Cursor? = cursor
+        override fun query(uri: Uri, p: Array<out String>?, s: String?, sa: Array<out String>?, so: String?): Cursor? =
+            if (uri == TvContract.Channels.CONTENT_URI) channelsCursor else cursor
         override fun getType(uri: Uri): String? = null
         override fun insert(uri: Uri, values: ContentValues?): Uri? = null
         override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0

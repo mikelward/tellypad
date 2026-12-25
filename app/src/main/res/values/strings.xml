@@ -233,6 +233,7 @@
     <string name="genre_sci_fi_fantasy">Sci-Fi &amp; Fantasy</string>
     <string name="genre_thriller">Thriller</string>
     <string name="catalog_region">Region</string>
+    <string name="catalog_from_app">From %1$s on this TV</string>
     <string name="catalog_loading">Loading catalog…</string>
     <string name="catalog_needs_key">Turn on Search films and shows with a TMDB key in Tellypad settings to browse this catalog.</string>
     <string name="catalog_empty">Nothing listed for this service in this region.</string>

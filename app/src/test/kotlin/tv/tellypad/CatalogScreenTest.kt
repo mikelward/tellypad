@@ -488,4 +488,160 @@ class CatalogScreenTest {
         assertFalse(plexState.supportsTmdbFilters)
         assertEquals(null, plexState.genre)
     }
+
+    @Test
+    fun `renders named on-TV rows with app attribution and navigates across them with D-pad`() {
+        val actions = RecordingActions()
+        val art = stubArt()
+        val option = WatchOption("BBC iPlayer", "bbc.iplayer.android", "GB", included = true, regionName = "London", profileId = "ldn", directLink = "iplayer://1")
+        val state = CatalogUiState(
+            appLabel = "BBC iPlayer",
+            packageName = "bbc.iplayer.android",
+            regions = listOf(AppRegion("GB", "London", "ldn")),
+            selectedRegion = AppRegion("GB", "London", "ldn"),
+            supportsTmdbFilters = false,
+            sections = CatalogSections(
+                namedRows = listOf(
+                    tv.tellypad.core.CatalogNamedRow(
+                        name = "Trending on iPlayer",
+                        entries = listOf(
+                            CatalogEntry(Title("shared/tv/bbc.iplayer.android/blue-planet", "Blue Planet", year = "2017", art = "200"), option, stableKey = "row/trending/bp"),
+                            CatalogEntry(Title("shared/tv/bbc.iplayer.android/doctor-who", "Doctor Who", year = "2024", art = "240"), option, stableKey = "row/trending/dw"),
+                        ),
+                    ),
+                    tv.tellypad.core.CatalogNamedRow(
+                        name = "Drama",
+                        entries = listOf(
+                            CatalogEntry(Title("shared/tv/bbc.iplayer.android/happy-valley", "Happy Valley", year = "2014", art = "25"), option, stableKey = "row/drama/hv"),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        compose.capture("catalog-named-rows") {
+            CompositionLocalProvider(LocalArt provides art) { CatalogScreen(state, actions) }
+        }
+
+        compose.onNodeWithText("BBC iPlayer · London").assertIsDisplayed()
+        compose.onNodeWithText("Trending on iPlayer").assertIsDisplayed()
+        compose.onNodeWithText("From BBC iPlayer on this TV").assertIsDisplayed()
+        compose.onNodeWithText("Drama").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Blue Planet", substring = true).assertIsFocused()
+
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithContentDescription("Happy Valley", substring = true).assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("Happy Valley"), actions.watched.map { it.title.name })
+    }
+
+    @Test
+    fun `CatalogModel shows named on-TV rows for local region and hides them when browsing another Tellyport country`() = runTest {
+        val source = object : TitleSource {
+            override suspend fun search(query: String) = emptyList<Title>()
+            override suspend fun details(id: String) = TitleDetails()
+            override suspend fun discover(
+                serviceId: String,
+                country: String,
+                plans: Set<String>,
+                sort: CatalogSort,
+                genre: CatalogGenre?,
+            ) = DiscoveredCatalog(films = listOf(Title("movie/1", "Film in $country", year = "2024")))
+        }
+        val us = AppRegion("US", "New York", "ny")
+        val shared = listOf(
+            SharedProgram("com.netflix.ninja", "Local Hit", link = "nflx://local", year = "2024", isMovie = false, rowName = "Top 10 in UK"),
+        )
+        val model = CatalogModel(
+            packageName = "com.netflix.ninja",
+            appLabel = "Netflix",
+            titles = MutableStateFlow(source),
+            watchable = MutableStateFlow(Watchable(home = "GB")),
+            sharedCatalog = MutableStateFlow(shared),
+            scope = backgroundScope,
+            profiles = MutableStateFlow(listOf(us)),
+        )
+
+        val local = model.state.first { !it.loading && it.fromTmdb }
+        assertEquals(listOf("Top 10 in UK"), local.sections.namedRows.map { it.name })
+
+        model.selectRegion(us)
+        val foreign = model.state.first { !it.loading && it.selectedRegion?.profileId == "ny" }
+        assertTrue(foreign.sections.namedRows.isEmpty())
+        assertEquals(listOf("Film in US"), foreign.sections.films.map { it.title.name })
+    }
+
+    @Test
+    fun `CatalogModel Top rated keeps TMDB rating order instead of locking unrated shared rows ahead of it`() = runTest {
+        val source = object : TitleSource {
+            override suspend fun search(query: String) = emptyList<Title>()
+            override suspend fun details(id: String) = TitleDetails()
+            override suspend fun discover(
+                serviceId: String,
+                country: String,
+                plans: Set<String>,
+                sort: CatalogSort,
+                genre: CatalogGenre?,
+            ) = DiscoveredCatalog(
+                films = listOf(
+                    Title("movie/1", "Highest Rated", year = "2020", score = 9.1),
+                    Title("movie/2", "Dune", year = "2021", score = 8.2),
+                ),
+            )
+        }
+        val shared = listOf(
+            SharedProgram("com.wbd.stream", "Unrated Local", link = "max://unrated", year = "2024", isMovie = true),
+            SharedProgram("com.wbd.stream", "Dune", link = "max://dune", year = "2021", isMovie = true),
+        )
+        val model = CatalogModel(
+            packageName = "com.wbd.stream",
+            appLabel = "HBO Max",
+            titles = MutableStateFlow(source),
+            watchable = MutableStateFlow(Watchable(home = "US")),
+            sharedCatalog = MutableStateFlow(shared),
+            scope = backgroundScope,
+        )
+        model.setSort(CatalogSort.TOP_RATED)
+        val topRated = model.state.first { !it.loading && it.sort == CatalogSort.TOP_RATED && it.fromTmdb }
+        assertEquals(listOf("Highest Rated", "Dune"), topRated.sections.films.map { it.title.name })
+        assertEquals("max://dune", topRated.sections.films[1].option.directLink)
+    }
+
+    @Test
+    fun `keeps Films stationary above late-arriving named on-TV rows`() {
+        val actions = RecordingActions()
+        val art = stubArt()
+        val base = sampleState().copy(
+            sections = CatalogSections(films = sampleState().sections.films.take(1)),
+        )
+        val option = base.sections.films.single().option
+        val state = androidx.compose.runtime.mutableStateOf(base)
+        compose.setContent {
+            tv.tellypad.ui.TellypadTheme {
+                CompositionLocalProvider(LocalArt provides art) { CatalogScreen(state.value, actions) }
+            }
+        }
+        compose.onNodeWithContentDescription("Dune: Part Two", substring = true).assertIsFocused()
+
+        // Named rows arrive later: Films stays on top and focused, named row appends below.
+        state.value = base.copy(
+            sections = base.sections.copy(
+                namedRows = listOf(
+                    tv.tellypad.core.CatalogNamedRow(
+                        name = "Trending",
+                        entries = listOf(
+                            CatalogEntry(
+                                Title("shared/tv/com.wbd.stream/slow-horses", "Slow Horses", year = "2022", art = "155"),
+                                option,
+                                stableKey = "row/Trending/slow-horses",
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Dune: Part Two", substring = true).assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithContentDescription("Slow Horses", substring = true).assertIsFocused()
+    }
 }
