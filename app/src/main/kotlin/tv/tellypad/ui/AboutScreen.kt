@@ -16,7 +16,7 @@ import tv.tellypad.apps.UpdateState
 /** Rows of [AboutScreen] that something else selects. */
 object AboutScreenRows {
     const val UPDATES = 1
-    const val BUG_REPORT = 4
+    const val BUG_REPORT = 5
 }
 
 /**
@@ -31,6 +31,7 @@ fun AboutScreen(
     isDebug: Boolean = BuildConfig.FROM_GITHUB,
     onUpdateAction: () -> Unit = {},
     onOpenPlayStore: () -> Unit = {},
+    onGetTellyport: () -> Unit = {},
     checksForUpdates: Boolean = true,
     onChecksForUpdates: () -> Unit = {},
     onBugReport: () -> Unit = {},
@@ -66,6 +67,12 @@ fun AboutScreen(
                 onChecksForUpdates,
             ),
             SettingItem(stringResource(R.string.google_play), null, stringResource(R.string.open), onOpenPlayStore),
+            SettingItem(
+                stringResource(R.string.get_tellyport),
+                stringResource(R.string.get_tellyport_about),
+                stringResource(R.string.open),
+                onGetTellyport,
+            ),
             SettingItem(stringResource(R.string.bug_report), null, "", onBugReport),
         ),
         start,

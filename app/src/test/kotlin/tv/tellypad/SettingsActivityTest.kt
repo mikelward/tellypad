@@ -107,6 +107,8 @@ class SettingsActivityTest {
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 16)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 4)
+        compose.onNodeWithText("Get Tellyport").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Done").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_BACK)
