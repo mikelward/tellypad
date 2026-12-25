@@ -344,6 +344,13 @@ fun SearchScreen(
                     }
                 }
                 if (results.youtubeVideos.isNotEmpty() || results.youtubeProblem != null) {
+                    var showMoreYouTube by remember(results.query) { mutableStateOf(false) }
+                    val firstMoreYouTube = remember { FocusRequester() }
+                    LaunchedEffect(showMoreYouTube) {
+                        if (showMoreYouTube && results.moreYouTubeVideos.isNotEmpty()) {
+                            firstMoreYouTube.requestFocus()
+                        }
+                    }
                     SectionHeading(stringResource(R.string.youtube_videos))
                     results.youtubeProblem?.let { problem ->
                         val message = when (problem) {
@@ -359,11 +366,19 @@ fun SearchScreen(
                         )
                     }
                     if (results.youtubeVideos.isNotEmpty()) {
+                        val firstMoreId = results.moreYouTubeVideos.firstOrNull()?.id
+                        val shownYouTube = if (showMoreYouTube) results.youtubeVideos + results.moreYouTubeVideos else results.youtubeVideos
                         ResultRow {
-                            results.youtubeVideos.forEach { video ->
+                            shownYouTube.forEach { video ->
                                 key(video.id) {
-                                    YouTubeVideoCard(video, Modifier.ifBest(video)) { actions.open(video) }
+                                    val videoModifier = Modifier.ifBest(video).let {
+                                        if (showMoreYouTube && video.id == firstMoreId) it.focusRequester(firstMoreYouTube) else it
+                                    }
+                                    YouTubeVideoCard(video, videoModifier) { actions.open(video) }
                                 }
+                            }
+                            if (!showMoreYouTube && results.moreYouTubeVideos.isNotEmpty()) {
+                                Pill(stringResource(R.string.more)) { showMoreYouTube = true }
                             }
                         }
                     }

@@ -11,12 +11,31 @@ data class YouTubeVideo(
     val thumbnail: String?,
     /** Publish date (`YYYY-MM-DD`) parsed from YouTube's `snippet.publishedAt`, when known. */
     val publishedAt: String? = null,
+    /** Public view count from `videos.list?part=statistics`, when known. */
+    val viewCount: Long? = null,
+    /** Public like count from `videos.list?part=statistics`, when known (creators can hide likes). */
+    val likeCount: Long? = null,
 ) {
     val watchUrl: String get() = "https://www.youtube.com/watch?v=$id"
 }
 
-/** Parses YouTube Data API v3 search and error responses. */
+/** Public view and like counts for a YouTube video. */
+data class YouTubeStatistics(
+    val viewCount: Long? = null,
+    val likeCount: Long? = null,
+)
+
+/** Ranked YouTube results split into primary videos and low-view videos folded behind More. */
+data class RankedYouTubeVideos(
+    val visible: List<YouTubeVideo>,
+    val more: List<YouTubeVideo> = emptyList(),
+)
+
+/** Parses and ranks YouTube Data API v3 search, statistics, and error responses. */
 object YouTubeVideos {
+    /** Videos with fewer views than this are folded under More when higher-view matches exist. */
+    const val MIN_VIEWS = 1_000L
+
     private val json = Json { ignoreUnknownKeys = true }
     private val validVideoId = Regex("^[A-Za-z0-9_-]{1,64}$")
     private val htmlEntity = Regex("&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);")
@@ -39,6 +58,72 @@ object YouTubeVideos {
             ).map { it.trim() }.firstOrNull { it.startsWith("https://") }
             val publishedAt = ReleaseDates.normalizeIsoDate(snippet.publishedAt)
             YouTubeVideo(id = id, title = title, channel = channel, thumbnail = thumbnail, publishedAt = publishedAt)
+        }
+    }
+
+    /** Parses a `videos.list?part=statistics` payload into a map from video ID to view/like counts. */
+    fun parseStatistics(body: String): Map<String, YouTubeStatistics> {
+        val response = json.decodeFromString(StatisticsResponse.serializer(), body)
+        return buildMap {
+            response.items.forEach { item ->
+                val id = item.id?.trim().orEmpty()
+                val stats = item.statistics ?: return@forEach
+                if (!isValidVideoId(id)) return@forEach
+                val views = stats.viewCount?.trim()?.toLongOrNull()?.takeIf { it >= 0L }
+                val likes = stats.likeCount?.trim()?.toLongOrNull()?.takeIf { it >= 0L }
+                if (views != null || likes != null) {
+                    put(id, YouTubeStatistics(viewCount = views, likeCount = likes))
+                }
+            }
+        }
+    }
+
+    /**
+     * Ranks [videos] for [query] by label-match bucket (title, channel, or both), sorting within
+     * each bucket by view count descending, then like count descending, then YouTube's own order.
+     * Videos with known view counts below [minViews] are folded into [RankedYouTubeVideos.more]
+     * whenever at least one higher-view video exists.
+     */
+    fun rank(
+        query: String,
+        videos: List<YouTubeVideo>,
+        minViews: Long = MIN_VIEWS,
+    ): RankedYouTubeVideos {
+        if (videos.isEmpty()) return RankedYouTubeVideos(emptyList())
+        val sorted = videos.withIndex()
+            .sortedWith(
+                compareBy<IndexedValue<YouTubeVideo>>(
+                    { matchBucket(query, it.value) },
+                    { -(it.value.viewCount ?: -1L) },
+                    { -(it.value.likeCount ?: -1L) },
+                    { it.index },
+                ),
+            )
+            .map { it.value }
+        val (low, high) = sorted.partition { it.viewCount != null && it.viewCount < minViews }
+        return if (high.any { it.viewCount != null }) {
+            RankedYouTubeVideos(visible = high, more = low)
+        } else {
+            RankedYouTubeVideos(visible = sorted, more = emptyList())
+        }
+    }
+
+    private fun matchBucket(query: String, video: YouTubeVideo): Int {
+        if (query.isBlank()) return 3
+        val candidates = buildList {
+            add(video.title)
+            if (video.channel.isNotBlank()) {
+                add(video.channel)
+                add("${video.title} ${video.channel}")
+            }
+        }
+        val bestRank = candidates.mapNotNull { Search.rank(query, it) }.minOrNull()
+        return when {
+            bestRank == null -> 3
+            bestRank == 0 -> 0
+            bestRank <= 2 -> 1
+            bestRank <= 4 -> 2
+            else -> 3
         }
     }
 
@@ -109,6 +194,15 @@ object YouTubeVideos {
 
     @Serializable
     private data class Thumbnail(val url: String? = null)
+
+    @Serializable
+    private data class StatisticsResponse(val items: List<StatisticsItem> = emptyList())
+
+    @Serializable
+    private data class StatisticsItem(val id: String? = null, val statistics: Statistics? = null)
+
+    @Serializable
+    private data class Statistics(val viewCount: String? = null, val likeCount: String? = null)
 
     @Serializable
     private data class ErrorEnvelope(val error: ApiError? = null)

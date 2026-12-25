@@ -711,4 +711,66 @@ class SearchScreenTest {
         compose.onNodeWithText("Follow").assertDoesNotExist()
         compose.onNodeWithText("Unfollow").assertDoesNotExist()
     }
+
+    @Test
+    fun `More in YouTube row reveals low-view videos and moves focus to the first revealed card`() {
+        val popular = tv.tellypad.core.YouTubeVideo(
+            id = "pop12345678",
+            title = "Blue Planet",
+            channel = "BBC Earth",
+            thumbnail = "190",
+            viewCount = 500_000L,
+        )
+        val lowView = tv.tellypad.core.YouTubeVideo(
+            id = "low12345678",
+            title = "Blue Planet Clip",
+            channel = "Small Channel",
+            thumbnail = "40",
+            viewCount = 120L,
+        )
+        val opened = mutableListOf<String>()
+        val art = object : AppArtLoader(ApplicationProvider.getApplicationContext()) {
+            override suspend fun load(packageName: String) = AppArt(banner(210f), isBanner = true)
+        }
+        val pictures = object : ArtLoader(ApplicationProvider.getApplicationContext()) {
+            override suspend fun load(address: String) = banner(address.toFloat())
+        }
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    SearchScreen(
+                        query = "blue planet",
+                        results = SearchResults(
+                            query = "blue planet",
+                            youtubeVideos = listOf(popular),
+                            moreYouTubeVideos = listOf(lowView),
+                            best = resultKey(popular),
+                        ),
+                        listening = Listening.HEARD,
+                        searchesTitles = true,
+                        settingNames = emptyMap(),
+                        appNames = emptyMap(),
+                        actions = object : SearchActions by actions {
+                            override fun open(video: tv.tellypad.core.YouTubeVideo) {
+                                opened += video.id
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("More").assertIsDisplayed()
+        compose.onNodeWithText("Blue Planet Clip").assertDoesNotExist()
+        compose.captureNow("search-youtube-more")
+
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitForIdle()
+        compose.onNodeWithText("More").assertDoesNotExist()
+        compose.onNodeWithText("Blue Planet Clip").assertIsDisplayed()
+        assertResult("Blue Planet Clip, Small Channel")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("low12345678"), opened)
+    }
 }
