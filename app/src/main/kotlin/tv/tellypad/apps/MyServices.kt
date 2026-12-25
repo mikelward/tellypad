@@ -11,7 +11,7 @@ import java.util.Locale
 /** The services among [apps], in the usual order, each with the app that opens it. */
 fun installedServices(apps: List<TvApp>): List<Pair<Service, TvApp>> {
     val byPackage = apps.associateBy { it.packageName }
-    return Services.all.filter { it.providerNames.isNotEmpty() }
+    return Services.all.filter { it.providerNames.isNotEmpty() || it.sportsOnly }
         .mapNotNull { service -> service.packages.firstNotNullOfOrNull(byPackage::get)?.let { service to it } }
 }
 

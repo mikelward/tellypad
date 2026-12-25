@@ -159,4 +159,18 @@ class TmdbSourceTest {
         assertEquals("AU", homeCountry("Etc/UTC", Locale.forLanguageTag("en-AU")))
         assertEquals("US", homeCountry("nonsense", Locale.ENGLISH))
     }
+
+    @Test
+    fun `watchable includes sports-only apps like Kayo Sports and ESPN`() {
+        val w = watchable(
+            listOf(
+                TvApp("au.com.kayosports.tv", "Kayo Sports"),
+                TvApp("com.espn.score_center", "ESPN"),
+            ),
+            notMine = emptySet(),
+            home = "AU",
+        )
+        assertEquals("au.com.kayosports.tv", w.packages["kayo"])
+        assertEquals("com.espn.score_center", w.packages["espn"])
+    }
 }

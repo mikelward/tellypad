@@ -263,8 +263,8 @@ class SettingsSyncAppTest {
         app.syncClient = fake
         compose.activityRule.scenario.recreate()
 
-        // Navigate to Sync settings (right after Transfer settings at index 15).
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 16)
+        // Navigate to Sync settings (right after Transfer settings at index 16).
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 17)
         compose.onNodeWithText("Sync settings").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Sign in with Google").assertIsFocused()

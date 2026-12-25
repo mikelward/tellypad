@@ -145,3 +145,120 @@ internal fun formatAirDate(iso: String, locale: Locale): String = try {
     tv.tellypad.core.TellypadLog.failure(e, "following: couldn't format episode air date")
     iso
 }
+
+private val LiveBadgeColor = Color(0xFFEF4444)
+
+/** A live or upcoming sports game for a followed team or league, shown on Home's Following row. */
+@Composable
+fun GameCard(
+    game: tv.tellypad.core.FollowedGame,
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    onFocus: () -> Unit = {},
+    width: Dp = FollowCardWidth,
+    onClick: () -> Unit,
+) {
+    val event = game.event
+    val locale = LocalLocale.current.platformLocale
+    val isLive = event.state == tv.tellypad.core.SportEvent.State.LIVE
+    val badge = if (isLive) {
+        val live = stringResource(R.string.live_now)
+        if (event.statusDetail.isNotBlank()) "$live · ${event.statusDetail}" else live
+    } else {
+        formatKickoff(event.startMillis, locale)
+    }
+    val channelOrService = game.liveChannel?.name ?: game.watchOption?.serviceName
+    val subtitle = listOfNotNull(
+        event.scoreText ?: event.leagueName,
+        channelOrService?.ifBlank { null },
+    ).joinToString(" · ")
+    val cornerBadge = when {
+        game.liveChannel != null -> stringResource(R.string.live_tv)
+        !game.watchOption?.regionName.isNullOrBlank() -> game.watchOption?.regionName
+        else -> null
+    }
+    val description = listOfNotNull(
+        event.name,
+        badge,
+        subtitle.ifBlank { null },
+        cornerBadge,
+    ).joinToString(", ")
+
+    Column(Modifier.width(width)) {
+        Box(
+            modifier
+                .fillMaxWidth()
+                .aspectRatio(163f / 92)
+                .selectable(TileCorner, onLongClick, onFocus, onClick)
+                .semantics { contentDescription = description }
+                .clip(RoundedCornerShape(TileCorner))
+                .background(TellypadColors.Surface),
+        ) {
+            val picture = followPicture(game.liveChannel?.art, game.watchOption?.packageName)
+            if (picture != null) {
+                Image(picture, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            } else {
+                Text(
+                    event.shortName,
+                    fontSize = TextSize.Heading,
+                    fontWeight = FontWeight.Bold,
+                    color = TellypadColors.Text.copy(alpha = 0.85f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 10.dp),
+                )
+            }
+            Text(
+                badge,
+                fontSize = TextSize.Badge,
+                fontWeight = if (isLive) FontWeight.Bold else FontWeight.Medium,
+                color = TellypadColors.Text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp)
+                    .background(
+                        if (isLive) LiveBadgeColor else Color.Black.copy(alpha = 0.72f),
+                        RoundedCornerShape(4.dp),
+                    )
+                    .padding(horizontal = 5.dp, vertical = 1.dp),
+            )
+            if (!cornerBadge.isNullOrBlank()) {
+                Text(
+                    cornerBadge,
+                    fontSize = TextSize.Badge,
+                    color = TellypadColors.Text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(4.dp)
+                        .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                )
+            }
+        }
+        Text(
+            event.name,
+            fontSize = TextSize.Body,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        Text(
+            subtitle,
+            fontSize = TextSize.Secondary,
+            color = TellypadColors.TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+internal fun formatKickoff(startMillis: Long, locale: Locale, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String {
+    val zoned = java.time.Instant.ofEpochMilli(startMillis).atZone(zone)
+    val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "EEEdMMMHHmm")
+    return zoned.format(java.time.format.DateTimeFormatter.ofPattern(pattern, locale))
+}

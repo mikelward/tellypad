@@ -4,8 +4,9 @@ Tellypad needs no account and has no ads or analytics. Optional Google sign-in f
 settings across TVs is off unless you turn it on.
 
 **On the TV only**: which apps you have and how often you open them from Tellypad, your dock,
-the TV channels you made favorites, moved or hid in Live TV, the TV series you follow, and, if you
-turn on Continue watching, the titles in it and how far through them you are.
+the TV channels you made favorites, moved or hid in Live TV, the TV series and sports teams or
+leagues you follow, and, if you turn on Continue watching, the titles in it and how far through
+them you are.
 Android's backup is turned off, so none of it is copied elsewhere. Clearing Tellypad's data in
 the TV's settings deletes it.
 
@@ -50,6 +51,11 @@ your media server address or token.
   service's films and shows in the chosen region), and — at most once every six hours when Home
   opens — for the latest and next episode dates of TV series you follow (using only their TMDB IDs).
   TMDB sees your TV's internet address, and its own privacy policy applies.
+- If you follow a sports team or league in **Sports and leagues** (or browse a league's teams there):
+  Tellypad fetches that league's public scoreboard or team list from ESPN (`site.api.espn.com`,
+  at most once every 15 minutes when Home opens, with redirects disabled and no account or key).
+  ESPN sees your TV's internet address and which league was requested, and ESPN's privacy policy
+  applies. Nothing is sent to ESPN unless you follow a sport or open a league in Settings.
 - If you add an **OMDb key** in Tellypad's settings: when you focus a film or show in Search and
   TMDB knows its IMDb ID, Tellypad asks OMDb (omdbapi.com) for that title's IMDb, Rotten Tomatoes,
   and Metacritic scores using its IMDb ID and your OMDb key (never your search text, and redirects

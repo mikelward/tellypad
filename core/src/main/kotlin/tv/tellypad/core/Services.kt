@@ -14,6 +14,8 @@ data class Service(
     val servesCountry: (String) -> Boolean = { true },
     /** A subscription that adds titles the app alone doesn't include. */
     val plan: Plan? = null,
+    /** True for sports-focused services not matched via TMDB movie/show providers. */
+    val sportsOnly: Boolean = false,
 )
 
 /** A channel subscribed to inside another streaming app (such as Prime Video or Apple TV). */
@@ -59,6 +61,8 @@ object Services {
         Service("stan", "Stan", listOf("au.com.stan.and")),
         Service("binge", "Binge", listOf("au.com.streamotion.ares.tv", "au.com.streamotion.ares")),
         Service("foxtel", "Foxtel Now", listOf("au.com.foxtel.atv", "au.com.foxtel.Go"), listOf("foxtel now", "foxtel")),
+        Service("kayo", "Kayo Sports", listOf("au.com.kayosports.tv", "au.com.kayosports"), emptyList(), sportsOnly = true),
+        Service("espn", "ESPN", listOf("com.espn.score_center"), emptyList(), sportsOnly = true),
         Service("peacock", "Peacock", listOf("com.peacocktv.peacockandroid"), listOf("peacock", "peacock premium", "peacock premium plus")),
         Service("discovery", "discovery+", listOf("com.discovery.dplay"), listOf("discovery+", "discovery +", "discovery plus")),
         Service("fandango", "Fandango at Home", listOf("air.com.vudu.air.DownloaderTablet"), listOf("fandango at home", "vudu")),

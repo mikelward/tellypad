@@ -75,6 +75,12 @@ data class SavedState(
     val settingsUpdatedAtMillis: Long = 0L,
     /** TV series the user follows on this TV to surface new and upcoming episodes on Home. */
     val followedSeries: List<tv.tellypad.core.FollowedSeries> = emptyList(),
+    /** Sports teams and leagues the user follows on this TV to surface live and upcoming games. */
+    val followedSports: List<tv.tellypad.core.FollowedSport> = emptyList(),
+    /** Last fetched ESPN scoreboard events for followed leagues, drawn immediately when Home opens. */
+    val cachedSportEvents: List<tv.tellypad.core.SportEvent> = emptyList(),
+    /** UTC epoch millis when each followed league's ESPN scoreboard was last successfully refreshed. */
+    val sportsCheckedAtMillis: Map<String, Long> = emptyMap(),
 ) {
     val channelChoices: ChannelChoices get() = ChannelChoices(favoriteChannels, channelOrder, hiddenChannels)
     val homeLayout: tv.tellypad.core.HomeLayout get() = tv.tellypad.core.HomeLayout(homeOrder, hiddenSections)

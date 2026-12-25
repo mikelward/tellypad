@@ -36,8 +36,9 @@ From top to bottom:
 2. **Continue watching**: what you were part-way through. Hidden when it's empty or not
    allowed yet.
 3. **The dock**: your main apps.
-4. **Following**: new and upcoming episodes (within 14 days) for TV series you follow. Hidden
-   when nothing is new or coming up.
+4. **Following**: live and upcoming games (within 7 days) for sports teams and leagues you follow,
+   and new and upcoming episodes (within 14 days) for TV series you follow. Hidden when nothing is
+   live, new, or coming up.
 5. **Apps**: everything else, most used first.
 
 - **Continue watching** comes from the list apps share with Android TV. For apps that don't
@@ -45,11 +46,19 @@ From top to bottom:
   2026-12-24). It uses that access only for this, and what it sees stays on the TV. Those
   reopen the app rather than the title, and only things at least ten minutes long are kept.
 - **Holding OK** on something in Continue watching removes it, until you watch it again.
-- **Following** surfaces TV series you follow from Search or **Browse catalog** (Hold OK →
-  **Follow** / **Unfollow**). When Home opens, Tellypad refreshes followed series' latest and
-  next episodes from TMDB at most once every six hours (never shuffling Home while you're looking
-  at it). Pressing OK opens the show in its best service (trying Wikidata direct links first, or
-  via Tellyport if in another region); Hold OK offers **Unfollow**.
+- **Following** surfaces:
+  - **TV series** followed from Search or **Browse catalog** (Hold OK → **Follow** / **Unfollow**).
+    When Home opens, Tellypad refreshes followed series' latest and next episodes from TMDB at most
+    once every six hours (never shuffling Home while you're looking at it). Pressing OK opens the
+    show in its best service (trying Wikidata direct links first, or via Tellyport if in another
+    region); Hold OK offers **Unfollow**.
+  - **Sports teams and leagues** followed in Tellypad settings → **Sports and leagues** (covering
+    UK, AU, and US leagues including Premier League, Champions League, FA Cup, EFL Championship, AFL,
+    NRL, A-League, Formula 1, NBA, NFL, MLB, and NHL). When Home opens, Tellypad refreshes ESPN's
+    public scoreboard endpoints at most once every 15 minutes for followed leagues, matches live
+    games against your TV's Live TV EPG first, and otherwise maps ESPN broadcasters and per-country
+    league defaults to your installed streaming apps (including through Tellyport). Pressing OK
+    tunes the matched live channel or opens the streaming app; Hold OK offers **Unfollow**.
 - **The audio device** button shows a headphone icon on its own when none is connected, and
   expands to show the name (and battery when allowed) of the connected headphones, speaker or
   soundbar. It opens the TV's Bluetooth settings.

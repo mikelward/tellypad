@@ -104,7 +104,7 @@ class SettingsActivityTest {
 
     @Test
     fun `Send bug report opens from About, and Back returns to it`() {
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 16)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 17)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 4)
         compose.onNodeWithText("Get Tellyport").assertIsFocused()
@@ -118,8 +118,26 @@ class SettingsActivityTest {
     }
 
     @Test
-    fun `opens Transfer settings and returns with Done and Back`() {
+    fun `opens Sports and leagues, toggles a league, and returns with Back`() {
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 15)
+        compose.onNodeWithText("Sports and leagues").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Premier League").assertIsFocused()
+        compose.captureNow("settings-sports")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Follow entire league").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        val app = compose.activity.application as TestTellypadApp
+        compose.waitFor { runBlocking { app.home.state.first().followedSports.any { it.leagueId == "soccer/eng.1" && it.teamId == null } } }
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("Premier League").assertIsFocused()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("Sports and leagues").assertIsFocused()
+    }
+
+    @Test
+    fun `opens Transfer settings and returns with Done and Back`() {
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 16)
         compose.onNodeWithText("Transfer settings").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Done").assertIsFocused()
@@ -134,7 +152,7 @@ class SettingsActivityTest {
 
     @Test
     fun `credits TMDB and JustWatch in About, and Back returns to it`() {
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 16)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 17)
         compose.onNodeWithText("About Tellypad").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Version").assertIsFocused()

@@ -391,4 +391,55 @@ class HomeModelTest {
         assertEquals(emptyList<tv.tellypad.core.FollowedUpdate>(), model.home.value?.following)
         assertEquals(emptyList<tv.tellypad.core.FollowedSeries>(), memory.state.value.followedSeries)
     }
+
+    @Test
+    fun `following a sport refreshes ESPN in background, holds Home still, and unfollow removes it`() = runTest {
+        val nowMillis = java.time.Instant.parse("2026-12-25T15:30:00Z").toEpochMilli()
+        val arsenal = tv.tellypad.core.FollowedSport("soccer/eng.1", "Premier League", teamId = "359", teamName = "Arsenal")
+        val liveEvent = tv.tellypad.core.SportEvent(
+            id = "701",
+            leagueId = "soccer/eng.1",
+            leagueName = "Premier League",
+            name = "Arsenal at Chelsea",
+            shortName = "ARS @ CHE",
+            homeTeamId = "363",
+            homeTeamName = "Chelsea",
+            awayTeamId = "359",
+            awayTeamName = "Arsenal",
+            startMillis = java.time.Instant.parse("2026-12-25T15:00:00Z").toEpochMilli(),
+            state = tv.tellypad.core.SportEvent.State.LIVE,
+            statusDetail = "67'",
+            scoreText = "1 - 2",
+        )
+        val source = object : tv.tellypad.data.SportsSource {
+            override suspend fun scoreboard(league: tv.tellypad.core.SportLeague) = listOf(liveEvent)
+            override suspend fun teams(league: tv.tellypad.core.SportLeague) = emptyList<tv.tellypad.core.SportTeam>()
+        }
+
+        installed.emit(listOf(vlc))
+        val model = HomeModel(memory, installed, backgroundScope, { emptyList() }, { true }, now = { nowMillis })
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.home.collect {} }
+        model.shown()
+        runCurrent()
+
+        model.toggleFollowSport(arsenal)
+        runCurrent()
+        assertEquals(listOf(arsenal.key), memory.state.value.followedSports.map { it.key })
+
+        model.refreshSports(source, dispatcher = UnconfinedTestDispatcher(testScheduler))
+        runCurrent()
+        assertEquals(listOf("701"), memory.state.value.cachedSportEvents.map { it.id })
+        // Home holds still until the next shown().
+        assertEquals(emptyList<tv.tellypad.core.SportEvent>(), model.home.value?.sportEvents)
+
+        model.shown()
+        runCurrent()
+        assertEquals(listOf("701"), model.home.value?.sportEvents?.map { it.id })
+        assertEquals(listOf(arsenal.key), model.home.value?.followedSports?.map { it.key })
+
+        model.unfollowSport(arsenal.key)
+        runCurrent()
+        assertEquals(emptyList<tv.tellypad.core.FollowedSport>(), model.home.value?.followedSports)
+        assertEquals(emptyList<tv.tellypad.core.SportEvent>(), memory.state.value.cachedSportEvents)
+    }
 }

@@ -78,7 +78,7 @@ class SettingsActivity : ComponentActivity() {
         refresh(advanceSetup = granted > 0)
     }
 
-    private enum class Page { MAIN, SETUP, SERVICES, CHANNELS, KEY, OMDB_KEY, YOUTUBE_KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, TRANSFER, SYNC, ABOUT, BUG_REPORT }
+    private enum class Page { MAIN, SETUP, SERVICES, CHANNELS, KEY, OMDB_KEY, YOUTUBE_KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_LEAGUE, TRANSFER, SYNC, ABOUT, BUG_REPORT }
 
     /** The page Settings opened on, which Back leaves from. */
     private var rootPage = Page.MAIN
@@ -102,6 +102,8 @@ class SettingsActivity : ComponentActivity() {
     private var channelsApp by mutableStateOf("" to "")
     private var leftServices = 0
     private var leftLibrary = 0
+    private var leftSports = 0
+    private var selectedLeague by mutableStateOf<tv.tellypad.core.SportLeague?>(null)
     private var leftAbout = 0
 
     private val askForWatching = registerForActivityResult(RequestPermission()) { allowed ->
@@ -136,6 +138,7 @@ class SettingsActivity : ComponentActivity() {
                     page = when (page) {
                         Page.CHANNELS -> Page.SERVICES
                         Page.LIBRARY_URL, Page.LIBRARY_TOKEN -> Page.LIBRARY
+                        Page.SPORT_LEAGUE -> Page.SPORTS
                         Page.BUG_REPORT -> {
                             leftAbout = AboutScreenRows.BUG_REPORT
                             Page.ABOUT
@@ -177,6 +180,16 @@ class SettingsActivity : ComponentActivity() {
                             about = stringResource(R.string.personal_library_about),
                         )
                     }
+                    Page.SPORTS -> {
+                        val rows = sportsItems(state)
+                        SettingsScreen(
+                            stringResource(R.string.sports_and_leagues),
+                            rows,
+                            leftSports.coerceIn(0, rows.lastIndex.coerceAtLeast(0)),
+                            about = stringResource(R.string.sports_and_leagues_about),
+                        )
+                    }
+                    Page.SPORT_LEAGUE -> selectedLeague?.let { league -> SportLeaguePage(league, state) }
                     Page.LIBRARY_URL -> {
                         val invalidAddress = stringResource(R.string.media_server_address_invalid)
                         PhoneKeyEntry(
@@ -469,6 +482,14 @@ class SettingsActivity : ComponentActivity() {
             leftLibrary = 0
             go(Page.LIBRARY, 14)
         },
+        SettingItem(
+            stringResource(R.string.sports_and_leagues),
+            stringResource(R.string.sports_and_leagues_about),
+            state.followedSports.joinToString { it.label }.ifEmpty { stringResource(R.string.none) },
+        ) {
+            leftSports = 0
+            go(Page.SPORTS, 15)
+        },
     ) + listOfNotNull(
         opensInRegion?.let { (install, allowed) ->
             SettingItem(stringResource(R.string.open_in_region), stringResource(R.string.open_in_region_about), onOff(allowed)) {
@@ -476,6 +497,62 @@ class SettingsActivity : ComponentActivity() {
             }
         },
     )
+
+    @Composable
+    private fun sportsItems(state: SavedState): List<SettingItem> =
+        tv.tellypad.core.Sports.leagues.mapIndexed { index, league ->
+            val inLeague = state.followedSports.filter { it.leagueId == league.id }
+            val summary = when {
+                inLeague.any { it.teamId == null } -> stringResource(R.string.on)
+                inLeague.isNotEmpty() -> inLeague.joinToString { it.label }
+                else -> stringResource(R.string.off)
+            }
+            SettingItem(league.name, null, summary) {
+                leftSports = index
+                selectedLeague = league
+                page = Page.SPORT_LEAGUE
+            }
+        }
+
+    @Composable
+    private fun SportLeaguePage(league: tv.tellypad.core.SportLeague, state: SavedState) {
+        var teams by androidx.compose.runtime.remember(league.id) { mutableStateOf<List<tv.tellypad.core.SportTeam>?>(null) }
+        var failed by androidx.compose.runtime.remember(league.id) { mutableStateOf(false) }
+        var reload by androidx.compose.runtime.remember(league.id) { mutableIntStateOf(0) }
+        androidx.compose.runtime.LaunchedEffect(league.id, reload) {
+            failed = false
+            teams = try {
+                withContext(Dispatchers.IO) { app.sports.teams(league) }
+            } catch (e: java.io.IOException) {
+                TellypadLog.failure(e, "sports: couldn't load teams for %s", safe(league.id))
+                failed = true
+                emptyList()
+            }
+        }
+        val leagueEntry = tv.tellypad.core.FollowedSport(league.id, league.name)
+        val followingLeague = tv.tellypad.core.Sports.isFollowed(state.followedSports, leagueEntry.key)
+        val rows = buildList {
+            add(
+                SettingItem(stringResource(R.string.follow_entire_league), null, onOff(followingLeague)) {
+                    app.home.toggleFollowSport(leagueEntry, app.sports)
+                },
+            )
+            when {
+                teams == null -> add(SettingItem(stringResource(R.string.sports_loading), null, "") {})
+                failed -> add(SettingItem(stringResource(R.string.try_again), stringResource(R.string.sports_unreachable), "") { reload++ })
+                else -> teams.orEmpty().forEach { team ->
+                    val entry = tv.tellypad.core.FollowedSport(league.id, league.name, team.id, team.name)
+                    val followed = tv.tellypad.core.Sports.isFollowed(state.followedSports, entry.key)
+                    add(
+                        SettingItem(team.name, null, onOff(followed)) {
+                            app.home.toggleFollowSport(entry, app.sports)
+                        },
+                    )
+                }
+            }
+        }
+        SettingsScreen(league.name, rows)
+    }
 
     @Composable
     private fun libraryItems(state: SavedState): List<SettingItem> {
