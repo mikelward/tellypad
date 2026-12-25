@@ -116,7 +116,9 @@ upload every push to `main` straight to the **Internal testing** track automatic
 1. In Google Cloud Console, enable the **Google Play Android Developer API** and create a service
    account with a JSON key.
 2. In Play Console under **Users and permissions**, invite the service account email and grant
-   **Releases → Release apps to testing tracks** for Tellypad (`tv.tellypad`).
+   **Releases → Release apps to testing tracks**, **Store presence → Manage store presence**
+   (needed to sync `app/src/main/play/`), and **Draft apps → Edit and delete draft apps** (while
+   the app is still a draft) for Tellypad (`tv.tellypad`).
 3. In GitHub under `https://github.com/mikelward/tellypad/settings/environments` → `production` →
    **Environment secrets**, add `PLAY_SERVICE_ACCOUNT_JSON` with the full contents of the JSON key
    file.
@@ -137,6 +139,10 @@ Things a TV app needs in Play Console:
 - **A separate TV track**, if you choose one: set the repository variable `PLAY_TRACK` to its
   name in Play's API. It's `internal` otherwise.
 - **Accessibility**: declare why Tellypad uses it, with a video of the consent screen.
+
+Store listing text, graphics, screenshots, and Play Console form answers are documented in
+[`docs/play-store-listing.md`](play-store-listing.md) and synced automatically by
+[`.github/workflows/release.yml`](../.github/workflows/release.yml).
 
 Until `PLAY_SERVICE_ACCOUNT_JSON` is set, the workflow still builds and attaches
 `tellypad-<versionCode>.aab` to GitHub Releases and leaves a notice that the Play upload was

@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.kover)
+    alias(libs.plugins.play.publisher) apply false
 }
 
 // One coverage report across :core and :app's unit tests: ./gradlew koverHtmlReport.

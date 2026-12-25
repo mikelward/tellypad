@@ -7,11 +7,13 @@ touch only Markdown or the repository's own dotfiles. With nothing to say, nothi
 and those commits' versionCodes are simply never on Play.
 
 A GitHub release that reached Play carries a MARKER file, added by release.yml after the
-upload, so a failed or skipped upload leaves its commits for the next one.
+upload, so a failed or skipped upload leaves its commits for the next one. Likewise,
+LISTING_MARKER tracks the last release whose app/src/main/play/ listing was synced.
 
 Usage: play_release_notes.py <output directory>
-Writes whatsnew-en-US there, and `upload=true` or `upload=false` to $GITHUB_OUTPUT.
-Needs gh, GH_TOKEN and GH_REPO, and a complete clone. FORCE=true uploads with nothing new.
+Writes whatsnew-en-US there, and `upload=true|false` plus `publish_listing=true|false`
+to $GITHUB_OUTPUT. Needs gh, GH_TOKEN and GH_REPO, and a complete clone. FORCE=true
+uploads both with nothing new.
 """
 
 import json
@@ -22,6 +24,8 @@ import sys
 from pathlib import Path
 
 MARKER = "on-google-play.txt"
+LISTING_MARKER = "play-listing-synced.txt"
+LISTING_PREFIX = "app/src/main/play/"
 MAX_CHARACTERS = 500  # Play's limit for each language.
 UNNOTICED = re.compile(r"^(ci|docs|todo|internal|refactor|tests?):", re.IGNORECASE)
 NOTHING_NEW = "Fixes and improvements"
@@ -38,6 +42,11 @@ def worth_saying(commits):
     return list(dict.fromkeys(subjects))
 
 
+def listing_changed(commits):
+    """True if any commit touched Play Store listing metadata or graphics."""
+    return any(path.startswith(LISTING_PREFIX) for _, paths in commits for path in paths)
+
+
 def format_notes(subjects):
     """A bulleted list that fits Play's limit, saying so with "…" when later ones were cut."""
     lines = [f"• {subject}" for subject in subjects]
@@ -52,14 +61,14 @@ def format_notes(subjects):
     return lines[0][: MAX_CHARACTERS - 1] + "…"
 
 
-def last_on_play(releases):
-    """The versionCode of the newest release that reached Play, or 0."""
+def last_on_play(releases, marker=MARKER):
+    """The versionCode of the newest release carrying `marker`, or 0."""
     return max(
         (
             int(release["tag_name"][1:])
             for release in releases
             if re.fullmatch(r"v\d+", release["tag_name"])
-            and any(asset["name"] == MARKER for asset in release["assets"])
+            and any(asset["name"] == marker for asset in release["assets"])
         ),
         default=0,
     )
@@ -91,25 +100,36 @@ def main():
     print(f"play_release_notes: started for versionCode {code}")
     published = releases()
     last = last_on_play(published)
+    last_listing = last_on_play(published, LISTING_MARKER)
     newest = max((int(r["tag_name"][1:]) for r in published if re.fullmatch(r"v\d+", r["tag_name"])), default=0)
+    force = os.environ.get("FORCE") == "true"
     if newest > code:
         print(f"versionCode {newest} is already out, so this is an old run: not uploading.")
         upload = False
-    elif last >= code:
-        print(f"Google Play already has versionCode {last}: not uploading.")
-        upload = False
+        publish_listing = False
     else:
-        subjects = worth_saying(commits_since(last))
-        upload = bool(subjects) or os.environ.get("FORCE") == "true"
-        if upload:
-            folder.mkdir(parents=True, exist_ok=True)
-            notes = format_notes(subjects or [NOTHING_NEW])
-            (folder / "whatsnew-en-US").write_text(notes, encoding="utf-8")
-            print(notes)
+        if last >= code:
+            print(f"Google Play already has versionCode {last}: not uploading.")
+            upload = False
         else:
-            print(f"Nothing users would notice since versionCode {last}: not uploading.")
+            subjects = worth_saying(commits_since(last))
+            upload = bool(subjects) or force
+            if upload:
+                folder.mkdir(parents=True, exist_ok=True)
+                notes = format_notes(subjects or [NOTHING_NEW])
+                (folder / "whatsnew-en-US").write_text(notes, encoding="utf-8")
+                print(notes)
+            else:
+                print(f"Nothing users would notice since versionCode {last}: not uploading.")
+        if force:
+            publish_listing = True
+        elif last_listing >= code:
+            publish_listing = False
+        else:
+            publish_listing = listing_changed(commits_since(last_listing))
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         output.write(f"upload={'true' if upload else 'false'}\n")
+        output.write(f"publish_listing={'true' if publish_listing else 'false'}\n")
     print("play_release_notes: ended")
 
 
