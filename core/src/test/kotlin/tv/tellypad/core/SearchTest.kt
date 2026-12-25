@@ -123,4 +123,25 @@ class SearchTest {
         )
         assertEquals(emptyList<QuickTvSetting>(), QuickTvSetting.forTv(setOf(TvSetting.TV)))
     }
+
+    @Test
+    fun `hidden apps stay searchable, with non-exact matches ranked after shown apps`() {
+        val hiddenPrefix = TvApp("com.example.hidden", "Notes Pro", hasTvIcon = false)
+        val shownMiddle = TvApp("com.example.shown", "My Notes", hasTvIcon = true)
+        val hiddenExact = TvApp("com.example.exact", "Notes", hasTvIcon = false)
+        val shownExact = TvApp("com.example.shown.exact", "Notes", hasTvIcon = true)
+
+        assertEquals(
+            listOf(shownMiddle, hiddenPrefix),
+            Search.findApps("notes", listOf(hiddenPrefix, shownMiddle), hidden = setOf(hiddenPrefix.packageName)),
+        )
+        assertEquals(
+            listOf(hiddenExact, shownMiddle),
+            Search.findApps("notes", listOf(shownMiddle, hiddenExact), hidden = setOf(hiddenExact.packageName)),
+        )
+        assertEquals(
+            listOf(shownExact, hiddenExact),
+            Search.findApps("notes", listOf(hiddenExact, shownExact), hidden = setOf(hiddenExact.packageName)),
+        )
+    }
 }

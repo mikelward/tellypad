@@ -92,7 +92,7 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
                     val followedIds = androidx.compose.runtime.remember(savedState?.followedSeries) {
                         savedState?.followedSeries.orEmpty().mapTo(HashSet()) { it.tmdbId }
                     }
-                    val names = home?.apps?.run { dock + others }.orEmpty().associate { it.packageName to it.label }
+                    val names = home?.apps?.run { dock + others + hidden }.orEmpty().associate { it.packageName to it.label }
                     SearchScreen(
                         query,
                         results,

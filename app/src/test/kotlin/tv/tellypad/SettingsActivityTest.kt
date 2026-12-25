@@ -106,7 +106,7 @@ class SettingsActivityTest {
     fun `adds the UK channels, only from a secure address, and turns them off again`() {
         val app = compose.activity.application as TellypadApp
         val label = "Type or paste an XMLTV address, such as the one at github.com/dp247/Freeview-EPG (leave blank to turn off)"
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 16)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 17)
         compose.onNodeWithText("UK TV guide").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithContentDescription(label).assertIsFocused().performTextInput("http://example.com/epg.xml")
@@ -127,7 +127,7 @@ class SettingsActivityTest {
 
     @Test
     fun `Send bug report opens from About, and Back returns to it`() {
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 18)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 19)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 4)
         compose.onNodeWithText("Get Tellyport").assertIsFocused()
@@ -142,7 +142,7 @@ class SettingsActivityTest {
 
     @Test
     fun `opens Sports and leagues, toggles a league, and returns with Back`() {
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 15)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 16)
         compose.onNodeWithText("Sports and leagues").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Premier League").assertIsFocused()
@@ -160,7 +160,7 @@ class SettingsActivityTest {
 
     @Test
     fun `opens Transfer settings and returns with Done and Back`() {
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 17)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 18)
         compose.onNodeWithText("Transfer settings").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Done").assertIsFocused()
@@ -175,7 +175,7 @@ class SettingsActivityTest {
 
     @Test
     fun `credits TMDB and JustWatch in About, and Back returns to it`() {
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 18)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 19)
         compose.onNodeWithText("About Tellypad").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Version").assertIsFocused()
@@ -197,7 +197,7 @@ class SettingsActivityTest {
     @Test
     fun `configures a personal Jellyfin library from settings`() {
         val app = compose.activity.application as TellypadApp
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 14)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 15)
         compose.onNodeWithText("Personal library").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Server").assertIsFocused()
@@ -247,7 +247,7 @@ class SettingsActivityTest {
 
     @Test
     fun `asks for Bluetooth permission to show headphone battery`() {
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 13)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 14)
         compose.onNodeWithText("Headphone battery").assertIsFocused()
         compose.captureNow("settings-headphone-battery")
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -430,8 +430,8 @@ class SettingsActivityTest {
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
         compose.waitFor { compose.onAllNodesWithText("Region badges").fetchSemanticsNodes().isNotEmpty() }
 
-        // Row 16 is Open apps in their region; row 17 is Region badges.
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 18)
+        // Row 18 is Open apps in their region; row 19 is Region badges.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 19)
         compose.onNodeWithText("Region badges").assertIsFocused()
         compose.onNodeWithText("Icon").assertIsDisplayed()
 
@@ -492,7 +492,7 @@ class SettingsActivityTest {
         activeSink.start(installCrashHandler = false)
         app.diagnosticSink = activeSink
 
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 18)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 19)
         compose.onNodeWithText("About Tellypad").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 5)
@@ -521,7 +521,7 @@ class SettingsActivityTest {
     @org.robolectric.annotation.Config(qualifiers = PHONE)
     fun `Send bug report on a phone falls back to the QR page when no share sheet opens`() {
         compose.activity.deliverBugReport = { com.mikelward.androidlog.android.ShareOutcome.COPIED_ONLY }
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 18)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 19)
         compose.onNodeWithText("About Tellypad").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 5)
@@ -532,5 +532,90 @@ class SettingsActivityTest {
         compose.onNodeWithText("Done").assertIsFocused()
         val toast = org.robolectric.shadows.ShadowToast.getTextOfLatestToast()
         org.junit.Assert.assertTrue("Expected copied toast, got: $toast", toast.contains("copied", ignoreCase = true))
+    }
+
+    @Test
+    fun `opens More apps, toggles hidden apps on and off, and returns with Back`() {
+        val app = compose.activity.application as TellypadApp
+        val packages = shadowOf(app.packageManager)
+        fun installPhoneApp(pkg: String, label: String) {
+            val component = ComponentName(pkg, "$pkg.Main")
+            packages.addOrUpdateActivity(
+                ActivityInfo().apply {
+                    packageName = pkg
+                    name = component.className
+                    nonLocalizedLabel = label
+                    applicationInfo = ApplicationInfo().apply {
+                        packageName = pkg
+                        nonLocalizedLabel = label
+                    }
+                },
+            )
+            packages.addIntentFilterForActivity(component, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
+        }
+        installPhoneApp("com.example.calc", "Calculator")
+        installPhoneApp("com.example.notes", "Notes")
+        app.sendBroadcast(
+            Intent(Intent.ACTION_PACKAGE_ADDED, android.net.Uri.parse("package:com.example.notes"))
+                .setPackage(app.packageName),
+        )
+        app.home.shown()
+        compose.waitFor { compose.onAllNodesWithText("2 hidden").fetchSemanticsNodes().isNotEmpty() }
+
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 13)
+        compose.onNodeWithText("More apps").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Calculator").assertIsFocused()
+        compose.captureNow("settings-more-apps")
+
+        // Turn Calculator on, then turn it back off.
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { "com.example.calc" in app.home.state.first().shownApps } }
+        compose.onNodeWithText("On").assertIsDisplayed()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { "com.example.calc" !in app.home.state.first().shownApps } }
+
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("More apps").assertIsFocused()
+    }
+
+    @Test
+    fun `streaming service moved to More stays in Your services and watchable`() {
+        val app = compose.activity.application as TellypadApp
+        val packages = shadowOf(app.packageManager)
+        val netflix = ComponentName("com.netflix.ninja", "com.netflix.ninja.Main")
+        packages.addOrUpdateActivity(
+            ActivityInfo().apply {
+                packageName = netflix.packageName
+                name = netflix.className
+                nonLocalizedLabel = "Netflix"
+                applicationInfo = ApplicationInfo().apply {
+                    packageName = netflix.packageName
+                    nonLocalizedLabel = "Netflix"
+                }
+            },
+        )
+        packages.addIntentFilterForActivity(netflix, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER) })
+        app.sendBroadcast(
+            Intent(Intent.ACTION_PACKAGE_ADDED, android.net.Uri.parse("package:com.netflix.ninja"))
+                .setPackage(app.packageName),
+        )
+        app.home.shown()
+        compose.waitFor { compose.onAllNodesWithText("Netflix").fetchSemanticsNodes().isNotEmpty() }
+
+        // Move Netflix to More (hidden from Home).
+        app.home.setAppVisible(tv.tellypad.core.TvApp("com.netflix.ninja", "Netflix"), false)
+        compose.waitFor {
+            val h = app.home.home.value
+            h != null && h.apps.hidden.any { it.packageName == "com.netflix.ninja" }
+        }
+
+        // Netflix must remain available in watchable playback targets and Your services.
+        val watchable = runBlocking { app.watchable.first { "netflix" in it.packages } }
+        assertEquals("com.netflix.ninja", watchable.packages["netflix"])
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
+        compose.onNodeWithText("Your services").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Netflix").assertIsFocused()
     }
 }

@@ -26,6 +26,8 @@ class SettingsBundleTest {
             myChannels = setOf("prime-max"),
             myPlans = setOf("youtube-premium"),
             dock = (1..8).map { "com.example.app$it" } + listOf("com.example.app1", "  "),
+            shownApps = setOf(" com.example.shown ", "com.example.both", " "),
+            hiddenApps = setOf("com.example.hidden", "com.example.both", Home.LIVE_TV, ""),
             homeOrder = listOf(HomeSection.DOCK, HomeSection.APPS, HomeSection.CONTINUE_WATCHING),
             hiddenSections = setOf(HomeSection.APPS, HomeSection.CONTINUE_WATCHING),
             appSort = AppSort.NAME,
@@ -44,6 +46,8 @@ class SettingsBundleTest {
         assertEquals("yt-999", decoded.youtubeKey)
         assertEquals("https://example.com/epg.xml", decoded.ukListings)
         assertEquals((1..8).map { "com.example.app$it" }, decoded.dock)
+        assertEquals(setOf("com.example.shown", "com.example.both"), decoded.shownApps)
+        assertEquals(setOf("com.example.hidden"), decoded.hiddenApps)
         assertEquals(setOf(HomeSection.CONTINUE_WATCHING), decoded.hiddenSections)
         assertEquals(AppSort.NAME, decoded.appSort)
         assertEquals(RegionBadgeStyle.ICON_AND_NAME, decoded.regionBadgeStyle)

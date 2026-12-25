@@ -275,4 +275,12 @@
     <string name="sports_loading">Loading teams…</string>
     <string name="sports_unreachable">Can\'t reach ESPN right now</string>
     <string name="no_sports_app">No app installed for %1$s</string>
+    <string name="more">More</string>
+    <string name="less">Less</string>
+    <string name="other_apps">More apps</string>
+    <string name="other_apps_about">Choose which hidden apps and apps without a TV icon show on Home.</string>
+    <string name="other_apps_hidden">%1$d hidden</string>
+    <string name="other_apps_all_shown">All shown</string>
+    <string name="show_on_home">Move to Main</string>
+    <string name="hide_from_home">Move to More</string>
 </resources>

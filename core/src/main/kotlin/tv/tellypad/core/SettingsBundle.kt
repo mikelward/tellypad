@@ -30,6 +30,8 @@ data class SettingsBundle(
     val checksForUpdates: Boolean? = null,
     val regionBadgeStyle: RegionBadgeStyle? = null,
     val ukListings: String? = null,
+    val shownApps: Set<String>? = null,
+    val hiddenApps: Set<String>? = null,
     /** JSON keys explicitly present in the decoded object, so explicit nulls clear destination fields while omitted keys keep them. */
     @kotlinx.serialization.Transient
     val presentFields: Set<String> = emptySet(),
@@ -54,6 +56,8 @@ data class SettingsBundle(
             "checksForUpdates",
             "regionBadgeStyle",
             "ukListings",
+            "shownApps",
+            "hiddenApps",
         )
 
         private val encodeJson = Json {
@@ -112,7 +116,9 @@ data class SettingsBundle(
             mediaServers != null ||
             checksForUpdates != null ||
             regionBadgeStyle != null ||
-            ukListings != null
+            ukListings != null ||
+            shownApps != null ||
+            hiddenApps != null
 
     /** Trims API keys, normalizes media server URLs, and ensures HomeLayout invariants hold. */
     fun normalized(): SettingsBundle {
@@ -125,6 +131,10 @@ data class SettingsBundle(
         val cleanedOrder = homeOrder?.let { HomeLayout(it, hiddenSections ?: emptySet()).normalizedOrder }
         val cleanedHidden = hiddenSections?.minus(HomeSection.APPS)
         val cleanedDock = dock?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct()
+        val cleanedShownApps = shownApps?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
+        val cleanedHiddenApps = hiddenApps?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
+            ?.minus(cleanedShownApps.orEmpty())
+            ?.minus(Home.LIVE_TV)
         return copy(
             tmdbKey = tmdbKey?.trim()?.ifEmpty { null },
             omdbKey = omdbKey?.trim()?.ifEmpty { null },
@@ -134,6 +144,8 @@ data class SettingsBundle(
             homeOrder = cleanedOrder,
             hiddenSections = cleanedHidden,
             mediaServers = cleanedServers,
+            shownApps = cleanedShownApps,
+            hiddenApps = cleanedHiddenApps,
         )
     }
 }

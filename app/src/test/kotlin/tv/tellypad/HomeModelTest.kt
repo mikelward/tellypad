@@ -442,4 +442,47 @@ class HomeModelTest {
         assertEquals(emptyList<tv.tellypad.core.FollowedSport>(), model.home.value?.followedSports)
         assertEquals(emptyList<tv.tellypad.core.SportEvent>(), memory.state.value.cachedSportEvents)
     }
+
+    @Test
+    fun `hides non-TV apps unless VPN-mapped, and toggles visibility and dock cleanly`() = runTest {
+        val notes = TvApp("com.example.notes", "Notes", hasTvIcon = false)
+        val regional = TvApp("com.example.regional", "Regional", hasTvIcon = false)
+        val mapped = MutableStateFlow(setOf(regional.packageName))
+        installed.emit(listOf(netflix, vlc, notes, regional))
+        val model = HomeModel(
+            memory,
+            installed,
+            backgroundScope,
+            { emptyList() },
+            { true },
+            now = { 1000 },
+            vpnMappedPackages = mapped,
+        )
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.home.collect {} }
+        model.shown()
+        runCurrent()
+
+        assertEquals(listOf(netflix), model.home.value?.apps?.dock)
+        assertEquals(listOf(regional, vlc), model.home.value?.apps?.others)
+        assertEquals(listOf(notes), model.home.value?.apps?.hidden)
+
+        // Showing a hidden app moves it into others and persists shownApps.
+        model.setAppVisible(notes, true)
+        runCurrent()
+        assertTrue(notes in model.home.value!!.apps.others)
+        assertTrue(notes.packageName in memory.state.value.shownApps)
+
+        // Hiding a docked app removes it from the dock and puts it in hiddenApps.
+        model.setAppVisible(netflix, false)
+        runCurrent()
+        assertTrue(netflix in model.home.value!!.apps.hidden)
+        assertFalse(netflix in model.home.value!!.apps.dock)
+        assertTrue(netflix.packageName in memory.state.value.hiddenApps)
+
+        // Adding a hidden app to the dock unhides it.
+        assertTrue(model.addToDock(netflix.packageName))
+        runCurrent()
+        assertTrue(netflix in model.home.value!!.apps.dock)
+        assertFalse(netflix.packageName in memory.state.value.hiddenApps)
+    }
 }

@@ -315,10 +315,12 @@ class SearchModel(
         }
         val watching = Search.find(query, home.watching) { it.title }
         val current = online.query == query.trim()
-        // Already in order: the dock, then the most used.
-        val apps = Search.findApps(query, home.apps.dock + home.apps.others)
+        // Already in order: the dock, then the most used, then hidden apps ranked lower.
+        val visibleApps = home.apps.dock + home.apps.others
+        val hiddenPackages = home.apps.hidden.mapTo(HashSet()) { it.packageName }
+        val apps = Search.findApps(query, visibleApps + home.apps.hidden, hidden = hiddenPackages)
         val settings = Search.findSettings(query, searchable.settings.keys.toList()) { searchable.settings.getValue(it) }
-        val appLabels = (home.apps.dock + home.apps.others).associate { it.packageName to it.label }
+        val appLabels = (visibleApps + home.apps.hidden).associate { it.packageName to it.label }
         // Something part-watched goes back to where it was, so it isn't listed twice.
         val onlineTitles = online.titles.filter { title -> watching.none { Titles.sameName(it.title, title.name) } }
             .map {
@@ -366,7 +368,12 @@ class SearchModel(
         if (firstAnswer) orderedFor = query.trim()
         val titles = shown.map { FoundTitle(it.title, it.age, it.options, it.locating) }
         val youtubeVideos = if (current) online.youtubeVideos else emptyList()
-        val page = apps.map { Candidate(resultKey(it), Search.matchApp(query, it)) } +
+        val page = apps.map { app ->
+            val match = Search.matchApp(query, app)?.let { m ->
+                if (app.packageName in hiddenPackages && m == tv.tellypad.core.Match.PLAIN) tv.tellypad.core.Match.NEAR_MISS else m
+            }
+            Candidate(resultKey(app), match)
+        } +
             settings.map { Candidate(resultKey(it), Search.matchSetting(query, it, searchable.settings.getValue(it))) } +
             watching.map { Candidate(resultKey(it), Search.match(query, it.title)) } +
             titles.map { Candidate(resultKey(it), Search.match(query, it.title.name), online = true) } +

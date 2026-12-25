@@ -33,13 +33,22 @@ class InstalledAppsTest {
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val packages = shadowOf(context.packageManager)
 
-    private fun install(name: String, category: String, system: Boolean = false, label: String = name.uppercase()) {
+    private fun install(
+        name: String,
+        category: String,
+        system: Boolean = false,
+        label: String = name.uppercase(),
+        appCategory: Int = ApplicationInfo.CATEGORY_UNDEFINED,
+        bannerRes: Int = 0,
+    ) {
         packages.installPackage(
             PackageInfo().apply {
                 packageName = name
                 applicationInfo = ApplicationInfo().apply {
                     packageName = name
                     nonLocalizedLabel = label
+                    this.category = appCategory
+                    this.banner = bannerRes
                     flags = ApplicationInfo.FLAG_INSTALLED or if (system) ApplicationInfo.FLAG_SYSTEM else 0
                 }
             },
@@ -50,18 +59,40 @@ class InstalledAppsTest {
     }
 
     @Test
-    fun `lists TV apps and phone apps the user added, but not the TV's hidden ones or itself`() {
+    fun `unifies TV and phone app loading and tags TV icons, banners, and media manifests`() {
         install("tv", Intent.CATEGORY_LEANBACK_LAUNCHER, system = true)
+        install("bannered", Intent.CATEGORY_LAUNCHER, bannerRes = 1)
+        install("video", Intent.CATEGORY_LAUNCHER, appCategory = ApplicationInfo.CATEGORY_VIDEO)
+        install("audio", Intent.CATEGORY_LAUNCHER, appCategory = ApplicationInfo.CATEGORY_AUDIO)
+        install("media.svc", Intent.CATEGORY_LAUNCHER)
+        val svc = ComponentName("media.svc", "media.svc.MediaSvc")
+        packages.addServiceIfNotPresent(svc)
+        packages.addIntentFilterForService(svc, IntentFilter("android.media.browse.MediaBrowserService"))
         install("phone", Intent.CATEGORY_LAUNCHER)
-        install("hidden", Intent.CATEGORY_LAUNCHER, system = true)
-        assertEquals(listOf("tv", "phone"), InstalledApps(context).load().map(TvApp::packageName))
+        install("system.phone", Intent.CATEGORY_LAUNCHER, system = true)
+
+        val loaded = InstalledApps(context).load().associateBy(TvApp::packageName)
+        assertEquals(setOf("tv", "bannered", "video", "audio", "media.svc", "phone", "system.phone"), loaded.keys)
+        assertTrue(loaded.getValue("tv").hasTvIcon)
+        assertTrue(loaded.getValue("bannered").hasTvIcon)
+        assertFalse(loaded.getValue("video").hasTvIcon)
+        assertTrue(loaded.getValue("video").isMediaApp)
+        assertTrue(loaded.getValue("audio").isMediaApp)
+        assertTrue(loaded.getValue("media.svc").isMediaApp)
+        assertFalse(loaded.getValue("phone").hasTvIcon)
+        assertFalse(loaded.getValue("phone").isMediaApp)
+        assertFalse(loaded.getValue("system.phone").hasTvIcon)
     }
 
     @Test
     @Config(qualifiers = PHONE)
-    fun `on a phone, lists the apps it came with`() {
+    fun `on a phone, uses the same unified loading and tagging rules as TV`() {
+        install("tv", Intent.CATEGORY_LEANBACK_LAUNCHER, system = true)
         install("youtube", Intent.CATEGORY_LAUNCHER, system = true)
-        assertEquals(listOf("youtube"), InstalledApps(context).load().map(TvApp::packageName))
+        val loaded = InstalledApps(context).load().associateBy(TvApp::packageName)
+        assertEquals(setOf("tv", "youtube"), loaded.keys)
+        assertTrue(loaded.getValue("tv").hasTvIcon)
+        assertFalse(loaded.getValue("youtube").hasTvIcon)
     }
 
     @Test
