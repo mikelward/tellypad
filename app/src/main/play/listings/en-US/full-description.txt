@@ -1,0 +1,14 @@
+Tellypad is a fast, clutter-free home screen for Google TV and Android TV designed to get you to something to watch in a few presses of your remote.
+
+Built for D-Pad navigation first, Tellypad keeps your screen steady while you browse:
+
+• Continue watching: resume what you were part-way through from apps that share progress with Android TV, plus optional playback tracking for apps that don't.
+• Customizable home layout: arrange Continue watching, a 7-app dock, and your app grid (sorted by how often you open them or by name), including sideloaded phone apps that Google's home screen hides.
+• One search for everything: search apps, TV settings, live TV channels, and on-TV recommendations by voice or on-screen keyboard—plus optional film and show search across your streaming services (TMDB), critic ratings (OMDb), YouTube videos, and your own Plex, Jellyfin, or Emby library.
+• Regional streaming with Tellyport: see each app's region badge right on Home and in Search, switch profiles from Hold OK, and open titles in the right region automatically when Tellyport is installed.
+• Quick hardware controls: see your connected Bluetooth headphones (with optional battery level) and jump straight to Bluetooth or TV settings.
+• Easy setup from your phone: scan a QR code on your local Wi-Fi to paste API keys or transfer your settings between TVs.
+• Never traps you: TV settings and Google's home screen always stay one click away.
+
+Privacy-first by design:
+No account required, no ads, and no analytics. Your apps, dock, viewing history, and local searches stay on your TV. Optional lookups (TMDB, OMDb, YouTube, Wikidata, or your own media server) happen only when you choose to use them.

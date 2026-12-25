@@ -129,10 +129,11 @@ jobs:
       - name: Test the screenshot drift check
         run: python3 scripts/screenshot_drift_test.py
 
-      - name: Test the TV setup and Play notes scripts
+      - name: Test the TV setup and Play scripts
         run: |
           python3 scripts/setup_tv_test.py
           python3 scripts/play_release_notes_test.py
+          python3 scripts/generate_play_assets_test.py
 
       - name: Unit tests, screenshots and coverage
         # Re-records every screenshot and verifies coverage in one Gradle run so

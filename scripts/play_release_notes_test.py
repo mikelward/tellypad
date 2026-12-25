@@ -56,18 +56,26 @@ class ScriptTest(unittest.TestCase):
         subprocess.run(["git", *identity, *arguments], cwd=self.repo, check=True, capture_output=True)
 
     def commit(self, subject, path="app.kt"):
-        with open(self.repo / path, "a", encoding="utf-8") as f:
+        target = self.repo / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with open(target, "a", encoding="utf-8") as f:
             f.write(subject + "\n")
         self.git("add", "-A")
         self.git("commit", "-q", "-m", subject)
 
-    def run_script(self, on_play=(), not_on_play=(), newer=None, **environment):
-        releases = [{"tag_name": f"v{n}", "assets": [{"name": notes.MARKER}]} for n in on_play]
-        releases += [{"tag_name": f"v{n}", "assets": [{"name": "a.apk"}]} for n in not_on_play]
+    def run_script(self, on_play=(), listing_synced=(), not_on_play=(), newer=None, **environment):
+        assets_by_tag = {}
+        for n in on_play:
+            assets_by_tag.setdefault(n, []).append({"name": notes.MARKER})
+        for n in listing_synced:
+            assets_by_tag.setdefault(n, []).append({"name": notes.LISTING_MARKER})
+        for n in not_on_play:
+            assets_by_tag.setdefault(n, []).append({"name": "a.apk"})
+        releases = [{"tag_name": f"v{n}", "assets": assets} for n, assets in sorted(assets_by_tag.items())]
         if newer:
             releases.append({"tag_name": f"v{newer}", "assets": []})
         (self.folder / "releases.json").write_text(json.dumps([releases]))
-        for n in (*on_play, *not_on_play):
+        for n in assets_by_tag:
             self.git("tag", "-f", f"v{n}", f"HEAD~{self.count() - n}")
         output = self.folder / "output"
         output.write_text("")
@@ -79,8 +87,9 @@ class ScriptTest(unittest.TestCase):
             env={**os.environ, "PATH": f"{self.folder}{os.pathsep}{os.environ['PATH']}", "GH_REPO": "example/example",
                  "GITHUB_OUTPUT": str(output), "FORCE": "", **environment},
         )
+        outputs = dict(line.split("=", 1) for line in output.read_text().strip().splitlines() if line)
         written = self.folder / "whatsnew" / "whatsnew-en-US"
-        return output.read_text().strip(), written.read_text(encoding="utf-8") if written.exists() else None
+        return outputs, written.read_text(encoding="utf-8") if written.exists() else None
 
     def count(self):
         return int(subprocess.run(["git", "rev-list", "--count", "HEAD"], cwd=self.repo, check=True, capture_output=True).stdout)
@@ -88,33 +97,62 @@ class ScriptTest(unittest.TestCase):
     def test_starts_after_the_last_release_that_reached_play(self):
         for subject in ("Add one", "Add two", "Add three"):
             self.commit(subject)
-        self.assertEqual(self.run_script(on_play=[1], not_on_play=[2]), ("upload=true", "• Add two\n• Add three"))
+        outputs, text = self.run_script(on_play=[1], not_on_play=[2])
+        self.assertEqual((outputs["upload"], text), ("true", "• Add two\n• Add three"))
+        self.assertEqual(outputs["publish_listing"], "false")
 
     def test_the_first_upload_covers_everything(self):
         self.commit("Add one")
         self.commit("Add two")
-        self.assertEqual(self.run_script(), ("upload=true", "• Add one\n• Add two"))
+        outputs, text = self.run_script()
+        self.assertEqual((outputs["upload"], text), ("true", "• Add one\n• Add two"))
 
     def test_uploads_nothing_when_there_is_nothing_to_say(self):
         self.commit("Add one")
         self.commit("docs: Explain", "README.md")
-        self.assertEqual(self.run_script(on_play=[1]), ("upload=false", None))
+        outputs, text = self.run_script(on_play=[1])
+        self.assertEqual((outputs["upload"], text), ("false", None))
 
     def test_a_manual_run_uploads_anyway(self):
         self.commit("Add one")
         self.commit("docs: Explain", "README.md")
-        self.assertEqual(self.run_script(on_play=[1], FORCE="true"), ("upload=true", "• " + notes.NOTHING_NEW))
+        outputs, text = self.run_script(on_play=[1], FORCE="true")
+        self.assertEqual((outputs["upload"], text), ("true", "• " + notes.NOTHING_NEW))
+        self.assertEqual(outputs["publish_listing"], "true")
 
     def test_never_uploads_the_same_version_twice(self):
         self.commit("Add one")
-        self.assertEqual(self.run_script(on_play=[1], FORCE="true"), ("upload=false", None))
+        outputs, text = self.run_script(on_play=[1], FORCE="true")
+        self.assertEqual((outputs["upload"], text), ("false", None))
+        self.assertEqual(outputs["publish_listing"], "true")
 
     def test_never_uploads_an_older_version_than_the_newest_release(self):
         self.commit("Add one")
         self.commit("Add two")
         self.git("tag", "v2")
         self.git("reset", "-q", "--hard", "HEAD~1")
-        self.assertEqual(self.run_script(not_on_play=[], newer=2), ("upload=false", None))
+        outputs, text = self.run_script(not_on_play=[], newer=2)
+        self.assertEqual((outputs["upload"], text), ("false", None))
+        self.assertEqual(outputs["publish_listing"], "false")
+
+    def test_publishes_listing_when_play_metadata_changed_even_after_later_commits(self):
+        self.commit("Add one")
+        self.commit("ci: Update listing", "app/src/main/play/listings/en-US/title.txt")
+        self.commit("Add two")
+        outputs, text = self.run_script(on_play=[1], listing_synced=[1])
+        self.assertEqual((outputs["upload"], outputs["publish_listing"], text), ("true", "true", "• Add two"))
+
+    def test_skips_listing_when_unchanged_since_last_sync(self):
+        self.commit("ci: Update listing", "app/src/main/play/listings/en-US/title.txt")
+        self.commit("Add two")
+        outputs, _ = self.run_script(on_play=[1], listing_synced=[1])
+        self.assertEqual(outputs["publish_listing"], "false")
+
+    def test_publishes_listing_only_when_no_user_visible_code_changed(self):
+        self.commit("Add one")
+        self.commit("ci: Update listing", "app/src/main/play/listings/en-US/short-description.txt")
+        outputs, text = self.run_script(on_play=[1], listing_synced=[1])
+        self.assertEqual((outputs["upload"], outputs["publish_listing"], text), ("false", "true", None))
 
 
 if __name__ == "__main__":

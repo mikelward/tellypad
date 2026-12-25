@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.kover)
+    alias(libs.plugins.play.publisher)
 }
 
 // Firebase's plugin is applied only when app/google-services.json is present:
@@ -164,6 +165,12 @@ kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
+}
+
+play {
+    // Authenticate via ANDROID_PUBLISHER_CREDENTIALS (populated from secrets.PLAY_SERVICE_ACCOUNT_JSON
+    // in .github/workflows/release.yml).
+    track.set("internal")
 }
 
 dependencies {

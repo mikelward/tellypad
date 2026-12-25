@@ -135,13 +135,13 @@ jobs:
         run: scripts/publish-apk-release.sh
 
       - name: Say Play upload is skipped
-        if: env.HAS_RELEASE_KEYSTORE == 'true' && env.HAS_PLAY_SERVICE_ACCOUNT != 'true'
+        if: env.HAS_PLAY_SERVICE_ACCOUNT != 'true'
         run: |
-          echo "::notice::Skipping Google Play internal upload: PLAY_SERVICE_ACCOUNT_JSON is not set in the production environment (docs/RELEASES.md)."
+          echo "::notice::Skipping Google Play uploads: PLAY_SERVICE_ACCOUNT_JSON is not set in the production environment (docs/RELEASES.md)."
 
       - name: Write What's new for Google Play
         id: play
-        if: env.HAS_RELEASE_KEYSTORE == 'true' && env.HAS_PLAY_SERVICE_ACCOUNT == 'true'
+        if: env.HAS_PLAY_SERVICE_ACCOUNT == 'true'
         # A push with nothing users would notice isn't uploaded; a manual run always is.
         env:
           GH_TOKEN: ${{ github.token }}
@@ -150,7 +150,7 @@ jobs:
         run: python3 scripts/play_release_notes.py "${RUNNER_TEMP}/whatsnew"
 
       - name: Publish to Google Play internal testing
-        if: steps.play.outputs.upload == 'true'
+        if: env.HAS_RELEASE_KEYSTORE == 'true' && steps.play.outputs.upload == 'true'
         uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5  # v1.1.5
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
@@ -163,13 +163,33 @@ jobs:
 
       - name: Note on the release that Google Play has it
         # Where the next What's new starts from (scripts/play_release_notes.py).
-        if: steps.play.outputs.upload == 'true'
+        if: env.HAS_RELEASE_KEYSTORE == 'true' && steps.play.outputs.upload == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           cp "${RUNNER_TEMP}/whatsnew/whatsnew-en-US" "${RUNNER_TEMP}/on-google-play.txt"
           gh release upload "v$(git rev-list --count HEAD)" "${RUNNER_TEMP}/on-google-play.txt" --clobber
+
+      - name: Publish Play Store listing
+        # Runs sequentially in the same release job so listing edits never collide with AAB uploads.
+        # Clear RELEASE_KEYSTORE_FILE (set in GITHUB_ENV for bundleRelease) so app/build.gradle.kts's
+        # all-or-none signing check sees no partial signing config on this metadata-only invocation.
+        if: steps.play.outputs.publish_listing == 'true'
+        env:
+          ANDROID_PUBLISHER_CREDENTIALS: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          RELEASE_KEYSTORE_FILE: ""
+        run: ./gradlew :app:publishReleaseListing
+
+      - name: Note on the release that Google Play listing is synced
+        # Where the next listing diff starts from (scripts/play_release_notes.py).
+        if: steps.play.outputs.publish_listing == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          printf 'Synced app/src/main/play/ at %s\n' "${GITHUB_SHA}" > "${RUNNER_TEMP}/play-listing-synced.txt"
+          gh release upload "v$(git rev-list --count HEAD)" "${RUNNER_TEMP}/play-listing-synced.txt" --clobber
 
       - name: Dump JVM crash logs
         if: failure()
