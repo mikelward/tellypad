@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import tv.tellypad.core.AppSort
+import tv.tellypad.core.Guide
+import tv.tellypad.core.GuideChannel
 import tv.tellypad.core.Home
 import tv.tellypad.core.HomeApps
 import tv.tellypad.core.TellypadLog
@@ -297,12 +299,22 @@ class HomeModel(
         scope.launch { update("the order of apps") { it.copy(appSort = sort) } }
     }
 
-    /** Puts a channel first in the guide, or with [top] false back in its own place. */
-    fun setChannelAtTop(key: String, top: Boolean) {
+    /** Puts a channel after the other favorites, or takes it back out to its own place. */
+    fun setFavoriteChannel(key: String, favorite: Boolean) {
         scope.launch {
-            update("the order of channels") { it.copy(topChannels = listOf(key).filter { top } + (it.topChannels - key)) }
+            update("favorite channels") { it.copy(favoriteChannels = (it.favoriteChannels - key) + listOf(key).filter { favorite }) }
         }
     }
+
+    /** Puts the channel [key] just before [beside], or [after] it, among all of the TV's [channels]. False if that couldn't be saved. */
+    suspend fun moveChannel(channels: List<GuideChannel>, key: String, beside: String, after: Boolean): Boolean =
+        // Saved even if whoever asked goes away.
+        scope.async {
+            update("the order of channels") {
+                val moved = Guide.move(it.channelChoices, channels, key, beside, after)
+                it.copy(favoriteChannels = moved.favorites, channelOrder = moved.order)
+            }
+        }.await()
 
     fun hideChannel(key: String) {
         scope.launch { update("a hidden channel") { it.copy(hiddenChannels = it.hiddenChannels + key) } }
@@ -343,8 +355,9 @@ class HomeModel(
         }
     }
 
-    private suspend fun update(what: String, change: (SavedState) -> SavedState) {
-        try {
+    /** False if it couldn't be saved. */
+    private suspend fun update(what: String, change: (SavedState) -> SavedState): Boolean {
+        return try {
             saved.updateData { current ->
                 val next = change(current)
                 if (next.toSettingsBundle() != current.toSettingsBundle()) {
@@ -353,9 +366,11 @@ class HomeModel(
                     next
                 }
             }
+            true
         } catch (e: IOException) {
             // Full or failing storage: Home keeps working, and this change is lost.
             TellypadLog.failure(e, "home: couldn't save %s", safe(what))
+            false
         }
     }
 

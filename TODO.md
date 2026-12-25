@@ -134,13 +134,11 @@ what it would send off the TV before using it.
 
 ## Live TV
 
-- [ ] Favorite channels: mark them from the Hold OK menu, and find them quickly in the guide. Decide
-      how that fits with **Move to top**, which does part of this now.
-- [ ] Reorder channels: move one up or down to any place, as apps move in the dock. Today a channel
-      only goes to the top or back.
-- [ ] Channel logos beside the names, ideally. Try the ones the TV and its apps already share
-      (`TvContract.Channels.Logo`) first, so nothing new leaves the TV, and keep the name where there's
-      none. Check on a real TV how many channels have one.
+- [x] Favorite channels, added from the Hold OK menu and shown first. They replace **Move to top**.
+- [x] Move a channel to any place.
+- [x] Channel logos beside the names, from the ones the TV and its apps already have.
+- [ ] Check on a real TV how many channels have a logo (`TvContract.Channels.Logo`), and whether dark
+      ones show up on the dark background.
 
 ## More live channels
 

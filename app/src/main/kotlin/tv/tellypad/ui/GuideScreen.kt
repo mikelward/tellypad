@@ -1,5 +1,6 @@
 package tv.tellypad.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,6 +26,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,6 +41,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -47,17 +51,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import kotlinx.coroutines.launch
 import tv.tellypad.R
+import tv.tellypad.core.ChannelArrangement
 import tv.tellypad.core.Guide
 import tv.tellypad.core.GuideCell
 import tv.tellypad.core.GuideChannel
 import tv.tellypad.core.GuideWindow
 import tv.tellypad.core.LiveChannel
+import tv.tellypad.core.OrderedChannels
 import tv.tellypad.data.LocalArt
 
 interface GuideActions {
     fun watch(channel: LiveChannel)
-    fun setAtTop(channel: GuideChannel, top: Boolean)
+    fun setFavorite(channel: GuideChannel, favorite: Boolean)
+
+    /** Puts [channel] just before [beside], or [after] it. False if that couldn't be saved. */
+    suspend fun move(channel: GuideChannel, beside: GuideChannel, after: Boolean): Boolean
     fun hide(channel: GuideChannel)
     fun showHidden()
 }
@@ -67,6 +77,9 @@ private val HalfHourWidth = 220.dp
 private val RowHeight = 46.dp
 private val Gap = 4.dp
 
+/** A channel on its way to row [to], or [placed] there and waiting to be saved. */
+private data class Moving(val id: Long, val to: Int, val placed: Boolean = false)
+
 /** How much time the screen has room for, and a little more that runs off the edge. */
 private const val TIME_DRAWN = 4 * Guide.HALF_HOUR
 
@@ -75,23 +88,66 @@ private fun widthOf(millis: Long): Dp = HalfHourWidth * (millis.toFloat() / Guid
 /**
  * The guide: channels down, time across, and about what's selected at the top. It begins at
  * the half hour that [cameUpAt] is in, and starts from there again when that changes. [channels] are
- * in the order to show, and those whose keys are in [top] were put there.
+ * in the order to show, by the user's [arrangement].
  */
 @Composable
 fun GuideScreen(
-    channels: List<GuideChannel>,
+    channels: OrderedChannels,
     cameUpAt: Long,
     now: Long,
     formatTime: (Long) -> String,
     actions: GuideActions,
     /** What's under a channel's name besides its number: its region, or the app it's from. */
     sources: Map<String, String> = emptyMap(),
-    top: List<String> = emptyList(),
+    arrangement: ChannelArrangement,
     hasHidden: Boolean = false,
 ) {
-    if (channels.isEmpty()) return
+    if (channels.size == 0) return
+    // Over once the new order is saved and comes back in [channels].
+    var moving by remember(cameUpAt, arrangement) { mutableStateOf<Moving?>(null) }
+    val from = moving?.let { channels.rowOf(it.id) } ?: -1
+    val saving = rememberCoroutineScope()
+    val moved = moving?.takeIf { from >= 0 && it.to <= channels.lastIndex }
+    // The channel went away while it was being moved.
+    if (moving != null && moved == null) LaunchedEffect(channels) { moving = null }
+    GuideRows(
+        channels = remember(channels, from, moved?.to) { if (moved == null) channels else channels.moving(from, moved.to) },
+        cameUpAt, now, formatTime, actions, sources, arrangement, hasHidden,
+        moving = moved?.takeUnless { it.placed },
+    ) { move ->
+        val origin = moved
+        when {
+            move == null || !move.placed || origin == null -> moving = move
+            move.to == from -> moving = null
+            else -> {
+                moving = move
+                // Where it goes is known by what's there now.
+                saving.launch {
+                    val saved = actions.move(channels[from], beside = channels[move.to], after = move.to > from)
+                    if (!saved && moving === move) moving = null
+                }
+            }
+        }
+    }
+    BackHandler(enabled = moved?.placed == false) { moving = null }
+}
+
+@Composable
+private fun GuideRows(
+    channels: OrderedChannels,
+    cameUpAt: Long,
+    now: Long,
+    formatTime: (Long) -> String,
+    actions: GuideActions,
+    sources: Map<String, String>,
+    arrangement: ChannelArrangement,
+    hasHidden: Boolean,
+    /** What's being moved, if anything is. The arrows and OK are then about that. */
+    moving: Moving?,
+    onMoving: (Moving?) -> Unit,
+) {
     val start = Guide.startAt(cameUpAt)
-    var selectedId by remember { mutableStateOf(channels.first().channel.id) }
+    var selectedId by remember { mutableStateOf(channels[0].channel.id) }
     var lastRow by remember { mutableStateOf(0) }
     // Coming back, however soon, starts again from what's on now.
     var at by remember(cameUpAt) { mutableStateOf(cameUpAt) }
@@ -102,7 +158,7 @@ fun GuideScreen(
 
     // A channel that's hidden or gone leaves its place selected.
     val row = lastRow.takeIf { channels.getOrNull(it)?.channel?.id == selectedId }
-        ?: channels.indexOfFirst { it.channel.id == selectedId }.takeIf { it >= 0 } ?: lastRow.coerceAtMost(channels.lastIndex)
+        ?: channels.rowOf(selectedId) ?: lastRow.coerceAtMost(channels.lastIndex)
     val selected = channels[row]
     val end = start + Guide.LENGTH
     val cells = remember(selected, start) { Guide.cells(selected.programs, start, end) }
@@ -116,6 +172,15 @@ fun GuideScreen(
         at = newAt
     }
 
+    /** To [next], taking along a channel that's being moved. Favorites stay together, so it stops where they end. */
+    fun go(next: Int) {
+        val beside = channels.getOrNull(next) ?: return
+        if (moving == null) return select(next, at)
+        if (arrangement.isFavorite(beside) != arrangement.isFavorite(selected)) return
+        lastRow = next
+        onMoving(moving.copy(to = next))
+    }
+
     LaunchedEffect(channels, row, cell.startMillis, menuFor, shown) {
         selectedId = selected.channel.id
         lastRow = row
@@ -126,7 +191,7 @@ fun GuideScreen(
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(top = Overscan.Vertical)) {
-            About(selected, cell, now, formatTime)
+            if (moving != null) AboutMoving(selected, now, formatTime) else About(selected, cell, now, formatTime)
             Times(shown.startMillis, formatTime)
             Box(
                 Modifier
@@ -136,10 +201,10 @@ fun GuideScreen(
                         if (move !in Arrows) return@onPreviewKeyEvent false
                         if (event.type == KeyEventType.KeyDown) {
                             when (move) {
-                                Key.DirectionUp -> if (row > 0) select(row - 1, at)
-                                Key.DirectionDown -> if (row < channels.lastIndex) select(row + 1, at)
-                                Key.DirectionLeft -> cells.getOrNull(cellIndex - 1)?.let { select(row, Guide.timeIn(it, now)) }
-                                else -> cells.getOrNull(cellIndex + 1)?.let { select(row, Guide.timeIn(it, now)) }
+                                Key.DirectionUp -> go(row - 1)
+                                Key.DirectionDown -> go(row + 1)
+                                Key.DirectionLeft -> if (moving == null) cells.getOrNull(cellIndex - 1)?.let { select(row, Guide.timeIn(it, now)) }
+                                else -> if (moving == null) cells.getOrNull(cellIndex + 1)?.let { select(row, Guide.timeIn(it, now)) }
                             }
                         }
                         // Always handled: a press at the edge mustn't take the selection out of the guide.
@@ -161,12 +226,16 @@ fun GuideScreen(
                                 formatTime = formatTime,
                                 selected = cell.takeIf { index == row },
                                 target = target,
-                                onHold = {
+                                cameUpAt = cameUpAt,
+                                isFavorite = arrangement.isFavorite(channel),
+                                isMoving = moving != null && index == row,
+                                onHold = hold@{
+                                    if (moving != null) return@hold
                                     // What's already selected stays put, wherever in it the guide is.
                                     if (index != row || it != cell) select(index, Guide.timeIn(it, now))
                                     menuFor = channel
                                 },
-                            ) { actions.watch(channel.channel) }
+                            ) { if (moving != null) onMoving(moving.copy(placed = true)) else actions.watch(channel.channel) }
                         }
                     }
                 }
@@ -181,12 +250,13 @@ fun GuideScreen(
                 about.channel.name,
                 buildList {
                     add(item(stringResource(R.string.watch)) { actions.watch(about.channel) })
-                    if (about.key in top) {
-                        add(item(stringResource(R.string.move_back)) { actions.setAtTop(about, false) })
-                    }
-                    if (about.key != channels.first().key) {
-                        add(item(stringResource(R.string.move_to_top)) { actions.setAtTop(about, true) })
-                    }
+                    val favorite = arrangement.isFavorite(about)
+                    add(
+                        item(stringResource(if (favorite) R.string.remove_from_favorites else R.string.add_to_favorites)) {
+                            actions.setFavorite(about, !favorite)
+                        },
+                    )
+                    add(item(stringResource(R.string.move)) { onMoving(Moving(about.channel.id, row)) })
                     add(item(stringResource(R.string.hide_channel)) { actions.hide(about) })
                     if (hasHidden) add(item(stringResource(R.string.show_hidden_channels), actions::showHidden))
                 },
@@ -197,6 +267,24 @@ fun GuideScreen(
 }
 
 private val Arrows = setOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight)
+
+/** What to press while [channel] is being moved. */
+@Composable
+private fun AboutMoving(channel: GuideChannel, now: Long, formatTime: (Long) -> String) {
+    Row(Modifier.fillMaxWidth().height(85.dp).padding(horizontal = Overscan.Horizontal)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                channel.channel.name,
+                fontSize = TextSize.Display,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(stringResource(R.string.moving_channel), fontSize = TextSize.Body, color = TellypadColors.TextSecondary)
+        }
+        Text(formatTime(now), fontSize = TextSize.Display, maxLines = 1, softWrap = false)
+    }
+}
 
 /** What's selected. Always the same height, so moving about the guide doesn't move it. */
 @Composable
@@ -274,16 +362,42 @@ private fun GuideRow(
     formatTime: (Long) -> String,
     selected: GuideCell?,
     target: FocusRequester,
+    cameUpAt: Long,
+    isFavorite: Boolean,
+    isMoving: Boolean,
     onHold: (GuideCell) -> Unit,
     onWatch: () -> Unit,
 ) {
     // Over its neighbors, which would cut into the ring around what's selected.
     Row(Modifier.zIndex(if (selected != null) 1f else 0f).height(RowHeight), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.padding(start = Overscan.Horizontal).width(ChannelWidth)) {
-            Text(channel.channel.name, fontSize = TextSize.Heading, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val details = listOfNotNull(channel.channel.number, source).joinToString(" · ")
-            if (details.isNotEmpty()) {
-                Text(details, fontSize = TextSize.Secondary, color = TellypadColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(
+            Modifier.padding(start = Overscan.Horizontal).width(ChannelWidth),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    channel.channel.name,
+                    fontSize = TextSize.Heading,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isMoving) TellypadColors.Accent else TellypadColors.Text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val details = listOfNotNull(channel.channel.number, source).joinToString(" · ")
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (isFavorite) {
+                        Icon(painterResource(R.drawable.ic_star), stringResource(R.string.favorite), Modifier.size(12.dp), tint = TellypadColors.LiveTv)
+                    }
+                    if (details.isNotEmpty()) {
+                        Text(details, fontSize = TextSize.Secondary, color = TellypadColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            if (isMoving) {
+                Icon(painterResource(R.drawable.ic_swap_vert), contentDescription = null, Modifier.size(24.dp), tint = TellypadColors.Accent)
+            } else {
+                Logo(channel.channel.id, cameUpAt)
             }
         }
         Box(Modifier.padding(start = 8.dp).weight(1f)) {
@@ -316,6 +430,14 @@ private fun GuideRow(
             }
         }
     }
+}
+
+/** After the name, which is then in the same place whether or not there's a logo. One that was missing is looked for again on coming back. */
+@Composable
+private fun Logo(channelId: Long, cameUpAt: Long) {
+    val pictures = LocalArt.current
+    val logo by produceState(pictures.cachedLogo(channelId), channelId, cameUpAt) { value = pictures.loadLogo(channelId) }
+    logo?.let { Image(it, contentDescription = null, Modifier.size(40.dp, 32.dp), contentScale = ContentScale.Fit) }
 }
 
 @Composable

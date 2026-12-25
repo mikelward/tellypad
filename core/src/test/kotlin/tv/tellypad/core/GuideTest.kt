@@ -66,14 +66,69 @@ class GuideTest {
         assertNull(Guide.channel(row(1, null, "One"), null).programs)
     }
 
+    private fun channels(vararg names: String) =
+        names.map { Guide.channel(row(it.hashCode().toLong(), it, it), null) }
+
+    private fun arranged(channels: List<GuideChannel>, choices: ChannelChoices) =
+        Guide.arrange(channels, choices).joinToString("") { it.channel.name }
+
+    private fun ChannelChoices.move(channels: List<GuideChannel>, name: String, beside: String, after: Boolean): ChannelChoices {
+        fun key(of: String) = channels.first { it.channel.name == of }.key
+        return Guide.move(this, channels, key(name), key(beside), after)
+    }
+
     @Test
-    fun `the user's channels go to the top in their order, and hidden ones go`() {
-        val channels = (1L..4L).map { Guide.channel(row(it, "$it", "Channel $it"), null) }
-        fun key(id: Int) = channels[id - 1].key
-        val arranged = Guide.arrange(channels, listOf(key(4), "gone", key(3)), setOf(key(1)))
-        assertEquals(listOf(4L, 3L, 2L), arranged.map { it.channel.id })
+    fun `favorites go first in their order, and hidden ones go`() {
+        val channels = channels("a", "b", "c", "d")
+        val (a, _, c, d) = channels.map { it.key }
+        assertEquals("dcb", arranged(channels, ChannelChoices(favorites = listOf(d, "gone", c), hidden = setOf(a))))
         // A scan for channels gives them new IDs.
-        assertEquals(key(1), Guide.channel(row(99, "1", "Channel 1"), null).key)
+        assertEquals(a, Guide.channel(row(99, "a", "a"), null).key)
+    }
+
+    @Test
+    fun `a channel moves to before or after another`() {
+        val channels = channels("a", "b", "c", "d")
+        assertEquals("bcad", arranged(channels, ChannelChoices().move(channels, "a", "c", after = true)))
+        assertEquals("adbc", arranged(channels, ChannelChoices().move(channels, "d", "b", after = false)))
+        val twice = ChannelChoices().move(channels, "d", "a", after = false).move(channels, "b", "c", after = true)
+        assertEquals("dacb", arranged(channels, twice))
+        // One that's gone is nowhere to put it.
+        assertEquals("abcd", arranged(channels, Guide.move(ChannelChoices(), channels, channels[0].key, "gone", true)))
+    }
+
+    @Test
+    fun `a favorite moves among the favorites, and goes back to its own place`() {
+        val channels = channels("a", "b", "c", "d")
+        val (_, b, c, _) = channels.map { it.key }
+        val choices = ChannelChoices(favorites = listOf(b, c)).move(channels, "c", "b", after = false)
+        assertEquals("cbad", arranged(channels, choices))
+        assertEquals("bacd", arranged(channels, choices.copy(favorites = listOf(b))))
+    }
+
+    @Test
+    fun `new channels go where the TV has them, and those that come back are where they were`() {
+        val before = channels("b", "c", "d")
+        val choices = ChannelChoices().move(before, "d", "b", after = false)
+        assertEquals("dbc", arranged(before, choices))
+        assertEquals("adbxc", arranged(channels("a", "b", "x", "c", "d"), choices))
+        assertEquals("db", arranged(channels("b", "d"), choices))
+        // Moving another while one is gone doesn't lose its place.
+        val without = channels("b", "d")
+        assertEquals("bdc", arranged(before, choices.move(without, "b", "d", after = false)))
+    }
+
+    @Test
+    fun `a moved channel shows in its new place, and the rest close up`() {
+        val channels = channels("a", "b", "c", "d")
+        for (from in 0..3) for (to in 0..3) {
+            val expected = channels.toMutableList().apply { add(to, removeAt(from)) }
+            val moving = OrderedChannels(channels).moving(from, to)
+            assertEquals(expected, moving.toList())
+            assertEquals((0..3).toList(), expected.map { moving.rowOf(it.channel.id) })
+            assertNull(moving.getOrNull(4))
+            assertNull(moving.rowOf(-1))
+        }
     }
 
     @Test

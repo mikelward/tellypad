@@ -45,9 +45,10 @@ import tv.tellypad.apps.watchable
 import tv.tellypad.core.AudioDevice
 import tv.tellypad.core.AvailableUpdate
 import tv.tellypad.core.BugReport
+import tv.tellypad.core.ChannelArrangement
 import tv.tellypad.core.Guide
-import tv.tellypad.core.GuideChannel
 import tv.tellypad.core.Home
+import tv.tellypad.core.OrderedChannels
 import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.TvApp
 import tv.tellypad.ui.isTv
@@ -117,8 +118,7 @@ open class TellypadApp : Application() {
         readingGuide = appScope.launch(io) {
             val earlier = (_guide.value as? GuideState.Channels)?.let { Guide.stillKnown(it.channels, System.currentTimeMillis()) }
             earlier?.let { _guide.value = GuideState.Channels(it) }
-            val saved = home.state.first()
-            val read = liveTvGuide.loadGuide(saved.topChannels, saved.hiddenChannels, earlier.orEmpty()) { _guide.value = it }
+            val read = liveTvGuide.loadGuide(home.state.first().channelChoices, earlier.orEmpty()) { _guide.value = it }
             // Yesterday's answer is better than none, and what failed is in the log.
             if (read != GuideState.Unreadable || _guide.value !is GuideState.Channels) _guide.value = read
         }
@@ -126,8 +126,8 @@ open class TellypadApp : Application() {
 
     /** The guide in the user's order, arranged off the main thread. Null until that order is known, so nothing moves once shown. */
     internal val lineup: StateFlow<Lineup?> by lazy {
-        combine(_guide, home.state.map { it.topChannels to it.hiddenChannels }.distinctUntilChanged()) { guide, (top, hidden) ->
-            Lineup(guide, top, (guide as? GuideState.Channels)?.let { Guide.arrange(it.channels, top, hidden) }.orEmpty())
+        combine(_guide, home.state.map { it.channelChoices }.distinctUntilChanged().map(::ChannelArrangement)) { guide, arrangement ->
+            Lineup(guide, arrangement, OrderedChannels((guide as? GuideState.Channels)?.let { Guide.arrange(it.channels, arrangement.choices) }.orEmpty()))
         }.stateIn(appScope, SharingStarted.WhileSubscribed(5_000), null)
     }
 
@@ -305,8 +305,8 @@ open class TellypadApp : Application() {
     }
 }
 
-/** What Live TV shows: the [guide] as it was read, and its [channels] in order, with those in [top] first and none that are hidden. */
-internal class Lineup(val guide: GuideState, val top: List<String>, val channels: List<GuideChannel>)
+/** What Live TV shows: the [guide] as it was read, and its [channels] by the user's [arrangement]. */
+internal class Lineup(val guide: GuideState, val arrangement: ChannelArrangement, val channels: OrderedChannels)
 
 /** Registers logcat and the persisted file on [log]; the file's rotation runs before this run's writes. */
 internal fun installDiagnosticSinks(log: DebugLog, context: Context, installCrashHandler: Boolean = true): DebugFileSink {

@@ -1,19 +1,32 @@
 package tv.tellypad
 
 import android.app.Application
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.pm.ProviderInfo
+import android.database.Cursor
 import android.graphics.Bitmap
+import android.media.tv.TvContract
+import android.net.Uri
+import android.os.ParcelFileDescriptor
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
+import tv.tellypad.core.TellypadLog
 import tv.tellypad.data.ArtLoader
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
@@ -39,6 +52,55 @@ class ArtLoaderTest {
         offline = true
         assertNotNull(loader().load(address))
         assertEquals(1, downloads)
+    }
+
+    @Test
+    fun `a channel's logo comes from the TV, and one it doesn't have is asked for once until looked for again`() = runTest {
+        val asked = mutableListOf<Long>()
+        val info = ProviderInfo().apply { authority = TvContract.AUTHORITY }
+        Logos.asked = asked
+        Robolectric.buildContentProvider(Logos::class.java).create(info)
+        val loader = loader()
+        val logo = loader.loadLogo(1)!!
+        assertEquals(100, logo.width)
+        assertSame(logo, loader.cachedLogo(1))
+        assertNull(loader.loadLogo(2))
+        assertNull(loader.loadLogo(2))
+        assertEquals(listOf(1L, 2L), asked)
+        assertNull(loader.loadLogo(3))
+        assertTrue("A real failure is logged, whatever was missing before", logged("couldn't read channel 3's logo"))
+        asked -= 3L
+        loader.lookForLogosAgain()
+        assertNull(loader.loadLogo(2))
+        assertEquals(listOf(1L, 2L, 2L), asked)
+        assertEquals(0, downloads)
+    }
+
+    private fun logged(what: String) = TellypadLog.snapshot().any { what in it.toString() }
+
+    /** Only channel 1 has a logo, and channel 3 can't be read. */
+    class Logos : ContentProvider() {
+        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+            val id = uri.pathSegments[1].toLong()
+            assertEquals(TvContract.buildChannelLogoUri(id), uri)
+            asked += id
+            check(id != 3L) { "Broken" }
+            if (id != 1L) throw FileNotFoundException("No logo")
+            val file = File.createTempFile("logo", null)
+            file.outputStream().use { createBitmap(400, 200).compress(Bitmap.CompressFormat.PNG, 100, it) }
+            return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        }
+
+        override fun onCreate() = true
+        override fun query(uri: Uri, a: Array<String>?, b: String?, c: Array<String>?, d: String?): Cursor? = null
+        override fun getType(uri: Uri): String? = null
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, a: String?, b: Array<String>?) = 0
+        override fun update(uri: Uri, values: ContentValues?, a: String?, b: Array<String>?) = 0
+
+        companion object {
+            var asked = mutableListOf<Long>()
+        }
     }
 
     @Test

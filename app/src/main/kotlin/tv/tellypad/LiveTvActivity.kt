@@ -93,7 +93,7 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
                             },
                         ),
                     )
-                    channels.isEmpty() -> GuideMessage(
+                    channels.size == 0 -> GuideMessage(
                         stringResource(R.string.channels_hidden),
                         null,
                         listOf(MenuItem(stringResource(R.string.show_hidden_channels), ::showHidden)),
@@ -107,7 +107,7 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
                             formatTime = { format.format(Date(it)) },
                             actions = this,
                             sources = sources,
-                            top = lineup.top,
+                            arrangement = lineup.arrangement,
                             hasHidden = channels.size < guide.channels.size,
                         )
                     }
@@ -118,6 +118,8 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
 
     override fun onStart() {
         super.onStart()
+        // First, as the rows ask for their logos again once the time changes.
+        app.art.lookForLogosAgain()
         cameUpAt = System.currentTimeMillis()
         app.home.needed()
         app.refreshGuide()
@@ -126,7 +128,14 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
 
     override fun watch(channel: LiveChannel) = opening(channel.label) { app.opener.openLiveChannel(channel) }
 
-    override fun setAtTop(channel: GuideChannel, top: Boolean) = app.home.setChannelAtTop(channel.key, top)
+    override fun setFavorite(channel: GuideChannel, favorite: Boolean) = app.home.setFavoriteChannel(channel.key, favorite)
+
+    override suspend fun move(channel: GuideChannel, beside: GuideChannel, after: Boolean): Boolean {
+        val all = (app.guide.value as? GuideState.Channels)?.channels.orEmpty()
+        val saved = app.home.moveChannel(all, channel.key, beside.key, after)
+        if (!saved) Toast.makeText(this, R.string.move_not_saved, Toast.LENGTH_LONG).show()
+        return saved
+    }
 
     override fun hide(channel: GuideChannel) = app.home.hideChannel(channel.key)
 

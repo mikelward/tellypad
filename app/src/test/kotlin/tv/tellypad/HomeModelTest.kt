@@ -19,7 +19,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import tv.tellypad.core.AppSort
+import tv.tellypad.core.ChannelChoices
+import tv.tellypad.core.GuideChannel
 import tv.tellypad.core.Home
+import tv.tellypad.core.LiveChannel
 import tv.tellypad.core.TvApp
 import tv.tellypad.core.WatchItem
 import tv.tellypad.data.SavedState
@@ -144,21 +147,32 @@ class HomeModelTest {
     }
 
     @Test
-    fun `channels move to the top, back, out of sight and into it`() = runTest {
+    fun `channels become favorites, move, and go out of sight and back`() = runTest {
         val model = model()
-        model.setChannelAtTop("one", true)
-        model.setChannelAtTop("two", true)
-        model.setChannelAtTop("one", true)
+        val channels = (1L..3L).map { GuideChannel(LiveChannel(it, "$it", "Channel $it"), null) }
+        val (first, second, third) = channels.map { it.key }
+        model.moveChannel(channels, third, first, after = false)
+        model.setFavoriteChannel("one", true)
+        model.setFavoriteChannel("two", true)
+        model.moveChannel(channels, "two", "one", after = false)
         runCurrent()
-        assertEquals(listOf("one", "two"), memory.state.value.topChannels)
-        model.setChannelAtTop("one", false)
+        assertEquals(listOf(third, first, second), memory.state.value.channelOrder)
+        assertEquals(listOf("two", "one"), memory.state.value.favoriteChannels)
+        model.setFavoriteChannel("one", false)
         model.hideChannel("three")
         runCurrent()
-        assertEquals(listOf("two"), memory.state.value.topChannels)
+        assertEquals(listOf("two"), memory.state.value.favoriteChannels)
         assertEquals(setOf("three"), memory.state.value.hiddenChannels)
         model.showHiddenChannels()
         runCurrent()
         assertEquals(emptySet<String>(), memory.state.value.hiddenChannels)
+    }
+
+    @Test
+    fun `channels moved to the top by an earlier version are favorites`() = runTest {
+        val saved = """{"topChannels":["two","one"],"hiddenChannels":["three"]}"""
+        val choices = SavedStateSerializer.readFrom(ByteArrayInputStream(saved.encodeToByteArray())).channelChoices
+        assertEquals(ChannelChoices(favorites = listOf("two", "one"), hidden = setOf("three")), choices)
     }
 
     @Test
@@ -176,6 +190,7 @@ class HomeModelTest {
         memory.full = true
         model.opened("vlc")
         assertTrue(model.addToDock("vlc"))
+        assertFalse(model.moveChannel(emptyList(), "one", "two", after = true))
         runCurrent()
         assertEquals(listOf(vlc), model.home.value?.apps?.others)
     }

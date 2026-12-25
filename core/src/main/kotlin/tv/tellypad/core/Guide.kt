@@ -27,6 +27,66 @@ data class GuideChannel(val channel: LiveChannel, val programs: List<GuideProgra
     val key: String get() = listOf(channel.packageName, channel.number, channel.name).joinToString("/") { it.orEmpty() }
 }
 
+/** What the user chose about channels, each by its [GuideChannel.key]. */
+data class ChannelChoices(
+    /** First in the guide, in this order. */
+    val favorites: List<String> = emptyList(),
+    /** The order of all channels, or empty until one is moved. */
+    val order: List<String> = emptyList(),
+    val hidden: Set<String> = emptySet(),
+)
+
+/**
+ * [choices] made ready for the screen to ask about. There's a new one each time they change, so
+ * it's enough to check that it's the same one: comparing choices takes longer the more there are.
+ */
+class ChannelArrangement(val choices: ChannelChoices = ChannelChoices()) {
+    private val favorites = choices.favorites.toHashSet()
+
+    fun isFavorite(channel: GuideChannel) = channel.key in favorites
+}
+
+/**
+ * The channels in the order to show. Building it takes longer the more there are, but nothing asked
+ * of it does. It isn't a List, as comparing two of those would.
+ */
+class OrderedChannels private constructor(
+    private val channels: List<GuideChannel>,
+    /** Where each is in [channels], by its ID. */
+    private val rows: Map<Long, Int>,
+    private val from: Int,
+    private val to: Int,
+) {
+    constructor(channels: List<GuideChannel>) : this(channels, channels.withIndex().associate { it.value.channel.id to it.index }, 0, 0)
+
+    val size get() = channels.size
+    val lastIndex get() = channels.lastIndex
+
+    /** These with the one at [from] at [to] instead. */
+    fun moving(from: Int, to: Int) = OrderedChannels(channels, rows, from, to)
+
+    operator fun get(row: Int): GuideChannel = channels[
+        when (row) {
+            to -> from
+            in from until to -> row + 1
+            in to + 1..from -> row - 1
+            else -> row
+        },
+    ]
+
+    fun getOrNull(row: Int): GuideChannel? = if (row in 0..lastIndex) get(row) else null
+
+    fun rowOf(id: Long): Int? = when (val row = rows[id]) {
+        null -> null
+        from -> to
+        in from + 1..to -> row - 1
+        in to until from -> row + 1
+        else -> row
+    }
+
+    fun toList(): List<GuideChannel> = (0..lastIndex).map(::get)
+}
+
 /** A box in the guide: a program, or a stretch with none listed. */
 data class GuideCell(val startMillis: Long, val endMillis: Long, val program: GuideProgram?)
 
@@ -75,10 +135,46 @@ object Guide {
         return GuideProgram(title, start, end, row.description.orNull(), row.art)
     }
 
-    /** [channels] with those in [top] first, in that order, and without those [hidden]. */
-    fun arrange(channels: List<GuideChannel>, top: List<String>, hidden: Set<String>): List<GuideChannel> {
-        val places = top.withIndex().associate { it.value to it.index }
-        return channels.filter { it.key !in hidden }.sortedBy { places[it.key] ?: Int.MAX_VALUE }
+    /** [channels] in the user's order: favorites, then the rest, without those hidden. */
+    fun arrange(channels: List<GuideChannel>, choices: ChannelChoices): List<GuideChannel> {
+        val favorites = choices.favorites.places()
+        val rest = withNew(choices.order, channels).places()
+        return channels.filter { it.key !in choices.hidden }
+            .sortedWith(compareBy({ favorites[it.key] ?: Int.MAX_VALUE }, { rest[it.key] }))
+    }
+
+    private fun List<String>.places() = withIndex().associate { it.value to it.index }
+
+    /**
+     * [choices] with the channel [key] put just before [beside], or [after] it. It moves among the
+     * favorites if it's one of them, and among the rest otherwise.
+     */
+    fun move(choices: ChannelChoices, channels: List<GuideChannel>, key: String, beside: String, after: Boolean): ChannelChoices =
+        if (key in choices.favorites) {
+            choices.copy(favorites = move(choices.favorites, key, beside, after))
+        } else {
+            choices.copy(order = move(withNew(choices.order, channels), key, beside, after))
+        }
+
+    private fun move(keys: List<String>, key: String, beside: String, after: Boolean): List<String> {
+        val others = keys - key
+        val place = others.indexOf(beside)
+        if (place < 0) return keys
+        return others.toMutableList().apply { add(if (after) place + 1 else place, key) }
+    }
+
+    /**
+     * [order] with the channels it doesn't have, each after the one it follows in [channels]. Those
+     * that are gone keep their place, for when they're back.
+     */
+    private fun withNew(order: List<String>, channels: List<GuideChannel>): List<String> {
+        val known = order.toHashSet()
+        val following = HashMap<String?, MutableList<String>>()
+        var last: String? = null
+        for (key in channels.map { it.key }.distinct()) {
+            if (key in known) last = key else following.getOrPut(last) { mutableListOf() } += key
+        }
+        return following[null].orEmpty() + order.flatMap { listOf(it) + following[it].orEmpty() }
     }
 
     /**
