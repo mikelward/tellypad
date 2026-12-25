@@ -288,4 +288,6 @@
     <string name="other_apps_all_shown">All shown</string>
     <string name="show_on_home">Move to Main</string>
     <string name="hide_from_home">Move to More</string>
+    <string name="app_labels">App labels</string>
+    <string name="app_labels_about">Show names on apps without a TV banner.</string>
 </resources>

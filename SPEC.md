@@ -85,6 +85,11 @@ From top to bottom:
   (maintainer, 2026-12-25). A **More** tile at the end of **Apps** reveals hidden apps,
   holding OK on any app offers **Move to Main** or **Move to More**, and **More apps** in
   Tellypad's settings toggles them individually (synced via `SettingsBundle`).
+- **App icons without a TV banner** use a rectangular adaptive fill (background layer across the
+  16:9 tile with the foreground centered) for Android adaptive icons, or a centered icon for
+  legacy icons, and omit text labels by default so tiles stay clean (maintainer, 2026-12-25).
+  **App labels** in Tellypad's settings turns text labels back on for apps without a TV banner
+  (synced via `SettingsBundle`).
 - **Apps with the same name** say which is which, such as "Paramount+ (US)" or "Netflix (phone)".
   Search still finds each by its own name.
 - **Regions.** An app that opens in another region shows that region on its tile. So does

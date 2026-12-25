@@ -91,6 +91,8 @@ data class SavedState(
     val shownApps: Set<String> = emptySet(),
     /** Apps shown by default (TV apps, YouTube, VPN-mapped apps) that the user chose to hide under More. */
     val hiddenApps: Set<String> = emptySet(),
+    /** Whether apps without a TV banner show text labels on their tiles. */
+    val showAppLabels: Boolean = false,
 ) {
     val channelChoices: ChannelChoices get() = ChannelChoices(favoriteChannels, channelOrder, hiddenChannels)
     val homeLayout: tv.tellypad.core.HomeLayout get() = tv.tellypad.core.HomeLayout(homeOrder, hiddenSections)
@@ -121,6 +123,7 @@ data class SavedState(
         ukListings = ukListings,
         shownApps = shownApps,
         hiddenApps = hiddenApps,
+        showAppLabels = showAppLabels,
         presentFields = tv.tellypad.core.SettingsBundle.KNOWN_SETTING_KEYS,
     )
 
@@ -154,6 +157,7 @@ data class SavedState(
             ukListings = pickNullable("ukListings", clean.ukListings, ukListings),
             shownApps = mergedShown,
             hiddenApps = mergedHidden,
+            showAppLabels = clean.showAppLabels ?: showAppLabels,
         )
     }
 }

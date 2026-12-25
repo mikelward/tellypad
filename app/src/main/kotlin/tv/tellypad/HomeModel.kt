@@ -250,6 +250,10 @@ class HomeModel(
         scope.launch { update("region badges") { it.copy(regionBadgeStyle = style) } }
     }
 
+    fun setShowAppLabels(show: Boolean) {
+        scope.launch { update("app labels") { it.copy(showAppLabels = show) } }
+    }
+
     suspend fun saveUpdates(change: (UpdateRecord) -> UpdateRecord) = update("the new version") { it.copy(updates = change(it.updates)) }
 
     /** Saves or clears the user's OMDb API key for IMDb/RT/Metacritic ratings. */

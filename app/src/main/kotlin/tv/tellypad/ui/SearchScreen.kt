@@ -123,6 +123,7 @@ fun SearchScreen(
     regionBadges: Map<String, String> = regionNames,
     regionMenuLabels: Map<String, String> = regionNames,
     regionBadgeStyle: tv.tellypad.core.RegionBadgeStyle = tv.tellypad.core.RegionBadgeStyle.ICON,
+    showAppLabels: Boolean = false,
 ) {
     var typing by remember { mutableStateOf(listening == Listening.NO) }
     var hasFocus by remember { mutableStateOf(false) }
@@ -231,6 +232,7 @@ fun SearchScreen(
                                     ResultTile.ifBest(app),
                                     regionName = regionBadges[app.packageName],
                                     regionDescription = regionNames[app.packageName],
+                                    showLabel = showAppLabels,
                                 ) { actions.open(app) }
                             }
                         }

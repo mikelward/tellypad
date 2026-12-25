@@ -20,6 +20,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import tv.tellypad.apps.InstalledApps
 import tv.tellypad.apps.Opener
 import tv.tellypad.apps.kindOf
@@ -29,6 +30,7 @@ import tv.tellypad.core.TvSetting
 import tv.tellypad.ui.AppArtLoader
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class InstalledAppsTest {
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val packages = shadowOf(context.packageManager)
@@ -164,9 +166,53 @@ class InstalledAppsTest {
         install("tv", Intent.CATEGORY_LEANBACK_LAUNCHER)
         packages.setApplicationIcon("tv", ColorDrawable(0))
         val loader = AppArtLoader(context)
-        assertFalse(loader.load("tv")!!.isBanner)
-        assertTrue(loader.load(context.packageName)!!.isBanner)
+        val legacy = loader.load("tv")!!
+        assertFalse(legacy.isBanner)
+        assertFalse(legacy.fillsTile)
+        val banner = loader.load(context.packageName)!!
+        assertTrue(banner.isBanner)
+        assertTrue(banner.fillsTile)
         assertNull(loader.load("gone"))
+    }
+
+    @Test
+    fun `adaptive non-TV icons fill a 16 by 9 rectangular tile`() = runTest {
+        install("adaptive", Intent.CATEGORY_LAUNCHER)
+        val bg = ColorDrawable(android.graphics.Color.rgb(0x10, 0x40, 0x80))
+        val fg = object : android.graphics.drawable.Drawable() {
+            private val paint = android.graphics.Paint().apply { color = android.graphics.Color.rgb(0xF0, 0xC0, 0x20) }
+            override fun draw(canvas: android.graphics.Canvas) {
+                val r = bounds
+                // Draw a centered emblem inside the 66dp safe zone.
+                val insetX = r.width() / 4
+                val insetY = r.height() / 4
+                canvas.drawRect(
+                    (r.left + insetX).toFloat(),
+                    (r.top + insetY).toFloat(),
+                    (r.right - insetX).toFloat(),
+                    (r.bottom - insetY).toFloat(),
+                    paint,
+                )
+            }
+            override fun setAlpha(alpha: Int) {}
+            override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {}
+            @Deprecated("Deprecated in Java")
+            override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+        }
+        packages.setApplicationIcon("adaptive", android.graphics.drawable.AdaptiveIconDrawable(bg, fg))
+        val art = AppArtLoader(context).load("adaptive")!!
+        assertFalse(art.isBanner)
+        assertTrue(art.fillsTile)
+        assertEquals(AppArtLoader.BANNER_WIDTH, art.image.width)
+        assertEquals(AppArtLoader.BANNER_HEIGHT, art.image.height)
+        val pixels = IntArray(art.image.width * art.image.height)
+        art.image.readPixels(pixels)
+        // Outer corners receive the adaptive background fill.
+        assertEquals(android.graphics.Color.rgb(0x10, 0x40, 0x80), pixels[0])
+        assertEquals(android.graphics.Color.rgb(0x10, 0x40, 0x80), pixels[art.image.width - 1])
+        // Center receives the adaptive foreground emblem.
+        val center = pixels[(art.image.height / 2) * art.image.width + (art.image.width / 2)]
+        assertEquals(android.graphics.Color.rgb(0xF0, 0xC0, 0x20), center)
     }
 
     @Test

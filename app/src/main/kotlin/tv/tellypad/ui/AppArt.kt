@@ -2,19 +2,27 @@ package tv.tellypad.ui
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Rect
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.util.LruCache
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import tv.tellypad.core.TellypadLog
 
-/** An app's picture: the banner made for TVs, which has the app's name on it, or else its icon. */
-data class AppArt(val image: ImageBitmap, val isBanner: Boolean)
+/**
+ * An app's picture: the banner made for TVs ([isBanner]), an adaptive icon filled out to a
+ * rectangular banner ([fillsTile] without [isBanner]), or a legacy icon centered inside the tile.
+ */
+data class AppArt(val image: ImageBitmap, val isBanner: Boolean, val fillsTile: Boolean = isBanner)
 
 /** Loads apps' pictures off the main thread and keeps them, so scrolling never waits. */
 open class AppArtLoader(private val context: Context, private val dispatcher: CoroutineDispatcher = Dispatchers.IO) {
@@ -45,15 +53,51 @@ open class AppArtLoader(private val context: Context, private val dispatcher: Co
             ?.let { packageManager.getActivityBanner(it) }
             ?: packageManager.getApplicationBanner(packageName)
         if (banner != null) return AppArt(banner.toBitmap(BANNER_WIDTH, BANNER_HEIGHT).asImageBitmap(), isBanner = true)
-        return AppArt(packageManager.getApplicationIcon(packageName).toBitmap(ICON_SIZE, ICON_SIZE).asImageBitmap(), isBanner = false)
+        return renderIconArt(packageManager.getApplicationIcon(packageName))
     }
 
-    private companion object {
+    internal companion object {
         // The banner size Android TV asks for, at this screen's density.
         const val BANNER_WIDTH = 320
         const val BANNER_HEIGHT = 180
-        const val ICON_SIZE = 96
+        // 2× Android's 108dp adaptive canvas puts the 66dp safe zone at 132px (73% of 180px height).
+        const val ADAPTIVE_FOREGROUND_SIZE = 216
+        const val ICON_SIZE = 128
     }
+}
+
+/**
+ * Renders a non-banner app icon. [AdaptiveIconDrawable]s fill a 16:9 banner canvas using their
+ * full-bleed background layer and centered foreground layer; legacy icons render as a square icon.
+ */
+internal fun renderIconArt(drawable: Drawable): AppArt {
+    if (drawable is AdaptiveIconDrawable) {
+        val adaptive = drawable.mutate() as AdaptiveIconDrawable
+        val bitmap = Bitmap.createBitmap(AppArtLoader.BANNER_WIDTH, AppArtLoader.BANNER_HEIGHT, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(TellypadColors.Surface.toArgb())
+        fun drawLayer(layer: Drawable?, left: Int, top: Int, right: Int, bottom: Int) {
+            if (layer == null) return
+            val target = layer.constantState?.newDrawable()?.mutate() ?: layer
+            val savedBounds = if (target === layer) Rect(layer.bounds) else null
+            target.setBounds(left, top, right, bottom)
+            target.draw(canvas)
+            if (savedBounds != null) layer.bounds = savedBounds
+        }
+        // Center-crop the square background layer across the full 16:9 width without aspect distortion.
+        val bgTop = (AppArtLoader.BANNER_HEIGHT - AppArtLoader.BANNER_WIDTH) / 2
+        drawLayer(adaptive.background, 0, bgTop, AppArtLoader.BANNER_WIDTH, bgTop + AppArtLoader.BANNER_WIDTH)
+        val fgSize = AppArtLoader.ADAPTIVE_FOREGROUND_SIZE
+        val fgLeft = (AppArtLoader.BANNER_WIDTH - fgSize) / 2
+        val fgTop = (AppArtLoader.BANNER_HEIGHT - fgSize) / 2
+        drawLayer(adaptive.foreground, fgLeft, fgTop, fgLeft + fgSize, fgTop + fgSize)
+        return AppArt(bitmap.asImageBitmap(), isBanner = false, fillsTile = true)
+    }
+    return AppArt(
+        drawable.toBitmap(AppArtLoader.ICON_SIZE, AppArtLoader.ICON_SIZE).asImageBitmap(),
+        isBanner = false,
+        fillsTile = false,
+    )
 }
 
 val LocalAppArt = compositionLocalOf<AppArtLoader> { error("No AppArtLoader") }

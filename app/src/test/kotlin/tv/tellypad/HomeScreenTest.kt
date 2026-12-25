@@ -1161,4 +1161,80 @@ class HomeScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("show Calculator", "hide Calculator"), did)
     }
+
+    @Test
+    fun `non-TV icons hide text labels by default and show them when App labels is on`() {
+        val adaptiveArt = tv.tellypad.ui.renderIconArt(
+            android.graphics.drawable.AdaptiveIconDrawable(
+                android.graphics.drawable.ColorDrawable(Color.rgb(0x1D, 0x4E, 0xD8)),
+                object : android.graphics.drawable.Drawable() {
+                    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.WHITE
+                    }
+                    override fun draw(canvas: android.graphics.Canvas) {
+                        val cx = bounds.exactCenterX()
+                        val cy = bounds.exactCenterY()
+                        canvas.drawCircle(cx, cy, bounds.width() * 0.22f, paint)
+                    }
+                    override fun setAlpha(alpha: Int) {}
+                    override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {}
+                    @Deprecated("Deprecated in Java")
+                    override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+                },
+            ),
+        )
+        val mixedArt = object : AppArtLoader(ApplicationProvider.getApplicationContext()) {
+            override suspend fun load(packageName: String): AppArt? = when (packageName) {
+                "adaptive" -> adaptiveArt
+                "legacy" -> AppArt(createBitmap(128, 128).apply { eraseColor(Color.rgb(0x16, 0xA3, 0x4A)) }.asImageBitmap(), isBanner = false, fillsTile = false)
+                "noart" -> null
+                else -> art.load(packageName)
+            }
+        }
+        var showLabels by mutableStateOf(false)
+        val sampleHome = HomeApps(
+            dock = listOf(TvApp("YouTube", "YouTube"), TvApp("adaptive", "Adaptive App"), TvApp("legacy", "Legacy App"), TvApp("noart", "No Art App")),
+            others = listOf(TvApp("Netflix", "Netflix")),
+        )
+        val sampleRegions = mapOf(
+            "adaptive" to listOf(tv.tellypad.apps.Tellyport.Region("US", "United States", "us", "🇺🇸")),
+        )
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides mixedArt, LocalArt provides pictures) {
+                    HomeScreen(
+                        HomeState(emptyList(), sampleHome),
+                        null,
+                        "20:14",
+                        actions,
+                        regions = sampleRegions,
+                        showAppLabels = showLabels,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        // Default: adaptive and legacy icons omit text labels while keeping accessible names; missing art falls back to text.
+        compose.onNodeWithContentDescription("Adaptive App, United States").assertIsDisplayed()
+        compose.onNodeWithText("Adaptive App").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Legacy App").assertIsDisplayed()
+        compose.onNodeWithText("Legacy App").assertDoesNotExist()
+        compose.onNodeWithText("No Art App").assertIsDisplayed()
+        compose.captureNow("home-adaptive-icons")
+
+        // Turning App labels on shows labels for both adaptive-fill and legacy icons without overlapping the region badge, while TV banners stay clean.
+        showLabels = true
+        compose.waitForIdle()
+        compose.onNodeWithText("Adaptive App").assertIsDisplayed()
+        compose.onNodeWithText("Legacy App").assertIsDisplayed()
+        compose.onNodeWithText("YouTube").assertDoesNotExist()
+        val labelBounds = compose.onNodeWithText("Adaptive App", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val badgeBounds = compose.onNodeWithText("🇺🇸", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue(
+            "Adaptive icon label should not extend under region badge (labelRight=${labelBounds.right}, badgeLeft=${badgeBounds.left})",
+            labelBounds.right <= badgeBounds.left,
+        )
+        compose.captureNow("home-app-labels")
+    }
 }

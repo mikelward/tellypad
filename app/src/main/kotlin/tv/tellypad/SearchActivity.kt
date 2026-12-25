@@ -107,6 +107,7 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
                         regionBadges = regionLabels.regionBadges,
                         regionMenuLabels = regionLabels.regionMenuLabels,
                         regionBadgeStyle = regionLabels.badgeStyle,
+                        showAppLabels = savedState?.showAppLabels == true,
                     )
                 }
             }

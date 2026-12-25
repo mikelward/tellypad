@@ -64,6 +64,7 @@ object SettingsSync {
         regionBadgeStyle = RegionBadgeStyle.ICON,
         shownApps = emptySet(),
         hiddenApps = emptySet(),
+        showAppLabels = false,
     )
 
     private val mediaServerFieldKeys = MediaServerKind.entries.associateWith { "mediaServers.${it.name}" }
@@ -257,6 +258,7 @@ object SettingsSync {
             ukListings = mergeField("ukListings", cleanLocal.ukListings, cleanRemote.ukListings, "ukListings" in cleanLocal.presentFields, "ukListings" in cleanRemote.presentFields),
             shownApps = mergedShownApps,
             hiddenApps = mergedHiddenApps,
+            showAppLabels = mergeField("showAppLabels", cleanLocal.showAppLabels, cleanRemote.showAppLabels, "showAppLabels" in cleanLocal.presentFields, "showAppLabels" in cleanRemote.presentFields),
             presentFields = present,
         ).normalized().copy(fieldUpdatedAt = null)
 
@@ -306,6 +308,7 @@ object SettingsSync {
             if (a.ukListings != b.ukListings) add("ukListings")
             if (a.shownApps != b.shownApps) add("shownApps")
             if (a.hiddenApps != b.hiddenApps) add("hiddenApps")
+            if (a.showAppLabels != b.showAppLabels) add("showAppLabels")
         }
     }
 
@@ -331,6 +334,7 @@ object SettingsSync {
             if (!clean.ukListings.isNullOrBlank()) add("ukListings")
             if (!clean.shownApps.isNullOrEmpty()) add("shownApps")
             if (!clean.hiddenApps.isNullOrEmpty()) add("hiddenApps")
+            if (clean.showAppLabels != null && clean.showAppLabels != defaultBundle.showAppLabels) add("showAppLabels")
         }
     }
 
