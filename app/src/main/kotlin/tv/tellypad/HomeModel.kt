@@ -243,6 +243,9 @@ class HomeModel(
         scope.launch { update("the YouTube key") { it.copy(youtubeKey = cleaned) } }
     }
 
+    /** Saves where to get UK listings from, or null for no UK channels. */
+    suspend fun setUkListings(address: String?) = update("the UK listings") { it.copy(ukListings = address) }
+
     /** Applies a portable [tv.tellypad.core.SettingsBundle] onto the saved settings. */
     fun importSettings(bundle: tv.tellypad.core.SettingsBundle) {
         scope.launch { importSettingsNow(bundle) }

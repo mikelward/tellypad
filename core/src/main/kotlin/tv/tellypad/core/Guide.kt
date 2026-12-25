@@ -1,6 +1,9 @@
 package tv.tellypad.core
 
+import kotlinx.serialization.Serializable
+
 /** A program in the guide. */
+@Serializable
 data class GuideProgram(
     val title: String,
     val startMillis: Long,

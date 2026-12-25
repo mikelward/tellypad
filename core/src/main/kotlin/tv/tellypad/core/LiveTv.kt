@@ -52,6 +52,9 @@ data class LiveChannel(
     /** What [packageName] says opens the channel, if it does. */
     val link: String? = null,
 ) {
+    /** One of [UkGuide]'s, which the TV knows nothing of. */
+    val isFromUkGuide: Boolean get() = id < 0
+
     val label: String get() = if (number.isNullOrBlank()) name else "$number $name"
 }
 

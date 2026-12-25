@@ -53,6 +53,8 @@ open class ArtLoader(private val context: Context, private val dispatcher: Corou
 
     /** The logo the TV has for a channel. Null if it has none, which is remembered until [lookForLogosAgain]. */
     open suspend fun loadLogo(channelId: Long): ImageBitmap? = cachedLogo(channelId) ?: withContext(dispatcher) {
+        // The TV has nothing about a channel that isn't its own.
+        if (channelId < 0) return@withContext null
         val missing = noLogo
         if (channelId in missing) return@withContext null
         val address = logoAddress(channelId)

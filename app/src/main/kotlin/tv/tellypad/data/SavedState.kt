@@ -83,6 +83,8 @@ data class SavedState(
     val sportsCheckedAtMillis: Map<String, Long> = emptyMap(),
     /** How Tellyport regions are labeled on chips, cards, and subtitles. */
     val regionBadgeStyle: tv.tellypad.core.RegionBadgeStyle = tv.tellypad.core.RegionBadgeStyle.ICON,
+    /** Where the user chose to get UK listings from. Without it, the UK channels aren't in Live TV. */
+    val ukListings: String? = null,
 ) {
     val channelChoices: ChannelChoices get() = ChannelChoices(favoriteChannels, channelOrder, hiddenChannels)
     val homeLayout: tv.tellypad.core.HomeLayout get() = tv.tellypad.core.HomeLayout(homeOrder, hiddenSections)
@@ -110,6 +112,7 @@ data class SavedState(
         mediaServers = mediaServers,
         checksForUpdates = checksForUpdates,
         regionBadgeStyle = regionBadgeStyle,
+        ukListings = ukListings,
     )
 
     /**
@@ -137,6 +140,7 @@ data class SavedState(
             mediaServers = clean.mediaServers ?: mediaServers,
             checksForUpdates = clean.checksForUpdates ?: checksForUpdates,
             regionBadgeStyle = clean.regionBadgeStyle ?: regionBadgeStyle,
+            ukListings = pickNullable("ukListings", clean.ukListings, ukListings),
         )
     }
 }

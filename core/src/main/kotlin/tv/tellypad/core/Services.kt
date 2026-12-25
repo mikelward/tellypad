@@ -101,6 +101,9 @@ object Services {
         AddonChannel("appletv-shudder", "Shudder", "appletv", listOf("shudder apple tv channel")),
     )
 
+    /** What to call each app before it's installed. */
+    val names: Map<String, String> = all.flatMap { service -> service.packages.map { it to service.name } }.toMap()
+
     private val byPackage = all.flatMap { service -> service.packages.map { it to service } }.toMap()
 
     fun forPackage(packageName: String): Service? = byPackage[packageName]

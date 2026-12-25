@@ -27,7 +27,13 @@
     <string name="hide_channel">Hide channel</string>
     <string name="show_hidden_channels">Show hidden channels</string>
     <string name="no_channels">No channels yet</string>
-    <string name="no_channels_about">Connect an antenna and scan for channels, or install an app with live channels, such as Pluto TV or Plex.</string>
+    <string name="no_channels_about">Connect an antenna and scan for channels, install an app with live channels, such as Pluto TV or Plex, or add the UK channels.</string>
+    <string name="uk_guide_add">Add UK channels</string>
+    <string name="uk_guide">UK TV guide</string>
+    <string name="uk_guide_about">Adds BBC, ITV, Channel 4, 5 and U channels to Live TV, with listings from an address you choose.</string>
+    <string name="uk_guide_address_enter">Type or paste an XMLTV address, such as the one at github.com/dp247/Freeview-EPG (leave blank to turn off)</string>
+    <string name="uk_guide_address_invalid">Enter an address that starts with https://</string>
+    <string name="uk_listings_failed">Couldn\'t get the UK listings. Check UK TV guide in Tellypad settings.</string>
     <string name="channels_hidden">All your channels are hidden</string>
     <string name="listings_needed">See what\'s on now</string>
     <string name="listings_needed_about">Let Tellypad read your TV\'s channels and listings. This also turns on Continue watching.</string>

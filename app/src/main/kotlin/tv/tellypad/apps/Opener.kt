@@ -14,6 +14,7 @@ import kotlinx.coroutines.withContext
 import tv.tellypad.LiveTvActivity
 import tv.tellypad.core.Home
 import tv.tellypad.core.LiveChannel
+import tv.tellypad.core.Services
 import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.TvSetting
 import tv.tellypad.core.WatchItem
@@ -101,6 +102,7 @@ class Opener(
      * If the TV has nothing that tunes to it, the app's own link is tried, then the app.
      */
     suspend fun openLiveChannel(channel: LiveChannel): Boolean {
+        if (channel.isFromUkGuide) return openInItsApp(channel)
         val tune = Intent(Intent.ACTION_VIEW, TvContract.buildChannelUri(channel.id))
         val app = channel.packageName ?: return start(tune, "a live channel")
         val inRegion = tellyport.intentFor(app, channel.link ?: tune.toUri(Intent.URI_INTENT_SCHEME))
@@ -110,16 +112,28 @@ class Opener(
         return (link != null && start(link, "a live channel in its app")) || openHere(app)
     }
 
+    /** Opens [channel] live in the app that has it, or else that app, or its Google Play page if it isn't installed. */
+    private suspend fun openInItsApp(channel: LiveChannel): Boolean {
+        val listed = channel.packageName ?: return false
+        val app = installed(Services.forPackage(listed)?.packages ?: listOf(listed)) ?: return openPlayStore(listed)
+        val inRegion = tellyport.intentFor(app, channel.link)
+        if (inRegion != null) return start(inRegion, "a live channel in its region")
+        val link = channel.link?.let { linkIntent(it, app) }
+        return (link != null && start(link, "a live channel in its app")) || openHere(app)
+    }
+
+    /** The first of [packages] that's on this TV. */
+    private suspend fun installed(packages: List<String>): String? = withContext(dispatcher) {
+        packages.firstOrNull {
+            context.packageManager.getLeanbackLaunchIntentForPackage(it) != null || context.packageManager.getLaunchIntentForPackage(it) != null
+        }
+    }
+
     /** Opens a YouTube video directly in the installed YouTube app (through Tellyport if mapped to a region). */
     suspend fun openYouTubeVideo(video: tv.tellypad.core.YouTubeVideo): Boolean {
         if (!tv.tellypad.core.YouTubeVideos.isValidVideoId(video.id)) return false
         val url = video.watchUrl
-        val ytPackage = withContext(dispatcher) {
-            YOUTUBE_PACKAGES.firstOrNull { pkg ->
-                context.packageManager.getLeanbackLaunchIntentForPackage(pkg) != null ||
-                    context.packageManager.getLaunchIntentForPackage(pkg) != null
-            }
-        }
+        val ytPackage = installed(YOUTUBE_PACKAGES)
         if (ytPackage != null) {
             val inRegion = tellyport.intentFor(ytPackage, url)
             if (inRegion != null) return start(inRegion, "a YouTube video in its region")

@@ -154,16 +154,15 @@ use. Anything online is a product decision: say what it would send off the TV, a
 
 - [ ] Check on a real TV which apps share channels (`TvContract`), such as YouTube TV, Pluto TV,
       Plex, Freely and Samsung TV Plus, and list the channels that are missing.
-- [ ] Find out how to open a live channel in BBC iPlayer, ITVX, Channel 4, 5, ABC iview, SBS On
-      Demand, 7plus, 9Now and 10. Forum posts report links that work for some in the UK
-      (<https://community.getchannels.com/t/freeview-deeplink-uk/40586>).
+- [ ] Find out how to open a live channel in U, STV, ABC iview, SBS On Demand, 7plus, 9Now and 10,
+      and check on a real TV that the links for BBC iPlayer, ITVX, Channel 4 and 5 work.
+- [ ] UK TV guide: choose a region for BBC One, ITV1 and Channel 4, with STV, UTV and S4C.
 - [ ] Your own server or tuner, which keeps it in your home: live TV from Plex, Jellyfin or Emby
       (already set up under Personal library), HDHomeRun or Tvheadend.
-- [ ] Let people add an XMLTV address of their own. One reader would cover most of the sources below,
-      and leaves the choice of source and its terms to them.
-- [ ] UK: Freeview-EPG (<https://github.com/dp247/Freeview-EPG>), an XMLTV file of the free-to-air
-      channels, seven days ahead and rebuilt every 12 hours. Unofficial, scraped, and says it's for
-      personal use, so it can't be built in without asking.
+- [x] UK: channels in their own apps, with listings from an XMLTV address the user adds, such as
+      Freeview-EPG's (<https://github.com/dp247/Freeview-EPG>).
+- [ ] Use the same XMLTV reader for other countries. A file doesn't say which app has a channel, so
+      each country needs its own list, as the UK has.
 - [ ] Australia, New Zealand, and streamed channels such as Pluto TV, Plex and Samsung TV Plus:
       i.mjh.nz (<https://github.com/matthuisman/i.mjh.nz>). Unofficial, and states no license.
 - [ ] Most countries: iptv-org/epg (<https://github.com/iptv-org/epg>), a tool that builds XMLTV

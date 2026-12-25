@@ -193,10 +193,24 @@ A guide to what's on now and next (maintainer, 2026-12-25). It's a tile among th
 new dock, and movable like any other. If you had already changed your dock, that's left alone and
 Live TV is in Apps.
 
-- **Only the TV's own listings.** It shows the channels the TV receives and those that apps such as
-  Pluto TV share with it. All that leaves the TV is requests for programs' pictures, to the addresses
-  those apps gave. Channels that no app shares are missing: an online
-  source would add them, but it's a separate decision (`TODO.md`, *More live channels*).
+- **The TV's own listings, unless you add more.** It shows the channels the TV receives and those
+  that apps such as Pluto TV share with it. All that leaves the TV for those is requests for
+  programs' pictures, to the addresses those apps gave. Other sources are each a separate decision
+  (`TODO.md`, *More live channels*).
+- **UK TV guide** (maintainer, 2026-12-25) adds the BBC, ITV, Channel 4, 5 and U channels, which
+  those apps don't share with the TV. It's off until the user gives an XMLTV address, such as
+  [Freeview-EPG](https://github.com/dp247/Freeview-EPG)'s. That one is unofficial, for personal use
+  and could stop at any time, so Tellypad names it but doesn't come with it. The address must be
+  https.
+  - The listings are kept on the TV for three days ahead and read again when Live TV opens and
+    they're over twelve hours old. If that fails, it says so and the old ones stay.
+  - Their pictures aren't fetched, as asking for one would say what was being looked at.
+  - The channels go after the TV's own, and show even if the TV's can't be read. Regional ones are
+    London's for now.
+  - OK opens the channel live in its app, through Tellyport if the app has a region. If the app
+    doesn't take the link it just opens, and if it isn't installed its Google Play page does.
+    Nothing is known of a live link for U, so it always just opens.
+  - Search and Home's games find them too, from the listings already on the TV.
 - **An app's channels show even if the TV marks them as not for browsing.** Every app's channels
   start with that mark, and the app can't remove it. For channels the TV receives, it means they
   were turned off, so those stay out.
@@ -275,6 +289,9 @@ The TV going to sleep on Home doesn't count as leaving it.
   which apps, such as YouTube TV or Freely, share theirs. Whether OK tunes to each kind, how long a
   long channel list takes to read, and whether the guide keeps up with a held arrow key. How many channels have a logo, and whether dark
   ones show up on the dark background.
+- **UK TV guide.** Whether BBC iPlayer, ITVX, Channel 4 and 5 open at the live channel from their
+  links, which come from other people's reports. How long the listings (about 20 MB, or 3.5 MB
+  compressed) take to read.
 - **Search in.** Which apps take a search, and whether they show results or just open.
 - **Keys from a phone.** Whether a VPN on the TV keeps the phone from opening Tellypad's page.
   The entry, bug report, and transfer screens say so while a VPN carries everything. **Transfer

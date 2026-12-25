@@ -60,6 +60,7 @@ object SettingsSync {
         !bundle.tmdbKey.isNullOrBlank() ||
             !bundle.omdbKey.isNullOrBlank() ||
             !bundle.youtubeKey.isNullOrBlank() ||
+            !bundle.ukListings.isNullOrBlank() ||
             !bundle.notMyServices.isNullOrEmpty() ||
             !bundle.myChannels.isNullOrEmpty() ||
             !bundle.myPlans.isNullOrEmpty() ||

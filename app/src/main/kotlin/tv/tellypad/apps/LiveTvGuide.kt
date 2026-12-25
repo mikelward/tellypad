@@ -28,6 +28,13 @@ sealed interface GuideState {
     data object Unreadable : GuideState
 
     data class Channels(val channels: List<GuideChannel>) : GuideState
+
+    /** This with [more] channels after the TV's own, if there are any. Nothing shows until the TV's are known, as they go first. */
+    fun with(more: List<GuideChannel>): GuideState = when {
+        more.isEmpty() || this == Loading -> this
+        this is Channels -> Channels(channels + more)
+        else -> Channels(more)
+    }
 }
 
 /** Reads live TV channels and currently-airing EPG programs from Android TV's TV Input Framework. */

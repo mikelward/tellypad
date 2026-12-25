@@ -69,6 +69,11 @@ your media server address or token.
   with your YouTube Data API v3 key, sent to Google (`www.googleapis.com/youtube/v3/search`, with
   redirects disabled). Video thumbnails are fetched from YouTube's image hosts (`i.ytimg.com`).
   Google sees your TV's internet address, and Google's privacy policy applies.
+- If you add an address under **UK TV guide** in Tellypad's settings: a request to that address for
+  its listings when you open Live TV, at most once every twelve hours unless it fails. Whoever runs
+  it (GitHub, for Freeview-EPG) sees your TV's internet address, and its own privacy policy
+  applies. It's never told which channels or programs you look at, and programs' pictures aren't
+  fetched. Choosing a channel opens it in its own app.
 - When you open a film or show from TMDB search in a supported streaming app and TMDB knows its
   Wikidata ID: Tellypad asks Wikidata (wikidata.org) for that title's direct link using only its
   Wikidata ID (never your search text). Wikidata sees your TV's internet address, and Wikimedia's
@@ -91,7 +96,7 @@ your media server address or token.
 - If you sign in with Google under **Sync settings** (available only in builds configured with
   Firebase): Tellypad uses Firebase Authentication and Cloud Firestore to sync your portable
   settings bundle (API keys, Your services/channels/plans, dock, Home layout, app sort, region
-  badge style, Personal library config, and update-check preference) across your TVs under your private user document
+  badge style, UK TV guide address, Personal library config, and update-check preference) across your TVs under your private user document
   (`users/{uid}/settings/tellypad`, readable and writable only by your signed-in account). Your app
   usage, installed app list, Continue watching history, and debug log never sync and stay on the TV.
   Google's privacy policy applies, and you can sign out anytime.

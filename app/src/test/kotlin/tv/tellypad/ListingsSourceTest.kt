@@ -1,0 +1,67 @@
+package tv.tellypad
+
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import tv.tellypad.data.ListingsSource
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.text.SimpleDateFormat
+import java.util.Locale
+
+@RunWith(RobolectricTestRunner::class)
+class ListingsSourceTest {
+    private val context = ApplicationProvider.getApplicationContext<Application>()
+    private var answer: () -> InputStream = { throw IOException("Can't be reached") }
+    private val source = object : ListingsSource(context) {
+        override fun open(address: String) = answer()
+    }
+
+    private fun listings(): String {
+        val now = System.currentTimeMillis()
+        val time = SimpleDateFormat("yyyyMMddHHmmss Z", Locale.ROOT)
+        return """<tv><programme channel="5.uk" start="${time.format(now)}" stop="${time.format(now + 3_600_000)}"><title>Coast Road</title></programme></tv>"""
+    }
+
+    @Test
+    fun `keeps what it read, for that address only, when the next try fails`() = runBlocking {
+        assertNull(source.saved("https://example.com/a"))
+        answer = { listings().byteInputStream() }
+        val read = source.read("https://example.com/a")
+        assertEquals("Coast Road", read.programs.getValue("5.uk").single().title)
+        answer = { "<html>".byteInputStream() }
+        assertThrows(IOException::class.java) { runBlocking { source.read("https://example.com/a") } }
+        assertEquals(read, source.saved("https://example.com/a"))
+        assertNull(source.saved("https://example.com/b"))
+    }
+
+    @Test
+    fun `a damaged copy is as good as none`() = runBlocking {
+        File(context.cacheDir, "uk-listings.json").writeText("{")
+        assertNull(source.saved("https://example.com/a"))
+    }
+
+    @Test
+    fun `an answer that never ends is given up on`() {
+        val start = "<tv>".toByteArray()
+        val more = "<programme/>".toByteArray()
+        answer = {
+            object : InputStream() {
+                private var at = 0
+                override fun read(): Int {
+                    val next = if (at < start.size) start[at] else more[(at - start.size) % more.size]
+                    at++
+                    return next.toInt()
+                }
+            }
+        }
+        assertThrows(IOException::class.java) { runBlocking { source.read("https://example.com/a") } }
+    }
+}
