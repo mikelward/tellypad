@@ -130,6 +130,26 @@ class HomeScreenTest {
     }
 
     @Test
+    fun `Live TV is in the dock, and its menu has nothing about apps`() {
+        val live = TvApp(Home.LIVE_TV, "Live TV")
+        home = home!!.let { it.copy(dock = listOf(live) + it.dock.dropLast(1), others = listOf(it.dock.last()) + it.others) }
+        watching = partWatched
+        show()
+        compose.captureNow("home-live-tv")
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertSelected("Live TV")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("open Live TV"), did)
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Move right").assertIsFocused()
+        compose.onNodeWithText("Remove from dock").assertIsDisplayed()
+        compose.onNodeWithText("App info").assertDoesNotExist()
+        compose.onNodeWithText("Play Store").assertDoesNotExist()
+    }
+
+    @Test
     fun `menu screenshot`() {
         show()
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)

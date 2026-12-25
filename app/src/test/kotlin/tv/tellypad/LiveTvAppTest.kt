@@ -247,7 +247,7 @@ class LiveTvAppTest {
         shadowOf(context).checkActivities(true)
         val opener = Opener(context, Tellyport(context))
 
-        assertTrue(opener.openLiveChannel(42L))
+        assertTrue(opener.openLiveChannel(LiveChannel(42L, name = "BBC One")))
         val launched = shadowOf(context).nextStartedActivity
         assertEquals(Intent.ACTION_VIEW, launched.action)
         assertEquals(TvContract.buildChannelUri(42L), launched.data)

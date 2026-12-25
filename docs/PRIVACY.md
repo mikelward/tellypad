@@ -4,7 +4,8 @@ Tellypad needs no account and has no ads or analytics. Optional Google sign-in f
 settings across TVs is off unless you turn it on.
 
 **On the TV only**: which apps you have and how often you open them from Tellypad, your dock,
-and, if you turn on Continue watching, the titles in it and how far through them you are.
+the TV channels you moved or hid in Live TV, and, if you turn on Continue watching, the titles in it
+and how far through them you are.
 Android's backup is turned off, so none of it is copied elsewhere. Clearing Tellypad's data in
 the TV's settings deletes it.
 
@@ -38,10 +39,10 @@ your media server address or token.
 
 **What leaves the TV**:
 
-- Requests for the pictures in Continue watching and on-TV shared app rows, sent to the addresses
-  the apps gave. Whoever runs that address can see your TV's internet address and which picture was
-  asked for. The titles, links, live TV channels, and guide programs on this TV are searched only
-  on the TV and never sent anywhere.
+- Requests for the pictures in Continue watching, Live TV and on-TV shared app rows, sent to the
+  addresses the apps gave. Whoever runs that address can see your TV's internet address and which
+  picture was asked for. The titles, links, live TV channels, and guide programs on this TV are
+  shown and searched only on the TV and never sent anywhere.
 - If you add a TMDB key, or your copy of Tellypad was built with one, and **Search films and
   shows** is on (it is unless you turn it off): what you search for, as you type or say it,
   with the key, sent to TMDB (themoviedb.org). It also gets requests for the pictures

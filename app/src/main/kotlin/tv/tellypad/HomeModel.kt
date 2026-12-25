@@ -48,6 +48,8 @@ class HomeModel(
     private val sharedWatching: suspend () -> List<WatchItem>? = { emptyList() },
     private val mayRememberPlaying: () -> Boolean = { false },
     private val now: () -> Long = System::currentTimeMillis,
+    /** Tellypad's own places, which Home shows among the apps. */
+    private val builtIn: List<TvApp> = emptyList(),
 ) {
     /** The opens that order the apps, and what was being watched, as they stood [at] a moment. */
     private data class Snapshot(val usage: Map<String, Usage>, val shared: List<WatchItem>, val seen: List<WatchItem>, val at: Long)
@@ -85,7 +87,7 @@ class HomeModel(
         if (snapshot == null) return@combine null
         HomeState(
             Watching.row(snapshot.shared, snapshot.seen, apps.mapTo(HashSet()) { it.packageName }, choices.hidden),
-            Home.arrange(apps, choices.dock, snapshot.usage, snapshot.at, choices.appSort),
+            Home.arrange(builtIn + apps, choices.dock, snapshot.usage, snapshot.at, choices.appSort),
             choices.searchesTitles,
             choices.layout,
         )
@@ -293,6 +295,21 @@ class HomeModel(
 
     fun setAppSort(sort: AppSort) {
         scope.launch { update("the order of apps") { it.copy(appSort = sort) } }
+    }
+
+    /** Puts a channel first in the guide, or with [top] false back in its own place. */
+    fun setChannelAtTop(key: String, top: Boolean) {
+        scope.launch {
+            update("the order of channels") { it.copy(topChannels = listOf(key).filter { top } + (it.topChannels - key)) }
+        }
+    }
+
+    fun hideChannel(key: String) {
+        scope.launch { update("a hidden channel") { it.copy(hiddenChannels = it.hiddenChannels + key) } }
+    }
+
+    fun showHiddenChannels() {
+        scope.launch { update("hidden channels") { it.copy(hiddenChannels = emptySet()) } }
     }
 
     fun opened(packageName: String) {

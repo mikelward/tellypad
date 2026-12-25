@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageInfo
 import android.database.MatrixCursor
+import android.media.tv.TvContract
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.test.runTest
@@ -23,6 +24,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import tv.tellypad.apps.Opener
 import tv.tellypad.apps.Tellyport
+import tv.tellypad.core.LiveChannel
 import tv.tellypad.core.WatchItem
 
 @RunWith(RobolectricTestRunner::class)
@@ -155,6 +157,42 @@ class TellyportTest {
             assertEquals("ny", getStringExtra(Tellyport.EXTRA_PROFILE_ID))
             assertTrue(getStringExtra(Tellyport.EXTRA_LINK_URI)?.contains("kitchen") == true)
         }
+    }
+
+    @Test
+    fun `a live channel from an app with a region opens in that app through Tellyport`() = runTest {
+        installTellyport()
+        assertTrue(opener.openLiveChannel(LiveChannel(7, name = "ABC 7", packageName = "hulu", link = "https://example.com/live/7")))
+        opened().run {
+            assertEquals("tv.tellyport", `package`)
+            assertEquals("hulu", getStringExtra(Intent.EXTRA_PACKAGE_NAME))
+            assertEquals("https://example.com/live/7", getStringExtra(Tellyport.EXTRA_LINK_URI))
+        }
+        // Without a link of its own, the app is still told which channel.
+        assertTrue(opener.openLiveChannel(LiveChannel(7, name = "ABC 7", packageName = "hulu")))
+        val link = Intent.parseUri(opened().getStringExtra(Tellyport.EXTRA_LINK_URI), Intent.URI_INTENT_SCHEME)
+        assertEquals(TvContract.buildChannelUri(7), link.data)
+    }
+
+    @Test
+    fun `a live channel the TV can't tune to opens its app's link, or else the app`() = runTest {
+        val channel = LiveChannel(7, name = "Moonbase", packageName = "plex", link = "https://example.com/live/7")
+        assertTrue(opener.openLiveChannel(channel))
+        assertEquals("plex", opened().component?.packageName)
+        val name = ComponentName("plex", "plex.Main")
+        packages.addIntentFilterForActivity(
+            name,
+            IntentFilter(Intent.ACTION_VIEW).apply {
+                addCategory(Intent.CATEGORY_DEFAULT)
+                addDataScheme("https")
+            },
+        )
+        assertTrue(opener.openLiveChannel(channel))
+        opened().run {
+            assertEquals("https://example.com/live/7", dataString)
+            assertEquals("plex", `package`)
+        }
+        assertFalse(opener.openLiveChannel(LiveChannel(8, name = "Gone", packageName = "gone")))
     }
 
     @Test

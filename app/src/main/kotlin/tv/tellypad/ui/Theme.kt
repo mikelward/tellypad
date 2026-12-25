@@ -26,6 +26,10 @@ object TellypadColors {
     val Accent = Color(0xFF38BDF8)
     val Text = Color(0xFFF8FAFC)
     val TextSecondary = Color(0xFF94A3B8)
+    val LiveTv = Color(0xFFFBBF24)
+    val OnLiveTv = Color(0xFF1A1404)
+    val OnNow = Color(0xFF27314B)
+    val OnLater = Color(0xFF141C2C)
     val Star = Color(0xFFFFCC4D)
 }
 

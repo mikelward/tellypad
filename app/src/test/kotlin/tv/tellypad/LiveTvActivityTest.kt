@@ -1,0 +1,230 @@
+package tv.tellypad
+
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.Intent
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.media.tv.TvContract
+import android.media.tv.TvContract.Channels
+import android.media.tv.TvContract.Programs
+import android.net.Uri
+import android.view.KeyEvent
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.lifecycle.Lifecycle
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import tv.tellypad.apps.GuideState
+import tv.tellypad.apps.LiveTvGuide
+import tv.tellypad.apps.SharedWatching
+
+@RunWith(RobolectricTestRunner::class)
+class LiveTvActivityTest {
+    @get:Rule val compose = createAndroidComposeRule<LiveTvActivity>()
+
+    private val app get() = compose.activity.application as TellypadApp
+
+    /** The TV's channels, each with a program on until an hour from now, so none has a gap. */
+    class Listings : ContentProvider() {
+        override fun onCreate() = true
+        override fun query(uri: Uri, columns: Array<out String>?, s: String?, sa: Array<out String>?, so: String?): Cursor {
+            if (broken) throw IllegalStateException("The TV's list failed")
+            if (uri == Channels.CONTENT_URI) {
+                return MatrixCursor(arrayOf(Channels._ID, Channels.COLUMN_DISPLAY_NUMBER, Channels.COLUMN_DISPLAY_NAME, Channels.COLUMN_TYPE)).apply {
+                    (1..channelCount).forEach { addRow(arrayOf<Any?>(it.toLong(), "$it", "Channel $it", Channels.TYPE_DVB_T)) }
+                }
+            }
+            val id = uri.getQueryParameter("channel")
+            if (id == slowChannel) reading.await(20, TimeUnit.SECONDS)
+            if (id == brokenChannel) throw IllegalStateException("The TV's list failed")
+            return MatrixCursor(
+                arrayOf(Programs.COLUMN_TITLE, Programs.COLUMN_START_TIME_UTC_MILLIS, Programs.COLUMN_END_TIME_UTC_MILLIS, Programs.COLUMN_SHORT_DESCRIPTION),
+            ).apply {
+                addRow(arrayOf<Any?>("Show $id", now - 3_600_000, now + 3_600_000, "About $id"))
+                addRow(arrayOf<Any?>("Later $id", now + 3_600_000, now + 7_200_000, null))
+            }
+        }
+        override fun getType(uri: Uri): String? = null
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, s: String?, sa: Array<out String>?) = 0
+        override fun update(uri: Uri, values: ContentValues?, s: String?, sa: Array<out String>?) = 0
+    }
+
+    companion object {
+        /** When the listings are from: the same however often they're read, as a TV's are. */
+        private var now = 0L
+        private var channelCount = 0
+        private var broken = false
+        private var brokenChannel: String? = null
+
+        /** Not read until [reading] is done. */
+        private var slowChannel: String? = null
+        private var reading = CountDownLatch(1)
+    }
+
+    @Before
+    fun setUp() {
+        now = System.currentTimeMillis()
+        channelCount = 0
+        broken = false
+        brokenChannel = null
+        slowChannel = null
+        reading = CountDownLatch(1)
+        Robolectric.setupContentProvider(Listings::class.java, TvContract.AUTHORITY)
+    }
+
+    private fun waitForText(text: String) = compose.waitFor { compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun allowed(channels: Int) {
+        channelCount = channels
+        shadowOf(app).grantPermissions(SharedWatching.PERMISSION)
+        comeBack()
+    }
+
+    private fun comeBack() {
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+    }
+
+    @Test
+    fun `asks to read the listings before it says there are no channels`() {
+        waitForText("See what's on now")
+        compose.onNodeWithText("Allow").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf(SharedWatching.PERMISSION), shadowOf(compose.activity).lastRequestedPermission.requestedPermissions.toList())
+        allowed(channels = 0)
+        waitForText("No channels yet")
+        compose.onNodeWithText("Play Store").assertIsFocused()
+    }
+
+    @Test
+    fun `a TV that fails to say isn't one with no channels, and can be tried again`() {
+        broken = true
+        allowed(channels = 2)
+        waitForText("Couldn't read your TV's channels")
+        broken = false
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitForText("Show 1")
+        // Once there's a guide, it's kept.
+        broken = true
+        compose.runOnUiThread { app.refreshGuide() }
+        comeBack()
+        compose.onNodeWithText("Show 2").assertIsDisplayed()
+    }
+
+    @Test
+    fun `OK tunes to the channel, and hiding every channel can be undone`() {
+        allowed(channels = 2)
+        waitForText("About 1")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        val opened = shadowOf(app)
+        compose.waitFor { opened.peekNextStartedActivity() != null }
+        opened.nextStartedActivity.run {
+            assertEquals(Intent.ACTION_VIEW, action)
+            assertEquals(TvContract.buildChannelUri(2), data)
+        }
+        repeat(2) {
+            compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+            compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 4)
+            compose.press(KeyEvent.KEYCODE_DPAD_UP, it)
+            compose.onNodeWithText("Hide channel").assertIsFocused()
+            compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+            compose.waitFor { compose.onAllNodes(hasContentDescription("Channel", substring = true)).fetchSemanticsNodes().size == 2 - 2 * it }
+        }
+        waitForText("All your channels are hidden")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitForText("Show 1")
+    }
+
+    @Test
+    fun `coming back is back to what's on now, on the same channel`() {
+        allowed(channels = 2)
+        waitForText("About 1")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.onNode(hasContentDescription("Later 2", substring = true)).assertIsFocused()
+        comeBack()
+        waitForText("About 2")
+        compose.onNode(hasContentDescription("Show 2", substring = true)).assertIsFocused()
+    }
+
+    @Test
+    fun `coming back hours later shows the first channels while the rest are read`() {
+        now -= 10 * 3_600_000L
+        allowed(channels = 40)
+        compose.waitFor { (app.guide.value as? GuideState.Channels)?.channels?.last()?.programs != null }
+        now += 10 * 3_600_000L
+        slowChannel = "30"
+        try {
+            comeBack()
+            waitForText("About 1")
+            // Not yet known to have nothing listed.
+            assertEquals(null, (app.guide.value as GuideState.Channels).channels.last().programs)
+        } finally {
+            reading.countDown()
+        }
+        compose.waitFor { (app.guide.value as GuideState.Channels).channels.last().programs != null }
+    }
+
+    @Test
+    fun `a channel moved to the top is read with the first ones, and a hidden one last`() {
+        allowed(channels = 40)
+        compose.waitFor { (app.guide.value as? GuideState.Channels)?.channels?.last()?.programs != null }
+        val channels = (app.guide.value as GuideState.Channels).channels
+        app.home.setChannelAtTop(channels[39].key, true)
+        app.home.hideChannel(channels[1].key)
+        runBlocking { withTimeout(10_000) { app.lineup.first { it?.channels?.size == 39 && it.top.isNotEmpty() } } }
+        now += 60_000
+        slowChannel = "2"
+        try {
+            comeBack()
+            // All but the hidden one have been read by the time it's asked about.
+            compose.waitFor { (app.guide.value as GuideState.Channels).channels[39].programs?.first()?.startMillis == now - 3_600_000 }
+        } finally {
+            reading.countDown()
+        }
+    }
+
+    @Test
+    fun `channels are put in order without waiting on the main thread`() {
+        allowed(channels = 3)
+        waitForText("Show 1")
+        app.home.setChannelAtTop((app.guide.value as GuideState.Channels).channels.last().key, true)
+        // This blocks the main thread, so nothing that needs it could finish.
+        val lineup = runBlocking { withTimeout(10_000) { app.lineup.first { it?.top?.isNotEmpty() == true } } }
+        assertEquals(listOf(3L, 1L, 2L), lineup?.channels?.map { it.channel.id })
+        compose.waitFor { compose.onAllNodes(hasContentDescription("Channel", substring = true)).fetchSemanticsNodes().size == 6 }
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        waitForText("About 3")
+    }
+
+    @Test
+    fun `the first channels show while the rest are read, and one that fails doesn't stop them`() {
+        channelCount = 40
+        brokenChannel = "3"
+        shadowOf(app).grantPermissions(SharedWatching.PERMISSION)
+        val parts = mutableListOf<GuideState.Channels>()
+        val guide = LiveTvGuide(app).loadGuide { parts += it } as GuideState.Channels
+        assertEquals((1L..40L).toList(), parts.single().channels.map { it.channel.id })
+        assertEquals(listOf(3L) + (22L..40L), parts.single().channels.filter { it.programs == null }.map { it.channel.id })
+        assertEquals(listOf(3L), guide.channels.filter { it.programs == null }.map { it.channel.id })
+        assertEquals(listOf("Show 40", "Later 40"), guide.channels.last().programs?.map { it.title })
+    }
+}

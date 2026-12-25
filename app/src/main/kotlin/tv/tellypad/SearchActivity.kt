@@ -186,7 +186,7 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
     override fun open(setting: TvSetting) = opening(getString(R.string.tv_settings)) { app.opener.open(setting) }
 
     override fun open(channel: tv.tellypad.core.LiveChannel) = opening(channel.label) {
-        app.opener.openLiveChannel(channel.id)
+        app.opener.openLiveChannel(channel)
     }
 
     override fun open(video: tv.tellypad.core.YouTubeVideo) = opening(video.title) {

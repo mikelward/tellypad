@@ -21,6 +21,23 @@ class HomeTest {
     }
 
     @Test
+    fun `Live TV is first in a new dock and takes one of its places`() {
+        val live = TvApp(Home.LIVE_TV, "Live TV")
+        val services = Services.all.take(8).map { TvApp(it.packages.first(), it.name) }
+        val home = Home.arrange(services + live, null, emptyMap(), 0)
+        assertEquals(listOf(live) + services.take(6), home.dock)
+        assertEquals(services.drop(6).toSet(), home.others.toSet())
+    }
+
+    @Test
+    fun `Live TV leaves a dock the user has changed alone`() {
+        val live = TvApp(Home.LIVE_TV, "Live TV")
+        val home = Home.arrange(listOf(live, netflix), listOf("com.netflix.ninja"), emptyMap(), 0)
+        assertEquals(listOf(netflix), home.dock)
+        assertEquals(listOf(live), home.others)
+    }
+
+    @Test
     fun `apps are most used first, then by name`() {
         val usage = mapOf("zed" to Usage(0.0, 0).opened(0))
         val home = Home.arrange(listOf(vlc, plexamp, zed), emptyList(), usage, 0)

@@ -19,6 +19,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import tv.tellypad.core.AppSort
+import tv.tellypad.core.Home
 import tv.tellypad.core.TvApp
 import tv.tellypad.core.WatchItem
 import tv.tellypad.data.SavedState
@@ -124,6 +125,40 @@ class HomeModelTest {
         model.removeFromDock("com.netflix.ninja")
         runCurrent()
         assertEquals(listOf(vlc), model.home.value?.apps?.dock)
+    }
+
+    @Test
+    fun `Live TV is among the apps, but isn't remembered as one`() = runTest {
+        val live = TvApp(Home.LIVE_TV, "Live TV")
+        installed.emit(listOf(netflix, vlc))
+        val model = HomeModel(memory, installed, backgroundScope, { emptyList() }, { true }, now = { 1000 }, builtIn = listOf(live))
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.home.collect {} }
+        model.shown()
+        runCurrent()
+        assertEquals(listOf(live, netflix), model.home.value?.apps?.dock)
+        assertEquals(listOf(netflix, vlc), memory.state.value.apps)
+        model.removeFromDock(Home.LIVE_TV)
+        runCurrent()
+        assertEquals(listOf(netflix), model.home.value?.apps?.dock)
+        assertTrue(live in model.home.value!!.apps.others)
+    }
+
+    @Test
+    fun `channels move to the top, back, out of sight and into it`() = runTest {
+        val model = model()
+        model.setChannelAtTop("one", true)
+        model.setChannelAtTop("two", true)
+        model.setChannelAtTop("one", true)
+        runCurrent()
+        assertEquals(listOf("one", "two"), memory.state.value.topChannels)
+        model.setChannelAtTop("one", false)
+        model.hideChannel("three")
+        runCurrent()
+        assertEquals(listOf("two"), memory.state.value.topChannels)
+        assertEquals(setOf("three"), memory.state.value.hiddenChannels)
+        model.showHiddenChannels()
+        runCurrent()
+        assertEquals(emptySet<String>(), memory.state.value.hiddenChannels)
     }
 
     @Test

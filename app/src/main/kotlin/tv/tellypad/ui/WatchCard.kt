@@ -110,6 +110,9 @@ private fun picture(item: WatchItem): ImageBitmap? {
 @Composable
 private fun status(item: WatchItem): String? {
     if (item.isNew) return stringResource(R.string.new_episode)
-    val minutes = item.minutesLeft ?: return null
-    return if (minutes < 60) stringResource(R.string.minutes_left, minutes) else stringResource(R.string.hours_left, minutes / 60, minutes % 60)
+    return item.minutesLeft?.let { timeLeft(it) }
 }
+
+@Composable
+internal fun timeLeft(minutes: Int): String =
+    if (minutes < 60) stringResource(R.string.minutes_left, minutes) else stringResource(R.string.hours_left, minutes / 60, minutes % 60)
