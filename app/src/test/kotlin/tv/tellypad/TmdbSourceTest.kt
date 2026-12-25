@@ -104,6 +104,20 @@ class TmdbSourceTest {
         src.discover("now", "GB", sort = tv.tellypad.core.CatalogSort.NEW)
         // Watch providers are cached per country, so only /discover endpoints are called again.
         assertEquals(setOf("/3/discover/movie", "/3/discover/tv"), requests.map { it.path }.toSet())
+
+        requests.clear()
+        val horror = src.discover(
+            "now",
+            "GB",
+            sort = tv.tellypad.core.CatalogSort.TOP_RATED,
+            genre = tv.tellypad.core.CatalogGenre.HORROR,
+        )
+        assertEquals(listOf("/3/discover/movie"), requests.map { it.path })
+        assertEquals("vote_average.desc", requests.single().getQueryParameter("sort_by"))
+        assertEquals("200", requests.single().getQueryParameter("vote_count.gte"))
+        assertEquals("27", requests.single().getQueryParameter("with_genres"))
+        assertEquals(listOf("Dune"), horror.films.map { it.name })
+        assertTrue(horror.shows.isEmpty())
     }
 
     @Test

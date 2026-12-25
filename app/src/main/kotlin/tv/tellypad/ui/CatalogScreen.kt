@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -45,6 +44,7 @@ import tv.tellypad.R
 import tv.tellypad.TitleProblem
 import tv.tellypad.core.AppRegion
 import tv.tellypad.core.CatalogEntry
+import tv.tellypad.core.CatalogGenre
 import tv.tellypad.core.CatalogSort
 
 /** What the user can do on the service catalog screen. */
@@ -54,6 +54,7 @@ interface CatalogActions {
     fun toggleFollow(entry: CatalogEntry) {}
     fun openApp(profileId: String?)
     fun setSort(sort: CatalogSort)
+    fun setGenre(genre: CatalogGenre?) {}
     fun selectRegion(region: AppRegion)
     fun retry()
     fun openSettings()
@@ -74,11 +75,12 @@ fun CatalogScreen(
     val emptyAction = remember { FocusRequester() }
     var menuFor by remember { mutableStateOf<CatalogEntry?>(null) }
     var regionMenuOpen by remember { mutableStateOf(false) }
+    var genreMenuOpen by remember { mutableStateOf(false) }
     var hasFocus by remember { mutableStateOf(false) }
     var selectedCardKey by remember { mutableStateOf<String?>(null) }
     var waitingOnLoadingFocus by remember { mutableStateOf(false) }
 
-    val viewKey = Triple(state.selectedRegion, state.sort, state.packageName)
+    val viewKey = listOf(state.selectedRegion, state.sort, state.genre, state.packageName)
     var showsFirst by remember(viewKey) { mutableStateOf(false) }
     if (state.sections.shows.isNotEmpty() && state.sections.films.isEmpty()) {
         showsFirst = true
@@ -92,8 +94,8 @@ fun CatalogScreen(
     } else {
         state.sections.films.firstOrNull()?.stableKey ?: state.sections.shows.firstOrNull()?.stableKey
     }
-    LaunchedEffect(firstEntryKey, state.loading, state.needsKey, state.problem, menuFor, regionMenuOpen, hasFocus) {
-        if (menuFor != null || regionMenuOpen) return@LaunchedEffect
+    LaunchedEffect(firstEntryKey, state.loading, state.needsKey, state.problem, menuFor, regionMenuOpen, genreMenuOpen, hasFocus) {
+        if (menuFor != null || regionMenuOpen || genreMenuOpen) return@LaunchedEffect
         if (hasFocus && !waitingOnLoadingFocus) return@LaunchedEffect
         val targetCard = selectedCardKey?.takeIf { it in allKeys } ?: firstEntryKey
         when {
@@ -116,6 +118,7 @@ fun CatalogScreen(
         when {
             menuFor != null -> menuFor = null
             regionMenuOpen -> regionMenuOpen = false
+            genreMenuOpen -> genreMenuOpen = false
             else -> actions.close()
         }
     }
@@ -132,29 +135,34 @@ fun CatalogScreen(
                         .height(TopBarHeight)
                         .padding(horizontal = Overscan.Horizontal),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     val headingText = state.selectedRegion?.name?.takeIf { state.regions.size == 1 && it.isNotBlank() }
                         ?.let { "${state.appLabel} · $it" } ?: state.appLabel
-                    Text(
-                        headingText,
-                        fontSize = TextSize.Display,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false).semantics { heading() },
-                    )
-                    if (state.regions.size > 1) {
-                        val regionLabel = state.selectedRegion?.name?.ifBlank { state.selectedRegion.country } ?: ""
-                        CatalogChip(
-                            label = regionLabel,
-                            active = false,
-                            modifier = Modifier.widthIn(max = 160.dp),
-                            onFocus = { waitingOnLoadingFocus = false },
-                            onClick = { regionMenuOpen = true },
+                    Row(
+                        Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            headingText,
+                            fontSize = TextSize.Display,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false).semantics { heading() },
                         )
+                        if (state.regions.size > 1) {
+                            val regionLabel = state.selectedRegion?.name?.ifBlank { state.selectedRegion.country } ?: ""
+                            CatalogChip(
+                                label = regionLabel,
+                                active = false,
+                                modifier = Modifier.widthIn(max = 150.dp),
+                                onFocus = { waitingOnLoadingFocus = false },
+                                onClick = { regionMenuOpen = true },
+                            )
+                        }
                     }
-                    Spacer(Modifier.weight(1f))
                     CatalogChip(
                         label = stringResource(R.string.catalog_popular),
                         active = state.sort == CatalogSort.POPULAR,
@@ -170,10 +178,25 @@ fun CatalogScreen(
                         onFocus = { waitingOnLoadingFocus = false },
                         onClick = { actions.setSort(CatalogSort.NEW) },
                     )
+                    if (state.supportsTmdbFilters) {
+                        CatalogChip(
+                            label = stringResource(R.string.catalog_top_rated),
+                            active = state.sort == CatalogSort.TOP_RATED,
+                            onFocus = { waitingOnLoadingFocus = false },
+                            onClick = { actions.setSort(CatalogSort.TOP_RATED) },
+                        )
+                        CatalogChip(
+                            label = state.genre?.let { genreLabel(it) } ?: stringResource(R.string.catalog_genre),
+                            active = state.genre != null,
+                            modifier = Modifier.widthIn(max = 160.dp),
+                            onFocus = { waitingOnLoadingFocus = false },
+                            onClick = { genreMenuOpen = true },
+                        )
+                    }
                     CatalogChip(
                         label = stringResource(R.string.open_app_name, state.appLabel),
                         active = false,
-                        modifier = Modifier.widthIn(max = 180.dp),
+                        modifier = Modifier.widthIn(max = 170.dp),
                         onFocus = { waitingOnLoadingFocus = false },
                         onClick = { actions.openApp(state.selectedRegion?.profileId) },
                     )
@@ -258,8 +281,49 @@ fun CatalogScreen(
                 onDismiss = { regionMenuOpen = false },
             )
         }
+
+        if (genreMenuOpen && state.supportsTmdbFilters) {
+            SideMenu(
+                stringResource(R.string.catalog_genre),
+                buildList {
+                    val allLabel = stringResource(R.string.catalog_all_genres)
+                    add(
+                        MenuItem(if (state.genre == null) "$allLabel ✓" else allLabel) {
+                            genreMenuOpen = false
+                            actions.setGenre(null)
+                        },
+                    )
+                    CatalogGenre.entries.forEach { genre ->
+                        val name = genreLabel(genre)
+                        add(
+                            MenuItem(if (genre == state.genre) "$name ✓" else name) {
+                                genreMenuOpen = false
+                                actions.setGenre(genre)
+                            },
+                        )
+                    }
+                },
+                onDismiss = { genreMenuOpen = false },
+            )
+        }
     }
 }
+
+@Composable
+private fun genreLabel(genre: CatalogGenre): String = stringResource(
+    when (genre) {
+        CatalogGenre.ACTION -> R.string.genre_action
+        CatalogGenre.ANIMATION -> R.string.genre_animation
+        CatalogGenre.COMEDY -> R.string.genre_comedy
+        CatalogGenre.CRIME -> R.string.genre_crime
+        CatalogGenre.DOCUMENTARY -> R.string.genre_documentary
+        CatalogGenre.DRAMA -> R.string.genre_drama
+        CatalogGenre.FAMILY -> R.string.genre_family
+        CatalogGenre.HORROR -> R.string.genre_horror
+        CatalogGenre.SCI_FI_FANTASY -> R.string.genre_sci_fi_fantasy
+        CatalogGenre.THRILLER -> R.string.genre_thriller
+    },
+)
 
 @Composable
 private fun CatalogRowHeading(title: String, credit: String?) {

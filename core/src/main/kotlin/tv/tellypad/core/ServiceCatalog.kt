@@ -9,7 +9,29 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 
 /** Sort order for a service's catalog rows. */
-enum class CatalogSort { POPULAR, NEW }
+enum class CatalogSort { POPULAR, NEW, TOP_RATED }
+
+/** Curated genres that map to TMDB movie and TV genre IDs for `/discover`. */
+enum class CatalogGenre(
+    /** TMDB `with_genres` value for `/discover/movie` (`|` = OR), or null if unsupported. */
+    val movieGenreIds: String?,
+    /** TMDB `with_genres` value for `/discover/tv` (`|` = OR), or null if unsupported. */
+    val tvGenreIds: String?,
+) {
+    ACTION(movieGenreIds = "28|12", tvGenreIds = "10759"),
+    ANIMATION(movieGenreIds = "16", tvGenreIds = "16"),
+    COMEDY(movieGenreIds = "35", tvGenreIds = "35"),
+    CRIME(movieGenreIds = "80", tvGenreIds = "80"),
+    DOCUMENTARY(movieGenreIds = "99", tvGenreIds = "99"),
+    DRAMA(movieGenreIds = "18", tvGenreIds = "18"),
+    FAMILY(movieGenreIds = "10751", tvGenreIds = "10751|10762"),
+    HORROR(movieGenreIds = "27", tvGenreIds = null),
+    SCI_FI_FANTASY(movieGenreIds = "878|14", tvGenreIds = "10765"),
+    THRILLER(movieGenreIds = "53|9648", tvGenreIds = "9648"),
+    ;
+
+    fun genreIds(isMovie: Boolean): String? = if (isMovie) movieGenreIds else tvGenreIds
+}
 
 /** A watch provider entry returned by TMDB's `/watch/providers/{movie|tv}` endpoint. */
 data class WatchProvider(val id: Int, val name: String)
@@ -40,6 +62,9 @@ object ServiceCatalog {
 
     /** Minimum TMDB votes required when sorting by newest release so unvoted stubs don't flood the row. */
     private const val NEW_MIN_VOTES = 10
+
+    /** Minimum TMDB votes required when sorting by top rated so obscure titles with a handful of votes don't dominate. */
+    private const val TOP_RATED_MIN_VOTES = 200
 
     /** Whether [packageName] can open a browsable catalog (known TMDB service or on-TV shared rows). */
     fun canBrowse(packageName: String, sharedPrograms: List<SharedProgram> = emptyList()): Boolean =
@@ -115,6 +140,7 @@ object ServiceCatalog {
         isMovie: Boolean,
         sort: CatalogSort,
         includeRentBuy: Boolean = false,
+        genre: CatalogGenre? = null,
     ): Map<String, String> = buildMap {
         put("watch_region", country)
         put("with_watch_providers", providerIds.joinToString("|"))
@@ -125,15 +151,22 @@ object ServiceCatalog {
             when (sort) {
                 CatalogSort.POPULAR -> "popularity.desc"
                 CatalogSort.NEW -> if (isMovie) "primary_release_date.desc" else "first_air_date.desc"
+                CatalogSort.TOP_RATED -> "vote_average.desc"
             },
         )
-        if (sort == CatalogSort.NEW) put("vote_count.gte", NEW_MIN_VOTES.toString())
+        when (sort) {
+            CatalogSort.NEW -> put("vote_count.gte", NEW_MIN_VOTES.toString())
+            CatalogSort.TOP_RATED -> put("vote_count.gte", TOP_RATED_MIN_VOTES.toString())
+            CatalogSort.POPULAR -> Unit
+        }
+        genre?.genreIds(isMovie)?.let { put("with_genres", it) }
     }
 
     /**
      * Builds the Films and Shows rows for [packageName] in [country], enriching TMDB discover
      * titles with on-TV [sharedPrograms] direct links when they match and appending any extra
-     * on-TV programs for the same app.
+     * on-TV programs for the same app (omitted when filtering by [genre], since on-TV rows lack
+     * genre metadata).
      */
     fun build(
         packageName: String,
@@ -145,11 +178,13 @@ object ServiceCatalog {
         tmdbShows: List<Title> = emptyList(),
         sharedPrograms: List<SharedProgram> = emptyList(),
         sort: CatalogSort = CatalogSort.POPULAR,
+        genre: CatalogGenre? = null,
     ): CatalogSections {
         val cleanRegion = regionName?.trim()?.ifBlank { null }
         val appShared = sharedPrograms.filter { it.packageName == packageName }.let { list ->
             if (sort == CatalogSort.NEW) list.sortedByDescending { it.releaseDate ?: it.year ?: "" } else list
         }
+        val appendUnmatchedShared = genre == null
         val films = mergeRow(
             packageName = packageName,
             serviceName = serviceName,
@@ -159,6 +194,7 @@ object ServiceCatalog {
             tmdbTitles = tmdbFilms,
             shared = appShared.filter { it.isMovie },
             isMovie = true,
+            appendUnmatchedShared = appendUnmatchedShared,
         )
         val shows = mergeRow(
             packageName = packageName,
@@ -169,6 +205,7 @@ object ServiceCatalog {
             tmdbTitles = tmdbShows,
             shared = appShared.filter { !it.isMovie },
             isMovie = false,
+            appendUnmatchedShared = appendUnmatchedShared,
         )
         return CatalogSections(films = films, shows = shows)
     }
@@ -182,6 +219,7 @@ object ServiceCatalog {
         tmdbTitles: List<Title>,
         shared: List<SharedProgram>,
         isMovie: Boolean,
+        appendUnmatchedShared: Boolean,
     ): List<CatalogEntry> {
         val entries = tmdbTitles.distinctBy { it.id }.take(MAX_PER_ROW).map { title ->
             CatalogEntry(
@@ -212,7 +250,7 @@ object ServiceCatalog {
                     current.option
                 }
                 entries[matchIndex] = CatalogEntry(updatedTitle, updatedOption)
-            } else if (entries.size < MAX_PER_ROW) {
+            } else if (appendUnmatchedShared && entries.size < MAX_PER_ROW) {
                 val slug = Search.words(program.title).joinToString("-")
                 val sharedId = if (program.year != null) {
                     "shared/$kind/$packageName/$slug/${program.year}"

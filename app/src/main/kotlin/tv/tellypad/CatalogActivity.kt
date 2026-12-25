@@ -162,6 +162,8 @@ class CatalogActivity : ComponentActivity(), CatalogActions {
 
     override fun setSort(sort: CatalogSort) = model.setSort(sort)
 
+    override fun setGenre(genre: tv.tellypad.core.CatalogGenre?) = model.setGenre(genre)
+
     override fun selectRegion(region: AppRegion) = model.selectRegion(region)
 
     override fun retry() = model.retry()

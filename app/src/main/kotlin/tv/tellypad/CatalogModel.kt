@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import tv.tellypad.core.AppRegion
+import tv.tellypad.core.CatalogGenre
 import tv.tellypad.core.CatalogSections
 import tv.tellypad.core.CatalogSort
 import tv.tellypad.core.ServiceCatalog
@@ -28,6 +29,8 @@ data class CatalogUiState(
     val regions: List<AppRegion> = emptyList(),
     val selectedRegion: AppRegion? = null,
     val sort: CatalogSort = CatalogSort.POPULAR,
+    val genre: CatalogGenre? = null,
+    val supportsTmdbFilters: Boolean = true,
     val sections: CatalogSections = CatalogSections(),
     val loading: Boolean = false,
     val needsKey: Boolean = false,
@@ -47,6 +50,7 @@ class CatalogModel(
     profiles: Flow<List<AppRegion>> = MutableStateFlow(emptyList()),
 ) {
     private val sort = MutableStateFlow(CatalogSort.POPULAR)
+    private val genre = MutableStateFlow<CatalogGenre?>(null)
     private val chosenRegion = MutableStateFlow<AppRegion?>(null)
     private val retries = MutableStateFlow(0)
 
@@ -56,11 +60,19 @@ class CatalogModel(
         val shared: List<SharedProgram>,
         val profiles: List<AppRegion>,
         val sort: CatalogSort,
+        val genre: CatalogGenre?,
         val chosenRegion: AppRegion?,
         val attempt: Int,
     )
 
-    private var shownKey: Triple<String, String?, CatalogSort>? = null
+    private data class ViewKey(
+        val country: String,
+        val profileId: String?,
+        val sort: CatalogSort,
+        val genre: CatalogGenre?,
+    )
+
+    private var shownKey: ViewKey? = null
     private var shownSections = CatalogSections()
     private var shownFromTmdb = false
 
@@ -71,7 +83,9 @@ class CatalogModel(
         profiles,
         sort,
     ) { source, watch, shared, allProfiles, currentSort ->
-        Request(source, watch, shared, allProfiles, currentSort, null, 0)
+        Request(source, watch, shared, allProfiles, currentSort, null, null, 0)
+    }.combine(genre) { req, selectedGenre ->
+        req.copy(genre = selectedGenre)
     }.combine(chosenRegion) { req, region ->
         req.copy(chosenRegion = region)
     }.combine(retries) { req, attempt ->
@@ -95,16 +109,18 @@ class CatalogModel(
         val regionName = selectedRegion?.name?.ifBlank { null }
         val profileId = selectedRegion?.profileId
         val service = Services.forPackage(packageName)?.takeIf { it.providerNames.isNotEmpty() }
+        val effectiveGenre = if (service != null) req.genre else null
         val localSections = ServiceCatalog.build(
             packageName = packageName,
             serviceName = appLabel,
             country = country,
             regionName = regionName,
             profileId = profileId,
-            sharedPrograms = req.shared,
+            sharedPrograms = if (effectiveGenre == null) req.shared else emptyList(),
             sort = req.sort,
+            genre = effectiveGenre,
         )
-        val viewKey = Triple(country, profileId, req.sort)
+        val viewKey = ViewKey(country, profileId, req.sort, effectiveGenre)
         val retainedSections = if (shownKey == viewKey && !shownSections.isEmpty) {
             ServiceCatalog.holdStill(shownSections, localSections)
         } else {
@@ -117,6 +133,8 @@ class CatalogModel(
             regions = regions,
             selectedRegion = selectedRegion,
             sort = req.sort,
+            genre = effectiveGenre,
+            supportsTmdbFilters = service != null,
             sections = retainedSections,
             fromTmdb = shownFromTmdb,
         )
@@ -137,7 +155,7 @@ class CatalogModel(
         shownSections = retainedSections
         emit(base.copy(loading = true))
         try {
-            val discovered = source.discover(service.id, country, req.watchable.plans, req.sort)
+            val discovered = source.discover(service.id, country, req.watchable.plans, req.sort, effectiveGenre)
             val merged = ServiceCatalog.build(
                 packageName = packageName,
                 serviceName = appLabel,
@@ -148,6 +166,7 @@ class CatalogModel(
                 tmdbShows = discovered.shows,
                 sharedPrograms = req.shared,
                 sort = req.sort,
+                genre = effectiveGenre,
             )
             val held = ServiceCatalog.holdStill(retainedSections, merged)
             val hasTmdb = discovered.films.isNotEmpty() || discovered.shows.isNotEmpty() || shownFromTmdb
@@ -172,6 +191,10 @@ class CatalogModel(
 
     fun setSort(next: CatalogSort) {
         sort.value = next
+    }
+
+    fun setGenre(next: CatalogGenre?) {
+        genre.value = next
     }
 
     fun selectRegion(region: AppRegion) {
