@@ -40,6 +40,42 @@ class YouTubeSourceTest {
     }
 
     @Test
+    fun `search enriches videos with batched view and like counts from videos endpoint`() = runTest {
+        val statsCalls = AtomicInteger(0)
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/search") { exchange ->
+            val body = ("""{"items":[""" +
+                """{"id":{"videoId":"vid1"},"snippet":{"title":"First","channelTitle":"Ch"}},""" +
+                """{"id":{"videoId":"vid2"},"snippet":{"title":"Second","channelTitle":"Ch"}}]}""").encodeToByteArray()
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.createContext("/videos") { exchange ->
+            statsCalls.incrementAndGet()
+            val query = exchange.requestURI.rawQuery.orEmpty()
+            assertTrue(query.contains("part=statistics"))
+            assertTrue(query.contains("id=vid1%2Cvid2") || query.contains("id=vid1,vid2"))
+            val body = ("""{"items":[""" +
+                """{"id":"vid1","statistics":{"viewCount":"12000","likeCount":"340"}},""" +
+                """{"id":"vid2","statistics":{"viewCount":"85"}}]}""").encodeToByteArray()
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val source = HttpYouTubeSource("test-key", baseUrl = "http://127.0.0.1:${server.address.port}/search")
+            val videos = source.search("first")
+            assertEquals(1, statsCalls.get())
+            assertEquals(12_000L, videos[0].viewCount)
+            assertEquals(340L, videos[0].likeCount)
+            assertEquals(85L, videos[1].viewCount)
+            assertEquals(null, videos[1].likeCount)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
     fun `search does not follow redirects so the API key is never leaked`() = runTest {
         val redirectTargetCalls = AtomicInteger(0)
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)

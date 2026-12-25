@@ -68,6 +68,7 @@ data class SearchResults(
     val titles: List<FoundTitle> = emptyList(),
     val liveChannels: List<tv.tellypad.core.LiveChannel> = emptyList(),
     val youtubeVideos: List<tv.tellypad.core.YouTubeVideo> = emptyList(),
+    val moreYouTubeVideos: List<tv.tellypad.core.YouTubeVideo> = emptyList(),
     /** Films and shows are still being looked for. */
     val searching: Boolean = false,
     val problem: TitleProblem? = null,
@@ -367,7 +368,8 @@ class SearchModel(
         )
         if (firstAnswer) orderedFor = query.trim()
         val titles = shown.map { FoundTitle(it.title, it.age, it.options, it.locating) }
-        val youtubeVideos = if (current) online.youtubeVideos else emptyList()
+        val rankedYouTube = if (current) tv.tellypad.core.YouTubeVideos.rank(query, online.youtubeVideos) else tv.tellypad.core.RankedYouTubeVideos(emptyList())
+        val youtubeVideos = rankedYouTube.visible
         val page = apps.map { app ->
             val match = Search.matchApp(query, app)?.let { m ->
                 if (app.packageName in hiddenPackages && m == tv.tellypad.core.Match.PLAIN) tv.tellypad.core.Match.NEAR_MISS else m
@@ -387,6 +389,7 @@ class SearchModel(
             titles,
             liveChannels = matchedLive,
             youtubeVideos = youtubeVideos,
+            moreYouTubeVideos = rankedYouTube.more,
             searching = online.searching || !current,
             problem = online.problem.takeIf { current },
             libraryProblem = online.libraryProblem.takeIf { current },

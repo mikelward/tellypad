@@ -34,6 +34,7 @@ open class HttpYouTubeSource(
     private val timeoutMillis: Int = TIMEOUT_MILLIS,
     private val baseUrl: String = "https://www.googleapis.com/youtube/v3/search",
     private val verifyUrl: String = "https://www.googleapis.com/youtube/v3/i18nRegions",
+    private val videosUrl: String = baseUrl.substringBeforeLast("/") + "/videos",
 ) : YouTubeSource {
     private val cache = LruCache<String, List<YouTubeVideo>>(CACHE_SIZE)
 
@@ -83,8 +84,35 @@ open class HttpYouTubeSource(
             // Its message quotes the answer, so neither it nor the answer goes any further.
             throw IOException("YouTube response wasn't readable: ${e.javaClass.simpleName}")
         }
-        cache.put(cacheKey, videos)
-        return videos
+        val enriched = if (videos.isEmpty()) videos else enrichWithStatistics(videos)
+        cache.put(cacheKey, enriched)
+        return enriched
+    }
+
+    /** Fetches view/like counts for all returned videos in one 1-unit `videos.list` call; falls back on error. */
+    private suspend fun enrichWithStatistics(videos: List<YouTubeVideo>): List<YouTubeVideo> {
+        val statsAddress = Uri.parse(videosUrl).buildUpon()
+            .appendQueryParameter("part", "statistics")
+            .appendQueryParameter("id", videos.joinToString(",") { it.id })
+            .appendQueryParameter("key", key)
+            .build()
+            .toString()
+        val stats = try {
+            runInterruptible(dispatcher) {
+                YouTubeVideos.parseStatistics(fetch(statsAddress))
+            }
+        } catch (e: SerializationException) {
+            // Its message quotes the answer, so pass a sanitized exception to failure().
+            TellypadLog.failure(IOException("YouTube statistics weren't readable: ${e.javaClass.simpleName}"), "youtube: unreadable statistics")
+            return videos
+        } catch (e: IOException) {
+            TellypadLog.failure(e, "youtube: statistics lookup failed")
+            return videos
+        }
+        return videos.map { video ->
+            val s = stats[video.id]
+            if (s == null) video else video.copy(viewCount = s.viewCount, likeCount = s.likeCount)
+        }
     }
 
     protected open fun fetch(address: String): String {

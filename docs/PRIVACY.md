@@ -71,8 +71,9 @@ your media server address or token.
 - If you add a **YouTube key** in Tellypad's settings: saving the key sends a one-off
   `www.googleapis.com/youtube/v3/i18nRegions` check (1 quota unit, no user query), and searching
   sends what you search for, as you type or say it,
-  with your YouTube Data API v3 key, to Google (`www.googleapis.com/youtube/v3/search`, with
-  redirects disabled). Video thumbnails are fetched from YouTube's image hosts (`i.ytimg.com`).
+  with your YouTube Data API v3 key, to Google (`www.googleapis.com/youtube/v3/search`, plus one
+  batched `www.googleapis.com/youtube/v3/videos` call for the returned video IDs' view and like
+  counts, with redirects disabled). Video thumbnails are fetched from YouTube's image hosts (`i.ytimg.com`).
   Google sees your TV's internet address, and Google's privacy policy applies.
 - If you add an address under **UK TV guide** in Tellypad's settings: a request to that address for
   its listings when you open Live TV, at most once every twelve hours unless it fails. Whoever runs

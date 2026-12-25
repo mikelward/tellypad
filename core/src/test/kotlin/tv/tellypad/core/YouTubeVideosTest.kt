@@ -73,4 +73,59 @@ class YouTubeVideosTest {
         assertEquals("quotaExceeded", YouTubeVideos.parseErrorReason(quota))
         assertNull(YouTubeVideos.parseErrorReason("not json"))
     }
+
+    @Test
+    fun `parseStatistics reads view and like counts and ignores invalid entries`() {
+        val body = """
+            {
+              "items": [
+                { "id": "vid1", "statistics": { "viewCount": "250000", "likeCount": "9500" } },
+                { "id": "vid2", "statistics": { "viewCount": "420" } },
+                { "id": "../bad", "statistics": { "viewCount": "999" } },
+                { "id": "vid3", "statistics": { "viewCount": "not-a-number", "likeCount": "-5" } }
+              ]
+            }
+        """.trimIndent()
+
+        val stats = YouTubeVideos.parseStatistics(body)
+        assertEquals(
+            mapOf(
+                "vid1" to YouTubeStatistics(viewCount = 250_000L, likeCount = 9_500L),
+                "vid2" to YouTubeStatistics(viewCount = 420L, likeCount = null),
+            ),
+            stats,
+        )
+    }
+
+    @Test
+    fun `rank sorts by views and likes within label-match buckets and folds low-view videos under more`() {
+        val videos = listOf(
+            YouTubeVideo("v-other-viral", "Completely Different Clip", "Viral", null, viewCount = 5_000_000L, likeCount = 100_000L),
+            YouTubeVideo("v-prefix-less", "Blue Planet Episode 1", "BBC", null, viewCount = 50_000L, likeCount = 2_000L),
+            YouTubeVideo("v-prefix-more", "Blue Planet Official Trailer", "BBC Earth", null, viewCount = 800_000L, likeCount = 10_000L),
+            YouTubeVideo("v-exact-lowlikes", "Blue Planet", "Channel A", null, viewCount = 100_000L, likeCount = 500L),
+            YouTubeVideo("v-exact-highlikes", "Blue Planet", "Channel B", null, viewCount = 100_000L, likeCount = 4_000L),
+            YouTubeVideo("v-spam", "Blue Planet", "Reupload", null, viewCount = 120L, likeCount = 1L),
+        )
+
+        val ranked = YouTubeVideos.rank("blue planet", videos)
+        assertEquals(
+            listOf("v-exact-highlikes", "v-exact-lowlikes", "v-prefix-more", "v-prefix-less", "v-other-viral"),
+            ranked.visible.map { it.id },
+        )
+        assertEquals(listOf("v-spam"), ranked.more.map { it.id })
+    }
+
+    @Test
+    fun `rank keeps low-view videos visible when no higher-view matches exist`() {
+        val niche = listOf(
+            YouTubeVideo("n1", "My Niche Demo", "Me", null, viewCount = 40L, likeCount = 2L),
+            YouTubeVideo("n2", "My Niche Demo", "Me", null, viewCount = 250L, likeCount = 15L),
+            YouTubeVideo("n3", "My Niche Demo", "Me", null, viewCount = null, likeCount = null),
+        )
+
+        val ranked = YouTubeVideos.rank("niche demo", niche)
+        assertEquals(listOf("n2", "n1", "n3"), ranked.visible.map { it.id })
+        assertEquals(emptyList<YouTubeVideo>(), ranked.more)
+    }
 }

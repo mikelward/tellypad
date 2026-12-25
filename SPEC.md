@@ -193,7 +193,10 @@ Emby) in Tellypad's settings, Search also queries your server and puts matching 
 own first, opening them in the Plex, Jellyfin or Emby app. If you add your own **YouTube key**
 (YouTube Data API v3, about 100 searches per day on the free 10,000-unit quota) in Tellypad's
 settings, Search also shows a **YouTube** row of matching videos that open directly in YouTube
-(through Tellyport when YouTube is mapped to a region). YouTube is asked only after a longer pause in typing, or once a spoken search is
+(through Tellyport when YouTube is mapped to a region). Videos are ranked within label-match
+buckets by view count (with like count as tiebreaker) using one batched `videos.list` statistics
+call (1 quota unit), and low-view videos (under 1,000 views) are folded behind a **More** pill
+whenever higher-view matches exist. YouTube is asked only after a longer pause in typing, or once a spoken search is
 heard, so that one search doesn't use up several of the day's. Saving a TMDB, OMDb or YouTube key
 in settings checks it asynchronously against a lightweight endpoint (never blocking save if
 offline) and shows whether it is working, refused, over its daily limit or unreachable. Once a
