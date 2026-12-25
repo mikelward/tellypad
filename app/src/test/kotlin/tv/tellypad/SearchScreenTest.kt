@@ -423,6 +423,98 @@ class SearchScreenTest {
     }
 
     @Test
+    fun `recent films, ongoing shows, and YouTube videos show day and month instead of year`() {
+        val today = java.time.LocalDate.of(2026, 12, 25)
+        val recentFilmDate = java.time.LocalDate.of(2026, 12, 15)
+        val recentEpisodeDate = java.time.LocalDate.of(2026, 11, 18)
+        val recentVideoDate = java.time.LocalDate.of(2026, 12, 23)
+        val locale = java.util.Locale.getDefault()
+        val expectedFilmDate = tv.tellypad.ui.formatRecentDate(recentFilmDate, locale)
+        val expectedEpisodeDate = tv.tellypad.ui.formatRecentDate(recentEpisodeDate, locale)
+        val expectedVideoDate = tv.tellypad.ui.formatRecentDate(recentVideoDate, locale)
+
+        val recentFilm = FoundTitle(
+            Title("movie/1", "New Release", "2026", art = "50", releaseDate = recentFilmDate.toString()),
+            age = null,
+            options = listOf(WatchOption("Netflix", "com.netflix.ninja", "GB", true)),
+        )
+        val ongoingShow = FoundTitle(
+            Title(
+                id = "tv/2",
+                name = "Weekly Series",
+                year = "2016",
+                art = "120",
+                releaseDate = "2016-07-15",
+                details = tv.tellypad.core.TitleDetails(lastAirDate = recentEpisodeDate.toString()),
+            ),
+            age = null,
+            options = listOf(WatchOption("Apple TV", "com.apple.atve.androidtv.appletv", "GB", true)),
+        )
+        val recentVideo = tv.tellypad.core.YouTubeVideo(
+            id = "vid12345678",
+            title = "Match Highlights",
+            channel = "Premier League",
+            thumbnail = "210",
+            publishedAt = recentVideoDate.toString(),
+        )
+        results = found.copy(
+            apps = emptyList(),
+            settings = emptyList(),
+            watching = emptyList(),
+            searchIn = emptyList(),
+            titles = listOf(recentFilm, ongoingShow),
+            youtubeVideos = listOf(recentVideo),
+        )
+        listening = Listening.HEARD
+        val openedVideos = mutableListOf<String>()
+        val art = object : AppArtLoader(ApplicationProvider.getApplicationContext()) {
+            override suspend fun load(packageName: String) = AppArt(banner(210f), isBanner = true)
+        }
+        val pictures = object : ArtLoader(ApplicationProvider.getApplicationContext()) {
+            override suspend fun load(address: String) = banner(address.toFloat())
+        }
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(
+                    LocalAppArt provides art,
+                    LocalArt provides pictures,
+                    tv.tellypad.ui.LocalToday provides { today },
+                ) {
+                    SearchScreen(
+                        query,
+                        results,
+                        listening,
+                        true,
+                        emptyMap(),
+                        emptyMap(),
+                        object : SearchActions by actions {
+                            override fun open(video: tv.tellypad.core.YouTubeVideo) {
+                                openedVideos += video.id
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        compose.onNodeWithText(" · $expectedFilmDate").assertIsDisplayed()
+        compose.onNodeWithText(" · $expectedEpisodeDate").assertIsDisplayed()
+        compose.onNodeWithText(" · $expectedVideoDate").assertIsDisplayed()
+        compose.captureNow("search-recent-dates")
+
+        assertResult("New Release, Netflix, $expectedFilmDate")
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertResult("Weekly Series, Apple TV, $expectedEpisodeDate")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertResult("Match Highlights, Premier League, $expectedVideoDate")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("Weekly Series on Apple TV"), did)
+        assertEquals(listOf("vid12345678"), openedVideos)
+    }
+
+    @Test
     fun `a film that's nowhere offers to look for it in other apps`() {
         results = films
         listening = Listening.HEARD

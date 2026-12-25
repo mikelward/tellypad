@@ -34,6 +34,7 @@ class SharedCatalogTest {
                 art = "https://example.invalid/thumb.jpg",
                 link = "https://www.bbc.co.uk/iplayer/episode/p05j1jkp",
                 year = "2017",
+                releaseDate = "2017-10-29",
                 isMovie = false,
                 isEpisode = false,
             ),

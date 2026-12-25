@@ -459,7 +459,10 @@ private fun YouTubeVideoCard(
     val thumbnail by androidx.compose.runtime.produceState(video.thumbnail?.let(art::cached), video.thumbnail) {
         value = video.thumbnail?.let { art.load(it) }
     }
-    val description = if (video.channel.isNotEmpty()) "${video.title}, ${video.channel}" else video.title
+    val locale = androidx.compose.ui.platform.LocalLocale.current.platformLocale
+    val dateLabel = tv.tellypad.core.ReleaseDates.format(video.publishedAt, today = LocalToday.current()) { formatRecentDate(it, locale) }
+    val channel = video.channel.ifEmpty { null }
+    val description = listOfNotNull(video.title, channel, dateLabel).joinToString(", ")
     Column(Modifier.width(ResultWidth)) {
         Box(
             modifier
@@ -487,14 +490,8 @@ private fun YouTubeVideoCard(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp),
         )
-        if (video.channel.isNotEmpty()) {
-            Text(
-                video.channel,
-                fontSize = TextSize.Secondary,
-                color = TellypadColors.TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        if (channel != null || dateLabel != null) {
+            TitleSubtitle(channel, dateLabel)
         }
     }
 }
