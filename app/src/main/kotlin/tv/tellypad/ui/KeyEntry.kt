@@ -44,7 +44,7 @@ import tv.tellypad.R
 
 /**
  * Takes a key or address with the TV's own keyboard, or by scanning the local-Wi-Fi QR code from a
- * phone when [phoneUrl] is available.
+ * phone when [phoneUrl] is available. [vpnOn] says a VPN may keep the phone from reaching it.
  */
 @Composable
 fun KeyEntry(
@@ -53,6 +53,7 @@ fun KeyEntry(
     secret: Boolean = true,
     phoneUrl: String? = null,
     phoneQr: QrCodeMatrix? = null,
+    vpnOn: Boolean = false,
     validate: (String) -> String? = { null },
     onSave: (String) -> Unit,
 ) {
@@ -155,6 +156,14 @@ fun KeyEntry(
                     fontSize = TextSize.Secondary,
                     textAlign = TextAlign.Center,
                 )
+                if (vpnOn) {
+                    Text(
+                        stringResource(R.string.phone_entry_vpn),
+                        color = TellypadColors.Text,
+                        fontSize = TextSize.Secondary,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
         }
     }

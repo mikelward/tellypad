@@ -1,6 +1,10 @@
 package tv.tellypad
 
+import android.net.IpPrefix
 import android.view.inputmethod.InputMethodManager
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -26,6 +30,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import tv.tellypad.apps.LanCandidate
+import tv.tellypad.apps.coversEverything
 import tv.tellypad.apps.pickLanAddress
 import tv.tellypad.ui.KeyEntry
 import tv.tellypad.ui.QrCodeEncoder
@@ -60,6 +65,38 @@ class PhoneKeyEntryTest {
         )
         assertNotNull(picked)
         assertTrue(picked!!.hostAddress == "192.168.0.155")
+    }
+
+    @Test
+    fun `only a VPN that carries everything counts as in the way`() {
+        val everyIpv4 = IpPrefix(InetAddress.getByName("0.0.0.0"), 0)
+        val everyIpv6 = IpPrefix(InetAddress.getByName("::"), 0)
+        assertTrue(coversEverything(listOf(everyIpv4, everyIpv6)))
+        assertFalse(coversEverything(listOf(IpPrefix(InetAddress.getByName("100.64.0.0"), 10), IpPrefix(InetAddress.getByName("fd7a:115c:a1e0::"), 48))))
+        assertTrue(coversEverything(listOf(everyIpv4)))
+        assertFalse(coversEverything(listOf(everyIpv6)))
+    }
+
+    @Test
+    fun `KeyEntry says to turn off the VPN only when one is on`() {
+        val url = "http://192.168.0.155:48123/AbCdEf123456"
+        val hint = "If it won't load, turn off the TV's VPN and come back here."
+        var vpnOn by mutableStateOf(false)
+        compose.setContent {
+            TellypadTheme {
+                KeyEntry(
+                    label = "Type or paste your TMDB key",
+                    phoneUrl = url,
+                    phoneQr = QrCodeEncoder.encode(url),
+                    vpnOn = vpnOn,
+                    onSave = {},
+                )
+            }
+        }
+        compose.onNodeWithText(hint).assertDoesNotExist()
+        vpnOn = true
+        compose.onNodeWithText(hint).assertIsDisplayed()
+        compose.onRoot().captureRoboImage("src/test/snapshots/images/settings-key-entry-vpn.png")
     }
 
     @Test

@@ -486,6 +486,7 @@ class SettingsActivity : ComponentActivity() {
     ) {
         var phoneUrl by androidx.compose.runtime.remember(label) { androidx.compose.runtime.mutableStateOf<String?>(null) }
         var phoneQr by androidx.compose.runtime.remember(label) { androidx.compose.runtime.mutableStateOf<tv.tellypad.ui.QrCodeMatrix?>(null) }
+        var vpnOn by androidx.compose.runtime.remember(label) { androidx.compose.runtime.mutableStateOf(false) }
         val currentValidate by androidx.compose.runtime.rememberUpdatedState(validate)
         val currentOnSave by androidx.compose.runtime.rememberUpdatedState(onSave)
         val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
@@ -514,6 +515,7 @@ class SettingsActivity : ComponentActivity() {
                 startJob = lifecycleScope.launch {
                     val lan = withContext(Dispatchers.IO) { tv.tellypad.apps.findLanAddress(app) } ?: return@launch
                     if (generation.get() != myGen) return@launch
+                    val insideVpn = withContext(Dispatchers.IO) { tv.tellypad.apps.isInsideFullVpn(app) }
                     val started = withContext(Dispatchers.IO) {
                         try {
                             val candidate = tv.tellypad.core.PhoneEntryServer(
@@ -554,6 +556,7 @@ class SettingsActivity : ComponentActivity() {
                         }
                     }
                     if (started != null && generation.get() == myGen) {
+                        vpnOn = insideVpn
                         phoneUrl = started.first.url
                         phoneQr = started.second
                     }
@@ -582,6 +585,7 @@ class SettingsActivity : ComponentActivity() {
             secret = secret,
             phoneUrl = phoneUrl,
             phoneQr = phoneQr,
+            vpnOn = vpnOn,
             validate = validate,
             onSave = onSave,
         )

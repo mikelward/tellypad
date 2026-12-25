@@ -159,6 +159,8 @@ falls back to opening mapped apps without region labels or profile IDs.
   a search inside the app, or just opening it. Netflix may ignore a `netflix.com` link and open
   its home screen unless the link ends in `&source=30`.
 - **Search in.** Which apps take a search, and whether they show results or just open.
+- **Keys from a phone.** Whether a VPN on the TV keeps the phone from opening Tellypad's page.
+  The entry screen says so while a VPN carries everything.
 - **Voice.** Whether the TV lets apps use its speech service and the remote's microphone.
 - **Audio device.** Whether Tellypad can always tell which device sound is going to, and its
   battery level. Apps can't connect Bluetooth headphones themselves, so connecting and

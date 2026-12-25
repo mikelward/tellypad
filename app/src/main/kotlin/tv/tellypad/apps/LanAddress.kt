@@ -2,6 +2,7 @@ package tv.tellypad.apps
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.IpPrefix
 import android.net.NetworkCapabilities
 import androidx.annotation.WorkerThread
 import tv.tellypad.core.TellypadLog
@@ -22,6 +23,25 @@ internal fun pickLanAddress(candidates: List<LanCandidate>): Inet4Address? = can
     .flatMap { it.addresses.asSequence() }
     .filterIsInstance<Inet4Address>()
     .firstOrNull { it.isSiteLocalAddress }
+
+/**
+ * True if a VPN carries everything Tellypad sends, which can keep a phone on the same Wi-Fi from
+ * reaching it: Android then lets such an app hear only from the VPN.
+ */
+@WorkerThread
+fun isInsideFullVpn(context: Context): Boolean = try {
+    val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    val network = connectivity?.activeNetwork
+    connectivity?.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true &&
+        coversEverything(connectivity.getLinkProperties(network)?.routes.orEmpty().map { it.destination })
+} catch (e: SecurityException) {
+    TellypadLog.failure(e, "phone: couldn't tell if a VPN is on")
+    false
+}
+
+/** Whether [routes] take in every IPv4 address, the kind the phone's page is on. */
+internal fun coversEverything(routes: List<IpPrefix>): Boolean =
+    routes.any { it.prefixLength == 0 && it.address is Inet4Address }
 
 /** Finds the TV's LAN IPv4 address, or null if unavailable. */
 @WorkerThread
