@@ -73,6 +73,11 @@ class TellyportTest {
         override fun insert(uri: Uri, values: ContentValues?) = null
         override fun delete(uri: Uri, selection: String?, args: Array<String>?) = 0
         override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<String>?): Int {
+            if (uri.lastPathSegment == "home") {
+                if (broken) throw IllegalStateException("broken")
+                saidHome += values?.getAsBoolean("showing") to values?.getAsString("package_name")
+                return 1
+            }
             if (uri.lastPathSegment != "apps") return 0
             val pkg = values?.getAsString("package_name") ?: return 0
             val profileId = values.getAsString("profile_id")
@@ -94,6 +99,7 @@ class TellyportTest {
         private var activeRegion: Tellyport.Region? = null
         private var configuredProfiles = listOf<Tellyport.Region>()
         private var assignedUpdates = mutableListOf<Pair<String, String?>>()
+        private var saidHome = mutableListOf<Pair<Boolean?, String?>>()
         private var legacyProfilesFallback = false
         private var broken = false
         private var asked = 0
@@ -107,6 +113,7 @@ class TellyportTest {
         activeRegion = null
         configuredProfiles = emptyList()
         assignedUpdates.clear()
+        saidHome.clear()
         legacyProfilesFallback = false
         broken = false
         asked = 0
@@ -319,6 +326,39 @@ class TellyportTest {
         assertTrue(tellyport.assignProfile("plex", null))
         assertEquals(listOf("plex" to "ny", "plex" to null), assignedUpdates)
         assertNull(tellyport.regions.value["plex"])
+    }
+
+    @Test
+    fun `says when Home is showing and which app it left for, only once allowed`() = runTest {
+        packages.installPackage(PackageInfo().apply { packageName = "tv.tellyport" })
+        Robolectric.setupContentProvider(Apps::class.java, "tv.tellyport.apps")
+        tellyport.sayHome(showing = true, opened = null)
+        assertEquals(emptyList<Pair<Boolean?, String?>>(), saidHome)
+
+        installTellyport()
+        tellyport.sayHome(showing = true, opened = null)
+        tellyport.sayHome(showing = false, opened = "plex")
+        assertEquals(listOf<Pair<Boolean?, String?>>(true to null, false to "plex"), saidHome)
+        // Not being able to say so doesn't stop Home.
+        broken = true
+        tellyport.sayHome(showing = true, opened = null)
+    }
+
+    @Test
+    fun `knows which app it's opening, and forgets one that didn't open`() = runTest {
+        val opening = mutableListOf<String?>()
+        val opener = Opener(context, tellyport, onOpening = { opening += it })
+        assertTrue(opener.openApp("plex"))
+        assertEquals(listOf<String?>("plex"), opening)
+        opening.clear()
+        // Through Tellyport, it's still the app that counts.
+        installTellyport()
+        assertTrue(opener.openApp("hulu"))
+        assertEquals(listOf<String?>("hulu"), opening)
+        opening.clear()
+        assertFalse(opener.openGoogleHome())
+        assertFalse(opener.openAppInfo("plex"))
+        assertNull(opening.last())
     }
 
     @Test

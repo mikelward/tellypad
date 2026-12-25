@@ -31,6 +31,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import tv.tellypad.apps.AppUpdater
 import tv.tellypad.apps.GuideState
+import tv.tellypad.apps.HomeSignal
 import tv.tellypad.apps.InstalledApps
 import tv.tellypad.apps.Opener
 import tv.tellypad.apps.PlaybackListener
@@ -70,7 +71,14 @@ open class TellypadApp : Application() {
         private set
 
     val tellyport by lazy { Tellyport(this) }
-    val opener by lazy { Opener(this, tellyport) }
+    private val homeSignal by lazy {
+        HomeSignal(
+            appScope,
+            isScreenOn = { getSystemService(android.os.PowerManager::class.java)?.isInteractive != false },
+            say = tellyport::sayHome,
+        )
+    }
+    val opener by lazy { Opener(this, tellyport, onOpening = homeSignal::opening) }
     open val updater by lazy { AppUpdater(this, memory = updateMemory) }
     protected val updateMemory by lazy { UpdateMemory(home.state.map { it.updates }, home::saveUpdates) }
 
@@ -233,6 +241,7 @@ open class TellypadApp : Application() {
         installDiagnosticLog()
         TellypadLog.pinnedEvent("app: started, version %s", safe(BuildConfig.VERSION_NAME))
         logProcessExits()
+        registerActivityLifecycleCallbacks(homeSignal)
         (sync as? tv.tellypad.data.FirebaseSettingsSync)?.start()
         appScope.launch(io) { importPendingSettings() }
     }
