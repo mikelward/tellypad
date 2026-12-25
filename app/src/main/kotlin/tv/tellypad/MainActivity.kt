@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                     val regions by app.tellyport.regions.collectAsStateWithLifecycle()
                     val activeRegion by app.tellyport.activeRegion.collectAsStateWithLifecycle()
                     val profiles by app.tellyport.profiles.collectAsStateWithLifecycle()
+                    val tellyportInstalled by app.tellyport.isInstalled.collectAsStateWithLifecycle()
                     val buttonsConnected by ButtonService.connected.collectAsStateWithLifecycle()
                     val newVersion by app.newVersion.collectAsStateWithLifecycle()
                     val quickTvSettings by app.quickTvSettings.collectAsStateWithLifecycle()
@@ -114,6 +115,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                         followingGames = followingGames,
                         regionBadgeStyle = state?.regionBadgeStyle ?: tv.tellypad.core.RegionBadgeStyle.ICON,
                         tvSettings = quickTvSettings,
+                        tellyportInstalled = tellyportInstalled,
                     )
                 }
             }

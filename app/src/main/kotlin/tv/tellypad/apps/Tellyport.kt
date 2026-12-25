@@ -68,6 +68,10 @@ open class Tellyport(private val context: Context, private val dispatcher: Corou
     /** The currently active Tellyport region, or null when none is active or Tellyport isn't allowed. */
     val activeRegion: StateFlow<Region?> = _activeRegion.asStateFlow()
 
+    private val _isInstalled = MutableStateFlow(false)
+    /** Whether Tellyport is installed on this TV, updated off the main thread by [prepare]. */
+    val isInstalled: StateFlow<Boolean> = _isInstalled.asStateFlow()
+
     private val _profiles = MutableStateFlow<List<Region>>(emptyList())
     /** Every configured Tellyport profile, or empty until Tellyport reports them. */
     val profiles: StateFlow<List<Region>> = _profiles.asStateFlow()
@@ -167,7 +171,9 @@ open class Tellyport(private val context: Context, private val dispatcher: Corou
     /** Has the answer ready, so opening an app doesn't wait for Tellyport to start. */
     suspend fun prepare() = withContext(dispatcher) {
         refresh()
-        val install = installed()?.takeIf(::isAllowed)
+        val detected = installed()
+        _isInstalled.value = detected != null
+        val install = detected?.takeIf(::isAllowed)
         if (install == null) {
             _regions.value = emptyMap()
             _activeRegion.value = null
