@@ -311,12 +311,11 @@ private fun SearchField(query: String, hint: String, listening: Boolean, modifie
             .background(TellypadColors.Surface, RoundedCornerShape(TopBarHeight / 2))
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Icon(
             painterResource(R.drawable.ic_mic),
             contentDescription = null,
-            Modifier.padding(end = 6.dp).size(18.dp),
+            Modifier.padding(end = 10.dp).size(18.dp),
             tint = if (listening) TellypadColors.Accent else TellypadColors.Text,
         )
         if (query.isEmpty()) {

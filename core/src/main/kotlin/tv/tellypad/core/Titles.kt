@@ -20,6 +20,8 @@ data class Title(
     /** Viewers' score out of 10; null when too few have voted to mean anything. */
     val score: Double? = null,
     val details: TitleDetails? = null,
+    val popularity: Double = 0.0,
+    val votes: Int = 0,
 )
 
 data class TitleDetails(
@@ -65,7 +67,7 @@ data class Watchable(
 )
 
 object Titles {
-    const val MAX_RESULTS = 10
+    const val MAX_RESULTS = 20
 
     /**
      * Where to watch [title], best first: included before renting or buying, and without a region
@@ -128,21 +130,68 @@ object Titles {
 object Tmdb {
     /** Fewer votes than this say little. */
     private const val ENOUGH_VOTES = 10
+    private const val RATING_BOOST_MIN_VOTES = 50
     private const val PICTURES = "https://image.tmdb.org/t/p/w300"
 
     /** @throws kotlinx.serialization.SerializationException if [json] isn't an answer from TMDB. */
     fun search(json: String): List<Title> = read(json).list("results").mapNotNull { item ->
         val type = item.text("media_type")?.takeIf { it == "movie" || it == "tv" } ?: return@mapNotNull null
-        val id = (item["id"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null
-        Title(
+        parseTitle(item, type)
+    }.take(Titles.MAX_RESULTS)
+
+    /** @throws kotlinx.serialization.SerializationException if [json] isn't an answer from TMDB. */
+    fun searchMovies(json: String): List<Title> = searchTyped(json, "movie")
+
+    /** @throws kotlinx.serialization.SerializationException if [json] isn't an answer from TMDB. */
+    fun searchShows(json: String): List<Title> = searchTyped(json, "tv")
+
+    private fun searchTyped(json: String, type: String): List<Title> =
+        read(json).list("results").mapNotNull { item -> parseTitle(item, type) }
+
+    private fun parseTitle(item: JsonObject, type: String): Title? {
+        val id = (item["id"] as? JsonPrimitive)?.intOrNull ?: return null
+        val votes = (item["vote_count"] as? JsonPrimitive)?.intOrNull?.coerceAtLeast(0) ?: 0
+        val popularity = (item["popularity"] as? JsonPrimitive)?.doubleOrNull?.coerceAtLeast(0.0) ?: 0.0
+        return Title(
             id = "$type/$id",
-            name = item.text("title") ?: item.text("name") ?: return@mapNotNull null,
+            name = item.text("title") ?: item.text("name") ?: return null,
             year = (item.text("release_date") ?: item.text("first_air_date"))?.take(4),
             art = (item.text("backdrop_path") ?: item.text("poster_path"))?.let { PICTURES + it },
             score = (item["vote_average"] as? JsonPrimitive)?.doubleOrNull
-                ?.takeIf { it > 0 && ((item["vote_count"] as? JsonPrimitive)?.intOrNull ?: 0) >= ENOUGH_VOTES },
+                ?.takeIf { it > 0 && votes >= ENOUGH_VOTES },
+            popularity = popularity,
+            votes = votes,
         )
-    }.take(Titles.MAX_RESULTS)
+    }
+
+    /**
+     * Ranks TMDB results for [query] by exact/prefix word match plus popularity, vote count, and
+     * viewer score so popular prefix matches (e.g. "The Grinch" for "grin") beat obscure exact
+     * matches, while keeping up to [Titles.MAX_RESULTS] distinct titles.
+     */
+    fun rank(query: String, titles: List<Title>): List<Title> {
+        val queryWords = Search.words(query)
+        return titles.distinctBy { it.id }
+            .sortedByDescending { title -> relevanceScore(queryWords, title) }
+            .take(Titles.MAX_RESULTS)
+    }
+
+    private fun relevanceScore(queryWords: List<String>, title: Title): Double {
+        val titleWords = Search.words(title.name)
+        val matchBonus = when {
+            queryWords.isEmpty() -> 0.0
+            titleWords == queryWords -> 6.0
+            matchesAllWordsAsPrefixes(queryWords, titleWords) -> 3.0
+            else -> 0.0
+        }
+        val voteBoost = kotlin.math.ln(1.0 + title.votes.coerceAtLeast(0)) * 2.0
+        val popularityBoost = kotlin.math.ln(1.0 + title.popularity.coerceAtLeast(0.0))
+        val ratingBoost = if (title.votes >= RATING_BOOST_MIN_VOTES && title.score != null) title.score * 0.3 else 0.0
+        return matchBonus + voteBoost + popularityBoost + ratingBoost
+    }
+
+    private fun matchesAllWordsAsPrefixes(queryWords: List<String>, titleWords: List<String>): Boolean =
+        queryWords.all { qw -> titleWords.any { tw -> tw.startsWith(qw) } }
 
     /** @throws kotlinx.serialization.SerializationException if [json] isn't an answer from TMDB. */
     fun details(json: String): TitleDetails {
