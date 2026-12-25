@@ -18,6 +18,8 @@ Tellypad's Play Store listing text and graphics live in `app/src/main/play/` and
   ```
 
 > **Note**: Google Play requires the first signed AAB (`tv.tellypad`) to be uploaded once manually in Play Console to register the app before the Publisher API can upload new builds or store listing edits. See [`docs/RELEASES.md`](RELEASES.md) for creating the release keystore and adding the `production` environment secrets.
+>
+> **Store contact details**: `app/src/main/play/default-language.txt`, `contact-website.txt`, and `contact-email.txt` are synced together as Google Play `AppDetails`. Keep `contact-email.txt` present whenever any other top-level detail file exists, because Gradle Play Publisher replaces all `AppDetails` fields at once and Play rejects commits with an empty contact email.
 
 ---
 
