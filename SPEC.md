@@ -187,7 +187,10 @@ falls back to opening mapped apps without region labels or profile IDs.
   its home screen unless the link ends in `&source=30`.
 - **Search in.** Which apps take a search, and whether they show results or just open.
 - **Keys from a phone.** Whether a VPN on the TV keeps the phone from opening Tellypad's page.
-  The entry and bug report screens say so while a VPN carries everything.
+  The entry, bug report, and transfer screens say so while a VPN carries everything. **Transfer
+  settings** uses the same local-Wi-Fi QR page to download a `tellypad-settings.json` bundle (keys,
+  services, layout, and personal library) from one TV and upload it to another;
+  `scripts/setup-tv.sh --config <file>` pushes the same file over ADB.
 - **Direct title links.** Which streaming apps on Google TV cleanly open Wikidata deep links
   (Netflix, Disney+, Prime Video, Apple TV, Hulu, BBC iPlayer, MUBI, Crunchyroll) rather than
   showing an error or landing on their home screen, and how often Wikidata has an ID for searched

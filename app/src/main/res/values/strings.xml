@@ -166,4 +166,11 @@
     <string name="bug_report_scan">Get it on your phone</string>
     <string name="bug_report_qr">QR code to open the bug report</string>
     <string name="bug_report_unavailable">Connect this TV to Wi-Fi or Ethernet, then try again.</string>
+    <string name="transfer_settings">Transfer settings</string>
+    <string name="transfer_settings_about">Export keys, services and layout to your phone, or import them from another TV.</string>
+    <string name="transfer_settings_instructions">Scan the QR code on your phone to download this TV\'s settings file, or upload one saved from another TV.</string>
+    <string name="transfer_settings_no_wifi">Connect this TV to Wi-Fi or Ethernet to transfer settings from your phone.</string>
+    <string name="transfer_settings_invalid">That file isn\'t a valid Tellypad settings file.</string>
+    <string name="transfer_settings_imported">Settings imported</string>
+    <string name="transfer_settings_failed">Couldn\'t save imported settings. Try again.</string>
 </resources>

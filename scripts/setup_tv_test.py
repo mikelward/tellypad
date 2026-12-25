@@ -33,6 +33,19 @@ elif words[:3] == ["settings", "get", "secure"]:
     print(state["services"] + "\r")
 elif words[:4] == ["settings", "put", "secure", "enabled_accessibility_services"]:
     state["services"] = words[4]
+elif "/sdcard/Android/data/" in " ".join(args[1:]):
+    import subprocess
+    app_dir = os.environ["APP_DIR"]
+    os.makedirs(app_dir, exist_ok=True)
+    cmd = " ".join(args[1:]).replace("/sdcard", app_dir)
+    proc = subprocess.run(["sh", "-c", cmd], stdin=sys.stdin, capture_output=True, text=True)
+    if proc.stdout:
+        sys.stdout.write(proc.stdout)
+    if proc.stderr:
+        sys.stderr.write(proc.stderr)
+    if proc.returncode != 0:
+        json.dump(state, open(os.environ["STATE"], "w"))
+        sys.exit(proc.returncode)
 for refused in state["refused"]:
     if refused in words:
         print("java.lang.SecurityException: no")
@@ -48,6 +61,10 @@ class SetupTvTest(unittest.TestCase):
         adb = self.folder / "adb"
         adb.write_text(FAKE_ADB)
         adb.chmod(0o755)
+        run_as = self.folder / "run-as"
+        run_as.write_text("#!/bin/sh\nshift\nexec \"$@\"\n")
+        run_as.chmod(0o755)
+        self.app_dir = self.folder / "app_data"
         self.apk = self.folder / "app.apk"
         self.apk.write_text("apk")
 
@@ -57,7 +74,7 @@ class SetupTvTest(unittest.TestCase):
         path = f"{self.folder}{os.pathsep}{os.environ['PATH']}"
         result = subprocess.run(
             ["bash", str(SCRIPT), *(arguments or ("192.0.2.10:40123", str(self.apk)))],
-            env={**os.environ, "PATH": path, "STATE": str(state)}, capture_output=True, text=True,
+            env={**os.environ, "PATH": path, "STATE": str(state), "APP_DIR": str(self.app_dir)}, capture_output=True, text=True,
         )
         return result, json.loads(state.read_text())
 
@@ -113,6 +130,22 @@ class SetupTvTest(unittest.TestCase):
 
     def test_stops_before_touching_the_tv_when_the_apk_is_missing(self):
         result, state = self.run_script("192.0.2.10", str(self.folder / "missing.apk"))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(state["calls"], [])
+
+    def test_copies_settings_config_when_passed(self):
+        cfg = self.folder / "tellypad-settings.json"
+        payload = '{"version":1,"tmdbKey":"k123"}\n'
+        cfg.write_text(payload)
+        result, _ = self.run_script("--config", str(cfg), "192.0.2.10", str(self.apk))
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        staged = self.app_dir / "Android" / "data" / "tv.tellypad.debug" / "files" / "pending-settings.json"
+        self.assertTrue(staged.is_file(), "expected external files/pending-settings.json to be written")
+        self.assertEqual(staged.read_text(), payload)
+        self.assertIn("Copied settings", result.stdout)
+
+    def test_stops_before_touching_the_tv_when_config_is_missing(self):
+        result, state = self.run_script("--config", str(self.folder / "missing.json"), "192.0.2.10", str(self.apk))
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(state["calls"], [])
 

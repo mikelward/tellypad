@@ -60,7 +60,7 @@ class SettingsActivity : ComponentActivity() {
         refresh()
     }
 
-    private enum class Page { MAIN, SETUP, SERVICES, CHANNELS, KEY, OMDB_KEY, YOUTUBE_KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, ABOUT, BUG_REPORT }
+    private enum class Page { MAIN, SETUP, SERVICES, CHANNELS, KEY, OMDB_KEY, YOUTUBE_KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, TRANSFER, ABOUT, BUG_REPORT }
 
     /** The page Settings opened on, which Back leaves from. */
     private var rootPage = Page.MAIN
@@ -216,6 +216,20 @@ class SettingsActivity : ComponentActivity() {
                         app.home.setYoutubeKey(key)
                         page = Page.MAIN
                     }
+                    Page.TRANSFER -> PhoneTransferSettings(
+                        state = state,
+                        onImported = { bundle ->
+                            lifecycleScope.launch {
+                                if (app.home.importSettingsNow(bundle)) {
+                                    Toast.makeText(this@SettingsActivity, R.string.transfer_settings_imported, Toast.LENGTH_SHORT).show()
+                                    page = Page.MAIN
+                                } else {
+                                    Toast.makeText(this@SettingsActivity, R.string.transfer_settings_failed, Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        },
+                        onDone = { page = Page.MAIN },
+                    )
                 }
             }
         }
@@ -244,10 +258,16 @@ class SettingsActivity : ComponentActivity() {
     private fun items(state: SavedState, home: HomeState?, updateAvailable: Boolean): List<SettingItem> {
         val choices = choices(state, home)
         val news = if (updateAvailable) stringResource(R.string.update_available) else ""
-        return choices + SettingItem(stringResource(R.string.about), stringResource(R.string.about_about), news) {
-            leftAbout = 0
-            go(Page.ABOUT, choices.size)
-        }
+        return choices +
+            SettingItem(
+                stringResource(R.string.transfer_settings),
+                stringResource(R.string.transfer_settings_about),
+                stringResource(R.string.open),
+            ) { go(Page.TRANSFER, choices.size) } +
+            SettingItem(stringResource(R.string.about), stringResource(R.string.about_about), news) {
+                leftAbout = 0
+                go(Page.ABOUT, choices.size + 1)
+            }
     }
 
     @Composable
@@ -599,6 +619,43 @@ class SettingsActivity : ComponentActivity() {
         "Check for updates automatically" to state.checksForUpdates,
     )
 
+    /** Runs a temporary local-Wi-Fi server for exporting or importing a JSON settings bundle from a phone. */
+    @Composable
+    private fun PhoneTransferSettings(
+        state: SavedState,
+        onImported: (tv.tellypad.core.SettingsBundle) -> Unit,
+        onDone: () -> Unit,
+    ) {
+        val currentState by androidx.compose.runtime.rememberUpdatedState(state)
+        val currentOnImported by androidx.compose.runtime.rememberUpdatedState(onImported)
+        val title = stringResource(R.string.transfer_settings)
+        val invalidError = stringResource(R.string.transfer_settings_invalid)
+        val phone = tv.tellypad.ui.rememberPhonePage(title) { lan, ifShowing, onStopped ->
+            tv.tellypad.core.PhoneEntryServer(
+                bindAddress = lan,
+                title = title,
+                secret = false,
+                maxBodyBytes = 64 * 1024,
+                downloadFilename = tv.tellypad.core.SettingsBundle.DEFAULT_FILENAME,
+                exportContent = { tv.tellypad.core.SettingsBundle.encode(currentState.toSettingsBundle()) },
+                multiline = true,
+                validate = { raw ->
+                    if (tv.tellypad.core.SettingsBundle.decode(raw) == null) invalidError else null
+                },
+                onSubmit = { raw ->
+                    val decoded = tv.tellypad.core.SettingsBundle.decode(raw)
+                    if (decoded != null) ifShowing { currentOnImported(decoded) }
+                },
+                onStopped = onStopped,
+            )
+        } as? tv.tellypad.ui.PhonePage.Showing
+        tv.tellypad.ui.TransferScreen(
+            phoneUrl = phone?.url,
+            phoneQr = phone?.qr,
+            vpnOn = phone?.vpnOn == true,
+            onDone = onDone,
+        )
+    }
     companion object {
         private const val EXTRA_SETUP = "tv.tellypad.SETUP"
         private const val EXTRA_UPDATE = "tv.tellypad.UPDATE"

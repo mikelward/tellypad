@@ -2,14 +2,15 @@
 # Installs the newest Tellypad build from GitHub on a TV from a computer, over Wi-Fi with adb, and
 # allows what a TV may refuse to an app that didn't come from Google Play.
 #
-# Usage: scripts/setup-tv.sh <tv-address:port> [app.apk]
+# Usage: scripts/setup-tv.sh [--config <settings.json>] <tv-address:port> [app.apk]
 #
 # On the TV first: Settings > System > About > select "Android TV OS build" seven times, then
 # System > Developer options > Wireless debugging. It shows the address and port. The first
 # time, choose "Pair device with pairing code" there and run `adb pair` with what it shows.
 #
-# Run it again to update; your settings stay. Runs on Linux and macOS with bash 3.2+, curl and
-# adb on PATH.
+# Run it again to update; your settings stay. Pass --config <settings.json> (exported from
+# Tellypad's Transfer settings screen) to copy keys, services and layout onto the TV.
+# Runs on Linux and macOS with bash 3.2+, curl and adb on PATH.
 
 set -u
 
@@ -18,11 +19,37 @@ APK_URL=https://github.com/mikelward/tellypad/releases/latest/download/tellypad-
 
 say() { printf '%s\n' "$*"; }
 fail() { printf 'setup-tv: %s\n' "$*" >&2; exit 1; }
+usage() { say "Usage: $0 [--config <settings.json>] <tv-address:port> [app.apk]"; }
 
-if [ $# -lt 1 ] || [ $# -gt 2 ] || [ "$1" = "-h" ] || [ "$1" = "--help" ]; then
-    say "Usage: $0 <tv-address:port> [app.apk]"
-    [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ] || exit 2
-    exit 0
+config=
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        --config)
+            [ $# -ge 2 ] || { usage; exit 2; }
+            config=$2
+            shift 2
+            ;;
+        --config=*)
+            config=${1#--config=}
+            shift
+            ;;
+        -*)
+            usage
+            exit 2
+            ;;
+        *)
+            break
+            ;;
+    esac
+done
+
+if [ $# -lt 1 ] || [ $# -gt 2 ]; then
+    usage
+    exit 2
 fi
 
 target=$1
@@ -31,6 +58,9 @@ case "$target" in
     *:*) ;;
     *) target="$target:5555" ;;
 esac
+if [ -n "$config" ] && [ ! -f "$config" ]; then
+    fail "$config isn't there"
+fi
 command -v adb >/dev/null 2>&1 || fail "adb isn't installed or isn't on PATH"
 
 if [ -z "$apk" ]; then
@@ -106,6 +136,16 @@ else
     # Without knowing which are on, adding one could turn the others off.
     say "Couldn't read which accessibility services are on: $services"
     skipped=1
+fi
+
+if [ -n "$config" ]; then
+    on_tv am force-stop "$APP" >/dev/null 2>&1 || true
+    if out=$(adb -s "$target" shell "mkdir -p /sdcard/Android/data/$APP/files && cat > /sdcard/Android/data/$APP/files/pending-settings.json" < "$config" 2>&1); then
+        say "Copied settings from $config."
+    else
+        say "Couldn't copy settings from $config: $out"
+        skipped=1
+    fi
 fi
 
 out=$(on_tv am start -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -n "$APP/tv.tellypad.MainActivity") ||
