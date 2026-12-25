@@ -38,8 +38,9 @@ From top to bottom:
   2026-12-24). It uses that access only for this, and what it sees stays on the TV. Those
   reopen the app rather than the title, and only things at least ten minutes long are kept.
 - **Holding OK** on something in Continue watching removes it, until you watch it again.
-- **The audio device** button shows the name of the connected headphones, speaker or
-  soundbar. It says "Headphones" when none is connected. It opens the TV's Bluetooth settings.
+- **The audio device** button shows a headphone icon on its own when none is connected, and
+  expands to show the name (and battery when allowed) of the connected headphones, speaker or
+  soundbar. It opens the TV's Bluetooth settings.
 - **The dock** starts with the streaming apps you have, and holds up to seven. Hold OK on an
   app to add, move or remove it.
 - **Apps' order** counts opens from Tellypad, with older ones counting less. It changes only
