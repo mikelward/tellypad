@@ -39,6 +39,34 @@ open class OmdbSource(
     override fun cached(imdbId: String): ExternalRatings? =
         (cache.get(imdbId) as? OmdbResult.Found)?.ratings
 
+    /** Checks whether [key] is accepted by OMDb using a fixed IMDb ID (no user query leaves the TV). */
+    suspend fun verify(): KeyCheckResult {
+        val address = Uri.parse(baseUrl).buildUpon()
+            .appendQueryParameter("i", VERIFY_IMDB_ID)
+            .appendQueryParameter("apikey", key)
+            .build()
+            .toString()
+        return try {
+            when (runInterruptible(dispatcher) { OmdbRatings.parse(fetch(address)) }) {
+                is OmdbResult.Found, OmdbResult.NotFound -> KeyCheckResult.WORKING
+                OmdbResult.KeyRefused -> KeyCheckResult.REFUSED
+                OmdbResult.LimitReached -> KeyCheckResult.QUOTA_EXCEEDED
+            }
+        } catch (e: KeyRefusedException) {
+            TellypadLog.failure(e, "omdb: key check refused")
+            KeyCheckResult.REFUSED
+        } catch (e: OmdbLimitReachedException) {
+            TellypadLog.failure(e, "omdb: key check hit daily limit")
+            KeyCheckResult.QUOTA_EXCEEDED
+        } catch (e: SerializationException) {
+            TellypadLog.warning("omdb: key check unreadable response (%s)", safe(e.javaClass.simpleName))
+            KeyCheckResult.UNREACHABLE
+        } catch (e: IOException) {
+            TellypadLog.failure(e, "omdb: key check failed")
+            KeyCheckResult.UNREACHABLE
+        }
+    }
+
     override suspend fun ratings(imdbId: String): OmdbResult {
         if (!OmdbRatings.isValidImdbId(imdbId)) return OmdbResult.NotFound
         cache.get(imdbId)?.let { return it }
@@ -108,5 +136,6 @@ open class OmdbSource(
         const val CACHE_SIZE = 200
         const val TIMEOUT_MILLIS = 5_000
         const val MAX_BYTES = 256 * 1024
+        const val VERIFY_IMDB_ID = "tt0111161"
     }
 }

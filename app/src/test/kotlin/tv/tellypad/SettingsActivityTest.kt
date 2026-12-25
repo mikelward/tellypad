@@ -61,7 +61,7 @@ class SettingsActivityTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithContentDescription("Type or paste your TMDB key").assertIsFocused().performTextInput(" abc123 ")
         compose.onNodeWithContentDescription("Type or paste your TMDB key").performImeAction()
-        compose.waitFor { compose.onAllNodesWithText("Added").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitFor { compose.onAllNodesWithText("Working").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Search films and shows").assertIsFocused()
         val app = compose.activity.application as TellypadApp
         assertEquals("abc123", runBlocking { app.home.state.first().tmdbKey })
@@ -79,27 +79,51 @@ class SettingsActivityTest {
     }
 
     @Test
-    fun `saves an OMDb key from settings`() {
-        val app = compose.activity.application as TellypadApp
+    fun `saves an OMDb key from settings and reports when refused`() {
+        val app = compose.activity.application as TestTellypadApp
+        app.keyVerifier = { kind, _ ->
+            if (kind == tv.tellypad.data.ApiKeyKind.OMDB) tv.tellypad.data.KeyCheckResult.REFUSED else tv.tellypad.data.KeyCheckResult.WORKING
+        }
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 5)
         compose.onNodeWithText("OMDb key").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithContentDescription("Type or paste your OMDb key").assertIsFocused().performTextInput(" omdb-123 ")
         compose.onNodeWithContentDescription("Type or paste your OMDb key").performImeAction()
         compose.waitFor { runBlocking { app.home.state.first().omdbKey == "omdb-123" } }
+        compose.waitFor { compose.onAllNodesWithText("Refused").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("OMDb key").assertIsFocused()
+        compose.captureNow("settings-key-status")
+        // Replacing the key via import invalidates the stale "Refused" status for the previous key.
+        runBlocking {
+            app.home.importSettingsNow(tv.tellypad.core.SettingsBundle(omdbKey = "omdb-imported"))
+        }
+        compose.waitFor { compose.onAllNodesWithText("Refused").fetchSemanticsNodes().isEmpty() }
+        compose.waitFor { compose.onAllNodesWithText("Added").fetchSemanticsNodes().isNotEmpty() }
+        // Clearing the key returns the row to None.
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithContentDescription("Type or paste your OMDb key").performImeAction()
+        compose.waitFor { runBlocking { app.home.state.first().omdbKey == null } }
+        compose.waitFor { compose.onAllNodesWithText("Added").fetchSemanticsNodes().isEmpty() }
     }
 
     @Test
-    fun `saves a YouTube key from settings`() {
-        val app = compose.activity.application as TellypadApp
+    fun `saves a YouTube key from settings and keeps it when offline or over quota`() {
+        val app = compose.activity.application as TestTellypadApp
+        app.keyVerifier = { _, _ -> tv.tellypad.data.KeyCheckResult.UNREACHABLE }
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 6)
         compose.onNodeWithText("YouTube key").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithContentDescription("Type or paste your YouTube API key (leave blank to clear)").assertIsFocused().performTextInput(" yt-key-456 ")
         compose.onNodeWithContentDescription("Type or paste your YouTube API key (leave blank to clear)").performImeAction()
         compose.waitFor { runBlocking { app.home.state.first().youtubeKey == "yt-key-456" } }
+        compose.waitFor { compose.onAllNodesWithText("Couldn't check").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("YouTube key").assertIsFocused()
+        app.keyVerifier = { _, _ -> tv.tellypad.data.KeyCheckResult.QUOTA_EXCEEDED }
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithContentDescription("Type or paste your YouTube API key (leave blank to clear)").assertIsFocused().performTextInput(" yt-key-789 ")
+        compose.onNodeWithContentDescription("Type or paste your YouTube API key (leave blank to clear)").performImeAction()
+        compose.waitFor { runBlocking { app.home.state.first().youtubeKey == "yt-key-789" } }
+        compose.waitFor { compose.onAllNodesWithText("Limit reached").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test

@@ -109,8 +109,12 @@ class SettingsActivity : ComponentActivity() {
     private var leftServices = 0
     private var leftLibrary = 0
     private var leftSports = 0
+    private data class CheckedKey(val key: String, val result: tv.tellypad.data.KeyCheckResult)
+
     private var selectedLeague by mutableStateOf<tv.tellypad.core.SportLeague?>(null)
     private var leftAbout = 0
+    private var keyStatus by mutableStateOf<Map<tv.tellypad.data.ApiKeyKind, CheckedKey>>(emptyMap())
+    private val keyCheckJobs = mutableMapOf<tv.tellypad.data.ApiKeyKind, kotlinx.coroutines.Job>()
 
     private val askForWatching = registerForActivityResult(RequestPermission()) { allowed ->
         // Refused for good, Android stops asking: its own page is then the only way.
@@ -252,7 +256,10 @@ class SettingsActivity : ComponentActivity() {
                         label = stringResource(R.string.tmdb_key_enter),
                         secret = true,
                     ) { key ->
-                        if (key.isNotEmpty()) app.home.setTmdbKey(key)
+                        if (key.isNotEmpty()) {
+                            app.home.setTmdbKey(key)
+                            checkSavedKey(tv.tellypad.data.ApiKeyKind.TMDB, key)
+                        }
                         page = Page.MAIN
                     }
                     Page.OMDB_KEY -> PhoneKeyEntry(
@@ -260,6 +267,7 @@ class SettingsActivity : ComponentActivity() {
                         secret = true,
                     ) { key ->
                         app.home.setOmdbKey(key)
+                        checkSavedKey(tv.tellypad.data.ApiKeyKind.OMDB, key)
                         page = Page.MAIN
                     }
                     Page.YOUTUBE_KEY -> PhoneKeyEntry(
@@ -267,6 +275,7 @@ class SettingsActivity : ComponentActivity() {
                         secret = true,
                     ) { key ->
                         app.home.setYoutubeKey(key)
+                        checkSavedKey(tv.tellypad.data.ApiKeyKind.YOUTUBE, key)
                         page = Page.MAIN
                     }
                     Page.UK_GUIDE -> {
@@ -289,6 +298,7 @@ class SettingsActivity : ComponentActivity() {
                         onImported = { bundle ->
                             lifecycleScope.launch {
                                 if (app.home.importSettingsNow(bundle)) {
+                                    clearKeyChecks()
                                     Toast.makeText(this@SettingsActivity, R.string.transfer_settings_imported, Toast.LENGTH_SHORT).show()
                                     page = rootPage
                                 } else {
@@ -458,17 +468,17 @@ class SettingsActivity : ComponentActivity() {
         SettingItem(
             stringResource(R.string.tmdb_key),
             stringResource(R.string.tmdb_key_about),
-            stringResource(if (state.usableKey == null) R.string.none else R.string.added),
+            stringResource(keyStatusLabel(state.usableKey, keyStatus[tv.tellypad.data.ApiKeyKind.TMDB])),
         ) { go(Page.KEY, 4) },
         SettingItem(
             stringResource(R.string.omdb_key),
             stringResource(R.string.omdb_key_about),
-            stringResource(if (state.omdbKey.isNullOrBlank()) R.string.none else R.string.added),
+            stringResource(keyStatusLabel(state.omdbKey, keyStatus[tv.tellypad.data.ApiKeyKind.OMDB])),
         ) { go(Page.OMDB_KEY, 5) },
         SettingItem(
             stringResource(R.string.youtube_key),
             stringResource(R.string.youtube_key_about),
-            stringResource(if (state.youtubeKey.isNullOrBlank()) R.string.none else R.string.added),
+            stringResource(keyStatusLabel(state.youtubeKey, keyStatus[tv.tellypad.data.ApiKeyKind.YOUTUBE])),
         ) { go(Page.YOUTUBE_KEY, 6) },
         SettingItem(stringResource(R.string.home_button), stringResource(R.string.home_button_about), onOff(usesButtons && state.homeButton)) {
             button(usesButtons && state.homeButton, 7, app.home::setHomeButton)
@@ -1035,6 +1045,59 @@ class SettingsActivity : ComponentActivity() {
     private fun leaveBugReport() {
         leftAbout = AboutScreenRows.BUG_REPORT
         page = Page.ABOUT
+    }
+
+    private fun clearKeyChecks() {
+        keyCheckJobs.values.forEach { it.cancel() }
+        keyCheckJobs.clear()
+        keyStatus = emptyMap()
+    }
+
+    private fun checkSavedKey(kind: tv.tellypad.data.ApiKeyKind, rawKey: String) {
+        keyCheckJobs.remove(kind)?.cancel()
+        val cleaned = rawKey.trim()
+        if (cleaned.isEmpty()) {
+            keyStatus = keyStatus - kind
+            return
+        }
+        keyStatus = keyStatus + (kind to CheckedKey(cleaned, tv.tellypad.data.KeyCheckResult.CHECKING))
+        keyCheckJobs[kind] = lifecycleScope.launch {
+            val result = app.verifyApiKey(kind, cleaned)
+            if (keyStatus[kind]?.key != cleaned) return@launch
+            keyStatus = keyStatus + (kind to CheckedKey(cleaned, result))
+            val toast = when (result) {
+                tv.tellypad.data.KeyCheckResult.REFUSED -> refusedMessage(kind)
+                tv.tellypad.data.KeyCheckResult.QUOTA_EXCEEDED -> quotaMessage(kind)
+                else -> null
+            }
+            if (toast != null) Toast.makeText(this@SettingsActivity, toast, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    @androidx.annotation.StringRes
+    private fun keyStatusLabel(currentKey: String?, checked: CheckedKey?): Int = when {
+        currentKey.isNullOrBlank() -> R.string.none
+        checked == null || checked.key != currentKey.trim() -> R.string.added
+        checked.result == tv.tellypad.data.KeyCheckResult.CHECKING -> R.string.key_checking
+        checked.result == tv.tellypad.data.KeyCheckResult.WORKING -> R.string.key_working
+        checked.result == tv.tellypad.data.KeyCheckResult.REFUSED -> R.string.key_status_refused
+        checked.result == tv.tellypad.data.KeyCheckResult.QUOTA_EXCEEDED -> R.string.key_status_limit
+        checked.result == tv.tellypad.data.KeyCheckResult.UNREACHABLE -> R.string.key_status_unreachable
+        else -> R.string.added
+    }
+
+    @androidx.annotation.StringRes
+    private fun refusedMessage(kind: tv.tellypad.data.ApiKeyKind): Int = when (kind) {
+        tv.tellypad.data.ApiKeyKind.TMDB -> R.string.key_refused
+        tv.tellypad.data.ApiKeyKind.OMDB -> R.string.omdb_key_refused
+        tv.tellypad.data.ApiKeyKind.YOUTUBE -> R.string.youtube_key_refused
+    }
+
+    @androidx.annotation.StringRes
+    private fun quotaMessage(kind: tv.tellypad.data.ApiKeyKind): Int? = when (kind) {
+        tv.tellypad.data.ApiKeyKind.TMDB -> null
+        tv.tellypad.data.ApiKeyKind.OMDB -> R.string.omdb_limit_reached
+        tv.tellypad.data.ApiKeyKind.YOUTUBE -> R.string.youtube_quota_exceeded
     }
 
     /** What's on, in English for whoever reads the report. */

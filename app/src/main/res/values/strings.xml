@@ -210,6 +210,11 @@
     <string name="youtube_unreachable">Can\'t reach YouTube right now</string>
     <string name="youtube_key_refused">YouTube didn\'t accept your key. Check YouTube key in Tellypad settings.</string>
     <string name="youtube_quota_exceeded">YouTube\'s daily search limit was reached</string>
+    <string name="key_checking">Checking…</string>
+    <string name="key_working">Working</string>
+    <string name="key_status_refused">Refused</string>
+    <string name="key_status_limit">Limit reached</string>
+    <string name="key_status_unreachable">Couldn\'t check</string>
     <string name="bug_report">Send bug report</string>
     <string name="bug_report_subject">Tellypad bug report</string>
     <string name="bug_report_copied">Bug report copied to clipboard</string>
