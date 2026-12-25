@@ -44,6 +44,8 @@ fun TitleCard(
     found: FoundTitle,
     modifier: Modifier = Modifier,
     regionName: String? = null,
+    externalRatings: tv.tellypad.core.ExternalRatings? = null,
+    onFocus: (Boolean) -> Unit = {},
     onLongClick: () -> Unit,
     onClick: () -> Unit,
 ) {
@@ -55,13 +57,17 @@ fun TitleCard(
     val picture by produceState(title.art?.let(art::cached), title.art) { value = title.art?.let { art.load(it) } }
     val locale = LocalLocale.current.platformLocale
     val score = title.score?.let { String.format(locale, "%.1f", it) }
-    val description = listOfNotNull(title.name, where.ifEmpty { null }, found.age, score?.let { stringResource(R.string.score, it) }).joinToString(", ")
+    val extraScores = externalRatings?.takeUnless { it.isEmpty }?.format()
+    val description = listOfNotNull(title.name, where.ifEmpty { null }, found.age, score?.let { stringResource(R.string.score, it) }, extraScores).joinToString(", ")
     Column(Modifier.width(ResultWidth)) {
         Box(
             modifier
                 .width(ResultWidth)
                 .height(75.5.dp)
-                .onFocusChanged { selected = it.isFocused }
+                .onFocusChanged {
+                    selected = it.isFocused
+                    onFocus(it.isFocused)
+                }
                 .selectable(TileCorner, onLongClick, onClick = onClick)
                 .semantics { contentDescription = description }
                 .clip(RoundedCornerShape(TileCorner))

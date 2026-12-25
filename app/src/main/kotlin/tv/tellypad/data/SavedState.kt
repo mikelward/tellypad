@@ -37,6 +37,8 @@ data class SavedState(
     val searchesTitles: Boolean = true,
     /** The user's own key for TMDB. A secret: never logged or shown again. */
     val tmdbKey: String? = null,
+    /** The user's own key for OMDb (IMDb, Rotten Tomatoes, Metacritic scores). A secret: never logged or shown again. */
+    val omdbKey: String? = null,
     /** Installed services the user doesn't watch, by [tv.tellypad.core.Service.id]. */
     val notMyServices: Set<String> = emptySet(),
     /** Add-on channels subscribed to inside another service, by [tv.tellypad.core.AddonChannel.id]. */

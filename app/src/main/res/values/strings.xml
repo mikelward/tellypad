@@ -18,6 +18,7 @@
     <string name="titles_credit">From TMDB and JustWatch</string>
     <string name="titles_unreachable">Can\'t reach TMDB right now</string>
     <string name="key_refused">TMDB didn\'t accept your key. Change it in Tellypad settings.</string>
+    <string name="omdb_key_refused">OMDb didn\'t accept your key</string>
     <string name="score">rated %1$s out of 10</string>
     <string name="hold_for_more">Hold OK for more</string>
     <string name="rent_or_buy">Rent or buy on %1$s</string>
@@ -27,6 +28,8 @@
     <string name="search_titles_about">Sends what you search for to TMDB. Needs a free key from themoviedb.org.</string>
     <string name="tmdb_key">TMDB key</string>
     <string name="tmdb_key_about">Lets Tellypad look up films and shows.</string>
+    <string name="omdb_key">OMDb key</string>
+    <string name="omdb_key_about">Shows IMDb, Rotten Tomatoes and Metacritic scores.</string>
     <string name="about">About Tellypad</string>
     <string name="about_about">Version and credits</string>
     <string name="version">Version</string>
@@ -34,6 +37,7 @@
     <string name="tmdb_notice">This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.</string>
     <string name="justwatch_credit">Where to watch comes from JustWatch.</string>
     <string name="tmdb_key_enter">Type or paste your TMDB key</string>
+    <string name="omdb_key_enter">Type or paste your OMDb key</string>
     <string name="save">Save</string>
     <string name="added">Added</string>
     <string name="none">None</string>

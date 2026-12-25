@@ -77,9 +77,10 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
                     val home by app.home.home.collectAsStateWithLifecycle()
                     val library by app.library.collectAsStateWithLifecycle()
                     val regions by app.tellyport.regions.collectAsStateWithLifecycle()
+                    val ratingsSource by app.ratings.collectAsStateWithLifecycle()
                     val names = home?.apps?.run { dock + others }.orEmpty().associate { it.packageName to it.label }
                     val regionNames = regions.mapValues { (_, list) -> list.map { it.name }.distinct().joinToString(" · ") }
-                    SearchScreen(query, results, listening, home?.searchesTitles == true || library != null, searchable.settings, names, this, regionNames)
+                    SearchScreen(query, results, listening, home?.searchesTitles == true || library != null, searchable.settings, names, this, regionNames, ratingsSource)
                 }
             }
         }

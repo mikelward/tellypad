@@ -27,11 +27,12 @@ Tellyport to update that app's profile. All of this stays on your TV.
 **Nearby devices**, if you turn on Headphone battery in Tellypad's settings, is used only on the
 TV to show the battery level of connected Bluetooth headphones. It is never kept or sent.
 
-**Your TMDB key** and any **Personal library** server address and API token are kept in
-Tellypad's own storage, never logged, and sent only to TMDB or your configured media server.
+**Your TMDB key**, optional **OMDb key**, and any **Personal library** server address and API token
+are kept in Tellypad's own storage, never logged, and sent only to TMDB, OMDb, or your configured
+media server.
 
 **The debug log** stays on the TV. It has errors, app package names and the app's version, and
-never what you watch or search for, the names of your devices, your TMDB key, or your media
+never what you watch or search for, the names of your devices, your TMDB or OMDb key, or your media
 server address or token.
 
 **What leaves the TV**:
@@ -43,6 +44,10 @@ server address or token.
   with the key, sent to TMDB (themoviedb.org). It also gets requests for the pictures
   and details of what it finds. TMDB sees your TV's internet address, and its own privacy policy
   applies.
+- If you add an **OMDb key** in Tellypad's settings: when you focus a film or show in Search and
+  TMDB knows its IMDb ID, Tellypad asks OMDb (omdbapi.com) for that title's IMDb, Rotten Tomatoes,
+  and Metacritic scores using its IMDb ID and your OMDb key (never your search text, and redirects
+  are not followed). OMDb sees your TV's internet address, and its own privacy policy applies.
 - When you open a film or show from TMDB search in a supported streaming app and TMDB knows its
   Wikidata ID: Tellypad asks Wikidata (wikidata.org) for that title's direct link using only its
   Wikidata ID (never your search text). Wikidata sees your TV's internet address, and Wikimedia's
@@ -50,11 +55,11 @@ server address or token.
 - If you configure a **Personal library** server (Plex, Jellyfin or Emby) in Tellypad's settings:
   what you search for, as you type or say it, with your API token in an HTTP header, sent only
   to the server address you entered.
-- If you open a key or server entry screen (such as **TMDB API key** or **Personal library**):
-  Tellypad runs a temporary plain-HTTP web page on your home Wi-Fi under a random one-time address
-  so you can paste from your phone. Because it uses plain HTTP, what you submit crosses your local
-  network unencrypted. It stops as soon as you leave that screen, sends nothing off your network,
-  and never logs what you paste.
+- If you open a key or server entry screen (such as **TMDB key**, **OMDb key**, or **Personal
+  library**): Tellypad runs a temporary plain-HTTP web page on your home Wi-Fi under a random
+  one-time address so you can paste from your phone. Because it uses plain HTTP, what you submit
+  crosses your local network unencrypted. It stops as soon as you leave that screen, sends nothing
+  off your network, and never logs what you paste.
 - To see if there's a new version, about once a day while you use Home (unless you turn off **Check
   for updates automatically** in **About Tellypad**) or when you check yourself: a request to GitHub
   for Tellypad's list of versions. A build from GitHub also downloads the new version from there. Neither says which version

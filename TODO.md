@@ -82,7 +82,7 @@ These are wanted, but come later.
 - [ ] **Blocked:** put films and shows you own first. No known source says what you've bought
       on Apple TV, Prime Video or Google TV. Your own Plex or Jellyfin library may be possible
       sooner.
-- [ ] Show IMDb, Rotten Tomatoes and Metacritic scores, as an option for people who add their
+- [x] Show IMDb, Rotten Tomatoes and Metacritic scores, as an option for people who add their
       own OMDb key. First check that OMDb's terms allow it. IMDb's own free data is for
       personal, non-commercial use and can't be republished, so Tellypad can't ship with it.
 - [x] Show TMDB's logo with its credit, which its terms ask for.
