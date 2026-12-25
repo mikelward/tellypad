@@ -364,7 +364,9 @@ class SettingsActivityTest {
         compose.onNodeWithText("HBO Max").assertIsDisplayed()
         // However many are on, the row still says what it is.
         tv.tellypad.core.Services.channelsIn("prime").forEach { app.home.setChannel(it.id, true) }
-        compose.waitFor { compose.onAllNodesWithText("Hayu", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        // Each is saved on its own, in any order, so wait for the whole list.
+        val all = tv.tellypad.core.Services.channelsIn("prime").joinToString { it.name }
+        compose.waitFor { compose.onAllNodesWithText(all).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Prime Video channels", useUnmergedTree = true).assertWidthIsAtLeast(120.dp)
         compose.captureNow("settings-many-channels")
         // An app that's off has no channels to choose.
