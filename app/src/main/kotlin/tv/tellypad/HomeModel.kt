@@ -73,6 +73,8 @@ class HomeModel(
     private val now: () -> Long = System::currentTimeMillis,
     /** Tellypad's own places, which Home shows among the apps. */
     private val builtIn: List<TvApp> = emptyList(),
+    /** Packages mapped to a Tellyport VPN profile, shown on Home by default even without a TV icon. */
+    private val vpnMappedPackages: Flow<Set<String>> = kotlinx.coroutines.flow.flowOf(emptySet()),
 ) {
     /** The opens that order the apps, and what was being watched, as they stood [at] a moment. */
     private data class Snapshot(
@@ -95,6 +97,8 @@ class HomeModel(
         val appSort: AppSort,
         val followedIds: Set<String>,
         val followedSportKeys: Set<String>,
+        val shownApps: Set<String>,
+        val hiddenApps: Set<String>,
     )
 
     /**
@@ -103,6 +107,7 @@ class HomeModel(
      */
     private val snapshot = MutableStateFlow<Snapshot?>(null)
     private var nextVisitId = 0L
+    private val latestVpnMapped = MutableStateFlow<Set<String>>(emptySet())
 
     /** Failing storage reads as nothing saved, so the apps and settings stay in reach. */
     val state: Flow<SavedState> = saved.data.catch { e ->
@@ -125,16 +130,32 @@ class HomeModel(
             it.appSort,
             it.followedSeries.mapTo(HashSet()) { s -> s.tmdbId },
             it.followedSports.mapTo(HashSet()) { s -> s.key },
+            it.shownApps,
+            it.hiddenApps,
         )
     }.distinctUntilChanged()
 
+    private val mappedPackages: Flow<Set<String>> = vpnMappedPackages
+        .onEach { latestVpnMapped.value = it }
+        .onStart { emit(latestVpnMapped.value) }
+        .distinctUntilChanged()
+
     /** Null until the saved state is read. */
-    val home: StateFlow<HomeState?> = combine(apps, choices, snapshot) { apps, choices, snapshot ->
+    val home: StateFlow<HomeState?> = combine(apps, choices, snapshot, mappedPackages) { apps, choices, snapshot, mapped ->
         if (snapshot == null) return@combine null
         val todayIso = Instant.ofEpochMilli(snapshot.at).atZone(ZoneId.systemDefault()).toLocalDate().toString()
         HomeState(
             Watching.row(snapshot.shared, snapshot.seen, apps.mapTo(HashSet()) { it.packageName }, choices.hidden),
-            Home.arrange(builtIn + apps, choices.dock, snapshot.usage, snapshot.at, choices.appSort),
+            Home.arrange(
+                builtIn + apps,
+                choices.dock,
+                snapshot.usage,
+                snapshot.at,
+                choices.appSort,
+                shownApps = choices.shownApps,
+                hiddenApps = choices.hiddenApps,
+                vpnMappedPackages = mapped,
+            ),
             choices.searchesTitles,
             choices.layout,
             Following.updates(snapshot.followed.filter { it.tmdbId in choices.followedIds }, todayIso),
@@ -405,10 +426,45 @@ class HomeModel(
 
     /** False if the dock is full. */
     fun addToDock(packageName: String): Boolean {
-        val home = home.value?.apps ?: return false
-        if (home.dock.size >= Home.DOCK_SIZE) return false
-        changeDock { dock, shown -> Home.addToDock(dock, shown, packageName) ?: dock }
+        val current = home.value?.apps ?: return false
+        if (current.dock.size >= Home.DOCK_SIZE) return false
+        val app = (current.dock + current.others + current.hidden).firstOrNull { it.packageName == packageName }
+        val shown = (current.dock + current.others).mapTo(HashSet()) { it.packageName } + packageName
+        val mapped = latestVpnMapped.value
+        scope.launch {
+            update("the dock") { state ->
+                val defaultShown = app == null || Home.isShownByDefault(app, mapped)
+                state.copy(
+                    dock = Home.addToDock(state.dock ?: Home.defaultDock(shown), shown, packageName) ?: (state.dock ?: Home.defaultDock(shown)),
+                    shownApps = if (defaultShown) state.shownApps else state.shownApps + packageName,
+                    hiddenApps = state.hiddenApps - packageName,
+                )
+            }
+        }
         return true
+    }
+
+    /** Shows [app] in the main Home list or hides it under More. */
+    fun setAppVisible(app: TvApp, visible: Boolean) {
+        if (app.packageName == Home.LIVE_TV) return
+        val mapped = latestVpnMapped.value
+        val defaultShown = Home.isShownByDefault(app, mapped)
+        scope.launch {
+            update("visible apps") { state ->
+                if (visible) {
+                    state.copy(
+                        shownApps = if (defaultShown) state.shownApps - app.packageName else state.shownApps + app.packageName,
+                        hiddenApps = state.hiddenApps - app.packageName,
+                    )
+                } else {
+                    state.copy(
+                        shownApps = state.shownApps - app.packageName,
+                        hiddenApps = if (defaultShown) state.hiddenApps + app.packageName else state.hiddenApps,
+                        dock = state.dock?.filterNot { it == app.packageName },
+                    )
+                }
+            }
+        }
     }
 
     fun removeFromDock(packageName: String) = changeDock { dock, _ -> dock - packageName }

@@ -83,6 +83,7 @@ interface HomeActions {
     fun addToDock(app: TvApp)
     fun removeFromDock(app: TvApp)
     fun moveInDock(app: TvApp, by: Int)
+    fun setAppVisible(app: TvApp, visible: Boolean) {}
     fun openSetup() {}
     fun openUpdate() {}
     fun openAccessibility() {}
@@ -117,32 +118,45 @@ fun HomeScreen(
     val scroll = rememberScrollState()
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
     val settings = remember { FocusRequester() }
+    val moreAppsTile = remember { FocusRequester() }
     val topSettings = remember { FocusRequester() }
     val setupButton = remember { FocusRequester() }
     var menuFor by remember { mutableStateOf<Any?>(null) }
+    var showMoreApps by remember { mutableStateOf(false) }
     var toTop by remember { mutableIntStateOf(0) }
 
     fun requester(key: String) = requesters.getOrPut(key) { FocusRequester() }
+
+    val hiddenApps = home?.apps?.hidden.orEmpty()
+    if (showMoreApps && hiddenApps.isEmpty()) showMoreApps = false
 
     // Something is always selected. When what was selected goes (a menu closing, an app moving in
     // or out of the dock or being removed), its app is selected again, or whatever took its place.
     val visibleSections = remember(home) { home?.layout?.visible.orEmpty() }
     val showDock = HomeSection.DOCK in visibleSections
     val gridApps = remember(home, showDock) { home?.let { if (showDock) it.apps.others else it.apps.dock + it.apps.others }.orEmpty() }
-    val all = remember(home, visibleSections, gridApps, followingGames) {
+    val all = remember(home, visibleSections, gridApps, followingGames, hiddenApps, showMoreApps) {
         home?.let { h ->
             visibleSections.flatMap { section ->
                 when (section) {
                     HomeSection.CONTINUE_WATCHING -> h.watching.map { it.key }
                     HomeSection.DOCK -> h.apps.dock.map { it.packageName }
                     HomeSection.FOLLOWING -> followingGames.map { it.key } + h.following.map { it.key }
-                    HomeSection.APPS -> gridApps.map { it.packageName }
+                    HomeSection.APPS -> buildList {
+                        addAll(gridApps.map { it.packageName })
+                        if (hiddenApps.isNotEmpty()) {
+                            add(MORE_APPS_KEY)
+                            if (showMoreApps) addAll(hiddenApps.map { it.packageName })
+                        }
+                    }
                 }
             }
         }.orEmpty()
     }
     val allIndex = remember(all) { all.withIndex().associate { it.value to it.index } }
-    val appNames = remember(home) { home?.apps?.let { (it.dock + it.others).associate { app -> app.packageName to app.label } }.orEmpty() }
+    val appNames = remember(home) {
+        home?.apps?.let { (it.dock + it.others + it.hidden).associate { app -> app.packageName to app.label } }.orEmpty()
+    }
     val regionBadges = remember(regions, regionBadgeStyle) { regions.mapValues { it.value.badgeLabel(regionBadgeStyle) } }
     val regionDescriptions = remember(regions) { regions.mapValues { it.value.nameLabel() } }
     val profilesById = remember(profiles, regions) {
@@ -151,16 +165,18 @@ fun HomeScreen(
     // Plain holder (not snapshot state): focus moves must not recompose the entire Home screen.
     val selection = remember { Selection() }
     var hasFocus by remember { mutableStateOf(false) }
-    fun select(key: String?) = when (key) {
-        TOP_SETTINGS_KEY -> topSettings.requestFocus()
-        null -> settings.requestFocus()
-        else -> requester(key).requestFocus()
+    fun requesterFor(key: String?): FocusRequester = when (key) {
+        TOP_SETTINGS_KEY -> topSettings
+        MORE_APPS_KEY -> moreAppsTile
+        null -> settings
+        else -> requester(key)
     }
+    fun select(key: String?) = requesterFor(key).requestFocus()
     fun onSelected(key: String) {
         selection.key = key
         selection.place = allIndex[key] ?: -1
     }
-    LaunchedEffect(home, menuFor, hasFocus) {
+    LaunchedEffect(home, menuFor, hasFocus, showMoreApps) {
         if (home == null || menuFor != null || hasFocus) return@LaunchedEffect
         val key = selection.key.takeIf { it == TOP_SETTINGS_KEY || it in allIndex }
             ?: all.getOrNull(selection.place.coerceAtMost(all.lastIndex))
@@ -171,6 +187,7 @@ fun HomeScreen(
     LaunchedEffect(homePresses, toTop) {
         if (home == null || homePresses + toTop == 0) return@LaunchedEffect
         menuFor = null
+        showMoreApps = false
         select(all.firstOrNull())
         scroll.animateScrollTo(0)
     }
@@ -187,7 +204,7 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    val firstTile = if (home == null) FocusRequester.Default else all.firstOrNull()?.let(::requester) ?: settings
+                    val firstTile = if (home == null) FocusRequester.Default else requesterFor(all.firstOrNull())
                     val searchDown = if (setupPrompt != null) setupButton else firstTile
                     TopBarIconButton(
                         R.drawable.ic_mic,
@@ -249,7 +266,7 @@ fun HomeScreen(
                     Text(time, fontSize = TextSize.Display, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 4.dp))
                 }
                 if (setupPrompt != null) {
-                    val firstTile = if (home == null) FocusRequester.Default else all.firstOrNull()?.let(::requester) ?: settings
+                    val firstTile = if (home == null) FocusRequester.Default else requesterFor(all.firstOrNull())
                     SetupBanner(setupPrompt, setupButton, firstTile, actions)
                 }
                 if (home != null) {
@@ -378,8 +395,38 @@ fun HomeScreen(
                                             ) { actions.open(app) }
                                         }
                                     }
+                                    if (hiddenApps.isNotEmpty()) {
+                                        SettingTile(
+                                            stringResource(if (showMoreApps) R.string.less else R.string.more),
+                                            GridTile.focusRequester(moreAppsTile).then(if (gridApps.size < COLUMNS) upFromFirstRow(gridApps.size) else Modifier),
+                                            onFocus = { onSelected(MORE_APPS_KEY) },
+                                            onClick = { showMoreApps = !showMoreApps },
+                                        )
+                                    }
                                     SettingTile(stringResource(R.string.tellypad_settings), GridTile.focusRequester(settings), onClick = actions::openSettings)
                                     SettingTile(stringResource(R.string.tv_settings), GridTile, onClick = actions::openTvSettings)
+                                }
+                                if (showMoreApps && hiddenApps.isNotEmpty()) {
+                                    SectionHeading(stringResource(R.string.other_apps))
+                                    FlowRow(
+                                        Modifier.padding(horizontal = Overscan.Horizontal),
+                                        horizontalArrangement = Arrangement.spacedBy(TileGap),
+                                        verticalArrangement = Arrangement.spacedBy(TileGap),
+                                        maxItemsInEachRow = COLUMNS,
+                                    ) {
+                                        hiddenApps.forEach { app ->
+                                            key(app.packageName) {
+                                                AppTile(
+                                                    app,
+                                                    GridTile.focusRequester(requester(app.packageName)),
+                                                    regionName = regionBadges[app.packageName],
+                                                    regionDescription = regionDescriptions[app.packageName],
+                                                    onLongClick = { menuFor = app },
+                                                    onFocus = { onSelected(app.packageName) },
+                                                ) { actions.open(app) }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -498,6 +545,7 @@ private class Selection(var key: String? = null, var place: Int = 0)
 private data object SettingsMenu
 private data class RegionPicker(val app: TvApp)
 private const val TOP_SETTINGS_KEY = "top:settings"
+private const val MORE_APPS_KEY = "apps:more"
 
 @androidx.annotation.DrawableRes
 private fun QuickTvSetting.icon(): Int = when (this) {
@@ -533,6 +581,7 @@ private fun AppMenu(
     close: () -> Unit,
 ) {
     val place = home.dock.indexOf(app)
+    val isHidden = app in home.hidden
     val isOwn = app.packageName == Home.LIVE_TV
     fun item(label: String, action: () -> Unit) = MenuItem(label) {
         close()
@@ -546,6 +595,9 @@ private fun AppMenu(
                     val label = region.menuLabel() ?: region.name
                     add(item(stringResource(R.string.open_in_region_name, label)) { actions.openInRegion(app, region.profileId) })
                 }
+            }
+            if (!isOwn && isHidden) {
+                add(item(stringResource(R.string.show_on_home)) { actions.setAppVisible(app, true) })
             }
             if (place < 0) {
                 add(item(stringResource(R.string.add_to_dock)) { actions.addToDock(app) })
@@ -566,6 +618,9 @@ private fun AppMenu(
             if (!isOwn) {
                 if (tv.tellypad.core.ServiceCatalog.canBrowse(app.packageName, sharedCatalogPackages)) {
                     add(item(stringResource(R.string.browse_catalog)) { actions.openCatalog(app) })
+                }
+                if (!isHidden) {
+                    add(item(stringResource(R.string.hide_from_home)) { actions.setAppVisible(app, false) })
                 }
                 add(item(stringResource(R.string.app_info)) { actions.openAppInfo(app) })
                 add(item(stringResource(R.string.play_store)) { actions.openPlayStore(app) })

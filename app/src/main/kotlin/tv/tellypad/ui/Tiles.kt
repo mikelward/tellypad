@@ -102,8 +102,14 @@ private fun LiveTvTile(label: String, modifier: Modifier, onLongClick: (() -> Un
 
 /** A tile that opens settings, told apart from apps by its color, and [kind] where they're mixed. */
 @Composable
-fun SettingTile(label: String, modifier: Modifier = Modifier, kind: String? = null, onClick: () -> Unit) {
-    Tile(label, modifier, TellypadColors.SettingTile, onLongClick = null, onFocus = {}, onClick = onClick) {
+fun SettingTile(
+    label: String,
+    modifier: Modifier = Modifier,
+    kind: String? = null,
+    onFocus: () -> Unit = {},
+    onClick: () -> Unit,
+) {
+    Tile(label, modifier, TellypadColors.SettingTile, onLongClick = null, onFocus = onFocus, onClick = onClick) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             TileLabel(label, maxLines = 2)
             if (kind != null) Text(kind, fontSize = TextSize.Badge)

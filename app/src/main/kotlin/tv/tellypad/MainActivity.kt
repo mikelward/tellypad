@@ -308,6 +308,8 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     override fun moveInDock(app: TvApp, by: Int) = this.app.home.moveInDock(app.packageName, by)
 
+    override fun setAppVisible(app: TvApp, visible: Boolean) = this.app.home.setAppVisible(app, visible)
+
     private fun say(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 }
 

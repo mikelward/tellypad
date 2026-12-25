@@ -16,9 +16,10 @@ app in the right region through [Tellyport](https://github.com/mikelward/tellypo
 - **Remote first.** Every screen works with only the arrow keys, OK and Back.
 - **It also runs on phones, to try it without a TV** (maintainer, 2026-12-25), from GitHub or
   Google Play. It's the TV's screens in landscape, shrunk to fit and used by touch, not a phone
-  design. Swiping the search results puts the keyboard away, and Back brings it back. A phone's
-  preinstalled apps are listed, since YouTube is often one. Continue watching, live TV and the
-  Home and mic buttons still need a TV.
+  design. Swiping the search results puts the keyboard away, and Back brings it back. TVs and
+  phones use the same app list rules: TV apps, known media apps, and Tellyport VPN-mapped apps
+  show on Home by default, and everything else stays under **More**. Continue watching, live TV
+  and the Home and mic buttons still need a TV.
 - **Film and show search is in the first version.** It covers all your services, not only what
   you've already started (maintainer, 2026-12-24).
 - **Accessibility is allowed.** Tellypad may use an accessibility service for the Home and mic
@@ -75,7 +76,14 @@ From top to bottom:
 - **Apps' order** counts opens from Tellypad, with older ones counting less. It changes only
   when Home comes up, never while you're looking at it. **Sort apps** in Tellypad's settings orders
   them by name instead (maintainer, 2026-12-25). The dock keeps its own order.
-- **Phone apps you installed** are listed too, though Google's home screen hides them.
+- **Apps without a TV icon** stay hidden by default on both TVs and phones, except known
+  streaming/media apps (YouTube, YouTube TV, YouTube Music, Netflix, JustWatch, Sky Sports,
+  beIN Sports, DAZN, TED, U, Sling TV, Freevee, Freeview, apps in `Services`, and regional
+  streaming presets), apps declaring a TV banner, Android's video/audio category,
+  `MediaBrowserService`, or `TvInputService`, and apps mapped to a Tellyport VPN profile
+  (maintainer, 2026-12-25). A **More** tile at the end of **Apps** reveals hidden apps,
+  holding OK on any app offers **Move to Main** or **Move to More**, and **More apps** in
+  Tellypad's settings toggles them individually (synced via `SettingsBundle`).
 - **Apps with the same name** say which is which, such as "Paramount+ (US)" or "Netflix (phone)".
   Search still finds each by its own name.
 - **Regions.** An app that opens in another region shows that region on its tile. So does
@@ -127,7 +135,8 @@ Voice and typing share one page, so results are always in the same place.
 - **Typing** uses a normal QWERTY keyboard below the results, which update with each letter.
   Matching supports prefixes, word-boundary/CamelCase acronyms (`yt` → YouTube, `atv` → Apple TV),
   substrings, anchored fuzzy subsequences (`nflx` → Netflix), and single-typo matches on queries
-  of four or more letters (`netflxi` → Netflix), ranked from exact down to typos.
+  of four or more letters (`netflxi` → Netflix), ranked from exact down to typos. Hidden apps
+  stay searchable, with non-exact matches ranked below apps shown on Home.
 - **An exact match is always the best result**, whichever row it's in: "Hulk" is the film, not
   Hulu. If two match exactly, the higher one on the page wins. Without one, it's the first result.
 - **Voice** opens the same page without the keyboard, with the best result already selected.

@@ -21,9 +21,8 @@ import kotlinx.coroutines.flow.map
 import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.TvApp
 import tv.tellypad.core.disambiguateApps
-import tv.tellypad.ui.isTv
 
-/** The apps installed on the TV, kept current as they come and go. */
+/** The apps installed on the device, kept current as they come and go. */
 class InstalledApps(private val context: Context, private val dispatcher: CoroutineDispatcher = Dispatchers.IO) {
 
     val apps: Flow<List<TvApp>> = callbackFlow {
@@ -44,24 +43,44 @@ class InstalledApps(private val context: Context, private val dispatcher: Corout
     }.conflate().map { load() }.distinctUntilChanged().flowOn(dispatcher)
 
     /**
-     * Every TV app, plus phone apps the user installed, which Google's home screen hides. The
-     * TV's own phone-style apps are left out: they aren't meant to be opened. A phone's are listed,
-     * since YouTube and others come with it.
+     * Every launchable app on the device, unified across TVs and phones. Apps declaring a TV
+     * launcher activity (`CATEGORY_LEANBACK_LAUNCHER`) or TV banner are tagged with
+     * [TvApp.hasTvIcon] = true, and apps declaring Android's video/audio category
+     * (`CATEGORY_VIDEO` / `CATEGORY_AUDIO`), a `MediaBrowserService`, or a `TvInputService` are
+     * tagged with [TvApp.isMediaApp] = true. Other non-TV apps stay hidden under More by default
+     * unless they are known streaming/media apps, mapped in Tellyport, or shown by the user.
      */
     @WorkerThread
     internal fun load(): List<TvApp> {
         val tv = query(Intent.CATEGORY_LEANBACK_LAUNCHER)
         val phone = query(Intent.CATEGORY_LAUNCHER)
-            .filter { !context.isTv || it.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM == 0 }
+        val tvPackages = tv.mapTo(HashSet()) { it.activityInfo.packageName }
+        val phoneOnlyPackages = phone.mapTo(HashSet()) { it.activityInfo.packageName } - tvPackages
+        val mediaServicePackages = queryServices("android.media.browse.MediaBrowserService") +
+            queryServices("android.media.tv.TvInputService")
         val packageManager = context.packageManager
         val apps = disambiguateApps(
             (tv + phone)
                 .distinctBy { it.activityInfo.packageName }
                 .filter { it.activityInfo.packageName != context.packageName }
-                .map { TvApp(it.activityInfo.packageName, it.loadLabel(packageManager).toString().trim()) },
-            phoneApps = phone.map { it.activityInfo.packageName }.toSet() - tv.map { it.activityInfo.packageName }.toSet(),
+                .map { info ->
+                    val pkg = info.activityInfo.packageName
+                    val appInfo = info.activityInfo.applicationInfo
+                    val hasBanner = info.activityInfo.banner != 0 || (appInfo?.banner ?: 0) != 0
+                    val category = appInfo?.category ?: ApplicationInfo.CATEGORY_UNDEFINED
+                    val isMedia = category == ApplicationInfo.CATEGORY_VIDEO ||
+                        category == ApplicationInfo.CATEGORY_AUDIO ||
+                        pkg in mediaServicePackages
+                    TvApp(
+                        pkg,
+                        info.loadLabel(packageManager).toString().trim(),
+                        hasTvIcon = pkg in tvPackages || hasBanner,
+                        isMediaApp = isMedia,
+                    )
+                },
+            phoneApps = phoneOnlyPackages,
         )
-        TellypadLog.event("apps: %s installed", safe(apps.size))
+        TellypadLog.event("apps: %s installed (%s TV)", safe(apps.size), safe(apps.count { it.hasTvIcon }))
         return apps
     }
 
@@ -71,5 +90,13 @@ class InstalledApps(private val context: Context, private val dispatcher: Corout
         // The package service can die under a large query; the next change asks again.
         TellypadLog.failure(e, "apps: couldn't list apps")
         emptyList()
+    }
+
+    private fun queryServices(action: String): Set<String> = try {
+        context.packageManager.queryIntentServices(Intent(action), 0)
+            .mapNotNullTo(HashSet()) { it.serviceInfo?.packageName }
+    } catch (e: RuntimeException) {
+        TellypadLog.failure(e, "apps: couldn't list media services")
+        emptySet()
     }
 }
