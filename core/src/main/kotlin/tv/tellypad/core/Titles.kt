@@ -48,6 +48,8 @@ data class WatchOption(
     val included: Boolean,
     val regionName: String? = null,
     val profileId: String? = null,
+    /** Direct Android intent URI shared by the app on this TV (for example from PreviewPrograms). */
+    val directLink: String? = null,
 )
 
 /** What this TV can watch things with. */

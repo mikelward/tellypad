@@ -74,6 +74,7 @@ data class SearchResults(
     /** The [resultKey] of the first result on the page. */
     val first: Any? get() = (apps.firstOrNull() ?: settings.firstOrNull() ?: watching.firstOrNull() ?: titles.firstOrNull())?.let(::resultKey)
     val isEmpty get() = apps.isEmpty() && settings.isEmpty() && watching.isEmpty() && titles.isEmpty()
+    val hasTmdbTitles get() = titles.any { it.title.details != null || it.title.id.startsWith("movie/") || it.title.id.startsWith("tv/") }
 }
 
 /** Tells a result apart from the others on the page, whichever section it's in. */
@@ -93,6 +94,7 @@ class SearchModel(
     watchable: Flow<Watchable>,
     scope: CoroutineScope,
     library: Flow<tv.tellypad.data.LibrarySource?> = kotlinx.coroutines.flow.flowOf(null),
+    sharedPrograms: Flow<List<tv.tellypad.core.SharedProgram>> = kotlinx.coroutines.flow.flowOf(emptyList()),
 ) {
     val query = MutableStateFlow("")
 
@@ -223,7 +225,13 @@ class SearchModel(
         null
     }
 
-    val results: StateFlow<SearchResults> = combine(query, home.filterNotNull(), searchable, online, watchable) { query, home, searchable, online, watchable ->
+    val results: StateFlow<SearchResults> = combine(
+        query,
+        home.filterNotNull(),
+        combine(searchable, sharedPrograms) { s, p -> s to p },
+        online,
+        watchable,
+    ) { query, home, (searchable, catalog), online, watchable ->
         if (query.isBlank()) {
             shown = emptyList()
             orderedFor = null
@@ -246,14 +254,32 @@ class SearchModel(
                 )
             }
         val libraryItems = online.library.filter { item -> watching.none { Titles.sameName(it.title, item.name) } }
+        val allowedServicePackages = watchable.packages.values.toSet()
+        val eligibleCatalog = catalog.filter { item ->
+            item.packageName in appLabels &&
+                (tv.tellypad.core.Services.forPackage(item.packageName) == null || item.packageName in allowedServicePackages) &&
+                watching.none { Titles.sameName(it.title, item.title) }
+        }
+        val sharedItems = Search.find(query, eligibleCatalog) { it.title }
+        val merged = tv.tellypad.core.SharedCatalog.merge(
+            sharedItems,
+            tv.tellypad.core.PersonalLibrary.merge(libraryItems, onlineTitles, appLabels),
+            appLabels,
+            watchable.appRegions,
+            allowedServicePackages = allowedServicePackages,
+            currentCountry = watchable.activeCountry?.takeIf { it.isNotBlank() } ?: watchable.home,
+            currentProfileId = watchable.activeProfileId?.takeIf { it.isNotBlank() },
+        )
         // The first answer to a new search may put things in a new order. After that, nothing on the page moves.
-        val firstAnswer = online.fresh && orderedFor != online.query
+        // Shared rows only lock the order when no online search is still running, so TMDB results aren't pushed behind them.
+        val onlineFinished = current && !online.searching
+        val firstAnswer = ((online.fresh && current) || (sharedItems.isNotEmpty() && onlineFinished)) && orderedFor != query.trim()
         shown = tv.tellypad.core.PersonalLibrary.holdStill(
             shown,
-            tv.tellypad.core.PersonalLibrary.merge(libraryItems, onlineTitles, appLabels),
+            merged,
             keepOrder = !firstAnswer,
         )
-        if (firstAnswer) orderedFor = online.query
+        if (firstAnswer) orderedFor = query.trim()
         val titles = shown.map { FoundTitle(it.title, it.age, it.options, it.locating) }
         val page = apps.map { Candidate(resultKey(it), Search.matchApp(query, it)) } +
             settings.map { Candidate(resultKey(it), Search.matchSetting(query, it, searchable.settings.getValue(it))) } +

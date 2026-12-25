@@ -110,8 +110,10 @@ what it would send off the TV before using it.
         apps open their direct links cleanly.
   - [ ] Watchmode and the Streaming Availability API, which sell links to titles. Compare their
         cost, countries and free plans.
-- [ ] Use what apps already share on the TV: their rows on Google's home screen, and any search
-      they let other apps ask. Nothing would leave the TV. Find out how many apps share enough.
+- [x] Use what apps already share on the TV: their rows on Google's home screen
+      (`TvContract.PreviewPrograms`), searched locally with direct app links (nothing leaves the TV).
+      Still check on a real TV how many apps share enough and whether any expose `Searchable`
+      providers worth querying.
 - [ ] Search live TV: channels and programs from the TV's own tuner and guide, and apps with
       live channels such as Pluto TV and Plex.
 - [x] Search your own Plex, Jellyfin or Emby library.
