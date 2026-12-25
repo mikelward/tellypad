@@ -68,6 +68,44 @@ build one in, add it as `TMDB_API_KEY` in the `production` environment's secrets
 Releases here are public, and anyone can read the key out of the APK, so do this only with a
 key you accept being used by others.
 
+## Firebase settings sync (optional)
+
+Tellypad can sync a user's portable settings bundle across TVs via Firebase Authentication
+(Sign in with Google) and Cloud Firestore (`users/{uid}/settings/tellypad`). Without
+`app/google-services.json` at build time, Firebase sync stays dormant.
+
+1. In [Firebase Console](https://console.firebase.google.com), create or attach a Firebase project.
+2. Under **Build → Authentication → Sign-in method**, enable **Google** before downloading
+   `google-services.json` so the config includes a Web OAuth client (`client_type: 3`, used for
+   `default_web_client_id`).
+3. Under **Project settings → Your apps**, register Android app `tv.tellypad` with Play Console's
+   **App signing key certificate** SHA-1. To enable sync in `tellypad-debug.apk` as well, also
+   register `tv.tellypad.debug` in the same Firebase project with the committed `app/debug.keystore`
+   SHA-1 (`C2:AC:F0:FC:0D:32:72:E4:C2:6D:8E:CE:ED:4F:84:E4:93:18:A5:2A`).
+4. Under **Build → Firestore Database**, create a database and publish rules restricting each user
+   to their own document:
+
+   ```javascript
+   rules_version = '2';
+   service cloud.firestore {
+     match /databases/{database}/documents {
+       match /users/{uid}/settings/tellypad {
+         allow read, write: if request.auth != null && request.auth.uid == uid;
+       }
+     }
+   }
+   ```
+
+5. Download `google-services.json`. For local builds, copy it to `app/google-services.json`
+   (gitignored). For release builds, paste the full contents of `google-services.json` into a
+   `GOOGLE_SERVICES_JSON` secret in the `production` environment.
+
+When `GOOGLE_SERVICES_JSON` is set, `.github/workflows/release.yml` validates it with
+`scripts/materialize_google_services.py`, stages `app/google-services.json` for each build whose
+package ID is present (`tv.tellypad.debug` for `assembleSideload`, `tv.tellypad` for
+`:app:bundleRelease`), and deletes it afterwards. Remember to update Google Play's Data Safety form
+when Play builds include Firebase sync (`docs/play-store-listing.md`).
+
 ## Release signing (for Play)
 
 The signed Play bundle needs four secrets in the repository's `production` environment. Until they exist, the workflow
