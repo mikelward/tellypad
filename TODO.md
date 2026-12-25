@@ -56,10 +56,9 @@ These are wanted, but come later.
 - [x] Support registering Tellypad as the TV's optional default digital assistant so the remote's
       mic button opens Tellypad voice search instead of Gemini.
 - [x] Make the on-screen mic button directly focusable on Home so voice search is one tap away.
-- [ ] Add a built-in TV app (dockable, movable, and in the default dock) that opens an EPG built
+- [x] Add a built-in TV app (dockable, movable, and in the default dock) that opens an EPG built
       from Android TV's live channels and program guide (`TvContract.Channels` and
-      `TvContract.Programs`), tuning directly to a channel on OK. Check on a real TV which live
-      apps (such as YouTube TV) populate `TvContract`.
+      `TvContract.Programs`), tuning directly to a channel on OK.
 
 ## Profiles
 
@@ -132,6 +131,33 @@ what it would send off the TV before using it.
 - [ ] Try Trakt, TVmaze and TheTVDB for shows and episodes TMDB is missing.
 - [ ] Measure it: for a set list of titles in each country, count how many each source finds, and
       how many it says the right service for.
+
+## More live channels
+
+Live TV shows only what the TV and its apps share. These could add the rest. Each needs two things:
+listings, and a way to open the channel, since a program you can't watch from the guide is little
+use. Anything online is a product decision: say what it would send off the TV, and check its terms.
+
+- [ ] Check on a real TV which apps share channels (`TvContract`), such as YouTube TV, Pluto TV,
+      Plex, Freely and Samsung TV Plus, and list the channels that are missing.
+- [ ] Find out how to open a live channel in BBC iPlayer, ITVX, Channel 4, 5, ABC iview, SBS On
+      Demand, 7plus, 9Now and 10. Forum posts report links that work for some in the UK
+      (<https://community.getchannels.com/t/freeview-deeplink-uk/40586>).
+- [ ] Your own server or tuner, which keeps it in your home: live TV from Plex, Jellyfin or Emby
+      (already set up under Personal library), HDHomeRun or Tvheadend.
+- [ ] Let people add an XMLTV address of their own. One reader would cover most of the sources below,
+      and leaves the choice of source and its terms to them.
+- [ ] UK: Freeview-EPG (<https://github.com/dp247/Freeview-EPG>), an XMLTV file of the free-to-air
+      channels, seven days ahead and rebuilt every 12 hours. Unofficial, scraped, and says it's for
+      personal use, so it can't be built in without asking.
+- [ ] Australia, New Zealand, and streamed channels such as Pluto TV, Plex and Samsung TV Plus:
+      i.mjh.nz (<https://github.com/matthuisman/i.mjh.nz>). Unofficial, and states no license.
+- [ ] Most countries: iptv-org/epg (<https://github.com/iptv-org/epg>), a tool that builds XMLTV
+      from public guide sites. Someone has to run it, and each site has its own terms.
+- [ ] Schedules Direct (<https://schedulesdirect.org>), a paid membership with an API, best known for
+      the US and Canada. Check its price, countries and which apps it allows.
+- [ ] TVmaze's schedule (<https://www.tvmaze.com/api>), by country. Check its license, and whether it
+      lists whole channels or only the shows it knows.
 
 ## Regions
 

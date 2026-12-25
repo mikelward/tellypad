@@ -15,8 +15,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -31,6 +33,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import tv.tellypad.R
+import tv.tellypad.core.Home
 import tv.tellypad.core.TvApp
 
 val TileCorner = 8.dp
@@ -45,6 +49,7 @@ fun AppTile(
     onFocus: () -> Unit = {},
     onClick: () -> Unit,
 ) {
+    if (app.packageName == Home.LIVE_TV) return LiveTvTile(app.label, modifier, onLongClick, onFocus, onClick)
     val loader = LocalAppArt.current
     val art by produceState(loader.cached(app.packageName), app.packageName, loader) { value = loader.load(app.packageName) }
     val description = if (regionName.isNullOrBlank()) app.label else "${app.label}, $regionName"
@@ -76,6 +81,19 @@ fun AppTile(
                         .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(4.dp))
                         .padding(horizontal = 4.dp, vertical = 1.dp),
                 )
+            }
+        }
+    }
+}
+
+/** Tellypad's own guide, which looks like an app but has no banner of its own. */
+@Composable
+private fun LiveTvTile(label: String, modifier: Modifier, onLongClick: (() -> Unit)?, onFocus: () -> Unit, onClick: () -> Unit) {
+    Tile(label, modifier, TellypadColors.LiveTv, onLongClick, onFocus, onClick) {
+        CompositionLocalProvider(LocalContentColor provides TellypadColors.OnLiveTv) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(painterResource(R.drawable.ic_live_tv), contentDescription = null, Modifier.size(24.dp))
+                TileLabel(label, maxLines = 1)
             }
         }
     }

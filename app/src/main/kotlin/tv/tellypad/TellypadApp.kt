@@ -30,6 +30,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import tv.tellypad.apps.AppUpdater
+import tv.tellypad.apps.GuideState
 import tv.tellypad.apps.InstalledApps
 import tv.tellypad.apps.Opener
 import tv.tellypad.apps.PlaybackListener
@@ -44,7 +45,11 @@ import tv.tellypad.apps.watchable
 import tv.tellypad.core.AudioDevice
 import tv.tellypad.core.AvailableUpdate
 import tv.tellypad.core.BugReport
+import tv.tellypad.core.Guide
+import tv.tellypad.core.GuideChannel
+import tv.tellypad.core.Home
 import tv.tellypad.core.TellypadLog
+import tv.tellypad.core.TvApp
 import tv.tellypad.ui.isTv
 import tv.tellypad.core.Watchable
 import tv.tellypad.data.ArtLoader
@@ -99,6 +104,33 @@ open class TellypadApp : Application() {
             _liveChannels.value = liveTvGuide.load()
         }
     }
+
+    private val _guide = kotlinx.coroutines.flow.MutableStateFlow<GuideState>(GuideState.Loading)
+
+    /** The TV guide as it was last read; never leaves the TV. */
+    val guide: StateFlow<GuideState> get() = _guide
+    private var readingGuide: kotlinx.coroutines.Job? = null
+
+    /** Reads the guide again, showing what was read before until that's done. Call on the main thread. */
+    fun refreshGuide() {
+        if (readingGuide?.isActive == true) return
+        readingGuide = appScope.launch(io) {
+            val earlier = (_guide.value as? GuideState.Channels)?.let { Guide.stillKnown(it.channels, System.currentTimeMillis()) }
+            earlier?.let { _guide.value = GuideState.Channels(it) }
+            val saved = home.state.first()
+            val read = liveTvGuide.loadGuide(saved.topChannels, saved.hiddenChannels, earlier.orEmpty()) { _guide.value = it }
+            // Yesterday's answer is better than none, and what failed is in the log.
+            if (read != GuideState.Unreadable || _guide.value !is GuideState.Channels) _guide.value = read
+        }
+    }
+
+    /** The guide in the user's order, arranged off the main thread. Null until that order is known, so nothing moves once shown. */
+    internal val lineup: StateFlow<Lineup?> by lazy {
+        combine(_guide, home.state.map { it.topChannels to it.hiddenChannels }.distinctUntilChanged()) { guide, (top, hidden) ->
+            Lineup(guide, top, (guide as? GuideState.Channels)?.let { Guide.arrange(it.channels, top, hidden) }.orEmpty())
+        }.stateIn(appScope, SharingStarted.WhileSubscribed(5_000), null)
+    }
+
     private val installedApps by lazy { InstalledApps(this) }
     open val home: HomeModel by lazy {
         HomeModel(
@@ -107,6 +139,7 @@ open class TellypadApp : Application() {
             appScope,
             sharedWatching = { withContext(Dispatchers.IO) { sharedWatching.load() } },
             mayRememberPlaying = { PlaybackListener.isAllowed(this) },
+            builtIn = listOf(TvApp(Home.LIVE_TV, getString(R.string.live_tv))),
         )
     }
 
@@ -271,6 +304,9 @@ open class TellypadApp : Application() {
         const val PENDING_SETTINGS_FILE = "pending-settings.json"
     }
 }
+
+/** What Live TV shows: the [guide] as it was read, and its [channels] in order, with those in [top] first and none that are hidden. */
+internal class Lineup(val guide: GuideState, val top: List<String>, val channels: List<GuideChannel>)
 
 /** Registers logcat and the persisted file on [log]; the file's rotation runs before this run's writes. */
 internal fun installDiagnosticSinks(log: DebugLog, context: Context, installCrashHandler: Boolean = true): DebugFileSink {

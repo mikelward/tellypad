@@ -8,7 +8,12 @@ data class ChannelRow(
     val browsable: Long?,
     val type: String?,
     val packageName: String?,
-)
+    /** What the app that shares the channel says opens it. */
+    val link: String? = null,
+) {
+    /** False for what the TV hides, rows of films that aren't channels, and channels with no name. */
+    val isShown: Boolean get() = browsable != 0L && type != LiveTv.TYPE_PREVIEW && !name.isNullOrBlank()
+}
 
 /** Raw columns from Android TV's `TvContract.Programs` table for one EPG entry. */
 data class ProgramRow(
@@ -18,7 +23,10 @@ data class ProgramRow(
     val endMillis: Long?,
     val poster: String? = null,
     val thumbnail: String? = null,
-)
+    val description: String? = null,
+) {
+    val art: String? get() = thumbnail.orNull() ?: poster.orNull()
+}
 
 /** One live TV channel (from the TV's tuner or a TIF live-channel app) with what is currently airing. */
 data class LiveChannel(
@@ -32,6 +40,8 @@ data class LiveChannel(
     val programEndsAtMillis: Long? = null,
     /** With a gap in the guide now, UTC epoch millis when the next program starts, if it's known. */
     val nextProgramStartsAtMillis: Long? = null,
+    /** What [packageName] says opens the channel, if it does. */
+    val link: String? = null,
 ) {
     val label: String get() = if (number.isNullOrBlank()) name else "$number $name"
 }
@@ -66,27 +76,25 @@ object LiveTv {
         }
         val seenIds = HashSet<Long>()
         return channels.mapNotNull { row ->
-            if (row.browsable == 0L) return@mapNotNull null
-            if (row.type == TYPE_PREVIEW) return@mapNotNull null
-            if (!seenIds.add(row.id)) return@mapNotNull null
-            val name = row.name?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-            val number = row.number?.trim()?.takeIf { it.isNotEmpty() }
+            if (!row.isShown || !seenIds.add(row.id)) return@mapNotNull null
             val current = currentByChannel[row.id]
-            val nowPlaying = current?.title?.trim()?.takeIf { it.isNotEmpty() }
-            val art = current?.thumbnail?.trim()?.takeIf { it.isNotEmpty() }
-                ?: current?.poster?.trim()?.takeIf { it.isNotEmpty() }
-            LiveChannel(
-                id = row.id,
-                number = number,
-                name = name,
-                packageName = row.packageName?.trim()?.takeIf { it.isNotEmpty() },
+            val nowPlaying = current?.title.orNull()
+            channel(row).copy(
                 nowPlaying = nowPlaying,
-                art = art,
-                programEndsAtMillis = if (nowPlaying != null) current.endMillis else null,
+                art = current?.art,
+                programEndsAtMillis = if (nowPlaying != null) current?.endMillis else null,
                 nextProgramStartsAtMillis = if (nowPlaying == null) nextStartByChannel[row.id] else null,
             )
         }
     }
+
+    internal fun channel(row: ChannelRow) = LiveChannel(
+        id = row.id,
+        number = row.number.orNull(),
+        name = row.name.orEmpty().trim(),
+        packageName = row.packageName.orNull(),
+        link = row.link.orNull(),
+    )
 
     /**
      * Earliest UTC timestamp strictly after [nowMillis] when what's on changes: a program ends, or one
@@ -132,3 +140,5 @@ object LiveTv {
             .map { it.first }
     }
 }
+
+internal fun String?.orNull(): String? = this?.trim()?.ifEmpty { null }

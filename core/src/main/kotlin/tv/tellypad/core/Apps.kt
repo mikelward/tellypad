@@ -31,8 +31,11 @@ data class HomeApps(val dock: List<TvApp>, val others: List<TvApp>)
 object Home {
     const val DOCK_SIZE = 7
 
+    /** Tellypad's own Live TV, among the apps. No app can have this package name: it has no dot. */
+    const val LIVE_TV = "live-tv"
+
     /**
-     * [savedDock] is null until the user changes the dock; until then it holds the installed
+     * [savedDock] is null until the user changes the dock; until then it holds Live TV and the installed
      * streaming apps, in [Services] order. An app that's gone keeps its place in the saved dock
      * in case it comes back, but isn't shown; past [DOCK_SIZE], the rest are listed with the others.
      */
@@ -50,7 +53,8 @@ object Home {
     }
 
     fun defaultDock(installed: Set<String>): List<String> =
-        Services.all.mapNotNull { service -> service.packages.firstOrNull { it in installed } }.take(DOCK_SIZE)
+        (listOf(LIVE_TV).filter { it in installed } + Services.all.mapNotNull { service -> service.packages.firstOrNull { it in installed } })
+            .take(DOCK_SIZE)
 
     /** [dock] with [packageName] at its end, or null if every one of the [DOCK_SIZE] places is [shown]. */
     fun addToDock(dock: List<String>, shown: Set<String>, packageName: String): List<String>? = when {

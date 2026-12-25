@@ -45,6 +45,7 @@ import tv.tellypad.HomeState
 import tv.tellypad.R
 import tv.tellypad.apps.Tellyport
 import tv.tellypad.core.AudioDevice
+import tv.tellypad.core.Home
 import tv.tellypad.core.HomeApps
 import tv.tellypad.core.HomeSection
 import tv.tellypad.core.TvApp
@@ -380,6 +381,7 @@ private fun AppMenu(
     close: () -> Unit,
 ) {
     val place = home.dock.indexOf(app)
+    val isOwn = app.packageName == Home.LIVE_TV
     fun item(label: String, action: () -> Unit) = MenuItem(label) {
         close()
         action()
@@ -399,7 +401,7 @@ private fun AppMenu(
                 if (place < home.dock.lastIndex) add(item(stringResource(R.string.move_right)) { actions.moveInDock(app, 1) })
                 add(item(stringResource(R.string.remove_from_dock)) { actions.removeFromDock(app) })
             }
-            if (profiles.isNotEmpty() && appRegions.size <= 1 && app.packageName !in Tellyport.PACKAGES) {
+            if (!isOwn && profiles.isNotEmpty() && appRegions.size <= 1 && app.packageName !in Tellyport.PACKAGES) {
                 val current = appRegions.badgeLabel()
                 val label = if (current == null) {
                     stringResource(R.string.set_region)
@@ -408,8 +410,10 @@ private fun AppMenu(
                 }
                 add(MenuItem(label, onPickRegion))
             }
-            add(item(stringResource(R.string.app_info)) { actions.openAppInfo(app) })
-            add(item(stringResource(R.string.play_store)) { actions.openPlayStore(app) })
+            if (!isOwn) {
+                add(item(stringResource(R.string.app_info)) { actions.openAppInfo(app) })
+                add(item(stringResource(R.string.play_store)) { actions.openPlayStore(app) })
+            }
         },
         onDismiss = close,
     )

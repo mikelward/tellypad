@@ -190,12 +190,17 @@ class MainActivity : ComponentActivity(), HomeActions {
 @Composable
 private fun currentTime(): String {
     val context = LocalContext.current
+    return DateFormat.getTimeFormat(context).format(Date(currentMinute()))
+}
+
+/** The time now, changing on the minute while the screen is showing. */
+@Composable
+internal fun currentMinute(): Long {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    fun now() = DateFormat.getTimeFormat(context).format(Date())
-    val time by produceState(now(), lifecycle) {
+    val time by produceState(System.currentTimeMillis(), lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                value = now()
+                value = System.currentTimeMillis()
                 delay(MINUTE - System.currentTimeMillis() % MINUTE)
             }
         }

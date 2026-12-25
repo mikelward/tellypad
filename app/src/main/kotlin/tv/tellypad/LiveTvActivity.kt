@@ -1,0 +1,141 @@
+package tv.tellypad
+
+import android.os.Bundle
+import android.text.format.DateFormat
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import tv.tellypad.apps.GuideState
+import tv.tellypad.apps.SearchIn
+import tv.tellypad.apps.SharedWatching
+import tv.tellypad.apps.Tellyport
+import tv.tellypad.core.GuideChannel
+import tv.tellypad.core.LiveChannel
+import tv.tellypad.core.TvSetting
+import tv.tellypad.data.LocalArt
+import tv.tellypad.ui.GuideActions
+import tv.tellypad.ui.GuideMessage
+import tv.tellypad.ui.GuideScreen
+import tv.tellypad.ui.MenuItem
+import tv.tellypad.ui.TellypadTheme
+import java.util.Date
+
+/** Live TV: what's on now and next, on the channels this TV has. */
+class LiveTvActivity : ComponentActivity(), GuideActions {
+    private val app get() = application as TellypadApp
+
+    /** When the guide last came up. It begins there, and stays put while it's in use. */
+    private var cameUpAt by mutableLongStateOf(System.currentTimeMillis())
+
+    private val askForListings = registerForActivityResult(RequestPermission()) { allowed ->
+        // Refused for good, Android stops asking: Tellypad's own page is then the only way.
+        if (!allowed && !shouldShowRequestPermissionRationale(SharedWatching.PERMISSION)) {
+            opening(getString(R.string.app_info)) { app.opener.openAppInfo(packageName) }
+        }
+        app.refreshGuide()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalArt provides app.art) {
+                    val lineup by app.lineup.collectAsStateWithLifecycle()
+                    val home by app.home.home.collectAsStateWithLifecycle()
+                    val regions by app.tellyport.regions.collectAsStateWithLifecycle()
+                    val sources = remember(home, regions) {
+                        home?.apps?.run { dock + others }.orEmpty().associate { it.packageName to it.label } +
+                            regions.mapValues { (_, list) -> list.map(Tellyport.Region::name).distinct().joinToString(" · ") }
+                    }
+                    lineup?.let { Page(it, sources) }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun Page(lineup: Lineup, sources: Map<String, String>) {
+        when (val guide = lineup.guide) {
+            GuideState.Loading -> Unit
+            GuideState.NotAllowed -> GuideMessage(
+                stringResource(R.string.listings_needed),
+                stringResource(R.string.listings_needed_about),
+                listOf(MenuItem(stringResource(R.string.allow)) { askForListings.launch(SharedWatching.PERMISSION) }),
+            )
+            GuideState.Unreadable -> GuideMessage(
+                stringResource(R.string.channels_unreadable),
+                null,
+                listOf(MenuItem(stringResource(R.string.try_again), app::refreshGuide)),
+            )
+            is GuideState.Channels -> {
+                val channels = lineup.channels
+                when {
+                    guide.channels.isEmpty() -> GuideMessage(
+                        stringResource(R.string.no_channels),
+                        stringResource(R.string.no_channels_about),
+                        listOf(
+                            MenuItem(stringResource(R.string.play_store)) {
+                                opening(getString(R.string.play_store)) { app.opener.openApp(SearchIn.PLAY_STORE) }
+                            },
+                            MenuItem(stringResource(R.string.tv_settings)) {
+                                opening(getString(R.string.tv_settings)) { app.opener.open(TvSetting.TV) }
+                            },
+                        ),
+                    )
+                    channels.isEmpty() -> GuideMessage(
+                        stringResource(R.string.channels_hidden),
+                        null,
+                        listOf(MenuItem(stringResource(R.string.show_hidden_channels), ::showHidden)),
+                    )
+                    else -> {
+                        val format = remember { DateFormat.getTimeFormat(this) }
+                        GuideScreen(
+                            channels,
+                            cameUpAt = cameUpAt,
+                            now = currentMinute(),
+                            formatTime = { format.format(Date(it)) },
+                            actions = this,
+                            sources = sources,
+                            top = lineup.top,
+                            hasHidden = channels.size < guide.channels.size,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        cameUpAt = System.currentTimeMillis()
+        app.home.needed()
+        app.refreshGuide()
+        lifecycleScope.launch { app.tellyport.prepare() }
+    }
+
+    override fun watch(channel: LiveChannel) = opening(channel.label) { app.opener.openLiveChannel(channel) }
+
+    override fun setAtTop(channel: GuideChannel, top: Boolean) = app.home.setChannelAtTop(channel.key, top)
+
+    override fun hide(channel: GuideChannel) = app.home.hideChannel(channel.key)
+
+    override fun showHidden() = app.home.showHiddenChannels()
+
+    /** Runs [open], and says so if nothing opened. */
+    private fun opening(what: String, open: suspend () -> Boolean) {
+        lifecycleScope.launch {
+            if (!open()) Toast.makeText(this@LiveTvActivity, getString(R.string.could_not_open, what), Toast.LENGTH_LONG).show()
+        }
+    }
+}

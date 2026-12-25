@@ -56,6 +56,9 @@ data class SavedState(
     /** Sections the user chose to hide on Home (Apps can never be hidden). */
     val hiddenSections: Set<tv.tellypad.core.HomeSection> = emptySet(),
     val appSort: AppSort = AppSort.MOST_USED,
+    /** Channels the user moved to the top of the guide, and those they hid, by [tv.tellypad.core.GuideChannel.key]. */
+    val topChannels: List<String> = emptyList(),
+    val hiddenChannels: Set<String> = emptySet(),
     /** Which personal media server is active, or null when Personal library is off. */
     val activeMediaServer: tv.tellypad.core.MediaServerKind? = null,
     /** Saved address and token per server kind, kept when switching or turning off. Token is a secret: never logged. */

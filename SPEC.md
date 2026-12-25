@@ -46,7 +46,7 @@ From top to bottom:
 - **The audio device** button shows a headphone icon on its own when none is connected, and
   expands to show the name (and battery when allowed) of the connected headphones, speaker or
   soundbar. It opens the TV's Bluetooth settings.
-- **The dock** starts with the streaming apps you have, and holds up to seven. Hold OK on an
+- **The dock** starts with [Live TV](#live-tv) and the streaming apps you have, and holds up to seven. Hold OK on an
   app to add, move or remove it, or open its **App info** or **Play Store** page.
 - **Apps' order** counts opens from Tellypad, with older ones counting less. It changes only
   when Home comes up, never while you're looking at it. **Sort apps** in Tellypad's settings orders
@@ -153,6 +153,31 @@ settings, Search also shows a **YouTube** row of matching videos that open direc
 heard, so that one search doesn't use up several of the day's. Once a search starts to answer, what
 comes in later never moves what's already showing.
 
+## Live TV
+
+![Live TV guide](docs/mocks/live-tv.png)
+
+A guide to what's on now and next (maintainer, 2026-12-25). It's a tile among the apps: first in a
+new dock, and movable like any other. If you had already changed your dock, that's left alone and
+Live TV is in Apps.
+
+- **Only the TV's own listings.** It shows the channels the TV receives and those that apps such as
+  Pluto TV share with it. All that leaves the TV is requests for programs' pictures, to the addresses
+  those apps gave. Channels that no app shares are missing: an online
+  source would add them, but it's a separate decision (`TODO.md`, *More live channels*).
+- **Channels down, time across**, for twelve hours from the current half hour. What's selected is
+  described at the top. Up and down stay at the same time, and the guide doesn't move by itself
+  while you're using it.
+- **OK opens the channel**, on a later program too. A channel from an app with a region
+  opens in that app through Tellyport.
+- **Hold OK** to move a channel to the top or hide it. **Show hidden channels**, in the same menu,
+  brings them all back.
+- **Order**: the channels the TV receives, then each app's, by channel number.
+- **Says why it's empty.** Not being allowed to read the listings, the TV failing to say, no
+  channels, and hiding them all each have their own message and something to do about it. Allowing it also turns on Continue
+  watching, which needs the same permission, so the message says so. A stretch
+  with nothing listed says **No listings**.
+
 ## Switching region
 
 Tellypad asks Tellyport to open any app that belongs to a region. Tellyport shows its own
@@ -187,6 +212,9 @@ falls back to opening mapped apps without region labels or profile IDs.
 - **Opening a title.** Which services can be sent straight to a film or show. The fallback is
   a search inside the app, or just opening it. Netflix may ignore a `netflix.com` link and open
   its home screen unless the link ends in `&source=30`.
+- **Live TV.** Which channels show: Android may limit what a home screen can read, and it isn't known
+  which apps, such as YouTube TV or Freely, share theirs. Whether OK tunes to each kind, how long a
+  long channel list takes to read, and whether the guide keeps up with a held arrow key.
 - **Search in.** Which apps take a search, and whether they show results or just open.
 - **Keys from a phone.** Whether a VPN on the TV keeps the phone from opening Tellypad's page.
   The entry, bug report, and transfer screens say so while a VPN carries everything. **Transfer

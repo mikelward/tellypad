@@ -4,12 +4,16 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.media.tv.TvContract
 import android.net.Uri
 import android.provider.Settings
 import com.mikelward.androidlog.safe
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import tv.tellypad.LiveTvActivity
+import tv.tellypad.core.Home
+import tv.tellypad.core.LiveChannel
 import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.TvSetting
 import tv.tellypad.core.WatchItem
@@ -22,6 +26,7 @@ class Opener(
 ) {
     /** Opens [packageName], through Tellyport if it belongs to a region (optionally in [profileId]). */
     suspend fun openApp(packageName: String, profileId: String? = null): Boolean {
+        if (packageName == Home.LIVE_TV) return start(Intent(context, LiveTvActivity::class.java), "Live TV")
         val inRegion = tellyport.intentFor(packageName, profileId = profileId) ?: return openHere(packageName)
         // Not opened at all if that fails: in the wrong region it could show the wrong things, or lock.
         return start(inRegion, "an app in its region")
@@ -87,9 +92,19 @@ class Opener(
         return searchIn(packageName, titleName, profileId)
     }
 
-    /** Tunes the TV directly to a live TV channel by its Android TV Input Framework channel ID. */
-    suspend fun openLiveChannel(channelId: Long): Boolean =
-        start(Intent(Intent.ACTION_VIEW, android.media.tv.TvContract.buildChannelUri(channelId)), "a live channel")
+    /**
+     * Tunes the TV to [channel]. One from an app with a region opens in that app, through Tellyport.
+     * If the TV has nothing that tunes to it, the app's own link is tried, then the app.
+     */
+    suspend fun openLiveChannel(channel: LiveChannel): Boolean {
+        val tune = Intent(Intent.ACTION_VIEW, TvContract.buildChannelUri(channel.id))
+        val app = channel.packageName ?: return start(tune, "a live channel")
+        val inRegion = tellyport.intentFor(app, channel.link ?: tune.toUri(Intent.URI_INTENT_SCHEME))
+        if (inRegion != null) return start(inRegion, "a live channel in its region")
+        if (start(tune, "a live channel")) return true
+        val link = channel.link?.let { linkIntent(it, app) }
+        return (link != null && start(link, "a live channel in its app")) || openHere(app)
+    }
 
     /** Opens a YouTube video directly in the installed YouTube app (through Tellyport if mapped to a region). */
     suspend fun openYouTubeVideo(video: tv.tellypad.core.YouTubeVideo): Boolean {
