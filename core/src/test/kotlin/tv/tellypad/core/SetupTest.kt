@@ -67,6 +67,74 @@ class SetupTest {
         assertNull(banner(home = true, mic = false, allowed = false, lost = true))
     }
 
+    @Test
+    fun `lists only missing runtime permissions including Tellyport when installed`() {
+        assertEquals(
+            listOf(
+                Setup.PERMISSION_WATCHING,
+                Setup.PERMISSION_BLUETOOTH,
+                Setup.PERMISSION_VOICE,
+                "tv.tellyport.permission.OPEN_APPS",
+            ),
+            Setup.missingRuntimePermissions(
+                sharesWatching = false,
+                showsBattery = false,
+                usesVoice = false,
+                tellyportPermission = "tv.tellyport.permission.OPEN_APPS",
+                tellyportAllowed = false,
+            ),
+        )
+        assertEquals(
+            listOf(Setup.PERMISSION_VOICE),
+            Setup.missingRuntimePermissions(
+                sharesWatching = true,
+                showsBattery = true,
+                usesVoice = false,
+                tellyportPermission = "tv.tellyport.permission.OPEN_APPS",
+                tellyportAllowed = true,
+            ),
+        )
+        assertEquals(
+            emptyList<String>(),
+            Setup.missingRuntimePermissions(
+                sharesWatching = true,
+                showsBattery = true,
+                usesVoice = true,
+                tellyportPermission = null,
+                tellyportAllowed = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `picks recovery hint when returning from TV settings with access still off`() {
+        assertNull(Setup.accessStillOffHint(null, allowed = false, fromGithub = false))
+        assertNull(Setup.accessStillOffHint(SetupAccess.ACCESSIBILITY, allowed = true, fromGithub = true))
+        assertEquals(
+            SetupHint.ACCESSIBILITY_STILL_OFF,
+            Setup.accessStillOffHint(SetupAccess.ACCESSIBILITY, allowed = false, fromGithub = false),
+        )
+        assertEquals(
+            SetupHint.ACCESSIBILITY_STILL_OFF_SIDELOAD,
+            Setup.accessStillOffHint(SetupAccess.ACCESSIBILITY, allowed = false, fromGithub = true),
+        )
+        assertEquals(
+            SetupHint.NOTIFICATION_STILL_OFF,
+            Setup.accessStillOffHint(SetupAccess.NOTIFICATION, allowed = false, fromGithub = false),
+        )
+        assertEquals(
+            SetupHint.NOTIFICATION_STILL_OFF_SIDELOAD,
+            Setup.accessStillOffHint(SetupAccess.NOTIFICATION, allowed = false, fromGithub = true),
+        )
+    }
+
+    @Test
+    fun `advances focus to the first unfinished step or falls back to Done`() {
+        assertEquals(0, Setup.nextFocusIndex(listOf(false, false, true), fallback = 3))
+        assertEquals(2, Setup.nextFocusIndex(listOf(true, true, false), fallback = 3))
+        assertEquals(3, Setup.nextFocusIndex(listOf(true, true, true), fallback = 3))
+    }
+
     private fun banner(home: Boolean, mic: Boolean, allowed: Boolean, lost: Boolean) = Setup.banner(
         homeButton = home,
         micButton = mic,

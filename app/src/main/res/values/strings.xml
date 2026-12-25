@@ -159,6 +159,13 @@
     <string name="library_token_refused">Your media server didn\'t accept your token. Check Personal library in Tellypad settings.</string>
     <string name="setup_title">Set up Tellypad</string>
     <string name="setup_about">Turn on what you want. You can change these anytime in Tellypad settings.</string>
+    <string name="allow_permissions">Allow permissions</string>
+    <string name="allow_permissions_about">Continue watching, voice search and headphone battery.</string>
+    <string name="allow_permissions_about_tellyport">Continue watching, voice search, headphone battery and Tellyport.</string>
+    <string name="accessibility_still_off">Tellypad isn\'t on in Accessibility yet. Open Accessibility, choose Tellypad, and turn it on.</string>
+    <string name="accessibility_still_off_sideload">Tellypad isn\'t on in Accessibility yet. Open Accessibility and turn Tellypad on. On sideloaded builds, Android may block it until you install from Google Play or run setup-tv.sh over ADB.</string>
+    <string name="notification_still_off">Notification access for Tellypad is still off. Turn it on in Notification access, then come back.</string>
+    <string name="notification_still_off_sideload">Notification access for Tellypad is still off. Turn it on in Notification access. On sideloaded builds, Android may block it until you install from Google Play or run setup-tv.sh over ADB.</string>
     <string name="setup_banner">Finish setting up Tellypad</string>
     <string name="setup_action">Set up</string>
     <string name="dismiss">Dismiss</string>
