@@ -61,6 +61,7 @@ class HomeScreenTest {
         override fun openSearch() { did += "search" }
         override fun openVoiceSearch() { did += "voice" }
         override fun openTvSettings() { did += "TV settings" }
+        override fun openTvSetting(setting: tv.tellypad.core.TvSetting) { did += "setting ${setting.name}" }
         override fun openAudio() { did += "audio" }
         override fun openAppInfo(app: TvApp) { did += "info ${app.label}" }
         override fun openPlayStore(app: TvApp) { did += "play ${app.label}" }
@@ -101,10 +102,15 @@ class HomeScreenTest {
 
     private fun WatchItem.minutes() = copy(positionMillis = positionMillis * 60_000, durationMillis = durationMillis * 60_000)
 
-    private fun show(audio: AudioDevice? = null) {
+    private fun show(
+        audio: AudioDevice? = null,
+        tvSettings: List<tv.tellypad.core.QuickTvSetting> = emptyList(),
+    ) {
         compose.setContent {
             TellypadTheme {
-                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) { HomeScreen(home?.let { HomeState(watching, it) }, audio, "20:14", actions, homePresses) }
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(home?.let { HomeState(watching, it) }, audio, "20:14", actions, homePresses, tvSettings = tvSettings)
+                }
             }
         }
         compose.waitForIdle()
@@ -308,6 +314,14 @@ class HomeScreenTest {
     fun `a dot on Settings says there's an update, and its menu opens it`() {
         watching = partWatched
         var updateAvailable by mutableStateOf(false)
+        var tvSettings by mutableStateOf(
+            listOf(
+                tv.tellypad.core.QuickTvSetting.NETWORK,
+                tv.tellypad.core.QuickTvSetting.DISPLAY,
+                tv.tellypad.core.QuickTvSetting.SOUND,
+                tv.tellypad.core.QuickTvSetting.APPS,
+            ),
+        )
         compose.setContent {
             TellypadTheme {
                 CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
@@ -319,6 +333,7 @@ class HomeScreenTest {
                             override fun openUpdate() { did += "update" }
                         },
                         updateAvailable = updateAvailable,
+                        tvSettings = tvSettings,
                     )
                 }
             }
@@ -330,8 +345,16 @@ class HomeScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         // Found while the menu is open: its choices stay where they are.
         updateAvailable = true
+        tvSettings = emptyList()
         compose.waitForIdle()
         compose.onNodeWithText("Update available").assertDoesNotExist()
+        compose.onNodeWithText("Network").assertIsDisplayed()
+        tvSettings = listOf(
+            tv.tellypad.core.QuickTvSetting.NETWORK,
+            tv.tellypad.core.QuickTvSetting.DISPLAY,
+            tv.tellypad.core.QuickTvSetting.SOUND,
+            tv.tellypad.core.QuickTvSetting.APPS,
+        )
         compose.press(KeyEvent.KEYCODE_BACK)
         compose.onNodeWithContentDescription("Settings, update available").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_LEFT)
@@ -339,7 +362,7 @@ class HomeScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.captureNow("home-update-menu")
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("Update available").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("update"), did)
@@ -524,7 +547,14 @@ class HomeScreenTest {
 
     @Test
     fun `top-right settings gear opens a menu for Tellypad settings and TV settings`() {
-        show()
+        show(
+            tvSettings = listOf(
+                tv.tellypad.core.QuickTvSetting.NETWORK,
+                tv.tellypad.core.QuickTvSetting.DISPLAY,
+                tv.tellypad.core.QuickTvSetting.SOUND,
+                tv.tellypad.core.QuickTvSetting.APPS,
+            ),
+        )
         // Up to Search, Right to Headphones, Right to Settings gear.
         compose.press(KeyEvent.KEYCODE_DPAD_UP)
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 3)
@@ -535,13 +565,36 @@ class HomeScreenTest {
         compose.captureNow("home-settings-menu")
         compose.press(KeyEvent.KEYCODE_BACK)
         assertSelected("Settings")
-        // Picking each option opens the corresponding settings screen.
+        // Picking Tellypad settings, direct TV shortcuts, and All TV settings opens each page.
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Network").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertEquals(listOf("settings", "TV settings"), did)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 4)
+        compose.onNode(androidx.compose.ui.test.hasText("Apps") and androidx.compose.ui.test.isFocused()).assertExists()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 5)
+        compose.onNodeWithText("All TV settings").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("settings", "setting NETWORK", "setting APPS", "TV settings"), did)
+    }
+
+    @Test
+    fun `settings menu shows Display and sound when combined and omits unavailable TV shortcuts`() {
+        show(tvSettings = listOf(tv.tellypad.core.QuickTvSetting.DISPLAY_AND_SOUND))
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 3)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Network").assertDoesNotExist()
+        compose.onNodeWithText("Display and sound").assertIsDisplayed()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Display and sound").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("setting DISPLAY"), did)
     }
 
     @Test

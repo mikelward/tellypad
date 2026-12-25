@@ -181,4 +181,35 @@ class TvSettingsTest {
         assertEquals(ACTION_CONNECT_INPUT, started.action)
         assertEquals(TV_SETTINGS_PACKAGE, started.`package`)
     }
+
+    @Test
+    fun `quickTvSettings includes only resolvable pages and collapses shared Display and Sound`() {
+        assertEquals(emptyList<tv.tellypad.core.QuickTvSetting>(), quickTvSettings(context))
+
+        registerActivity(TV_SETTINGS_PACKAGE, "$TV_SETTINGS_PACKAGE.NetworkActivity", Settings.ACTION_WIFI_SETTINGS)
+        registerActivity(TV_SETTINGS_PACKAGE, "$TV_SETTINGS_PACKAGE.DisplayActivity", Settings.ACTION_DISPLAY_SETTINGS)
+        registerActivity(TV_SETTINGS_PACKAGE, "$TV_SETTINGS_PACKAGE.SoundActivity", Settings.ACTION_SOUND_SETTINGS)
+        registerActivity(TV_SETTINGS_PACKAGE, "$TV_SETTINGS_PACKAGE.AppsActivity", Settings.ACTION_APPLICATION_SETTINGS)
+
+        assertEquals(
+            listOf(
+                tv.tellypad.core.QuickTvSetting.NETWORK,
+                tv.tellypad.core.QuickTvSetting.DISPLAY,
+                tv.tellypad.core.QuickTvSetting.SOUND,
+                tv.tellypad.core.QuickTvSetting.APPS,
+            ),
+            quickTvSettings(context),
+        )
+    }
+
+    @Test
+    fun `quickTvSettings collapses Display and Sound when both resolve to the same activity`() {
+        registerActivity(TV_SETTINGS_PACKAGE, "$TV_SETTINGS_PACKAGE.DisplaySoundActivity", Settings.ACTION_DISPLAY_SETTINGS)
+        registerActivity(TV_SETTINGS_PACKAGE, "$TV_SETTINGS_PACKAGE.DisplaySoundActivity", Settings.ACTION_SOUND_SETTINGS)
+
+        assertEquals(
+            listOf(tv.tellypad.core.QuickTvSetting.DISPLAY_AND_SOUND),
+            quickTvSettings(context),
+        )
+    }
 }

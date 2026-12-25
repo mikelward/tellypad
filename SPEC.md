@@ -32,7 +32,10 @@ app in the right region through [Tellyport](https://github.com/mikelward/tellypo
 From top to bottom:
 
 1. **The top bar**: voice search, search, the audio device, the current region, settings, and the time.
-   The settings gear opens a menu with **Tellypad settings** and **TV settings**.
+   The settings gear opens a compact side menu with **Tellypad settings** (and **Update available**
+   when relevant) above direct **TV** shortcuts (**Network**, **Display**, **Sound** — collapsed to
+   **Display and sound** when both open the same page — **Apps**, and **All TV settings**), showing
+   only the TV pages this TV resolves (maintainer, 2026-12-25).
 2. **Continue watching**: what you were part-way through. Hidden when it's empty or not
    allowed yet.
 3. **The dock**: your main apps.
@@ -293,6 +296,10 @@ The TV going to sleep on Home doesn't count as leaving it.
 - **Tellyport profile icons.** Whether the TV's system emoji font renders regional-indicator country
   flags and custom emoji cleanly at chip sizes on tiles, cards, and the top bar, and whether live
   icon edits in Tellyport refresh Tellypad immediately via `ContentObserver`.
+- **Settings menu shortcuts.** Which direct TV settings intents (`ACTION_WIFI_SETTINGS`,
+  `ACTION_DISPLAY_SETTINGS`, `ACTION_SOUND_SETTINGS`, `ACTION_APPLICATION_SETTINGS`) resolve on
+  each Google TV and OEM model, and whether Display and Sound open separate pages or the same
+  combined activity.
 
 ## Where film and show data comes from
 

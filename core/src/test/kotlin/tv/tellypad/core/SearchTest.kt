@@ -106,4 +106,21 @@ class SearchTest {
         assertNull(Search.rank("plx", "Disney+"))
         assertNull(Search.rank("netfflxii", "Netflix"))
     }
+
+    @Test
+    fun `quick TV settings keep menu order, drop missing pages, and collapse shared Display and Sound`() {
+        assertEquals(
+            listOf(QuickTvSetting.NETWORK, QuickTvSetting.DISPLAY, QuickTvSetting.SOUND, QuickTvSetting.APPS),
+            QuickTvSetting.forTv(setOf(TvSetting.APPS, TvSetting.SOUND, TvSetting.DISPLAY, TvSetting.NETWORK, TvSetting.ABOUT)),
+        )
+        assertEquals(
+            listOf(QuickTvSetting.NETWORK, QuickTvSetting.DISPLAY_AND_SOUND, QuickTvSetting.APPS),
+            QuickTvSetting.forTv(setOf(TvSetting.NETWORK, TvSetting.DISPLAY, TvSetting.SOUND, TvSetting.APPS), displayAndSoundCombined = true),
+        )
+        assertEquals(
+            listOf(QuickTvSetting.DISPLAY),
+            QuickTvSetting.forTv(setOf(TvSetting.DISPLAY), displayAndSoundCombined = true),
+        )
+        assertEquals(emptyList<QuickTvSetting>(), QuickTvSetting.forTv(setOf(TvSetting.TV)))
+    }
 }

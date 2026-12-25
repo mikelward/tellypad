@@ -41,6 +41,7 @@ import tv.tellypad.apps.Tellyport
 import tv.tellypad.apps.UpdateMemory
 import tv.tellypad.apps.audioDevice
 import tv.tellypad.apps.label
+import tv.tellypad.apps.quickTvSettings
 import tv.tellypad.apps.settingsOnThisTv
 import tv.tellypad.apps.watchable
 import tv.tellypad.core.AudioDevice
@@ -50,6 +51,7 @@ import tv.tellypad.core.ChannelArrangement
 import tv.tellypad.core.Guide
 import tv.tellypad.core.Home
 import tv.tellypad.core.OrderedChannels
+import tv.tellypad.core.QuickTvSetting
 import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.TvApp
 import tv.tellypad.ui.isTv
@@ -163,6 +165,13 @@ open class TellypadApp : Application() {
         home.home.filterNotNull().map { it.apps.dock + it.apps.others }.distinctUntilChanged().map { apps ->
             Searchable(settingsOnThisTv(this).associateWith { getString(it.label) }, SearchIn(this).targets(apps))
         }.flowOn(Dispatchers.IO).stateIn(appScope, SharingStarted.WhileSubscribed(5_000), Searchable())
+    }
+
+    /** Direct TV settings shortcuts available in Home's compact Settings menu, resolved off the main thread. */
+    val quickTvSettings: StateFlow<List<QuickTvSetting>> by lazy {
+        home.home.filterNotNull().map { it.apps.dock + it.apps.others }.distinctUntilChanged().map {
+            quickTvSettings(this)
+        }.flowOn(io).stateIn(appScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     }
 
     /** Pre-formatted Tellyport region labels for Search, computed off the main thread. */

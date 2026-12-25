@@ -21,6 +21,36 @@ enum class TvSetting(vararg val keywords: String) {
     TV("tv settings", "all settings", "preferences"),
 }
 
+/** Direct TV settings shortcuts shown in Home's compact Settings menu. */
+enum class QuickTvSetting(val setting: TvSetting) {
+    NETWORK(TvSetting.NETWORK),
+    DISPLAY_AND_SOUND(TvSetting.DISPLAY),
+    DISPLAY(TvSetting.DISPLAY),
+    SOUND(TvSetting.SOUND),
+    APPS(TvSetting.APPS),
+    ;
+
+    companion object {
+        /**
+         * Returns the compact TV shortcuts available on this TV in menu order.
+         * Collapses Display and Sound into [DISPLAY_AND_SOUND] when both resolve to the same page.
+         */
+        fun forTv(available: Set<TvSetting>, displayAndSoundCombined: Boolean = false): List<QuickTvSetting> = buildList {
+            if (TvSetting.NETWORK in available) add(NETWORK)
+            val hasDisplay = TvSetting.DISPLAY in available
+            val hasSound = TvSetting.SOUND in available
+            if (hasDisplay && hasSound && displayAndSoundCombined) {
+                add(DISPLAY_AND_SOUND)
+            } else {
+                if (hasDisplay) add(DISPLAY)
+                if (hasSound) add(SOUND)
+            }
+            if (TvSetting.APPS in available) add(APPS)
+        }
+    }
+}
+
+
 enum class Match {
     /** The same, give or take capitals, accents and punctuation. */
     EXACT,
