@@ -41,7 +41,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w960dp-h540dp-xhdpi")
+@Config(sdk = [34], qualifiers = "w960dp-h540dp-television-xhdpi")
 class OmdbRatingsAppTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()

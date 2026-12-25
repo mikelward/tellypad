@@ -15,11 +15,12 @@ app in the right region through [Tellyport](https://github.com/mikelward/tellypo
   keyboard.
 - **Remote first.** Every screen works with only the arrow keys, OK and Back.
 - **It also runs on phones, to try it without a TV** (maintainer, 2026-12-25), from GitHub or
-  Google Play. It's the TV's screens in landscape, shrunk to fit and used by touch, not a phone
-  design. Swiping the search results puts the keyboard away, and Back brings it back. TVs and
-  phones use the same app list rules: TV apps, known media apps, and Tellyport VPN-mapped apps
-  show on Home by default, and everything else stays under **More**. Continue watching, live TV
-  and the Home and mic buttons still need a TV.
+  Google Play. It's the TV's screens in landscape, scaled for comfortable phone reading and
+  touch without TV overscan margins, with the dock and app grid filling the full screen width.
+  Swiping the search results puts the keyboard away, and Back brings it back. TVs and phones
+  use the same app list rules: TV apps, known media apps, and Tellyport VPN-mapped apps show
+  on Home by default, and everything else stays under **More**. Continue watching, live TV and
+  the Home and mic buttons still need a TV.
 - **Film and show search is in the first version.** It covers all your services, not only what
   you've already started (maintainer, 2026-12-24).
 - **Accessibility is allowed.** Tellypad may use an accessibility service for the Home and mic

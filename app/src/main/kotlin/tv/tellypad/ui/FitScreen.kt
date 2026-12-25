@@ -25,16 +25,28 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 
-/** The size of a TV's screen, which every screen is laid out for. */
-private val TvWidth = 960.dp
-private val TvHeight = 540.dp
+/** The target virtual viewport on phones, keeping text, icons, and touch targets larger than a height-shrunk TV canvas. */
+private val PhoneWidth = 840.dp
+private val PhoneHeight = 400.dp
+private const val MAX_PHONE_SCALE = 1.05f
 
 /** Whether this is a TV, rather than a phone or tablet Tellypad is being tried on. */
 internal val Context.isTv: Boolean
     get() = resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION
 
 /**
- * Shrinks [content] on a phone until a TV's worth of it fits, clear of the camera and the
+ * Computes the UI density scale factor for a non-TV screen of usable size [widthPx] × [heightPx]
+ * at base density [density]. Scales up relative to TV-height shrinking so text, icons, and tiles
+ * stay comfortable to read and tap on phones without clipping Search's keyboard.
+ */
+internal fun phoneFitScale(widthPx: Int, heightPx: Int, density: Density): Float =
+    with(density) { minOf(widthPx / PhoneWidth.toPx(), heightPx / PhoneHeight.toPx()) }
+        .takeIf { it > 0f }
+        ?.coerceAtMost(MAX_PHONE_SCALE)
+        ?: 1f
+
+/**
+ * Scales [content] on a phone to a comfortable touch-friendly size, clear of the camera and the
  * navigation buttons. Changes nothing on a TV.
  */
 @Composable
@@ -57,7 +69,7 @@ internal fun FitScreen(content: @Composable () -> Unit) {
     val screen = LocalWindowInfo.current.containerSize
     val width = screen.width - taken.getLeft(density, direction) - taken.getRight(density, direction)
     val height = screen.height - taken.getBottom(density)
-    val scale = with(density) { minOf(width / TvWidth.toPx(), height / TvHeight.toPx()) }.takeIf { it > 0f }?.coerceAtMost(1f) ?: 1f
+    val scale = phoneFitScale(width, height, density)
     Box(Modifier.fillMaxSize().windowInsetsPadding(taken)) {
         CompositionLocalProvider(LocalDensity provides Density(density.density * scale, density.fontScale), content = content)
     }

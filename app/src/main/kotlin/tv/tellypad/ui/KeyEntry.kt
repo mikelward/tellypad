@@ -8,11 +8,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -71,7 +73,10 @@ fun KeyEntry(
     val field = remember { FocusRequester() }
     LaunchedEffect(Unit) { field.requestFocus() }
     Row(
-        Modifier.fillMaxSize().padding(horizontal = Overscan.Horizontal, vertical = Overscan.Vertical),
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = Overscan.Horizontal, vertical = Overscan.Vertical),
         horizontalArrangement = Arrangement.spacedBy(32.dp),
         verticalAlignment = Alignment.Top,
     ) {
@@ -148,7 +153,10 @@ fun TransferScreen(
     val done = remember { FocusRequester() }
     LaunchedEffect(Unit) { done.requestFocus() }
     Row(
-        Modifier.fillMaxSize().padding(horizontal = Overscan.Horizontal, vertical = Overscan.Vertical),
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = Overscan.Horizontal, vertical = Overscan.Vertical),
         horizontalArrangement = Arrangement.spacedBy(32.dp),
         verticalAlignment = Alignment.Top,
     ) {

@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -41,6 +43,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -164,32 +167,38 @@ private fun GuideRows(
     val cells = remember(selected, start) { Guide.cells(selected.programs, start, end) }
     val cellIndex = Guide.indexAt(cells, at)
     val cell = cells[cellIndex]
-    val shown = Guide.show(GuideWindow(firstRow, firstTime), row, at, start)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val visibleRows = if (LocalContext.current.isTv) {
+            Guide.ROWS
+        } else {
+            val rowsAreaHeight = (maxHeight - Overscan.Vertical - 85.dp - 42.dp).coerceAtLeast(RowHeight)
+            ((rowsAreaHeight + Gap) / (RowHeight + Gap)).toInt().coerceIn(1, Guide.ROWS)
+        }
+        val shown = Guide.show(GuideWindow(firstRow, firstTime), row, at, start, visibleRows = visibleRows)
 
-    fun select(newRow: Int, newAt: Long) {
-        selectedId = channels[newRow].channel.id
-        lastRow = newRow
-        at = newAt
-    }
+        fun select(newRow: Int, newAt: Long) {
+            selectedId = channels[newRow].channel.id
+            lastRow = newRow
+            at = newAt
+        }
 
-    /** To [next], taking along a channel that's being moved. Favorites stay together, so it stops where they end. */
-    fun go(next: Int) {
-        val beside = channels.getOrNull(next) ?: return
-        if (moving == null) return select(next, at)
-        if (arrangement.isFavorite(beside) != arrangement.isFavorite(selected)) return
-        lastRow = next
-        onMoving(moving.copy(to = next))
-    }
+        /** To [next], taking along a channel that's being moved. Favorites stay together, so it stops where they end. */
+        fun go(next: Int) {
+            val beside = channels.getOrNull(next) ?: return
+            if (moving == null) return select(next, at)
+            if (arrangement.isFavorite(beside) != arrangement.isFavorite(selected)) return
+            lastRow = next
+            onMoving(moving.copy(to = next))
+        }
 
-    LaunchedEffect(channels, row, cell.startMillis, menuFor, shown) {
-        selectedId = selected.channel.id
-        lastRow = row
-        firstRow = shown.firstRow
-        firstTime = shown.startMillis
-        if (menuFor == null) target.requestFocus()
-    }
+        LaunchedEffect(channels, row, cell.startMillis, menuFor, shown) {
+            selectedId = selected.channel.id
+            lastRow = row
+            firstRow = shown.firstRow
+            firstTime = shown.startMillis
+            if (menuFor == null) target.requestFocus()
+        }
 
-    Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(top = Overscan.Vertical)) {
             if (moving != null) AboutMoving(selected, now, formatTime) else About(selected, cell, now, formatTime)
             Times(shown.startMillis, formatTime)
@@ -211,10 +220,10 @@ private fun GuideRows(
                         true
                     },
             ) {
-                NowLine(now, shown.startMillis)
+                NowLine(now, shown.startMillis, visibleRows)
                 Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
                     // One more than fits, so that it's clear there's more below.
-                    for (index in shown.firstRow..minOf(shown.firstRow + Guide.ROWS, channels.lastIndex)) {
+                    for (index in shown.firstRow..minOf(shown.firstRow + visibleRows, channels.lastIndex)) {
                         val channel = channels[index]
                         key(channel.channel.id) {
                             GuideRow(
@@ -344,11 +353,11 @@ private fun Times(from: Long, formatTime: (Long) -> String) {
 
 /** Behind the programs, so that it never crosses out a title. */
 @Composable
-private fun NowLine(now: Long, from: Long) {
+private fun NowLine(now: Long, from: Long, visibleRows: Int = Guide.ROWS) {
     if (now < from) return
     Box(Modifier.offset(x = Overscan.Horizontal + ChannelWidth + 8.dp + widthOf(now - from) - 4.dp, y = (-8).dp)) {
         Box(Modifier.size(8.dp).background(TellypadColors.Accent, CircleShape))
-        Box(Modifier.offset(x = 3.dp).width(2.dp).height((RowHeight + Gap) * (Guide.ROWS + 1)).background(TellypadColors.Accent))
+        Box(Modifier.offset(x = 3.dp).width(2.dp).height((RowHeight + Gap) * (visibleRows + 1)).background(TellypadColors.Accent))
     }
 }
 
@@ -498,7 +507,7 @@ fun GuideMessage(title: String, about: String?, choices: List<MenuItem>) {
     ) {
         Text(title, fontSize = TextSize.Display, fontWeight = FontWeight.SemiBold)
         if (about != null) {
-            Text(about, fontSize = TextSize.Heading, color = TellypadColors.TextSecondary, textAlign = TextAlign.Center, modifier = Modifier.width(440.dp))
+            Text(about, fontSize = TextSize.Heading, color = TellypadColors.TextSecondary, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 440.dp))
         }
         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             choices.forEachIndexed { index, choice ->
