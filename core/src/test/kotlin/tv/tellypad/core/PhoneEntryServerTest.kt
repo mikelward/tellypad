@@ -6,6 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.HttpURLConnection
 import java.net.InetAddress
+import java.net.Socket
 import java.net.URL
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -104,4 +105,51 @@ class PhoneEntryServerTest {
             server.stop()
         }
     }
+
+    @Test
+    fun `idle connections are closed to make room, so the phone still gets the page`() {
+        val server = loopbackServer()
+        val idle = mutableListOf<Socket>()
+        try {
+            server.start()
+            repeat(8) { idle += connect(server) }
+
+            assertEquals(200, (URL(server.url).openConnection() as HttpURLConnection).responseCode)
+            // The server hung up on the oldest: without a limit this read times out instead.
+            assertEquals(-1, idle.first().getInputStream().read())
+        } finally {
+            idle.forEach { it.close() }
+            server.stop()
+        }
+    }
+
+    @Test
+    fun `headers that never end are refused`() {
+        val server = loopbackServer()
+        try {
+            server.start()
+            connect(server).use { raw ->
+                val start = "GET /testtoken HTTP/1.1\r\n"
+                val filler = "X-Filler: a\r\n".repeat(PhoneEntryServer.MAX_HEAD_BYTES)
+                raw.getOutputStream().write((start + filler).take(PhoneEntryServer.MAX_HEAD_BYTES).toByteArray())
+                val status = raw.getInputStream().bufferedReader().readLine()
+                assertEquals("HTTP/1.1 431 Request Header Fields Too Large", status)
+            }
+            assertEquals(200, (URL(server.url).openConnection() as HttpURLConnection).responseCode)
+        } finally {
+            server.stop()
+        }
+    }
+
+    private fun loopbackServer() = PhoneEntryServer(
+        bindAddress = InetAddress.getLoopbackAddress(),
+        title = "TMDB API key",
+        onSubmit = {},
+        token = "testtoken",
+        readTimeoutMillis = 60_000,
+        maxClients = 4,
+    )
+
+    private fun connect(server: PhoneEntryServer) =
+        Socket(InetAddress.getLoopbackAddress(), server.port).apply { soTimeout = 5_000 }
 }

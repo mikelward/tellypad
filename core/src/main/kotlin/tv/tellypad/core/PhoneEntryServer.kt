@@ -14,14 +14,17 @@ import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
-import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.concurrent.Executors
+import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Tiny local HTTP server that runs only while a long-text entry screen (such as TMDB API key) is
  * open on the TV. Serves one mobile-friendly form under a random one-time path token (`/<token>`)
  * and accepts one POST at the same path; every other request gets 404. Never logs submitted values.
+ * At most [maxClients] connections are open at once: a new one closes the oldest, so idle ones can't
+ * keep the phone out.
  */
 class PhoneEntryServer(
     private val bindAddress: InetAddress,
@@ -33,9 +36,13 @@ class PhoneEntryServer(
     val token: String = newToken(),
     private val maxBodyBytes: Int = MAX_BODY_BYTES,
     private val readTimeoutMillis: Int = READ_TIMEOUT_MILLIS,
+    private val maxClients: Int = MAX_CLIENTS,
 ) {
     private val stopped = AtomicBoolean(false)
-    private val activeClients: MutableSet<Socket> = ConcurrentHashMap.newKeySet()
+    /** Open connections, oldest first. */
+    private val activeClients = ConcurrentLinkedDeque<Socket>()
+    private val slots = Semaphore(maxClients)
+    private val loggedFull = AtomicBoolean(false)
     @Volatile private var serverSocket: ServerSocket? = null
     private val executor = Executors.newCachedThreadPool { task ->
         Thread(task, "tellypad-phone-entry").apply { isDaemon = true }
@@ -60,13 +67,7 @@ class PhoneEntryServer(
         } catch (e: IOException) {
             TellypadLog.failure(e, "phone: closing entry server socket failed")
         }
-        for (client in activeClients) {
-            try {
-                client.close()
-            } catch (e: IOException) {
-                TellypadLog.failure(e, "phone: closing client socket failed")
-            }
-        }
+        activeClients.forEach(::closeClient)
         activeClients.clear()
         executor.shutdownNow()
         TellypadLog.event("phone: entry page stopped")
@@ -82,6 +83,10 @@ class PhoneEntryServer(
                     TellypadLog.failure(e, if (stopped.get()) "phone: accept ended during shutdown" else "phone: accept failed")
                     break
                 }
+                if (!waitForSlot()) {
+                    closeClient(client)
+                    break
+                }
                 activeClients += client
                 try {
                     executor.execute {
@@ -89,21 +94,15 @@ class PhoneEntryServer(
                             handleClient(client)
                         } finally {
                             activeClients -= client
-                            try {
-                                client.close()
-                            } catch (e: IOException) {
-                                TellypadLog.failure(e, "phone: closing client socket failed")
-                            }
+                            closeClient(client)
+                            slots.release()
                         }
                     }
                 } catch (e: java.util.concurrent.RejectedExecutionException) {
                     activeClients -= client
                     TellypadLog.failure(e, if (stopped.get()) "phone: client dispatch rejected during shutdown" else "phone: client dispatch rejected")
-                    try {
-                        client.close()
-                    } catch (closeError: IOException) {
-                        TellypadLog.failure(closeError, "phone: closing rejected client socket failed")
-                    }
+                    closeClient(client)
+                    slots.release()
                     break
                 }
             }
@@ -112,11 +111,41 @@ class PhoneEntryServer(
         }
     }
 
+    /** Waits for room for one more connection, closing the oldest if there is none. False when stopped. */
+    private fun waitForSlot(): Boolean {
+        if (slots.tryAcquire()) return true
+        if (loggedFull.compareAndSet(false, true)) {
+            TellypadLog.event("phone: more than %s connections, closing the oldest", safe(maxClients))
+        }
+        activeClients.poll()?.let(::closeClient)
+        return try {
+            slots.acquire()
+            true
+        } catch (e: InterruptedException) {
+            TellypadLog.failure(e, "phone: stopped while waiting for a free connection")
+            false
+        }
+    }
+
+    private fun closeClient(client: Socket) {
+        try {
+            client.close()
+        } catch (e: IOException) {
+            TellypadLog.failure(e, "phone: closing client socket failed")
+        }
+    }
+
     private fun handleClient(socket: Socket) {
         try {
             socket.soTimeout = readTimeoutMillis
             val input = BufferedInputStream(socket.getInputStream())
-            val requestLine = readLine(input) ?: return
+            val head = readHead(input)
+            if (head == null) {
+                writeResponse(socket, 431, "Request Header Fields Too Large", "text/plain; charset=utf-8", "Too large")
+                return
+            }
+            if (head.isEmpty()) return
+            val requestLine = head.first()
             val parts = requestLine.split(' ')
             if (parts.size < 2) {
                 writeResponse(socket, 400, "Bad Request", "text/plain; charset=utf-8", "Bad request")
@@ -125,9 +154,7 @@ class PhoneEntryServer(
             val method = parts[0]
             val path = parts[1].substringBefore('?')
             val headers = mutableMapOf<String, String>()
-            while (true) {
-                val line = readLine(input) ?: break
-                if (line.isEmpty()) break
+            for (line in head.drop(1)) {
                 val colon = line.indexOf(':')
                 if (colon > 0) {
                     headers[line.substring(0, colon).trim().lowercase()] = line.substring(colon + 1).trim()
@@ -257,7 +284,8 @@ p{color:#b6c0d2;margin:0;line-height:1.4}
         private const val BACKLOG = 8
         private const val MAX_BODY_BYTES = 16 * 1024
         private const val READ_TIMEOUT_MILLIS = 10_000
-        private const val MAX_LINE_BYTES = 4096
+        private const val MAX_CLIENTS = 16
+        internal const val MAX_HEAD_BYTES = 16 * 1024
 
         fun newToken(): String {
             val bytes = ByteArray(12)
@@ -295,15 +323,21 @@ p{color:#b6c0d2;margin:0;line-height:1.4}
             }
         }
 
-        private fun readLine(input: InputStream): String? {
-            val out = ByteArrayOutputStream()
-            while (out.size() < MAX_LINE_BYTES) {
+        /** The request line and headers, or null when they don't end within [MAX_HEAD_BYTES]. */
+        private fun readHead(input: InputStream): List<String>? {
+            val lines = mutableListOf<String>()
+            val line = ByteArrayOutputStream()
+            repeat(MAX_HEAD_BYTES) {
                 val b = input.read()
-                if (b < 0) return if (out.size() == 0) null else out.toString(StandardCharsets.UTF_8.name())
-                if (b == '\n'.code) break
-                if (b != '\r'.code) out.write(b)
+                if (b < 0 || b == '\n'.code) {
+                    if (line.size() > 0) lines += line.toString(StandardCharsets.UTF_8.name())
+                    if (b < 0 || line.size() == 0) return lines
+                    line.reset()
+                } else if (b != '\r'.code) {
+                    line.write(b)
+                }
             }
-            return out.toString(StandardCharsets.UTF_8.name())
+            return null
         }
 
         private fun readExact(input: InputStream, length: Int): ByteArray? {
