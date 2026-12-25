@@ -59,7 +59,8 @@ open class OmdbSource(
             TellypadLog.failure(e, "omdb: daily limit reached")
             OmdbResult.LimitReached
         } catch (e: SerializationException) {
-            TellypadLog.failure(e, "omdb: unreadable response")
+            // Its message quotes the answer, so only its type is logged.
+            TellypadLog.warning("omdb: unreadable response (%s)", safe(e.javaClass.simpleName))
             return OmdbResult.NotFound
         } catch (e: IOException) {
             TellypadLog.failure(e, "omdb: lookup failed")
@@ -98,7 +99,8 @@ open class OmdbSource(
     private fun isLimitReached(body: String): Boolean = try {
         OmdbRatings.parse(body) == OmdbResult.LimitReached
     } catch (e: SerializationException) {
-        TellypadLog.failure(e, "omdb: unreadable refusal")
+        // Its message quotes the answer, so only its type is logged.
+        TellypadLog.warning("omdb: unreadable refusal (%s)", safe(e.javaClass.simpleName))
         false
     }
 

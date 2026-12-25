@@ -54,7 +54,8 @@ open class HttpYouTubeSource(
                 YouTubeVideos.parse(fetch(address))
             }
         } catch (e: SerializationException) {
-            throw IOException("YouTube response wasn't readable", e)
+            // Its message quotes the answer, so neither it nor the answer goes any further.
+            throw IOException("YouTube response wasn't readable: ${e.javaClass.simpleName}")
         }
         cache.put(cacheKey, videos)
         return videos

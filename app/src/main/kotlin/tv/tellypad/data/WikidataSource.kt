@@ -57,7 +57,8 @@ open class WikidataSource(
                         TellypadLog.failure(e, "links: couldn't reach Wikidata")
                         null
                     } catch (e: SerializationException) {
-                        TellypadLog.failure(e, "links: Wikidata answer wasn't readable")
+                        // Its message quotes the answer, so only its type is logged.
+                        TellypadLog.warning("links: Wikidata answer wasn't readable (%s)", safe(e.javaClass.simpleName))
                         null
                     }
                     timedOut = false
