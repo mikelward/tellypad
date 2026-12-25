@@ -31,6 +31,9 @@ sealed interface OmdbResult {
     data class Found(val ratings: ExternalRatings) : OmdbResult
     data object NotFound : OmdbResult
     data object KeyRefused : OmdbResult
+
+    /** The key is fine, but its lookups for today are used up. */
+    data object LimitReached : OmdbResult
 }
 
 /** Parses OMDb API title responses (`?i=tt...`) and validates IMDb IDs. */
@@ -46,10 +49,10 @@ object OmdbRatings {
         val response = obj.text("Response")
         if (response != null && response.equals("False", ignoreCase = true)) {
             val error = obj.text("Error").orEmpty()
-            return if (error.contains("api key", ignoreCase = true) || error.contains("limit reached", ignoreCase = true)) {
-                OmdbResult.KeyRefused
-            } else {
-                OmdbResult.NotFound
+            return when {
+                error.contains("limit reached", ignoreCase = true) -> OmdbResult.LimitReached
+                error.contains("api key", ignoreCase = true) -> OmdbResult.KeyRefused
+                else -> OmdbResult.NotFound
             }
         }
         val ratingsArray = (obj["Ratings"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()

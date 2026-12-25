@@ -114,6 +114,27 @@ class OmdbRatingsAppTest {
     }
 
     @Test
+    fun `OmdbSource tells a used-up key from a wrong one, though both are a 401`() = runBlocking {
+        suspend fun answer(body: String): OmdbResult {
+            val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+            server.createContext("/") { exchange ->
+                val bytes = body.encodeToByteArray()
+                exchange.sendResponseHeaders(401, bytes.size.toLong())
+                exchange.responseBody.use { it.write(bytes) }
+            }
+            server.start()
+            return try {
+                OmdbSource(key = "k", baseUrl = "http://127.0.0.1:${server.address.port}/").ratings("tt1375666")
+            } finally {
+                server.stop(0)
+            }
+        }
+        assertEquals(OmdbResult.LimitReached, answer("""{"Response":"False","Error":"Request limit reached!"}"""))
+        assertEquals(OmdbResult.KeyRefused, answer("""{"Response":"False","Error":"Invalid API key!"}"""))
+        assertEquals(OmdbResult.KeyRefused, answer("<html>"))
+    }
+
+    @Test
     fun `SearchScreen lazily loads and displays OMDb ratings when a title card is focused`() {
         val requested = mutableListOf<String>()
         val source = object : RatingsSource {
@@ -164,8 +185,20 @@ class OmdbRatingsAppTest {
 
     @Test
     fun `SearchScreen surfaces OMDb key refused message when key is rejected`() {
+        showRefusal(OmdbResult.KeyRefused)
+        compose.onNodeWithText("OMDb didn't accept your key").assertIsDisplayed()
+    }
+
+    @Test
+    fun `SearchScreen says when OMDb's daily limit is reached`() {
+        showRefusal(OmdbResult.LimitReached)
+        compose.onNodeWithText("OMDb's daily limit was reached").assertIsDisplayed()
+        compose.captureNow("search-omdb-limit")
+    }
+
+    private fun showRefusal(result: OmdbResult) {
         val source = object : RatingsSource {
-            override suspend fun ratings(imdbId: String): OmdbResult = OmdbResult.KeyRefused
+            override suspend fun ratings(imdbId: String): OmdbResult = result
         }
         val app = ApplicationProvider.getApplicationContext<TellypadApp>()
         val inception = FoundTitle(
@@ -196,7 +229,6 @@ class OmdbRatingsAppTest {
             }
         }
         compose.press(KeyEvent.KEYCODE_DPAD_UP, 2)
-        compose.onNodeWithText("OMDb didn't accept your key").assertIsDisplayed()
     }
 
     @Test
