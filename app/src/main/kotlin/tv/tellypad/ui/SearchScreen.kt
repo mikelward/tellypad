@@ -109,6 +109,7 @@ fun SearchScreen(
     appNames: Map<String, String>,
     actions: SearchActions,
     regionNames: Map<String, String> = emptyMap(),
+    ratingsSource: tv.tellypad.data.RatingsSource? = null,
 ) {
     var typing by remember { mutableStateOf(listening == Listening.NO) }
     var hasFocus by remember { mutableStateOf(false) }
@@ -120,6 +121,20 @@ fun SearchScreen(
     // It waits for films and shows, which would push it down.
     val showSearchIn = results.searchIn.isNotEmpty() && !results.searching && (!typing || results.isEmpty)
     var choosing by remember { mutableStateOf<FoundTitle?>(null) }
+    var focusedTitleId by remember { mutableStateOf<String?>(null) }
+    val focusedImdbId = focusedTitleId?.let { id -> results.titles.find { it.title.id == id }?.title?.details?.imdbId }
+    val cachedFocusedRatings = focusedImdbId?.let { id -> ratingsSource?.cached(id)?.let(tv.tellypad.core.OmdbResult::Found) }
+    val focusedRatingsState by androidx.compose.runtime.produceState<Pair<String?, tv.tellypad.core.OmdbResult?>>(
+        initialValue = focusedImdbId to cachedFocusedRatings,
+        key1 = focusedImdbId,
+        key2 = ratingsSource,
+    ) {
+        value = focusedImdbId to cachedFocusedRatings
+        if (cachedFocusedRatings == null && focusedImdbId != null && ratingsSource != null) {
+            value = focusedImdbId to ratingsSource.ratings(focusedImdbId)
+        }
+    }
+    val focusedRatingsResult = if (focusedRatingsState.first == focusedImdbId) focusedRatingsState.second else cachedFocusedRatings
 
     // Once per thing said: results can change again after the selection has moved on.
     var landed by remember(listening) { mutableStateOf(false) }
@@ -198,7 +213,22 @@ fun SearchScreen(
                 }
                 if (results.watching.isNotEmpty() || results.titles.isNotEmpty() || results.problem != null || results.libraryProblem != null) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        SectionHeading(stringResource(R.string.films_and_shows))
+                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            SectionHeading(stringResource(R.string.films_and_shows))
+                            val ratingText = when (val res = focusedRatingsResult) {
+                                is tv.tellypad.core.OmdbResult.Found -> res.ratings.format().takeIf { it.isNotEmpty() }
+                                tv.tellypad.core.OmdbResult.KeyRefused -> stringResource(R.string.omdb_key_refused)
+                                else -> null
+                            }
+                            if (ratingText != null) {
+                                Text(
+                                    ratingText,
+                                    fontSize = TextSize.Secondary,
+                                    color = TellypadColors.TextSecondary,
+                                    modifier = Modifier.padding(bottom = 10.dp),
+                                )
+                            }
+                        }
                         // TMDB and JustWatch ask to be named wherever their data shows.
                         if (results.titles.isNotEmpty()) {
                             Text(
@@ -234,7 +264,22 @@ fun SearchScreen(
                         results.titles.forEach { found ->
                             key(found.title.id) {
                                 val region = found.options.firstOrNull()?.let { it.regionName ?: regionNames[it.packageName] }
-                                TitleCard(found, Modifier.ifBest(found), regionName = region, onLongClick = { choosing = found }) {
+                                val ratings = if (found.title.id == focusedTitleId) {
+                                    (focusedRatingsResult as? tv.tellypad.core.OmdbResult.Found)?.ratings
+                                } else {
+                                    null
+                                }
+                                TitleCard(
+                                    found,
+                                    Modifier.ifBest(found),
+                                    regionName = region,
+                                    externalRatings = ratings,
+                                    onFocus = { focused ->
+                                        if (focused) focusedTitleId = found.title.id
+                                        else if (focusedTitleId == found.title.id) focusedTitleId = null
+                                    },
+                                    onLongClick = { choosing = found },
+                                ) {
                                     if (found.options.isEmpty()) choosing = found else actions.watch(found.title, found.options.first())
                                 }
                             }

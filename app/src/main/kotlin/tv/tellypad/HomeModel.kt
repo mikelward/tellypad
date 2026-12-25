@@ -158,6 +158,11 @@ class HomeModel(
 
     suspend fun saveUpdates(change: (UpdateRecord) -> UpdateRecord) = update("the new version") { it.copy(updates = change(it.updates)) }
 
+    /** Saves or clears the user's OMDb API key for IMDb/RT/Metacritic ratings. */
+    fun setOmdbKey(key: String?) {
+        val cleaned = key?.trim()?.takeIf { it.isNotEmpty() }
+        scope.launch { update("the OMDb key") { it.copy(omdbKey = cleaned) } }
+    }
     fun setHomeButton(on: Boolean) {
         scope.launch { update("the Home button") { it.copy(homeButton = on) } }
     }

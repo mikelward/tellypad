@@ -106,6 +106,13 @@ open class TellypadApp : Application() {
     /** Looks up direct streaming deep-links lazily from Wikidata when opening a TMDB title. */
     open val directLinks: tv.tellypad.data.DirectLinkSource by lazy { tv.tellypad.data.WikidataSource(io) }
 
+    /** Looks up IMDb, Rotten Tomatoes, and Metacritic ratings lazily when an OMDb key is configured. */
+    open val ratings: StateFlow<tv.tellypad.data.RatingsSource?> by lazy {
+        home.state.map { it.omdbKey?.takeIf { k -> k.isNotBlank() } }.distinctUntilChanged()
+            .map { key -> key?.let { tv.tellypad.data.OmdbSource(it) } }
+            .stateIn(appScope, SharingStarted.Eagerly, null)
+    }
+
     /** Null while no personal media server (Plex, Jellyfin, or Emby) is configured. */
     open val library: StateFlow<tv.tellypad.data.LibrarySource?> by lazy {
         home.state.map { it.mediaServer?.takeIf { s -> s.isReady } }.distinctUntilChanged()

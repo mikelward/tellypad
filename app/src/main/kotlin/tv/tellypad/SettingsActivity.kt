@@ -58,7 +58,7 @@ class SettingsActivity : ComponentActivity() {
         refresh()
     }
 
-    private enum class Page { MAIN, SETUP, SERVICES, CHANNELS, KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, ABOUT }
+    private enum class Page { MAIN, SETUP, SERVICES, CHANNELS, KEY, OMDB_KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, ABOUT }
 
     /** The page Settings opened on, which Back leaves from. */
     private var rootPage = Page.MAIN
@@ -192,6 +192,13 @@ class SettingsActivity : ComponentActivity() {
                         if (key.isNotEmpty()) app.home.setTmdbKey(key)
                         page = Page.MAIN
                     }
+                    Page.OMDB_KEY -> PhoneKeyEntry(
+                        label = stringResource(R.string.omdb_key_enter),
+                        secret = true,
+                    ) { key ->
+                        app.home.setOmdbKey(key)
+                        page = Page.MAIN
+                    }
                 }
             }
         }
@@ -245,11 +252,16 @@ class SettingsActivity : ComponentActivity() {
             stringResource(R.string.tmdb_key_about),
             stringResource(if (state.usableKey == null) R.string.none else R.string.added),
         ) { go(Page.KEY, 4) },
+        SettingItem(
+            stringResource(R.string.omdb_key),
+            stringResource(R.string.omdb_key_about),
+            stringResource(if (state.omdbKey.isNullOrBlank()) R.string.none else R.string.added),
+        ) { go(Page.OMDB_KEY, 5) },
         SettingItem(stringResource(R.string.home_button), stringResource(R.string.home_button_about), onOff(usesButtons && state.homeButton)) {
-            button(usesButtons && state.homeButton, 5, app.home::setHomeButton)
+            button(usesButtons && state.homeButton, 6, app.home::setHomeButton)
         },
         SettingItem(stringResource(R.string.mic_button), stringResource(R.string.mic_button_about), onOff(usesButtons && state.micButton)) {
-            button(usesButtons && state.micButton, 6, app.home::setMicButton)
+            button(usesButtons && state.micButton, 7, app.home::setMicButton)
         },
         SettingItem(stringResource(R.string.setting_assistant), stringResource(R.string.default_assistant_about), onOff(isDefaultAssistant)) {
             opening(getString(R.string.setting_assistant)) { app.opener.open(TvSetting.ASSISTANT) }
@@ -264,7 +276,7 @@ class SettingsActivity : ComponentActivity() {
             state.homeLayout.visible.map { sectionName(it) }.joinToString(" · "),
         ) {
             lastEditedSection = null
-            go(Page.LAYOUT, 9)
+            go(Page.LAYOUT, 10)
         },
         SettingItem(stringResource(R.string.headphone_battery), stringResource(R.string.headphone_battery_about), onOff(showsBattery)) {
             if (showsBattery) openAppInfo() else askForBluetooth.launch(android.Manifest.permission.BLUETOOTH_CONNECT)
@@ -275,7 +287,7 @@ class SettingsActivity : ComponentActivity() {
             state.mediaServer?.kind?.label ?: stringResource(R.string.off),
         ) {
             leftLibrary = 0
-            go(Page.LIBRARY, 11)
+            go(Page.LIBRARY, 12)
         },
     ) + listOfNotNull(
         opensInRegion?.let { (install, allowed) ->

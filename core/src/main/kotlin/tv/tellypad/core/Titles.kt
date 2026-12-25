@@ -30,6 +30,8 @@ data class TitleDetails(
     val ages: Map<String, String> = emptyMap(),
     /** Wikidata entity ID (such as `Q25188`) from TMDB `external_ids`, if known. */
     val wikidataId: String? = null,
+    /** IMDb ID (such as `tt1375666`) from TMDB `external_ids`, if known. */
+    val imdbId: String? = null,
 )
 
 /** A service that has a title in [country]. */
@@ -214,7 +216,8 @@ object Tmdb {
         }
         val externalIds = answer["external_ids"] as? JsonObject
         val wikidataId = externalIds?.text("wikidata_id")?.takeIf(WikidataLinks::isValidQid)
-        return TitleDetails(offers, (films + shows).toMap(), wikidataId = wikidataId)
+        val imdbId = externalIds?.text("imdb_id")?.takeIf(OmdbRatings::isValidImdbId)
+        return TitleDetails(offers, (films + shows).toMap(), wikidataId = wikidataId, imdbId = imdbId)
     }
 
     /** Even a web page reads as JSON of a kind, such as a hotel's sign-in page in TMDB's place. */
