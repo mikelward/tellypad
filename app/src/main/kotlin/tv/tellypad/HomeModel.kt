@@ -20,25 +20,37 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import tv.tellypad.core.AppSort
+import tv.tellypad.core.FollowedSeries
+import tv.tellypad.core.FollowedUpdate
+import tv.tellypad.core.Following
 import tv.tellypad.core.Guide
 import tv.tellypad.core.GuideChannel
 import tv.tellypad.core.Home
 import tv.tellypad.core.HomeApps
 import tv.tellypad.core.TellypadLog
+import tv.tellypad.core.Title
+import tv.tellypad.core.Titles
 import tv.tellypad.core.TvApp
 import tv.tellypad.core.UpdateRecord
 import tv.tellypad.core.Usage
 import tv.tellypad.core.WatchItem
+import tv.tellypad.core.Watchable
 import tv.tellypad.core.Watching
 import tv.tellypad.data.SavedState
+import tv.tellypad.data.TitleSource
 import java.io.IOException
+import java.time.Instant
+import java.time.ZoneId
 
 data class HomeState(
     val watching: List<WatchItem>,
     val apps: HomeApps,
     val searchesTitles: Boolean = false,
     val layout: tv.tellypad.core.HomeLayout = tv.tellypad.core.HomeLayout(),
+    val following: List<FollowedUpdate> = emptyList(),
 )
 
 /** What Home shows and the changes it makes. Lives as long as the process, like the launcher itself. */
@@ -54,7 +66,13 @@ class HomeModel(
     private val builtIn: List<TvApp> = emptyList(),
 ) {
     /** The opens that order the apps, and what was being watched, as they stood [at] a moment. */
-    private data class Snapshot(val usage: Map<String, Usage>, val shared: List<WatchItem>, val seen: List<WatchItem>, val at: Long)
+    private data class Snapshot(
+        val usage: Map<String, Usage>,
+        val shared: List<WatchItem>,
+        val seen: List<WatchItem>,
+        val followed: List<FollowedSeries>,
+        val at: Long,
+    )
 
     private data class Choices(
         val dock: List<String>?,
@@ -62,6 +80,7 @@ class HomeModel(
         val searchesTitles: Boolean,
         val layout: tv.tellypad.core.HomeLayout,
         val appSort: AppSort,
+        val followedIds: Set<String>,
     )
 
     /**
@@ -82,16 +101,27 @@ class HomeModel(
         .onStart { emit(state.first().apps) }
 
     /** What the user changes on Home itself, which shows at once. */
-    private val choices = state.map { Choices(it.dock, it.hidden, it.canSearchTitles, it.homeLayout, it.appSort) }.distinctUntilChanged()
+    private val choices = state.map {
+        Choices(
+            it.dock,
+            it.hidden,
+            it.canSearchTitles,
+            it.homeLayout,
+            it.appSort,
+            it.followedSeries.mapTo(HashSet()) { s -> s.tmdbId },
+        )
+    }.distinctUntilChanged()
 
     /** Null until the saved state is read. */
     val home: StateFlow<HomeState?> = combine(apps, choices, snapshot) { apps, choices, snapshot ->
         if (snapshot == null) return@combine null
+        val todayIso = Instant.ofEpochMilli(snapshot.at).atZone(ZoneId.systemDefault()).toLocalDate().toString()
         HomeState(
             Watching.row(snapshot.shared, snapshot.seen, apps.mapTo(HashSet()) { it.packageName }, choices.hidden),
             Home.arrange(builtIn + apps, choices.dock, snapshot.usage, snapshot.at, choices.appSort),
             choices.searchesTitles,
             choices.layout,
+            Following.updates(snapshot.followed.filter { it.tmdbId in choices.followedIds }, todayIso),
         )
     }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -111,7 +141,7 @@ class HomeModel(
             // Without notification access, what it told Tellypad goes.
             if (!remembers && last.seen.isNotEmpty()) update("what was playing") { it.copy(seen = emptyList()) }
             val seen = if (remembers) last.seen else emptyList()
-            snapshot.value = Snapshot(last.usage, withTimeoutOrNull(LONGEST_WAIT_MILLIS) { asked.await() } ?: last.shared, seen, now())
+            snapshot.value = Snapshot(last.usage, withTimeoutOrNull(LONGEST_WAIT_MILLIS) { asked.await() } ?: last.shared, seen, last.followedSeries, now())
             val shared = asked.await() ?: return@launch
             if (shared != last.shared) update("Continue watching") { it.copy(shared = shared) }
         }
@@ -346,6 +376,65 @@ class HomeModel(
     /** Moves an app along the dock: -1 is left, 1 right. */
     fun moveInDock(packageName: String, by: Int) =
         changeDock { dock, shown -> Home.moveInDock(dock, shown, packageName, by) }
+
+    /** Follows or unfollows [series]; when newly followed, refreshes its episode schedule in the background. */
+    fun toggleFollow(series: FollowedSeries, source: TitleSource? = null, watchable: Watchable? = null) {
+        scope.launch {
+            var added = false
+            update("followed series") { current ->
+                val wasFollowed = Following.isFollowed(current.followedSeries, series.tmdbId)
+                added = !wasFollowed
+                current.copy(followedSeries = Following.toggle(current.followedSeries, series))
+            }
+            if (added && source != null && watchable != null) {
+                refreshFollowing(source, watchable, forceId = series.tmdbId)
+            }
+        }
+    }
+
+    fun unfollowSeries(tmdbId: String) {
+        scope.launch {
+            update("followed series") { it.copy(followedSeries = Following.unfollow(it.followedSeries, tmdbId)) }
+        }
+    }
+
+    private var followingRefresh: Job? = null
+
+    /**
+     * Checks TMDB in the background for any followed series due for a refresh, saving updated
+     * episode air dates for the next Home visit so nothing on Home moves while in view.
+     */
+    fun refreshFollowing(
+        source: TitleSource?,
+        watchable: Watchable,
+        forceId: String? = null,
+        dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
+    ) {
+        if (source == null) return
+        followingRefresh?.cancel()
+        followingRefresh = scope.launch(dispatcher) {
+            val current = state.first().followedSeries
+            val at = now()
+            val due = current.filter { it.tmdbId == forceId || Following.needsRefresh(it, at) }
+            if (due.isEmpty()) return@launch
+            val refreshed = HashMap<String, FollowedSeries>(due.size)
+            for (series in due) {
+                try {
+                    val details = source.freshDetails(series.tmdbId)
+                    val option = Titles.options(Title(series.tmdbId, series.name, details = details), watchable).firstOrNull()
+                    refreshed[series.tmdbId] = Following.applyDetails(series, details, option, at)
+                } catch (e: IOException) {
+                    TellypadLog.failure(e, "following: couldn't refresh a followed series")
+                }
+            }
+            if (refreshed.isEmpty()) return@launch
+            update("followed series") { savedState ->
+                savedState.copy(
+                    followedSeries = savedState.followedSeries.map { refreshed[it.tmdbId] ?: it },
+                )
+            }
+        }
+    }
 
     private fun changeDock(change: (dock: List<String>, shown: Set<String>) -> List<String>) {
         val home = home.value?.apps ?: return

@@ -36,6 +36,10 @@ data class TitleDetails(
     val imdbId: String? = null,
     /** Full ISO date of the most recent aired episode (`YYYY-MM-DD`) for TV series, when known. */
     val lastAirDate: String? = null,
+    /** Most recently aired TV episode from TMDB `last_episode_to_air`, if any. */
+    val lastEpisode: EpisodeInfo? = null,
+    /** Next scheduled TV episode from TMDB `next_episode_to_air`, if any. */
+    val nextEpisode: EpisodeInfo? = null,
 )
 
 /** A service that has a title in [country]. */
@@ -227,13 +231,25 @@ object Tmdb {
         val wikidataId = externalIds?.text("wikidata_id")?.takeIf(WikidataLinks::isValidQid)
         val imdbId = externalIds?.text("imdb_id")?.takeIf(OmdbRatings::isValidImdbId)
         val lastAirDate = ReleaseDates.normalizeIsoDate(answer.text("last_air_date"))
+        val lastEpisode = parseEpisode(answer["last_episode_to_air"] as? JsonObject)
+        val nextEpisode = parseEpisode(answer["next_episode_to_air"] as? JsonObject)
         return TitleDetails(
             offers,
             (films + shows).toMap(),
             wikidataId = wikidataId,
             imdbId = imdbId,
             lastAirDate = lastAirDate,
+            lastEpisode = lastEpisode,
+            nextEpisode = nextEpisode,
         )
+    }
+
+    private fun parseEpisode(item: JsonObject?): EpisodeInfo? {
+        if (item == null) return null
+        val season = (item["season_number"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 } ?: return null
+        val episode = (item["episode_number"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 } ?: return null
+        val airDate = ReleaseDates.normalizeIsoDate(item.text("air_date")) ?: return null
+        return EpisodeInfo(season = season, episode = episode, name = item.text("name"), airDate = airDate)
     }
 
     /** Even a web page reads as JSON of a kind, such as a hotel's sign-in page in TMDB's place. */

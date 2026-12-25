@@ -54,6 +54,7 @@ class CatalogScreenTest {
     private open class RecordingActions : CatalogActions {
         val watched = mutableListOf<CatalogEntry>()
         val searched = mutableListOf<CatalogEntry>()
+        val toggled = mutableListOf<CatalogEntry>()
         val openedApps = mutableListOf<String?>()
         val sorts = mutableListOf<CatalogSort>()
         val selectedRegions = mutableListOf<AppRegion>()
@@ -63,6 +64,7 @@ class CatalogScreenTest {
 
         override fun watch(entry: CatalogEntry) { watched += entry }
         override fun searchInApp(entry: CatalogEntry) { searched += entry }
+        override fun toggleFollow(entry: CatalogEntry) { toggled += entry }
         override fun openApp(profileId: String?) { openedApps += profileId }
         override fun setSort(sort: CatalogSort) { sorts += sort }
         override fun selectRegion(region: AppRegion) { selectedRegions += region }
@@ -120,9 +122,18 @@ class CatalogScreenTest {
         // Hold OK opens the title menu; Down + OK picks Search in HBO Max.
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Search in HBO Max").assertIsDisplayed()
+        compose.onNodeWithText("Follow").assertIsDisplayed()
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("Succession"), actions.searched.map { it.title.name })
+
+        // Hold OK again and pick Follow (third item: Watch, Search in HBO Max, Follow).
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Follow").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("Succession"), actions.toggled.map { it.title.name })
     }
 
     @Test

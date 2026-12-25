@@ -37,6 +37,9 @@ interface TitleSource {
     /** @throws IOException as [search] does. */
     suspend fun details(id: String): TitleDetails
 
+    /** Fetches fresh details, bypassing any in-memory cache. @throws IOException as [search] does. */
+    suspend fun freshDetails(id: String): TitleDetails = details(id)
+
     /** @throws IOException as [search] does. */
     suspend fun discover(
         serviceId: String,
@@ -71,7 +74,9 @@ open class TmdbSource(private val key: String, private val dispatcher: Coroutine
         Tmdb.rank(query, movieList.orEmpty() + showList.orEmpty())
     }
 
-    override suspend fun details(id: String): TitleDetails = known.get(id) ?: get(
+    override suspend fun details(id: String): TitleDetails = known.get(id) ?: freshDetails(id)
+
+    override suspend fun freshDetails(id: String): TitleDetails = get(
         id,
         mapOf("append_to_response" to if (id.startsWith("movie/")) "watch/providers,release_dates,external_ids" else "watch/providers,content_ratings,external_ids"),
         Tmdb::details,

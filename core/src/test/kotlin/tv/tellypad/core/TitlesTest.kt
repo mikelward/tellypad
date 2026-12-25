@@ -174,13 +174,13 @@ class TitlesTest {
     @Test
     fun `home sections can be reordered and hidden, except Apps`() {
         val defaultLayout = HomeLayout()
-        assertEquals(listOf(HomeSection.CONTINUE_WATCHING, HomeSection.DOCK, HomeSection.APPS), defaultLayout.visible)
+        assertEquals(listOf(HomeSection.CONTINUE_WATCHING, HomeSection.DOCK, HomeSection.FOLLOWING, HomeSection.APPS), defaultLayout.visible)
 
         val dockFirst = defaultLayout.move(HomeSection.DOCK, -1)
-        assertEquals(listOf(HomeSection.DOCK, HomeSection.CONTINUE_WATCHING, HomeSection.APPS), dockFirst.visible)
+        assertEquals(listOf(HomeSection.DOCK, HomeSection.CONTINUE_WATCHING, HomeSection.FOLLOWING, HomeSection.APPS), dockFirst.visible)
 
         val hidden = dockFirst.setVisible(HomeSection.CONTINUE_WATCHING, false).setVisible(HomeSection.APPS, false)
-        assertEquals(listOf(HomeSection.DOCK, HomeSection.APPS), hidden.visible)
+        assertEquals(listOf(HomeSection.DOCK, HomeSection.FOLLOWING, HomeSection.APPS), hidden.visible)
         assertTrue(hidden.isVisible(HomeSection.APPS))
         assertFalse(hidden.isVisible(HomeSection.CONTINUE_WATCHING))
     }

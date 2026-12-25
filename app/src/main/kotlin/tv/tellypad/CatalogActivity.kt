@@ -16,6 +16,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
@@ -71,7 +72,11 @@ class CatalogActivity : ComponentActivity(), CatalogActions {
             TellypadTheme {
                 CompositionLocalProvider(LocalAppArt provides app.appArt, LocalArt provides app.art) {
                     val state by model.state.collectAsStateWithLifecycle()
-                    CatalogScreen(state, this)
+                    val savedState by app.home.state.collectAsStateWithLifecycle(null)
+                    val followedIds = androidx.compose.runtime.remember(savedState?.followedSeries) {
+                        savedState?.followedSeries.orEmpty().mapTo(HashSet()) { it.tmdbId }
+                    }
+                    CatalogScreen(state, this, followedIds)
                 }
             }
         }
@@ -119,6 +124,28 @@ class CatalogActivity : ComponentActivity(), CatalogActions {
             } else {
                 Toast.makeText(this@CatalogActivity, getString(R.string.could_not_open, option.serviceName), Toast.LENGTH_LONG).show()
             }
+        }
+    }
+
+    override fun toggleFollow(entry: CatalogEntry) {
+        val title = entry.title
+        if (!tv.tellypad.core.Following.canFollow(title.id)) return
+        val option = entry.option
+        val series = tv.tellypad.core.FollowedSeries(
+            tmdbId = title.id,
+            name = title.name,
+            art = title.art,
+            packageName = option.packageName,
+            serviceName = option.serviceName,
+            regionName = option.regionName,
+            profileId = option.profileId,
+            wikidataId = title.details?.wikidataId,
+            lastEpisode = title.details?.lastEpisode,
+            nextEpisode = title.details?.nextEpisode,
+        )
+        lifecycleScope.launch {
+            val watchable = app.watchable.firstOrNull()
+            app.home.toggleFollow(series, app.titles.value, watchable)
         }
     }
 

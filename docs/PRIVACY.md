@@ -4,8 +4,8 @@ Tellypad needs no account and has no ads or analytics. Optional Google sign-in f
 settings across TVs is off unless you turn it on.
 
 **On the TV only**: which apps you have and how often you open them from Tellypad, your dock,
-the TV channels you made favorites, moved or hid in Live TV, and, if you turn on Continue
-watching, the titles in it and how far through them you are.
+the TV channels you made favorites, moved or hid in Live TV, the TV series you follow, and, if you
+turn on Continue watching, the titles in it and how far through them you are.
 Android's backup is turned off, so none of it is copied elsewhere. Clearing Tellypad's data in
 the TV's settings deletes it.
 
@@ -46,9 +46,10 @@ your media server address or token.
 - If you add a TMDB key, or your copy of Tellypad was built with one, and **Search films and
   shows** is on (it is unless you turn it off): what you search for, as you type or say it,
   with the key, sent to TMDB (themoviedb.org). It also gets requests for the pictures
-  and details of what it finds, and — when you open **Browse catalog** on a streaming app —
-  for that service's films and shows in the chosen region. TMDB sees your TV's internet address,
-  and its own privacy policy applies.
+  and details of what it finds, when you open **Browse catalog** on a streaming app (for that
+  service's films and shows in the chosen region), and — at most once every six hours when Home
+  opens — for the latest and next episode dates of TV series you follow (using only their TMDB IDs).
+  TMDB sees your TV's internet address, and its own privacy policy applies.
 - If you add an **OMDb key** in Tellypad's settings: when you focus a film or show in Search and
   TMDB knows its IMDb ID, Tellypad asks OMDb (omdbapi.com) for that title's IMDb, Rotten Tomatoes,
   and Metacritic scores using its IMDb ID and your OMDb key (never your search text, and redirects

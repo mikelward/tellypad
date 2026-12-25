@@ -24,6 +24,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import tv.tellypad.apps.SearchTarget
@@ -87,9 +88,13 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
                     }
                     val regions by app.tellyport.regions.collectAsStateWithLifecycle()
                     val ratingsSource by app.ratings.collectAsStateWithLifecycle()
+                    val savedState by app.home.state.collectAsStateWithLifecycle(null)
+                    val followedIds = androidx.compose.runtime.remember(savedState?.followedSeries) {
+                        savedState?.followedSeries.orEmpty().mapTo(HashSet()) { it.tmdbId }
+                    }
                     val names = home?.apps?.run { dock + others }.orEmpty().associate { it.packageName to it.label }
                     val regionNames = regions.mapValues { (_, list) -> list.map { it.name }.distinct().joinToString(" · ") }
-                    SearchScreen(query, results, listening, home?.searchesTitles == true || library != null || catalog.isNotEmpty() || liveChannels.isNotEmpty() || youtube != null, searchable.settings, names, this, regionNames, ratingsSource)
+                    SearchScreen(query, results, listening, home?.searchesTitles == true || library != null || catalog.isNotEmpty() || liveChannels.isNotEmpty() || youtube != null, searchable.settings, names, this, regionNames, ratingsSource, followedIds)
                 }
             }
         }
@@ -214,6 +219,28 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
             } else {
                 Toast.makeText(this@SearchActivity, getString(R.string.could_not_open, option.serviceName), Toast.LENGTH_LONG).show()
             }
+        }
+    }
+
+    override fun toggleFollow(found: FoundTitle) {
+        val title = found.title
+        if (!tv.tellypad.core.Following.canFollow(title.id)) return
+        val option = found.options.firstOrNull()
+        val series = tv.tellypad.core.FollowedSeries(
+            tmdbId = title.id,
+            name = title.name,
+            art = title.art,
+            packageName = option?.packageName,
+            serviceName = option?.serviceName,
+            regionName = option?.regionName,
+            profileId = option?.profileId,
+            wikidataId = title.details?.wikidataId,
+            lastEpisode = title.details?.lastEpisode,
+            nextEpisode = title.details?.nextEpisode,
+        )
+        lifecycleScope.launch {
+            val watchable = app.watchable.firstOrNull()
+            app.home.toggleFollow(series, app.titles.value, watchable)
         }
     }
 

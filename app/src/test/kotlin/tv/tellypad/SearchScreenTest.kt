@@ -648,4 +648,67 @@ class SearchScreenTest {
         show()
         compose.onNodeWithText("Paramount+ · 1 hr 30 min left").assertExists()
     }
+
+    @Test
+    fun `Hold OK on a TV show offers Follow and Unfollow, not on a movie`() {
+        val showTitle = FoundTitle(Title("tv/100088", "The Last of Us", "2023", art = "155", score = 8.6), "15", listOf(hulu))
+        val movieTitle = title(1, "The Kitchen", hulu)
+        var followed by mutableStateOf(emptySet<String>())
+        val toggled = mutableListOf<String>()
+        val customActions = object : SearchActions {
+            override fun type(text: String) {}
+            override fun delete() {}
+            override fun listen() {}
+            override fun stopListening() {}
+            override fun open(app: TvApp) {}
+            override fun open(setting: TvSetting) {}
+            override fun resume(item: WatchItem) {}
+            override fun watch(title: Title, option: WatchOption) {}
+            override fun toggleFollow(found: FoundTitle) {
+                toggled += found.title.id
+                followed = if (found.title.id in followed) followed - found.title.id else followed + found.title.id
+            }
+            override fun searchIn(target: SearchTarget, title: Title?) {}
+            override fun close() {}
+        }
+        val art = object : AppArtLoader(ApplicationProvider.getApplicationContext()) {
+            override suspend fun load(packageName: String) = AppArt(banner(210f), isBanner = true)
+        }
+        val pictures = object : ArtLoader(ApplicationProvider.getApplicationContext()) {
+            override suspend fun load(address: String) = banner(address.toFloat())
+        }
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    SearchScreen(
+                        query = "last",
+                        results = SearchResults(query = "last", titles = listOf(showTitle, movieTitle), best = showTitle.title.id),
+                        listening = Listening.HEARD,
+                        searchesTitles = true,
+                        settingNames = emptyMap(),
+                        appNames = emptyMap(),
+                        actions = customActions,
+                        followedIds = followed,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Follow").assertIsDisplayed()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("tv/100088"), toggled)
+
+        // Holding OK again now offers Unfollow.
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Unfollow").assertIsDisplayed()
+        compose.press(KeyEvent.KEYCODE_BACK)
+
+        // Moving to the movie offers neither Follow nor Unfollow.
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Follow").assertDoesNotExist()
+        compose.onNodeWithText("Unfollow").assertDoesNotExist()
+    }
 }

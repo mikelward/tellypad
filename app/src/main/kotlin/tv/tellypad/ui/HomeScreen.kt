@@ -45,6 +45,8 @@ import tv.tellypad.HomeState
 import tv.tellypad.R
 import tv.tellypad.apps.Tellyport
 import tv.tellypad.core.AudioDevice
+import tv.tellypad.core.FollowedSeries
+import tv.tellypad.core.FollowedUpdate
 import tv.tellypad.core.Home
 import tv.tellypad.core.HomeApps
 import tv.tellypad.core.HomeSection
@@ -59,6 +61,8 @@ interface HomeActions {
     fun resume(item: WatchItem)
     fun resumeInRegion(item: WatchItem, profileId: String?) = resume(item)
     fun hide(item: WatchItem)
+    fun openFollowed(update: FollowedUpdate) {}
+    fun unfollow(series: FollowedSeries) {}
     fun openSettings()
     fun openSearch()
     fun openVoiceSearch()
@@ -119,6 +123,7 @@ fun HomeScreen(
                 when (section) {
                     HomeSection.CONTINUE_WATCHING -> h.watching.map { it.key }
                     HomeSection.DOCK -> h.apps.dock.map { it.packageName }
+                    HomeSection.FOLLOWING -> h.following.map { it.key }
                     HomeSection.APPS -> gridApps.map { it.packageName }
                 }
             }
@@ -215,6 +220,7 @@ fun HomeScreen(
                         when (section) {
                             HomeSection.CONTINUE_WATCHING -> home.watching.isNotEmpty()
                             HomeSection.DOCK -> home.apps.dock.isNotEmpty()
+                            HomeSection.FOLLOWING -> home.following.isNotEmpty()
                             HomeSection.APPS -> true
                         }
                     }
@@ -265,6 +271,24 @@ fun HomeScreen(
                                                 onLongClick = { menuFor = app },
                                                 onFocus = { onSelected(app.packageName) },
                                             ) { actions.open(app) }
+                                        }
+                                    }
+                                }
+                            }
+                            HomeSection.FOLLOWING -> if (home.following.isNotEmpty()) {
+                                SectionHeading(stringResource(R.string.following))
+                                Row(
+                                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Overscan.Horizontal),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    home.following.forEachIndexed { index, update ->
+                                        key(update.key) {
+                                            FollowCard(
+                                                update,
+                                                Modifier.focusRequester(requester(update.key)).then(upFromFirstRow(index)),
+                                                onLongClick = { menuFor = update },
+                                                onFocus = { onSelected(update.key) },
+                                            ) { actions.openFollowed(update) }
                                         }
                                     }
                                 }
@@ -359,6 +383,16 @@ fun HomeScreen(
                         },
                     )
                 },
+                onDismiss = { menuFor = null },
+            )
+            is FollowedUpdate -> SideMenu(
+                about.series.name,
+                listOf(
+                    MenuItem(stringResource(R.string.unfollow)) {
+                        menuFor = null
+                        actions.unfollow(about.series)
+                    },
+                ),
                 onDismiss = { menuFor = null },
             )
         }

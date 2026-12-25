@@ -564,6 +564,7 @@ class SettingsActivity : ComponentActivity() {
         when (section) {
             HomeSection.CONTINUE_WATCHING -> R.string.continue_watching
             HomeSection.DOCK -> R.string.dock
+            HomeSection.FOLLOWING -> R.string.following
             HomeSection.APPS -> R.string.apps
         },
     )

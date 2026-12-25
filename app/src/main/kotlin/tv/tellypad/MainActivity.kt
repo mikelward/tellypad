@@ -19,23 +19,30 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import tv.tellypad.apps.ButtonService
+import tv.tellypad.core.FollowedSeries
+import tv.tellypad.core.FollowedUpdate
 import tv.tellypad.core.Setup
 import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.TvApp
 import tv.tellypad.core.TvSetting
 import tv.tellypad.core.WatchItem
+import tv.tellypad.core.WikidataLinks
 import tv.tellypad.data.LocalArt
 import tv.tellypad.ui.HomeActions
 import tv.tellypad.ui.HomeScreen
 import tv.tellypad.ui.LocalAppArt
 import tv.tellypad.ui.TellypadTheme
+import java.io.IOException
 import java.util.Date
 
 class MainActivity : ComponentActivity(), HomeActions {
@@ -50,6 +57,7 @@ class MainActivity : ComponentActivity(), HomeActions {
     /** Android didn't start the accessibility service, given time to. */
     private var buttonsLost = false
     private var waitingForButtons: Job? = null
+    private var refreshFollowingJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -90,7 +98,13 @@ class MainActivity : ComponentActivity(), HomeActions {
     override fun onStart() {
         super.onStart()
         app.home.shown()
-        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { app.refreshSharedCatalog() }
+        lifecycleScope.launch(Dispatchers.IO) { app.refreshSharedCatalog() }
+        refreshFollowingJob?.cancel()
+        refreshFollowingJob = lifecycleScope.launch(Dispatchers.IO) {
+            val source = app.titles.filterNotNull().first()
+            val watchable = app.watchable.firstOrNull() ?: return@launch
+            app.home.refreshFollowing(source, watchable)
+        }
         ButtonService.visitGoogle(false)
         lifecycleScope.launch { app.tellyport.prepare() }
         checkSetup()
@@ -144,6 +158,41 @@ class MainActivity : ComponentActivity(), HomeActions {
     }
 
     override fun hide(item: WatchItem) = app.home.hide(item)
+
+    private var openingFollowed: Job? = null
+
+    override fun openFollowed(update: FollowedUpdate) {
+        val series = update.series
+        val pkg = series.packageName
+        if (pkg == null) {
+            openSearch()
+            return
+        }
+        if (openingFollowed?.isActive == true) return
+        openingFollowed = lifecycleScope.launch {
+            val link = if (WikidataLinks.supportsPackage(pkg)) {
+                withContext(Dispatchers.IO) {
+                    val qid = series.wikidataId ?: try {
+                        app.titles.value?.details(series.tmdbId)?.wikidataId
+                    } catch (e: IOException) {
+                        TellypadLog.failure(e, "following: couldn't look up direct link")
+                        null
+                    }
+                    qid?.let { app.directLinks.deepLink(it, pkg, isMovie = false) }
+                }
+            } else {
+                null
+            }
+            val opened = app.opener.openTitle(pkg, series.name, link, series.profileId)
+            if (opened) {
+                app.home.opened(pkg)
+            } else {
+                say(getString(R.string.could_not_open, series.serviceName ?: series.name))
+            }
+        }
+    }
+
+    override fun unfollow(series: FollowedSeries) = app.home.unfollowSeries(series.tmdbId)
 
     override fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
 
