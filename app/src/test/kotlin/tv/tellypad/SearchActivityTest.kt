@@ -73,6 +73,28 @@ class SearchActivityTest {
     }
 
     @Test
+    fun `mobile Prime Video prefers ACTION_SEARCH then primevideo web search, while TV keeps app link`() {
+        val searchIn = SearchIn(context)
+        val mobilePrime = searchIn.intents("com.amazon.avod.thirdpartyclient", "paddington & co")
+        assertEquals(listOf(Intent.ACTION_SEARCH, Intent.ACTION_VIEW), mobilePrime.map(Intent::getAction))
+        assertEquals("paddington & co", mobilePrime[0].getStringExtra(SearchManager.QUERY))
+        assertEquals("https://www.primevideo.com/search?phrase=paddington%20%26%20co", mobilePrime[1].dataString)
+
+        val tvPrime = searchIn.intents("com.amazon.amazonvideo.livingroom", "paddington")
+        assertEquals(listOf(Intent.ACTION_VIEW, Intent.ACTION_SEARCH), tvPrime.map(Intent::getAction))
+        assertEquals("https://app.primevideo.com/search?phrase=paddington", tvPrime[0].dataString)
+
+        assertEquals(
+            "https://www.youtube.com/results?search_query=bear",
+            searchIn.intents("com.google.android.youtube", "bear").first().dataString,
+        )
+        assertEquals(
+            "https://www.netflix.com/search?q=bear",
+            searchIn.intents("com.netflix.mediaclient", "bear").first().dataString,
+        )
+    }
+
+    @Test
     fun `a settings page the TV lacks opens the TV's settings instead`() = runTest {
         shadowOf(context).checkActivities(true)
         install("settings", action(Settings.ACTION_SETTINGS))
