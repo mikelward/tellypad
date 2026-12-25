@@ -9,13 +9,25 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runInterruptible
 import kotlinx.serialization.SerializationException
+import tv.tellypad.core.CatalogSort
+import tv.tellypad.core.ServiceCatalog
 import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.Title
 import tv.tellypad.core.TitleDetails
 import tv.tellypad.core.Tmdb
+import tv.tellypad.core.WatchProvider
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
+
+/** Films and shows discovered for a streaming service in a region. */
+data class DiscoveredCatalog(
+    val films: List<Title> = emptyList(),
+    val shows: List<Title> = emptyList(),
+    /** True when either films or shows failed while the other succeeded, so the UI can offer Try again. */
+    val partialFailure: Boolean = false,
+)
 
 /** Finds films and shows online. */
 interface TitleSource {
@@ -24,6 +36,14 @@ interface TitleSource {
 
     /** @throws IOException as [search] does. */
     suspend fun details(id: String): TitleDetails
+
+    /** @throws IOException as [search] does. */
+    suspend fun discover(
+        serviceId: String,
+        country: String,
+        plans: Set<String> = emptySet(),
+        sort: CatalogSort = CatalogSort.POPULAR,
+    ): DiscoveredCatalog = DiscoveredCatalog()
 }
 
 class KeyRefusedException : IOException("The key was refused")
@@ -31,6 +51,7 @@ class KeyRefusedException : IOException("The key was refused")
 /** TMDB, with the user's own [key]: either the short API key or the long read access token. */
 open class TmdbSource(private val key: String, private val dispatcher: CoroutineDispatcher = Dispatchers.IO) : TitleSource {
     private val known = LruCache<String, TitleDetails>(200)
+    private val providers = ConcurrentHashMap<String, List<WatchProvider>>()
 
     override suspend fun search(query: String): List<Title> = coroutineScope {
         val params = mapOf("query" to query, "include_adult" to "false")
@@ -56,6 +77,52 @@ open class TmdbSource(private val key: String, private val dispatcher: Coroutine
         Tmdb::details,
     ).also { known.put(id, it) }
 
+    override suspend fun discover(
+        serviceId: String,
+        country: String,
+        plans: Set<String>,
+        sort: CatalogSort,
+    ): DiscoveredCatalog = coroutineScope {
+        suspend fun discoverKind(isMovie: Boolean): Pair<List<Title>?, IOException?> {
+            val kind = if (isMovie) "movie" else "tv"
+            val read = if (isMovie) Tmdb::searchMovies else Tmdb::searchShows
+            return try {
+                val list = providersFor(kind, country)
+                val ids = ServiceCatalog.providerIdsForService(serviceId, country, list, plans)
+                if (ids.isEmpty()) return emptyList<Title>() to null
+                val included = get("discover/$kind", ServiceCatalog.discoverParams(ids, country, isMovie, sort), read)
+                val titles = included.ifEmpty {
+                    get("discover/$kind", ServiceCatalog.discoverParams(ids, country, isMovie, sort, includeRentBuy = true), read)
+                }
+                titles.take(ServiceCatalog.MAX_PER_ROW) to null
+            } catch (e: IOException) {
+                TellypadLog.failure(e, "catalog: discover/%s failed", safe(kind))
+                null to e
+            }
+        }
+        val filmsJob = async { discoverKind(isMovie = true) }
+        val showsJob = async { discoverKind(isMovie = false) }
+        val (films, filmsError) = filmsJob.await()
+        val (shows, showsError) = showsJob.await()
+        val authError = listOfNotNull(filmsError, showsError).firstOrNull { it is KeyRefusedException }
+        if (authError != null) throw authError
+        if (films == null && shows == null) throw (filmsError ?: showsError!!)
+        DiscoveredCatalog(
+            films = films.orEmpty(),
+            shows = shows.orEmpty(),
+            partialFailure = filmsError != null || showsError != null,
+        )
+    }
+
+    private suspend fun providersFor(kind: String, country: String): List<WatchProvider> {
+        val cacheKey = "$kind:$country"
+        return providers[cacheKey] ?: get(
+            "watch/providers/$kind",
+            mapOf("watch_region" to country),
+            ServiceCatalog::parseProviders,
+        ).also { providers[cacheKey] = it }
+    }
+
     private suspend fun <T> get(path: String, parameters: Map<String, String>, read: (String) -> T): T {
         val isToken = key.length > SHORT_KEY_LENGTH
         val address = Uri.parse("https://api.themoviedb.org/3/").buildUpon().appendEncodedPath(path).apply {
@@ -63,12 +130,15 @@ open class TmdbSource(private val key: String, private val dispatcher: Coroutine
             if (!isToken) appendQueryParameter("api_key", key)
         }.build().toString()
         // Interrupted when the user types on, so an answer nobody wants isn't waited for.
-        val answer = runInterruptible(dispatcher) { fetch(address, if (isToken) "Bearer $key" else null) }
-        return try {
-            read(answer)
-        } catch (e: SerializationException) {
-            // Its message quotes the answer, so neither it nor the answer goes any further.
-            throw IOException("TMDB's answer wasn't readable: ${e.javaClass.simpleName}")
+        // Both HTTP fetch and JSON parsing run off the main thread.
+        return runInterruptible(dispatcher) {
+            val answer = fetch(address, if (isToken) "Bearer $key" else null)
+            try {
+                read(answer)
+            } catch (e: SerializationException) {
+                // Its message quotes the answer, so neither it nor the answer goes any further.
+                throw IOException("TMDB's answer wasn't readable: ${e.javaClass.simpleName}")
+            }
         }
     }
 

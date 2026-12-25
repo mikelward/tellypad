@@ -1,0 +1,333 @@
+package tv.tellypad
+
+import android.graphics.Color
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.core.graphics.createBitmap
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+import tv.tellypad.core.AppRegion
+import tv.tellypad.core.CatalogEntry
+import tv.tellypad.core.CatalogSections
+import tv.tellypad.core.CatalogSort
+import tv.tellypad.core.SharedProgram
+import tv.tellypad.core.Title
+import tv.tellypad.core.TitleDetails
+import tv.tellypad.core.WatchOption
+import tv.tellypad.core.Watchable
+import tv.tellypad.data.ArtLoader
+import tv.tellypad.data.DiscoveredCatalog
+import tv.tellypad.data.KeyRefusedException
+import tv.tellypad.data.LocalArt
+import tv.tellypad.data.TitleSource
+import tv.tellypad.ui.CatalogActions
+import tv.tellypad.ui.CatalogScreen
+import java.io.IOException
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class CatalogScreenTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private fun stubArt(): ArtLoader = object : ArtLoader(ApplicationProvider.getApplicationContext()) {
+        override suspend fun load(address: String) =
+            createBitmap(320, 180).apply { eraseColor(Color.HSVToColor(floatArrayOf(address.toFloatOrNull() ?: 210f, 0.55f, 0.45f))) }.asImageBitmap()
+    }
+
+    private open class RecordingActions : CatalogActions {
+        val watched = mutableListOf<CatalogEntry>()
+        val searched = mutableListOf<CatalogEntry>()
+        val openedApps = mutableListOf<String?>()
+        val sorts = mutableListOf<CatalogSort>()
+        val selectedRegions = mutableListOf<AppRegion>()
+        var retries = 0
+        var openedSettings = 0
+        var closed = 0
+
+        override fun watch(entry: CatalogEntry) { watched += entry }
+        override fun searchInApp(entry: CatalogEntry) { searched += entry }
+        override fun openApp(profileId: String?) { openedApps += profileId }
+        override fun setSort(sort: CatalogSort) { sorts += sort }
+        override fun selectRegion(region: AppRegion) { selectedRegions += region }
+        override fun retry() { retries++ }
+        override fun openSettings() { openedSettings++ }
+        override fun close() { closed++ }
+    }
+
+    private fun sampleState(): CatalogUiState {
+        val option = WatchOption("HBO Max", "com.wbd.stream", "US", included = true, regionName = "New York", profileId = "ny")
+        val films = listOf(
+            CatalogEntry(Title("movie/1", "Dune: Part Two", year = "2024", art = "32", score = 8.2), option),
+            CatalogEntry(Title("movie/2", "The Batman", year = "2022", art = "215", score = 7.7), option),
+        )
+        val shows = listOf(
+            CatalogEntry(Title("tv/10", "The Last of Us", year = "2023", art = "155", score = 8.6), option),
+            CatalogEntry(Title("tv/11", "Succession", year = "2018", art = "265", score = 8.7), option),
+        )
+        return CatalogUiState(
+            appLabel = "HBO Max",
+            packageName = "com.wbd.stream",
+            regions = listOf(AppRegion("US", "New York", "ny")),
+            selectedRegion = AppRegion("US", "New York", "ny"),
+            sort = CatalogSort.POPULAR,
+            sections = CatalogSections(films = films, shows = shows),
+            fromTmdb = true,
+        )
+    }
+
+    @Test
+    fun `navigates films and shows with D-pad, opens on OK, and shows menu on hold OK`() {
+        val actions = RecordingActions()
+        val state = sampleState()
+        val art = stubArt()
+        compose.capture("catalog") {
+            CompositionLocalProvider(LocalArt provides art) { CatalogScreen(state, actions) }
+        }
+
+        compose.onNodeWithText("HBO Max · New York").assertIsDisplayed()
+        compose.onNodeWithText("Films").assertIsDisplayed()
+        compose.onNodeWithText("Shows").assertIsDisplayed()
+        compose.onNodeWithText("From TMDB and JustWatch").assertIsDisplayed()
+
+        // First film is focused on load; OK watches it.
+        compose.onNodeWithContentDescription("Dune: Part Two", substring = true).assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("Dune: Part Two"), actions.watched.map { it.title.name })
+
+        // Right moves to the second film; Down moves to Shows.
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.onNodeWithContentDescription("The Batman", substring = true).assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithContentDescription("Succession", substring = true).assertIsFocused()
+
+        // Hold OK opens the title menu; Down + OK picks Search in HBO Max.
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Search in HBO Max").assertIsDisplayed()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("Succession"), actions.searched.map { it.title.name })
+    }
+
+    @Test
+    fun `switches sort and region with D-pad`() {
+        val actions = RecordingActions()
+        val london = AppRegion("GB", "London", "ldn")
+        val ny = AppRegion("US", "New York", "ny")
+        val state = sampleState().copy(regions = listOf(london, ny), selectedRegion = london)
+        val art = stubArt()
+        compose.setContent {
+            tv.tellypad.ui.TellypadTheme {
+                CompositionLocalProvider(LocalArt provides art) { CatalogScreen(state, actions) }
+            }
+        }
+
+        // Up from the first film goes to the top bar; open region menu and select New York.
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.onNodeWithText("London").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("London ✓").assertIsDisplayed()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf(ny), actions.selectedRegions)
+    }
+
+    @Test
+    fun `offers Tellypad settings when a TMDB key is missing and Try again when unreachable`() {
+        val actions = RecordingActions()
+        compose.setContent {
+            tv.tellypad.ui.TellypadTheme {
+                CatalogScreen(
+                    CatalogUiState(appLabel = "NOW", packageName = "com.bskyb.nowtv.beta", needsKey = true),
+                    actions,
+                )
+            }
+        }
+        compose.onNodeWithText("Turn on Search films and shows with a TMDB key in Tellypad settings to browse this catalog.").assertIsDisplayed()
+        compose.onNodeWithText("Tellypad settings").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(1, actions.openedSettings)
+    }
+
+    @Test
+    fun `moves focus from Popular to the first title once loading finishes and restores held card on Back`() {
+        val actions = RecordingActions()
+        val art = stubArt()
+        val loaded = sampleState()
+        val state = androidx.compose.runtime.mutableStateOf(
+            CatalogUiState(appLabel = "HBO Max", packageName = "com.wbd.stream", loading = true),
+        )
+        compose.setContent {
+            tv.tellypad.ui.TellypadTheme {
+                CompositionLocalProvider(LocalArt provides art) { CatalogScreen(state.value, actions) }
+            }
+        }
+        compose.onNodeWithText("Popular").assertIsFocused()
+
+        // Once TMDB finishes loading, focus moves automatically to the first film.
+        state.value = loaded
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Dune: Part Two", substring = true).assertIsFocused()
+
+        // Move to second film, open its menu with Hold OK, then dismiss with Back -> returns to second film.
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.onNodeWithContentDescription("The Batman", substring = true).assertIsFocused()
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Search in HBO Max").assertIsDisplayed()
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithContentDescription("The Batman", substring = true).assertIsFocused()
+    }
+
+    @Test
+    fun `keeps Shows row stationary above Films when Shows appeared first`() {
+        val actions = RecordingActions()
+        val art = stubArt()
+        val loaded = sampleState()
+        val state = androidx.compose.runtime.mutableStateOf(
+            loaded.copy(sections = CatalogSections(shows = loaded.sections.shows), loading = true, fromTmdb = false),
+        )
+        compose.setContent {
+            tv.tellypad.ui.TellypadTheme {
+                CompositionLocalProvider(LocalArt provides art) { CatalogScreen(state.value, actions) }
+            }
+        }
+        compose.onNodeWithContentDescription("The Last of Us", substring = true).assertIsFocused()
+
+        // Discovery returns films: Shows stays on top (and focused), Films appends below it.
+        state.value = loaded
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("The Last of Us", substring = true).assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithContentDescription("Dune: Part Two", substring = true).assertIsFocused()
+    }
+
+    @Test
+    fun `offers Try again when TMDB is unreachable`() {
+        val actions = RecordingActions()
+        compose.setContent {
+            tv.tellypad.ui.TellypadTheme {
+                CatalogScreen(
+                    CatalogUiState(appLabel = "NOW", packageName = "com.bskyb.nowtv.beta", problem = TitleProblem.UNREACHABLE),
+                    actions,
+                )
+            }
+        }
+        compose.onNodeWithText("Can't reach TMDB right now").assertIsDisplayed()
+        compose.onNodeWithText("Try again").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(1, actions.retries)
+    }
+
+    @Test
+    fun `shows TMDB error and recovery action even when local shared titles exist`() {
+        val actions = RecordingActions()
+        val art = stubArt()
+        val state = sampleState().copy(
+            sections = CatalogSections(films = sampleState().sections.films.take(1)),
+            problem = TitleProblem.UNREACHABLE,
+            fromTmdb = false,
+        )
+        compose.setContent {
+            tv.tellypad.ui.TellypadTheme {
+                CompositionLocalProvider(LocalArt provides art) { CatalogScreen(state, actions) }
+            }
+        }
+        compose.onNodeWithContentDescription("Dune: Part Two", substring = true).assertIsFocused()
+        compose.onNodeWithText("Can't reach TMDB right now").assertIsDisplayed()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Try again").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(1, actions.retries)
+    }
+
+    @Test
+    fun `CatalogModel merges TMDB discover with shared rows and reacts to sort and errors`() = runTest {
+        var failWith: IOException? = null
+        val seenSorts = mutableListOf<CatalogSort>()
+        val source = object : TitleSource {
+            override suspend fun search(query: String) = emptyList<Title>()
+            override suspend fun details(id: String) = TitleDetails()
+            override suspend fun discover(
+                serviceId: String,
+                country: String,
+                plans: Set<String>,
+                sort: CatalogSort,
+            ): DiscoveredCatalog {
+                seenSorts += sort
+                failWith?.let { throw it }
+                return DiscoveredCatalog(
+                    films = listOf(Title("movie/1", "Dune", year = "2021")),
+                    shows = listOf(Title("tv/2", "Succession", year = "2018")),
+                )
+            }
+        }
+        val titles = MutableStateFlow<TitleSource?>(source)
+        val watchable = MutableStateFlow(Watchable(home = "GB"))
+        val shared = MutableStateFlow(
+            listOf(SharedProgram("com.bskyb.nowtv.beta", "Dune", link = "now://dune", year = "2021", isMovie = true)),
+        )
+        val model = CatalogModel("com.bskyb.nowtv.beta", "NOW", titles, watchable, shared, backgroundScope)
+
+        val loaded = model.state.first { !it.loading && it.fromTmdb }
+        assertEquals(listOf("Dune"), loaded.sections.films.map { it.title.name })
+        assertEquals("now://dune", loaded.sections.films.single().option.directLink)
+        assertEquals(listOf("Succession"), loaded.sections.shows.map { it.title.name })
+
+        model.setSort(CatalogSort.NEW)
+        val sorted = model.state.first { it.sort == CatalogSort.NEW && !it.loading && it.fromTmdb }
+        assertTrue(CatalogSort.NEW in seenSorts)
+        assertFalse(sorted.sections.isEmpty)
+
+        failWith = KeyRefusedException()
+        model.retry()
+        val refused = model.state.first { it.problem == TitleProblem.KEY_REFUSED }
+        assertEquals(TitleProblem.KEY_REFUSED, refused.problem)
+        // Previously loaded rows are retained even during/after a failed retry.
+        assertEquals(listOf("Dune"), refused.sections.films.map { it.title.name })
+    }
+
+    @Test
+    fun `CatalogModel surfaces partial discovery failures alongside loaded rows`() = runTest {
+        val source = object : TitleSource {
+            override suspend fun search(query: String) = emptyList<Title>()
+            override suspend fun details(id: String) = TitleDetails()
+            override suspend fun discover(
+                serviceId: String,
+                country: String,
+                plans: Set<String>,
+                sort: CatalogSort,
+            ) = DiscoveredCatalog(
+                films = listOf(Title("movie/1", "Dune", year = "2021")),
+                shows = emptyList(),
+                partialFailure = true,
+            )
+        }
+        val model = CatalogModel(
+            "com.bskyb.nowtv.beta",
+            "NOW",
+            MutableStateFlow(source),
+            MutableStateFlow(Watchable(home = "GB")),
+            MutableStateFlow(emptyList()),
+            backgroundScope,
+        )
+        val state = model.state.first { !it.loading }
+        assertEquals(listOf("Dune"), state.sections.films.map { it.title.name })
+        assertEquals(TitleProblem.UNREACHABLE, state.problem)
+    }
+}

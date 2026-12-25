@@ -46,8 +46,10 @@ From top to bottom:
 - **The audio device** button shows a headphone icon on its own when none is connected, and
   expands to show the name (and battery when allowed) of the connected headphones, speaker or
   soundbar. It opens the TV's Bluetooth settings.
-- **The dock** starts with [Live TV](#live-tv) and the streaming apps you have, and holds up to seven. Hold OK on an
-  app to add, move or remove it, or open its **App info** or **Play Store** page.
+- **The dock** starts with [Live TV](#live-tv) and the streaming apps you have, and holds up to
+  seven. Hold OK on an app to add, move or remove it, open its **App info** or **Play Store** page,
+  or **Browse catalog** on streaming services to see Popular or New films and shows for that app and
+  region (from TMDB and on-device `PreviewPrograms` rows).
 - **Apps' order** counts opens from Tellypad, with older ones counting less. It changes only
   when Home comes up, never while you're looking at it. **Sort apps** in Tellypad's settings orders
   them by name instead (maintainer, 2026-12-25). The dock keeps its own order.

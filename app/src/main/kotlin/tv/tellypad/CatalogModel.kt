@@ -1,0 +1,176 @@
+package tv.tellypad
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
+import tv.tellypad.core.AppRegion
+import tv.tellypad.core.CatalogSections
+import tv.tellypad.core.CatalogSort
+import tv.tellypad.core.ServiceCatalog
+import tv.tellypad.core.Services
+import tv.tellypad.core.SharedProgram
+import tv.tellypad.core.TellypadLog
+import tv.tellypad.core.Watchable
+import tv.tellypad.data.KeyRefusedException
+import tv.tellypad.data.TitleSource
+import java.io.IOException
+
+/** State rendered by [tv.tellypad.ui.CatalogScreen]. */
+data class CatalogUiState(
+    val appLabel: String,
+    val packageName: String,
+    val regions: List<AppRegion> = emptyList(),
+    val selectedRegion: AppRegion? = null,
+    val sort: CatalogSort = CatalogSort.POPULAR,
+    val sections: CatalogSections = CatalogSections(),
+    val loading: Boolean = false,
+    val needsKey: Boolean = false,
+    val problem: TitleProblem? = null,
+    val fromTmdb: Boolean = false,
+)
+
+/** Loads and merges TMDB discover titles and on-TV shared rows for one streaming app. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class CatalogModel(
+    private val packageName: String,
+    private val appLabel: String,
+    titles: StateFlow<TitleSource?>,
+    watchable: Flow<Watchable>,
+    sharedCatalog: StateFlow<List<SharedProgram>>,
+    scope: CoroutineScope,
+) {
+    private val sort = MutableStateFlow(CatalogSort.POPULAR)
+    private val chosenRegion = MutableStateFlow<AppRegion?>(null)
+    private val retries = MutableStateFlow(0)
+
+    private data class Request(
+        val source: TitleSource?,
+        val watchable: Watchable,
+        val shared: List<SharedProgram>,
+        val sort: CatalogSort,
+        val chosenRegion: AppRegion?,
+        val attempt: Int,
+    )
+
+    private var shownKey: Triple<String, String?, CatalogSort>? = null
+    private var shownSections = CatalogSections()
+    private var shownFromTmdb = false
+
+    val state: StateFlow<CatalogUiState> = combine(
+        titles,
+        watchable,
+        sharedCatalog,
+        sort,
+        chosenRegion,
+    ) { source, watch, shared, currentSort, region ->
+        Request(source, watch, shared, currentSort, region, 0)
+    }.combine(retries) { req, attempt ->
+        req.copy(attempt = attempt)
+    }.transformLatest { req ->
+        val regions = req.watchable.appRegions[packageName].orEmpty().filter { it.country.isNotBlank() }
+        val selectedRegion = when {
+            req.chosenRegion != null && req.chosenRegion in regions -> req.chosenRegion
+            regions.isNotEmpty() -> regions.firstOrNull {
+                req.watchable.activeProfileId != null && it.profileId == req.watchable.activeProfileId
+            } ?: regions.firstOrNull {
+                req.watchable.activeCountry != null && it.country == req.watchable.activeCountry
+            } ?: regions.first()
+            else -> null
+        }
+        val country = selectedRegion?.country ?: req.watchable.home
+        val regionName = selectedRegion?.name?.ifBlank { null }
+        val profileId = selectedRegion?.profileId
+        val service = Services.forPackage(packageName)?.takeIf { it.providerNames.isNotEmpty() }
+        val localSections = ServiceCatalog.build(
+            packageName = packageName,
+            serviceName = appLabel,
+            country = country,
+            regionName = regionName,
+            profileId = profileId,
+            sharedPrograms = req.shared,
+            sort = req.sort,
+        )
+        val viewKey = Triple(country, profileId, req.sort)
+        val retainedSections = if (shownKey == viewKey && !shownSections.isEmpty) {
+            ServiceCatalog.holdStill(shownSections, localSections)
+        } else {
+            shownFromTmdb = false
+            localSections
+        }
+        val base = CatalogUiState(
+            appLabel = appLabel,
+            packageName = packageName,
+            regions = regions,
+            selectedRegion = selectedRegion,
+            sort = req.sort,
+            sections = retainedSections,
+            fromTmdb = shownFromTmdb,
+        )
+        if (service == null) {
+            shownKey = viewKey
+            shownSections = retainedSections
+            emit(base)
+            return@transformLatest
+        }
+        val source = req.source
+        if (source == null) {
+            shownKey = viewKey
+            shownSections = retainedSections
+            emit(base.copy(needsKey = true))
+            return@transformLatest
+        }
+        shownKey = viewKey
+        shownSections = retainedSections
+        emit(base.copy(loading = true))
+        try {
+            val discovered = source.discover(service.id, country, req.watchable.plans, req.sort)
+            val merged = ServiceCatalog.build(
+                packageName = packageName,
+                serviceName = appLabel,
+                country = country,
+                regionName = regionName,
+                profileId = profileId,
+                tmdbFilms = discovered.films,
+                tmdbShows = discovered.shows,
+                sharedPrograms = req.shared,
+                sort = req.sort,
+            )
+            val held = ServiceCatalog.holdStill(retainedSections, merged)
+            val hasTmdb = discovered.films.isNotEmpty() || discovered.shows.isNotEmpty() || shownFromTmdb
+            shownKey = viewKey
+            shownSections = held
+            shownFromTmdb = hasTmdb
+            emit(
+                base.copy(
+                    sections = held,
+                    loading = false,
+                    problem = if (discovered.partialFailure) TitleProblem.UNREACHABLE else null,
+                    fromTmdb = hasTmdb,
+                ),
+            )
+        } catch (_: KeyRefusedException) {
+            emit(base.copy(loading = false, problem = TitleProblem.KEY_REFUSED))
+        } catch (e: IOException) {
+            TellypadLog.failure(e, "catalog: couldn't load service catalog")
+            emit(base.copy(loading = false, problem = TitleProblem.UNREACHABLE))
+        }
+    }.stateIn(scope, SharingStarted.Lazily, CatalogUiState(appLabel, packageName, loading = true))
+
+    fun setSort(next: CatalogSort) {
+        sort.value = next
+    }
+
+    fun selectRegion(region: AppRegion) {
+        chosenRegion.value = region
+    }
+
+    fun retry() {
+        retries.value++
+    }
+}
