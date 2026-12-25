@@ -174,9 +174,16 @@ Live TV is in Apps.
   while you're using it.
 - **OK opens the channel**, on a later program too. A channel from an app with a region
   opens in that app through Tellyport.
-- **Hold OK** to move a channel to the top or hide it. **Show hidden channels**, in the same menu,
-  brings them all back.
-- **Order**: the channels the TV receives, then each app's, by channel number.
+- **Hold OK** to add a channel to favorites, move it or hide it. **Show hidden channels**, in the
+  same menu, brings them all back.
+- **Order**: favorites, marked with a star, then the channels the TV receives, then each app's, by
+  channel number, until the user moves one. Favorites replaced **Move to top**, which did the same
+  thing without saying so; channels moved to the top before are favorites now.
+- **Moving a channel** takes it up or down with the arrows until OK, since one step for each menu
+  choice is too slow for a long list. Back puts it back. Favorites stay together, so a channel moves
+  among them or among the rest. A new channel goes where the TV has it, and the others stay put.
+- **Logos** are the ones the TV and its apps already have, so nothing more leaves the TV. They go
+  after the name, which stays in the same place with or without one.
 - **Says why it's empty.** Not being allowed to read the listings, the TV failing to say, no
   channels, and hiding them all each have their own message and something to do about it. Allowing it also turns on Continue
   watching, which needs the same permission, so the message says so. A stretch
@@ -218,7 +225,8 @@ falls back to opening mapped apps without region labels or profile IDs.
   its home screen unless the link ends in `&source=30`.
 - **Live TV.** Which channels show: Android may limit what a home screen can read, and it isn't known
   which apps, such as YouTube TV or Freely, share theirs. Whether OK tunes to each kind, how long a
-  long channel list takes to read, and whether the guide keeps up with a held arrow key.
+  long channel list takes to read, and whether the guide keeps up with a held arrow key. How many channels have a logo, and whether dark
+  ones show up on the dark background.
 - **Search in.** Which apps take a search, and whether they show results or just open.
 - **Keys from a phone.** Whether a VPN on the TV keeps the phone from opening Tellypad's page.
   The entry, bug report, and transfer screens say so while a VPN carries everything. **Transfer

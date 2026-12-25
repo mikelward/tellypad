@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.tv.TvContract
 import android.net.Uri
 import android.util.LruCache
 import androidx.compose.runtime.compositionLocalOf
@@ -21,6 +22,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /** Loads the pictures of shows and films, keeping them in memory and in the app's cache folder. */
 open class ArtLoader(private val context: Context, private val dispatcher: CoroutineDispatcher = Dispatchers.IO) {
@@ -44,6 +46,34 @@ open class ArtLoader(private val context: Context, private val dispatcher: Corou
             null
         }
     }
+
+    @Volatile private var noLogo = ConcurrentHashMap.newKeySet<Long>()
+
+    fun cachedLogo(channelId: Long): ImageBitmap? = loaded.get(logoAddress(channelId))
+
+    /** The logo the TV has for a channel. Null if it has none, which is remembered until [lookForLogosAgain]. */
+    open suspend fun loadLogo(channelId: Long): ImageBitmap? = cachedLogo(channelId) ?: withContext(dispatcher) {
+        val missing = noLogo
+        if (channelId in missing) return@withContext null
+        val address = logoAddress(channelId)
+        try {
+            decode(read(address), LOGO_WIDTH)?.asImageBitmap()?.also { loaded.put(address, it) }
+        } catch (e: IOException) {
+            // Mostly that the channel has none.
+            TellypadLog.failure(e, "art: couldn't load channel %s's logo", channelId)
+            null
+        } catch (e: RuntimeException) {
+            TellypadLog.failure(e, "art: couldn't read channel %s's logo", channelId)
+            null
+        } ?: null.also { missing += channelId }
+    }
+
+    /** An app may have added logos since. A new set, as emptying one takes longer the more is in it. */
+    fun lookForLogosAgain() {
+        noLogo = ConcurrentHashMap.newKeySet()
+    }
+
+    private fun logoAddress(channelId: Long) = TvContract.buildChannelLogoUri(channelId).toString()
 
     private fun read(address: String): ByteArray {
         val uri = Uri.parse(address)
@@ -84,11 +114,11 @@ open class ArtLoader(private val context: Context, private val dispatcher: Corou
         }
     }
 
-    private fun decode(bytes: ByteArray): Bitmap? {
+    private fun decode(bytes: ByteArray, width: Int = WIDTH): Bitmap? {
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
         var sample = 1
-        while (options.outWidth / (sample * 2) >= WIDTH) sample *= 2
+        while (options.outWidth / (sample * 2) >= width) sample *= 2
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
     }
 
@@ -97,6 +127,7 @@ open class ArtLoader(private val context: Context, private val dispatcher: Corou
 
     private companion object {
         const val WIDTH = 340
+        const val LOGO_WIDTH = 96
         const val MAX_BYTES = 8 * 1024 * 1024
         const val MAX_FILES = 400
         const val TIMEOUT_MILLIS = 10_000

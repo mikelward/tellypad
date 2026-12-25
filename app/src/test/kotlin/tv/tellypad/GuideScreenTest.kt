@@ -7,8 +7,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -17,15 +19,19 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
+import tv.tellypad.core.ChannelArrangement
+import tv.tellypad.core.ChannelChoices
 import tv.tellypad.core.Guide
 import tv.tellypad.core.GuideChannel
 import tv.tellypad.core.GuideProgram
 import tv.tellypad.core.LiveChannel
+import tv.tellypad.core.OrderedChannels
 import tv.tellypad.data.ArtLoader
 import tv.tellypad.data.LocalArt
 import tv.tellypad.ui.GuideActions
@@ -70,14 +76,21 @@ class GuideScreenTest {
     private var channels by mutableStateOf(lineup)
     private var now by mutableLongStateOf(eight + 14 * min)
     private var cameUpAt by mutableLongStateOf(eight + 14 * min)
-    private var top by mutableStateOf(emptyList<String>())
+    private var choices by mutableStateOf(ChannelChoices())
+    private var full = false
     private val did = mutableListOf<String>()
 
     private val actions = object : GuideActions {
         override fun watch(channel: LiveChannel) { did += "watch ${channel.name}" }
-        override fun setAtTop(channel: GuideChannel, top: Boolean) {
-            this@GuideScreenTest.top = if (top) listOf(channel.key) else emptyList()
-            channels = Guide.arrange(lineup, this@GuideScreenTest.top, emptySet())
+        override fun setFavorite(channel: GuideChannel, favorite: Boolean) {
+            choices = choices.copy(favorites = (choices.favorites - channel.key) + listOf(channel.key).filter { favorite })
+            channels = Guide.arrange(lineup, choices)
+        }
+        override suspend fun move(channel: GuideChannel, beside: GuideChannel, after: Boolean): Boolean {
+            if (full) return false
+            choices = Guide.move(choices, lineup, channel.key, beside.key, after)
+            channels = Guide.arrange(lineup, choices)
+            return true
         }
         override fun hide(channel: GuideChannel) { channels = channels - channel }
         override fun showHidden() { channels = lineup }
@@ -86,6 +99,16 @@ class GuideScreenTest {
     private val pictures = object : ArtLoader(ApplicationProvider.getApplicationContext()) {
         override suspend fun load(address: String) =
             createBitmap(320, 180).apply { eraseColor(Color.HSVToColor(floatArrayOf(address.toFloat(), 0.6f, 0.6f))) }.asImageBitmap()
+
+        // As on a TV, some have one and some don't, in any shape.
+        override suspend fun loadLogo(channelId: Long) = when (channelId) {
+            1L, 4L -> logo(96, 54, channelId)
+            2L, 6L -> logo(80, 80, channelId)
+            else -> null
+        }
+
+        private fun logo(width: Int, height: Int, hue: Long) =
+            createBitmap(width, height).apply { eraseColor(Color.HSVToColor(floatArrayOf(hue * 50f, 0.5f, 0.8f))) }.asImageBitmap()
     }
 
     private fun time(at: Long) = "%02d:%02d".format(java.util.Locale.ROOT, at / (60 * min) % 24, at / min % 60)
@@ -94,7 +117,7 @@ class GuideScreenTest {
         compose.setContent {
             TellypadTheme {
                 CompositionLocalProvider(LocalArt provides pictures) {
-                    GuideScreen(channels, cameUpAt, now, ::time, actions, mapOf("pluto" to "Pluto TV", "newyork" to "New York"), top, channels.size < lineup.size)
+                    GuideScreen(remember(channels) { OrderedChannels(channels) }, cameUpAt, now, ::time, actions, mapOf("pluto" to "Pluto TV", "newyork" to "New York"), remember(choices) { ChannelArrangement(choices) }, channels.size < lineup.size)
                 }
             }
         }
@@ -123,6 +146,22 @@ class GuideScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.captureNow("live-tv-guide-menu")
+    }
+
+    @Test
+    fun `favorites screenshot`() {
+        choices = ChannelChoices(favorites = listOf(lineup[5].key, lineup[2].key))
+        channels = Guide.arrange(lineup, choices)
+        show()
+        compose.captureNow("live-tv-guide-favorites")
+    }
+
+    @Test
+    fun `moving screenshot`() {
+        show()
+        choose("Move")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.captureNow("live-tv-guide-moving")
     }
 
     @Test
@@ -201,25 +240,113 @@ class GuideScreenTest {
         compose.onNodeWithText("ITV1 · 20:00–21:00 · 20 min left").assertIsDisplayed()
     }
 
+    private fun choose(item: String) {
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        repeat(6) {
+            if (compose.onNodeWithText(item).fetchSemanticsNode().config.getOrElse(SemanticsProperties.Focused) { false }) return@repeat
+            compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        }
+        compose.onNodeWithText(item).assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+    }
+
+    private fun names() = channels.map { it.channel.name }
+
     @Test
-    fun `holding OK moves a channel to the top and back, and stays on it`() {
+    fun `a favorite goes first with a star, stays selected, and goes back`() {
         show()
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 8)
-        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        compose.onNodeWithText("Move to top").assertIsFocused()
-        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertEquals("Movies 2", channels.first().channel.name)
+        choose("Add to favorites")
+        assertEquals("Movies 2", names().first())
         assertSelected("Movies 2, Two Trains, 19:00–21:00")
+        compose.onNodeWithContentDescription("Favorite").assertIsDisplayed()
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         assertSelected("BBC One, The Harbour, 20:00–20:30")
         compose.press(KeyEvent.KEYCODE_DPAD_UP)
-        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        compose.onNodeWithText("Move back").assertIsFocused()
-        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        choose("Remove from favorites")
         assertEquals(lineup, channels)
         compose.onNodeWithContentDescription("Movies 2, Two Trains, 19:00–21:00").assertIsFocused().assertIsDisplayed()
+    }
+
+    @Test
+    fun `a channel moves with up and down until OK`() {
+        show()
+        choose("Move")
+        compose.onNodeWithText("Press up or down to move it, then OK.").assertIsDisplayed()
+        // Neither the edge nor left and right do anything.
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 7)
+        assertSelected("BBC One, The Harbour, 20:00–20:30")
+        assertEquals("Nothing's saved until it's placed", lineup, channels)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("BBC Two", "ITV1", "Channel 4", "5", "Pluto Sci-Fi", "ABC 7", "Movies", "BBC One", "Movies 2"), names())
+        assertSelected("BBC One, The Harbour, 20:00–20:30")
+        compose.onNodeWithText("Press up or down to move it, then OK.").assertDoesNotExist()
+        // The arrows move the selection again, and OK watches.
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        assertSelected("Movies, The Last Ferry, 19:00–21:00")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("watch Movies"), did)
+        choose("Move")
+        compose.press(KeyEvent.KEYCODE_DPAD_UP, 20)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals("Movies", names().first())
+    }
+
+    @Test
+    fun `Back while moving a channel puts it back`() {
+        show()
+        choose("Move")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
+        compose.press(KeyEvent.KEYCODE_BACK)
+        assertEquals(lineup, channels)
+        assertSelected("BBC One, The Harbour, 20:00–20:30")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertSelected("BBC Two, Gardens of the North, 19:30–21:00")
+        assertFalse(compose.activity.isFinishing)
+    }
+
+    @Test
+    fun `a move that can't be saved goes back`() {
+        full = true
+        show()
+        choose("Move")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertSelected("BBC One, The Harbour, 20:00–20:30")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertSelected("BBC Two, Gardens of the North, 19:30–21:00")
+    }
+
+    @Test
+    fun `favorites and the rest are moved separately`() {
+        show()
+        choices = ChannelChoices(favorites = listOf(lineup[2].key, lineup[3].key))
+        channels = Guide.arrange(lineup, choices)
+        compose.waitForIdle()
+        assertSelected("BBC One, The Harbour, 20:00–20:30")
+        choose("Move")
+        compose.press(KeyEvent.KEYCODE_DPAD_UP, 3)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("ITV1", "Channel 4", "BBC One"), names().take(3))
+        compose.press(KeyEvent.KEYCODE_DPAD_UP, 2)
+        choose("Move")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 5)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("Channel 4", "ITV1", "BBC One"), names().take(3))
+    }
+
+    @Test
+    fun `a channel that goes away while it's moved leaves the guide usable`() {
+        show()
+        choose("Move")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        channels = lineup.drop(1)
+        compose.waitForIdle()
+        compose.onNodeWithText("Press up or down to move it, then OK.").assertDoesNotExist()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(1, did.size)
     }
 
     @Test
@@ -241,12 +368,12 @@ class GuideScreenTest {
         show()
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
         compose.onNodeWithText("Hide channel").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertSelected("ITV1, Coast Road, 20:00–21:00")
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 4)
         compose.onNodeWithText("Show hidden channels").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(lineup, channels)

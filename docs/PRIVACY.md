@@ -4,8 +4,8 @@ Tellypad needs no account and has no ads or analytics. Optional Google sign-in f
 settings across TVs is off unless you turn it on.
 
 **On the TV only**: which apps you have and how often you open them from Tellypad, your dock,
-the TV channels you moved or hid in Live TV, and, if you turn on Continue watching, the titles in it
-and how far through them you are.
+the TV channels you made favorites, moved or hid in Live TV, and, if you turn on Continue
+watching, the titles in it and how far through them you are.
 Android's backup is turned off, so none of it is copied elsewhere. Clearing Tellypad's data in
 the TV's settings deletes it.
 

@@ -9,6 +9,7 @@ import android.media.tv.TvContract
 import android.media.tv.TvContract.Channels
 import android.media.tv.TvContract.Programs
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.view.KeyEvent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -17,8 +18,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.lifecycle.Lifecycle
+import java.io.FileNotFoundException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -60,6 +63,10 @@ class LiveTvActivityTest {
                 addRow(arrayOf<Any?>("Later $id", now + 3_600_000, now + 7_200_000, null))
             }
         }
+        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+            logosAsked.incrementAndGet()
+            throw FileNotFoundException("No logo")
+        }
         override fun getType(uri: Uri): String? = null
         override fun insert(uri: Uri, values: ContentValues?): Uri? = null
         override fun delete(uri: Uri, s: String?, sa: Array<out String>?) = 0
@@ -73,6 +80,8 @@ class LiveTvActivityTest {
         private var broken = false
         private var brokenChannel: String? = null
 
+        private val logosAsked = AtomicInteger()
+
         /** Not read until [reading] is done. */
         private var slowChannel: String? = null
         private var reading = CountDownLatch(1)
@@ -85,6 +94,7 @@ class LiveTvActivityTest {
         broken = false
         brokenChannel = null
         slowChannel = null
+        logosAsked.set(0)
         reading = CountDownLatch(1)
         Robolectric.setupContentProvider(Listings::class.java, TvContract.AUTHORITY)
     }
@@ -166,6 +176,15 @@ class LiveTvActivityTest {
     }
 
     @Test
+    fun `coming back looks again for a logo that was missing`() {
+        allowed(channels = 1)
+        waitForText("Show 1")
+        compose.waitFor { logosAsked.get() == 1 }
+        comeBack()
+        compose.waitFor { logosAsked.get() == 2 }
+    }
+
+    @Test
     fun `coming back hours later shows the first channels while the rest are read`() {
         now -= 10 * 3_600_000L
         allowed(channels = 40)
@@ -184,13 +203,13 @@ class LiveTvActivityTest {
     }
 
     @Test
-    fun `a channel moved to the top is read with the first ones, and a hidden one last`() {
+    fun `a favorite channel is read with the first ones, and a hidden one last`() {
         allowed(channels = 40)
         compose.waitFor { (app.guide.value as? GuideState.Channels)?.channels?.last()?.programs != null }
         val channels = (app.guide.value as GuideState.Channels).channels
-        app.home.setChannelAtTop(channels[39].key, true)
+        app.home.setFavoriteChannel(channels[39].key, true)
         app.home.hideChannel(channels[1].key)
-        runBlocking { withTimeout(10_000) { app.lineup.first { it?.channels?.size == 39 && it.top.isNotEmpty() } } }
+        runBlocking { withTimeout(10_000) { app.lineup.first { it?.channels?.size == 39 && it.arrangement.choices.favorites.isNotEmpty() } } }
         now += 60_000
         slowChannel = "2"
         try {
@@ -206,10 +225,10 @@ class LiveTvActivityTest {
     fun `channels are put in order without waiting on the main thread`() {
         allowed(channels = 3)
         waitForText("Show 1")
-        app.home.setChannelAtTop((app.guide.value as GuideState.Channels).channels.last().key, true)
+        app.home.setFavoriteChannel((app.guide.value as GuideState.Channels).channels.last().key, true)
         // This blocks the main thread, so nothing that needs it could finish.
-        val lineup = runBlocking { withTimeout(10_000) { app.lineup.first { it?.top?.isNotEmpty() == true } } }
-        assertEquals(listOf(3L, 1L, 2L), lineup?.channels?.map { it.channel.id })
+        val lineup = runBlocking { withTimeout(10_000) { app.lineup.first { it?.arrangement?.choices?.favorites?.isNotEmpty() == true } } }
+        assertEquals(listOf(3L, 1L, 2L), lineup?.channels?.toList()?.map { it.channel.id })
         compose.waitFor { compose.onAllNodes(hasContentDescription("Channel", substring = true)).fetchSemanticsNodes().size == 6 }
         compose.press(KeyEvent.KEYCODE_DPAD_UP)
         waitForText("About 3")

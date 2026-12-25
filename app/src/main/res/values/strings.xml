@@ -18,8 +18,12 @@
     <string name="live_tv">Live TV</string>
     <string name="no_listings">No listings</string>
     <string name="watch">Watch</string>
-    <string name="move_to_top">Move to top</string>
-    <string name="move_back">Move back</string>
+    <string name="add_to_favorites">Add to favorites</string>
+    <string name="remove_from_favorites">Remove from favorites</string>
+    <string name="favorite">Favorite</string>
+    <string name="move">Move</string>
+    <string name="move_not_saved">Couldn\'t save the new order</string>
+    <string name="moving_channel">Press up or down to move it, then OK.</string>
     <string name="hide_channel">Hide channel</string>
     <string name="show_hidden_channels">Show hidden channels</string>
     <string name="no_channels">No channels yet</string>

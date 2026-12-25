@@ -8,6 +8,7 @@ import android.media.tv.TvContract.Channels
 import android.media.tv.TvContract.Programs
 import androidx.annotation.WorkerThread
 import com.mikelward.androidlog.safe
+import tv.tellypad.core.ChannelChoices
 import tv.tellypad.core.ChannelRow
 import tv.tellypad.core.Guide
 import tv.tellypad.core.GuideChannel
@@ -52,13 +53,12 @@ open class LiveTvGuide(
 
     /**
      * Every channel with what's on it from now, for as far as the guide goes. Each channel is asked
-     * about in turn, those in [top] first and those [hidden] last, so [onPart] gets the first
+     * about in turn, in the user's order and those they hid last, so [onPart] gets the first
      * screenfuls while the rest are read. Until then, the rest have what was read [earlier].
      */
     @WorkerThread
     open fun loadGuide(
-        top: List<String> = emptyList(),
-        hidden: Set<String> = emptySet(),
+        choices: ChannelChoices = ChannelChoices(),
         earlier: List<GuideChannel> = emptyList(),
         onPart: (GuideState.Channels) -> Unit = {},
     ): GuideState {
@@ -68,7 +68,7 @@ open class LiveTvGuide(
         val before = earlier.associate { it.channel.id to it.programs }
         val channels = rows.mapTo(ArrayList()) { Guide.channel(it, null).copy(programs = before[it.id]) }
         val places = rows.withIndex().associate { it.value.id to it.index }
-        val inTurn = Guide.arrange(channels, top, hidden) + channels.filter { it.key in hidden }
+        val inTurn = Guide.arrange(channels, choices) + channels.filter { it.key in choices.hidden }
         inTurn.forEachIndexed { turn, channel ->
             val place = places.getValue(channel.channel.id)
             channels[place] = Guide.channel(rows[place], readSchedule(channel.channel.id, start, start + Guide.LENGTH))

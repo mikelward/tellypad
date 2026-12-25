@@ -8,11 +8,13 @@ import androidx.datastore.core.Serializer
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.dataStoreFile
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import tv.tellypad.BuildConfig
 import tv.tellypad.core.AppSort
+import tv.tellypad.core.ChannelChoices
 import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.TvApp
 import tv.tellypad.core.UpdateRecord
@@ -56,8 +58,9 @@ data class SavedState(
     /** Sections the user chose to hide on Home (Apps can never be hidden). */
     val hiddenSections: Set<tv.tellypad.core.HomeSection> = emptySet(),
     val appSort: AppSort = AppSort.MOST_USED,
-    /** Channels the user moved to the top of the guide, and those they hid, by [tv.tellypad.core.GuideChannel.key]. */
-    val topChannels: List<String> = emptyList(),
+    /** The user's favorite channels, the order of all of them, and those hidden, by [tv.tellypad.core.GuideChannel.key]. */
+    @SerialName("topChannels") val favoriteChannels: List<String> = emptyList(),
+    val channelOrder: List<String> = emptyList(),
     val hiddenChannels: Set<String> = emptySet(),
     /** Which personal media server is active, or null when Personal library is off. */
     val activeMediaServer: tv.tellypad.core.MediaServerKind? = null,
@@ -71,6 +74,7 @@ data class SavedState(
     /** Epoch millis when any portable setting last changed (local edit or cloud sync pull). */
     val settingsUpdatedAtMillis: Long = 0L,
 ) {
+    val channelChoices: ChannelChoices get() = ChannelChoices(favoriteChannels, channelOrder, hiddenChannels)
     val homeLayout: tv.tellypad.core.HomeLayout get() = tv.tellypad.core.HomeLayout(homeOrder, hiddenSections)
     /** The user's key, or the one this build came with, if either exists. */
     val usableKey: String? get() = tmdbKey ?: BuildConfig.TMDB_API_KEY.ifEmpty { null }
