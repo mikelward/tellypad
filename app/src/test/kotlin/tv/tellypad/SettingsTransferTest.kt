@@ -1,6 +1,9 @@
 package tv.tellypad
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -17,6 +20,7 @@ import tv.tellypad.core.SettingsBundle
 import tv.tellypad.core.TvApp
 import tv.tellypad.core.Usage
 import tv.tellypad.data.SavedState
+import tv.tellypad.ui.PhonePage
 import tv.tellypad.ui.QrCodeEncoder
 import tv.tellypad.ui.TellypadTheme
 import tv.tellypad.ui.TransferScreen
@@ -86,9 +90,7 @@ class SettingsTransferTest {
         compose.setContent {
             TellypadTheme {
                 TransferScreen(
-                    phoneUrl = url,
-                    phoneQr = qr,
-                    vpnOn = false,
+                    page = PhonePage.Showing(url, qr, vpnOn = false),
                     onDone = {},
                 )
             }
@@ -97,6 +99,16 @@ class SettingsTransferTest {
         compose.onNodeWithText(url).assertIsDisplayed()
         compose.onNodeWithText("Done").assertIsFocused()
         compose.captureNow("settings-transfer")
+    }
+
+    @Test
+    fun `asks for a network only once there turns out to be none`() {
+        val message = "Connect this TV to Wi-Fi or Ethernet to transfer settings from your phone."
+        var page by mutableStateOf<PhonePage>(PhonePage.Starting)
+        compose.setContent { TellypadTheme { TransferScreen(page, onDone = {}) } }
+        compose.onNodeWithText(message).assertDoesNotExist()
+        page = PhonePage.Unavailable
+        compose.onNodeWithText(message).assertIsDisplayed()
     }
 
     @Test

@@ -142,9 +142,7 @@ fun KeyEntry(
  */
 @Composable
 fun TransferScreen(
-    phoneUrl: String?,
-    phoneQr: QrCodeMatrix?,
-    vpnOn: Boolean = false,
+    page: PhonePage,
     onDone: () -> Unit,
 ) {
     val done = remember { FocusRequester() }
@@ -164,7 +162,7 @@ fun TransferScreen(
                 fontSize = TextSize.Heading,
                 color = TellypadColors.TextSecondary,
             )
-            if (phoneUrl.isNullOrBlank()) {
+            if (page is PhonePage.Unavailable) {
                 Text(
                     stringResource(R.string.transfer_settings_no_wifi),
                     fontSize = TextSize.Body,
@@ -182,13 +180,13 @@ fun TransferScreen(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             )
         }
-        if (!phoneUrl.isNullOrBlank()) {
+        if (page is PhonePage.Showing) {
             PhoneCard(
                 title = stringResource(R.string.phone_entry_title),
                 description = stringResource(R.string.phone_entry_qr),
-                url = phoneUrl,
-                qr = phoneQr,
-                vpnOn = vpnOn,
+                url = page.url,
+                qr = page.qr,
+                vpnOn = page.vpnOn,
             )
         }
     }
