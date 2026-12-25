@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -184,6 +185,16 @@ fun SearchScreen(
         }
     }
 
+    val scroll = rememberScrollState()
+    // Swiping the results puts the keyboard away, as moving up into them with a remote does.
+    val swiping by scroll.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(swiping) {
+        if (swiping) {
+            typing = false
+            landed = true
+        }
+    }
+
     val spec = with(LocalDensity.current) { remember { KeepClearOfEdges(48.dp.toPx()) } }
     CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
         Column(Modifier.fillMaxSize().onFocusChanged { hasFocus = it.hasFocus }) {
@@ -199,7 +210,7 @@ fun SearchScreen(
                         }
                     }
                     .focusGroup()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scroll)
                     .padding(bottom = Overscan.Vertical),
             ) {
                 // Where Up from the keyboard goes, and what's selected once something is said.

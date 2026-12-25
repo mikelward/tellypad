@@ -2,5 +2,7 @@
     <color name="background">#0A0F18</color>
     <style name="Theme.Tellypad" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/background</item>
+        <!-- FitScreen keeps clear of a phone's camera itself. -->
+        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
     </style>
 </resources>

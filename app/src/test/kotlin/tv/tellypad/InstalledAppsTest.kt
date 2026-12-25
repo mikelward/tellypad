@@ -19,6 +19,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 import tv.tellypad.apps.InstalledApps
 import tv.tellypad.apps.Opener
 import tv.tellypad.apps.kindOf
@@ -54,6 +55,13 @@ class InstalledAppsTest {
         install("phone", Intent.CATEGORY_LAUNCHER)
         install("hidden", Intent.CATEGORY_LAUNCHER, system = true)
         assertEquals(listOf("tv", "phone"), InstalledApps(context).load().map(TvApp::packageName))
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun `on a phone, lists the apps it came with`() {
+        install("youtube", Intent.CATEGORY_LAUNCHER, system = true)
+        assertEquals(listOf("youtube"), InstalledApps(context).load().map(TvApp::packageName))
     }
 
     @Test

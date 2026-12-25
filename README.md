@@ -8,7 +8,7 @@ A home screen for Google TV that gets you to something to watch in a few presses
 
 - **What it does and why**: [SPEC.md](SPEC.md)
 - **Plan**: [TODO.md](TODO.md)
-- **Installing it on a TV**: [docs/RELEASES.md](docs/RELEASES.md)
+- **Installing it on a TV, or a phone to try it**: [docs/RELEASES.md](docs/RELEASES.md)
 - **Engineering conventions**: [AGENTS.md](AGENTS.md)
 
 **Status: ready to try.** It has never run on a real TV; what's still to find out is in

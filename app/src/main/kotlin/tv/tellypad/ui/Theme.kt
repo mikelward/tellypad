@@ -61,7 +61,7 @@ fun TellypadTheme(content: @Composable () -> Unit) {
             // Material's own text style is spaced for reading paragraphs on a phone.
             LocalTextStyle provides TextStyle(lineHeight = 1.25.em, letterSpacing = 0.sp),
         ) {
-            Box(Modifier.fillMaxSize().background(TellypadColors.Background)) { content() }
+            Box(Modifier.fillMaxSize().background(TellypadColors.Background)) { FitScreen(content) }
         }
     }
 }

@@ -3,6 +3,8 @@ package tv.tellypad
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.FeatureInfo
+import android.content.pm.PackageManager
 import android.os.Looper
 import android.provider.Settings
 import android.view.KeyEvent
@@ -46,6 +48,18 @@ class MainActivityTest {
     @Test
     fun `can be the TV's home app`() {
         assertNotNull(launched(Intent.CATEGORY_HOME))
+    }
+
+    @Test
+    fun `has an icon on phones, and stays in landscape there`() {
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, launched(Intent.CATEGORY_LAUNCHER)!!.screenOrientation)
+    }
+
+    @Test
+    fun `can be installed on phones as well as TVs`() {
+        val app = compose.activity
+        val features = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_CONFIGURATIONS).reqFeatures.orEmpty()
+        assertEquals(emptyList<String>(), features.filter { it.flags and FeatureInfo.FLAG_REQUIRED != 0 }.mapNotNull { it.name })
     }
 
     @Test

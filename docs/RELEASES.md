@@ -41,6 +41,11 @@ Install the **Downloader** app from the Play Store, allow it to install unknown 
 asked, and enter the address above. The TV may then refuse Tellypad accessibility or
 notification access.
 
+### On a phone, to try it
+
+On Android 12 or later, open the address above on the phone, or join the internal test on
+Google Play (below) if the phone only allows apps from there. It opens in landscape.
+
 ### Turning everything on
 
 Everything is in Tellypad's settings: open Tellypad and go to the last tile under your apps.
@@ -122,6 +127,9 @@ upload anyway, run the **release** workflow from the Actions tab.
 
 Things a TV app needs in Play Console:
 
+- **Testers**: under **Testing → Internal testing → Testers**, add your Google account to an email
+  list, then open the page's opt-in link on the phone or TV signed in to it. Phones need nothing
+  else, as every new app starts with them.
 - **Android TV**: under **Advanced settings → Form factors**, add Android TV. It asks for a TV
   screenshot and banner in the store listing.
 - **A new app** takes only draft releases until its setup is finished. Until then, set the

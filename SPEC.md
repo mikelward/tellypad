@@ -14,6 +14,11 @@ app in the right region through [Tellyport](https://github.com/mikelward/tellypo
 - **A separate app.** Not part of Type Launcher, which is built for touch and a phone
   keyboard.
 - **Remote first.** Every screen works with only the arrow keys, OK and Back.
+- **It also runs on phones, to try it without a TV** (maintainer, 2026-12-25), from GitHub or
+  Google Play. It's the TV's screens in landscape, shrunk to fit and used by touch, not a phone
+  design. Swiping the search results puts the keyboard away, and Back brings it back. A phone's
+  preinstalled apps are listed, since YouTube is often one. Continue watching, live TV and the
+  Home and mic buttons still need a TV.
 - **Film and show search is in the first version.** It covers all your services, not only what
   you've already started (maintainer, 2026-12-24).
 - **Accessibility is allowed.** Tellypad may use an accessibility service for the Home and mic
