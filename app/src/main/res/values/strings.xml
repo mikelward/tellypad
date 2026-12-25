@@ -86,6 +86,7 @@
     <string name="move_left">Move left</string>
     <string name="move_right">Move right</string>
     <string name="app_info">App info</string>
+    <string name="play_store">Play Store</string>
     <string name="dock_full">The dock is full. Remove an app first.</string>
     <string name="could_not_open">Couldn\'t open %1$s</string>
     <string name="tellyport" translatable="false">Tellyport</string>

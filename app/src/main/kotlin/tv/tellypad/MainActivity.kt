@@ -164,6 +164,8 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     override fun openAppInfo(app: TvApp) = opening(getString(R.string.app_info)) { this.app.opener.openAppInfo(app.packageName) }
 
+    override fun openPlayStore(app: TvApp) = opening(getString(R.string.play_store)) { this.app.opener.openPlayStore(app.packageName) }
+
     /** Runs [open], and says so if nothing opened. */
     private fun opening(what: String, open: suspend () -> Boolean) {
         lifecycleScope.launch { if (!open()) say(getString(R.string.could_not_open, what)) }

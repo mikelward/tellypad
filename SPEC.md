@@ -42,7 +42,7 @@ From top to bottom:
   expands to show the name (and battery when allowed) of the connected headphones, speaker or
   soundbar. It opens the TV's Bluetooth settings.
 - **The dock** starts with the streaming apps you have, and holds up to seven. Hold OK on an
-  app to add, move or remove it.
+  app to add, move or remove it, or open its **App info** or **Play Store** page.
 - **Apps' order** counts opens from Tellypad, with older ones counting less. It changes only
   when Home comes up, never while you're looking at it.
 - **Phone apps you installed** are listed too, though Google's home screen hides them.

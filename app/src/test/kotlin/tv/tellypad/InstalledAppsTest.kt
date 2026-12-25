@@ -83,6 +83,44 @@ class InstalledAppsTest {
     }
 
     @Test
+    fun `opens an app's Play Store page and falls back to the web URL`() = runTest {
+        shadowOf(context).checkActivities(true)
+        assertFalse(Opener(context).openPlayStore("com.example.app"))
+
+        // Browser only -> falls back to Play Store web URL.
+        val browser = ComponentName("browser", "browser.Main")
+        packages.addActivityIfNotPresent(browser)
+        packages.addIntentFilterForActivity(
+            browser,
+            IntentFilter(Intent.ACTION_VIEW).apply {
+                addCategory(Intent.CATEGORY_DEFAULT)
+                addDataScheme("https")
+            },
+        )
+        assertTrue(Opener(context).openPlayStore("com.example.app"))
+        assertEquals(
+            "https://play.google.com/store/apps/details?id=com.example.app",
+            shadowOf(context).nextStartedActivity.dataString,
+        )
+
+        // Play Store present -> uses market:// directly.
+        val store = ComponentName("com.android.vending", "com.android.vending.Main")
+        packages.addActivityIfNotPresent(store)
+        packages.addIntentFilterForActivity(
+            store,
+            IntentFilter(Intent.ACTION_VIEW).apply {
+                addCategory(Intent.CATEGORY_DEFAULT)
+                addDataScheme("market")
+            },
+        )
+        assertTrue(Opener(context).openPlayStore("com.example.app"))
+        assertEquals(
+            "market://details?id=com.example.app",
+            shadowOf(context).nextStartedActivity.dataString,
+        )
+    }
+
+    @Test
     fun `an app's banner is its picture, or its icon without one`() = runTest {
         install("tv", Intent.CATEGORY_LEANBACK_LAUNCHER)
         packages.setApplicationIcon("tv", ColorDrawable(0))
