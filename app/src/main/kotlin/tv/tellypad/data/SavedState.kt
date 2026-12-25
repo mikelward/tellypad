@@ -73,6 +73,8 @@ data class SavedState(
     val updates: UpdateRecord = UpdateRecord(),
     /** Epoch millis when any portable setting last changed (local edit or cloud sync pull). */
     val settingsUpdatedAtMillis: Long = 0L,
+    /** Epoch millis when each individual portable setting last changed, for per-field LWW cloud sync. */
+    val settingsFieldUpdatedAt: Map<String, Long> = emptyMap(),
     /** TV series the user follows on this TV to surface new and upcoming episodes on Home. */
     val followedSeries: List<tv.tellypad.core.FollowedSeries> = emptyList(),
     /** Sports teams and leagues the user follows on this TV to surface live and upcoming games. */
@@ -119,6 +121,7 @@ data class SavedState(
         ukListings = ukListings,
         shownApps = shownApps,
         hiddenApps = hiddenApps,
+        presentFields = tv.tellypad.core.SettingsBundle.KNOWN_SETTING_KEYS,
     )
 
     /**

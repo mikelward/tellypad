@@ -1,9 +1,10 @@
 package tv.tellypad.core
 
-/** A portable settings bundle stored in the cloud with its last-modified timestamp. */
+/** A portable settings bundle stored in the cloud with whole-bundle and per-field timestamps. */
 data class CloudSettings(
     val bundle: SettingsBundle,
     val updatedAtMillis: Long,
+    val fieldUpdatedAt: Map<String, Long> = bundle.fieldUpdatedAt.orEmpty(),
 )
 
 /** Outcome of comparing local portable settings against a remote cloud copy. */
@@ -11,65 +12,361 @@ sealed interface SyncDecision {
     /** Local and remote already match (or neither has anything to sync yet). */
     data object NoChange : SyncDecision
 
-    /** Local is newer (or remote doesn't exist yet): upload [bundle] with [updatedAtMillis]. */
-    data class Push(val bundle: SettingsBundle, val updatedAtMillis: Long) : SyncDecision
+    /** Remote needs the resolved state; local already has it (just record timestamps if needed). */
+    data class Push(
+        val bundle: SettingsBundle,
+        val updatedAtMillis: Long,
+        val fieldUpdatedAt: Map<String, Long> = emptyMap(),
+    ) : SyncDecision
 
-    /** Remote is newer: apply [bundle] locally and record [updatedAtMillis]. */
-    data class Pull(val bundle: SettingsBundle, val updatedAtMillis: Long) : SyncDecision
+    /** Local needs the remote state; remote already has it. */
+    data class Pull(
+        val bundle: SettingsBundle,
+        val updatedAtMillis: Long,
+        val fieldUpdatedAt: Map<String, Long> = emptyMap(),
+    ) : SyncDecision
+
+    /** Both local and remote contributed winning fields: write merged state to cloud and apply locally. */
+    data class Merge(
+        val bundle: SettingsBundle,
+        val updatedAtMillis: Long,
+        val fieldUpdatedAt: Map<String, Long> = emptyMap(),
+    ) : SyncDecision
 }
 
 /**
  * Pure conflict-resolution rules for syncing portable settings across TVs.
  *
- * Uses last-write-wins on [updatedAtMillis], skipping redundant writes when normalized bundles
- * already match, and never pushing an untouched default state over an absent remote document.
+ * Uses per-field last-write-wins on [fieldUpdatedAt]:
+ * - Enabling sync on a second device pulls every cloud setting the second device hasn't touched,
+ *   even if the second device changed a different setting before signing in.
+ * - Independent edits on two devices (including different media servers under `mediaServers`)
+ *   merge cleanly instead of one whole bundle overwriting the other.
+ * - Conflicting `shownApps` / `hiddenApps` entries are resolved by their timestamps before
+ *   normalization so a newer hide beats an older show.
+ * - When neither side has a timestamp for a field, a configured value wins over an unset/default
+ *   one (so pre-sync keys aren't erased); equal timestamps with differing configured values prefer
+ *   the remote (cloud) value.
+ * - Legacy bundles without [fieldUpdatedAt] seed timestamps only for non-default configured fields,
+ *   so untouched defaults never overwrite another device's configured settings.
  */
 object SettingsSync {
+    private val defaultBundle = SettingsBundle(
+        searchesTitles = true,
+        notMyServices = emptySet(),
+        myChannels = emptySet(),
+        myPlans = emptySet(),
+        homeOrder = HomeSection.entries,
+        hiddenSections = emptySet(),
+        appSort = AppSort.MOST_USED,
+        mediaServers = emptyMap(),
+        checksForUpdates = true,
+        regionBadgeStyle = RegionBadgeStyle.ICON,
+        shownApps = emptySet(),
+        hiddenApps = emptySet(),
+    )
+
+    private val mediaServerFieldKeys = MediaServerKind.entries.associateWith { "mediaServers.${it.name}" }
+    private val validTimestampKeys = SettingsBundle.KNOWN_SETTING_KEYS + mediaServerFieldKeys.values
+
+    /** Per-server timestamp key inside `fieldUpdatedAt` for [kind]. */
+    fun mediaServerFieldKey(kind: MediaServerKind): String = mediaServerFieldKeys.getValue(kind)
+
     fun reconcile(
         local: SettingsBundle,
         localUpdatedAtMillis: Long,
         remote: CloudSettings?,
         nowMillis: Long,
+        localFieldUpdatedAt: Map<String, Long> = emptyMap(),
     ): SyncDecision {
-        val cleanLocal = local.normalized()
+        val cleanLocal = local.normalized().copy(fieldUpdatedAt = null)
+        val localStamps = effectiveTimestamps(cleanLocal, localFieldUpdatedAt, localUpdatedAtMillis)
         if (remote == null) {
-            if (localUpdatedAtMillis <= 0L && !hasConfiguredValues(cleanLocal)) {
+            if (localUpdatedAtMillis <= 0L && localStamps.isEmpty() && !hasConfiguredValues(cleanLocal)) {
                 return SyncDecision.NoChange
             }
             val stamp = if (localUpdatedAtMillis > 0L) localUpdatedAtMillis else nowMillis.coerceAtLeast(1L)
-            return SyncDecision.Push(cleanLocal, stamp)
+            val seededStamps = buildMap {
+                putAll(localStamps)
+                configuredFields(cleanLocal).forEach { field ->
+                    if ((this[field] ?: 0L) <= 0L) put(field, stamp)
+                }
+            }
+            val topStamp = maxOf(stamp, seededStamps.values.maxOrNull() ?: 0L)
+            return SyncDecision.Push(cleanLocal, topStamp, seededStamps)
         }
-        val cleanRemote = remote.bundle.normalized()
-        if (localUpdatedAtMillis == remote.updatedAtMillis && sameContent(cleanLocal, cleanRemote)) {
+
+        val cleanRemote = remote.bundle.normalized().copy(fieldUpdatedAt = null)
+        val remoteStamps = effectiveTimestamps(cleanRemote, remote.fieldUpdatedAt, remote.updatedAtMillis)
+
+        if (localUpdatedAtMillis == remote.updatedAtMillis &&
+            sameContent(cleanLocal, cleanRemote) &&
+            localStamps == remoteStamps
+        ) {
             return SyncDecision.NoChange
         }
+
+        val localConfigured = configuredFields(cleanLocal)
+        val remoteConfigured = configuredFields(cleanRemote)
+        val fallbackStamp = maxOf(nowMillis, localUpdatedAtMillis, remote.updatedAtMillis).coerceAtLeast(1L)
+
+        val mergedStamps = LinkedHashMap<String, Long>()
+        val present = LinkedHashSet<String>()
+
+        fun <T> mergeField(
+            field: String,
+            localVal: T,
+            remoteVal: T,
+            localPresent: Boolean,
+            remotePresent: Boolean,
+        ): T {
+            val lt = localStamps[field] ?: 0L
+            val rt = remoteStamps[field] ?: 0L
+            return when {
+                lt > rt -> {
+                    mergedStamps[field] = lt
+                    if (localPresent || localVal != null) present += field
+                    localVal
+                }
+                rt > lt -> {
+                    mergedStamps[field] = rt
+                    if (remotePresent || remoteVal != null) present += field
+                    remoteVal
+                }
+                else -> {
+                    if (rt == 0L && field in localConfigured && field !in remoteConfigured) {
+                        // Neither side has a timestamp, and only local has a configured (pre-sync) value:
+                        // keep local and stamp it so an explicit null in cloud doesn't erase pre-sync data.
+                        mergedStamps[field] = fallbackStamp
+                        if (localPresent || localVal != null) present += field
+                        localVal
+                    } else {
+                        if (rt > 0L) mergedStamps[field] = rt
+                        val useRemote = remotePresent || remoteVal != null || localVal == null
+                        if (useRemote) {
+                            if (remotePresent || remoteVal != null) present += field
+                            remoteVal
+                        } else {
+                            present += field
+                            localVal
+                        }
+                    }
+                }
+            }
+        }
+
+        // Merge mediaServers independently per MediaServerKind so editing one server never drops another.
+        val mergedServers = buildMap<MediaServerKind, MediaServerConfig> {
+            MediaServerKind.entries.forEach { kind ->
+                val field = mediaServerFieldKey(kind)
+                val localCfg = cleanLocal.mediaServers?.get(kind)
+                val remoteCfg = cleanRemote.mediaServers?.get(kind)
+                val lt = localStamps[field] ?: 0L
+                val rt = remoteStamps[field] ?: 0L
+                val chosen = when {
+                    lt > rt -> {
+                        mergedStamps[field] = lt
+                        localCfg
+                    }
+                    rt > lt -> {
+                        mergedStamps[field] = rt
+                        remoteCfg
+                    }
+                    rt == 0L && localCfg != null && remoteCfg == null -> {
+                        mergedStamps[field] = fallbackStamp
+                        localCfg
+                    }
+                    else -> {
+                        if (rt > 0L) {
+                            mergedStamps[field] = rt
+                            remoteCfg
+                        } else {
+                            remoteCfg ?: localCfg
+                        }
+                    }
+                }
+                if (chosen != null) put(kind, chosen)
+            }
+        }
+        val mergedMediaServers: Map<MediaServerKind, MediaServerConfig>? = when {
+            mergedServers.isNotEmpty() -> {
+                present += "mediaServers"
+                mergedServers
+            }
+            cleanRemote.mediaServers != null -> {
+                present += "mediaServers"
+                emptyMap()
+            }
+            "mediaServers" in cleanRemote.presentFields -> {
+                present += "mediaServers"
+                null
+            }
+            cleanLocal.mediaServers != null -> {
+                present += "mediaServers"
+                emptyMap()
+            }
+            else -> null
+        }
+
+        var mergedShownApps = mergeField(
+            "shownApps",
+            cleanLocal.shownApps,
+            cleanRemote.shownApps,
+            "shownApps" in cleanLocal.presentFields,
+            "shownApps" in cleanRemote.presentFields,
+        )
+        var mergedHiddenApps = mergeField(
+            "hiddenApps",
+            cleanLocal.hiddenApps,
+            cleanRemote.hiddenApps,
+            "hiddenApps" in cleanLocal.presentFields,
+            "hiddenApps" in cleanRemote.presentFields,
+        )
+        // Resolve overlapping shown/hidden visibility choices using their timestamps before normalized()
+        // strips overlap from hiddenApps unconditionally.
+        val visibilityOverlap = mergedShownApps.orEmpty() intersect mergedHiddenApps.orEmpty()
+        if (visibilityOverlap.isNotEmpty()) {
+            val shownTs = mergedStamps["shownApps"] ?: 0L
+            val hiddenTs = mergedStamps["hiddenApps"] ?: 0L
+            val hiddenFromRemote = (remoteStamps["hiddenApps"] ?: 0L) >= (localStamps["hiddenApps"] ?: 0L)
+            val shownFromRemote = (remoteStamps["shownApps"] ?: 0L) >= (localStamps["shownApps"] ?: 0L)
+            if (hiddenTs > shownTs || (hiddenTs == shownTs && hiddenFromRemote && !shownFromRemote)) {
+                mergedShownApps = mergedShownApps?.minus(visibilityOverlap)
+            } else {
+                mergedHiddenApps = mergedHiddenApps?.minus(visibilityOverlap)
+            }
+        }
+
+        val merged = SettingsBundle(
+            version = SettingsBundle.CURRENT_VERSION,
+            searchesTitles = mergeField("searchesTitles", cleanLocal.searchesTitles, cleanRemote.searchesTitles, "searchesTitles" in cleanLocal.presentFields, "searchesTitles" in cleanRemote.presentFields),
+            tmdbKey = mergeField("tmdbKey", cleanLocal.tmdbKey, cleanRemote.tmdbKey, "tmdbKey" in cleanLocal.presentFields, "tmdbKey" in cleanRemote.presentFields),
+            omdbKey = mergeField("omdbKey", cleanLocal.omdbKey, cleanRemote.omdbKey, "omdbKey" in cleanLocal.presentFields, "omdbKey" in cleanRemote.presentFields),
+            youtubeKey = mergeField("youtubeKey", cleanLocal.youtubeKey, cleanRemote.youtubeKey, "youtubeKey" in cleanLocal.presentFields, "youtubeKey" in cleanRemote.presentFields),
+            notMyServices = mergeField("notMyServices", cleanLocal.notMyServices, cleanRemote.notMyServices, "notMyServices" in cleanLocal.presentFields, "notMyServices" in cleanRemote.presentFields),
+            myChannels = mergeField("myChannels", cleanLocal.myChannels, cleanRemote.myChannels, "myChannels" in cleanLocal.presentFields, "myChannels" in cleanRemote.presentFields),
+            myPlans = mergeField("myPlans", cleanLocal.myPlans, cleanRemote.myPlans, "myPlans" in cleanLocal.presentFields, "myPlans" in cleanRemote.presentFields),
+            dock = mergeField("dock", cleanLocal.dock, cleanRemote.dock, "dock" in cleanLocal.presentFields, "dock" in cleanRemote.presentFields),
+            homeOrder = mergeField("homeOrder", cleanLocal.homeOrder, cleanRemote.homeOrder, "homeOrder" in cleanLocal.presentFields, "homeOrder" in cleanRemote.presentFields),
+            hiddenSections = mergeField("hiddenSections", cleanLocal.hiddenSections, cleanRemote.hiddenSections, "hiddenSections" in cleanLocal.presentFields, "hiddenSections" in cleanRemote.presentFields),
+            appSort = mergeField("appSort", cleanLocal.appSort, cleanRemote.appSort, "appSort" in cleanLocal.presentFields, "appSort" in cleanRemote.presentFields),
+            activeMediaServer = mergeField("activeMediaServer", cleanLocal.activeMediaServer, cleanRemote.activeMediaServer, "activeMediaServer" in cleanLocal.presentFields, "activeMediaServer" in cleanRemote.presentFields),
+            mediaServers = mergedMediaServers,
+            checksForUpdates = mergeField("checksForUpdates", cleanLocal.checksForUpdates, cleanRemote.checksForUpdates, "checksForUpdates" in cleanLocal.presentFields, "checksForUpdates" in cleanRemote.presentFields),
+            regionBadgeStyle = mergeField("regionBadgeStyle", cleanLocal.regionBadgeStyle, cleanRemote.regionBadgeStyle, "regionBadgeStyle" in cleanLocal.presentFields, "regionBadgeStyle" in cleanRemote.presentFields),
+            ukListings = mergeField("ukListings", cleanLocal.ukListings, cleanRemote.ukListings, "ukListings" in cleanLocal.presentFields, "ukListings" in cleanRemote.presentFields),
+            shownApps = mergedShownApps,
+            hiddenApps = mergedHiddenApps,
+            presentFields = present,
+        ).normalized().copy(fieldUpdatedAt = null)
+
+        val mergedUpdatedAt = maxOf(
+            localUpdatedAtMillis.coerceAtLeast(0L),
+            remote.updatedAtMillis.coerceAtLeast(0L),
+            mergedStamps.values.maxOrNull() ?: 0L,
+        )
+
+        val remoteNeedsUpdate = !sameContent(cleanRemote, merged) ||
+            mergedStamps.any { (field, ts) -> ts > (remoteStamps[field] ?: 0L) } ||
+            mergedUpdatedAt > remote.updatedAtMillis
+        val localNeedsUpdate = !sameContent(cleanLocal, merged) ||
+            mergedStamps.any { (field, ts) -> ts > (localStamps[field] ?: 0L) } ||
+            mergedUpdatedAt > localUpdatedAtMillis
+
         return when {
-            remote.updatedAtMillis > localUpdatedAtMillis -> SyncDecision.Pull(cleanRemote, remote.updatedAtMillis)
-            localUpdatedAtMillis > remote.updatedAtMillis -> SyncDecision.Push(cleanLocal, localUpdatedAtMillis)
-            // Equal timestamps with differing content: prefer remote so a newly signed-in TV adopts cloud state.
-            else -> SyncDecision.Pull(cleanRemote, remote.updatedAtMillis)
+            remoteNeedsUpdate && localNeedsUpdate -> SyncDecision.Merge(merged, mergedUpdatedAt, mergedStamps)
+            remoteNeedsUpdate -> SyncDecision.Push(merged, mergedUpdatedAt, mergedStamps)
+            localNeedsUpdate -> SyncDecision.Pull(merged, mergedUpdatedAt, mergedStamps)
+            else -> SyncDecision.NoChange
         }
     }
 
-    /** True if [a] and [b] represent the same portable settings (ignoring transient JSON key metadata). */
+    /** Returns the portable field keys whose normalized values differ between [before] and [after]. */
+    fun changedFields(before: SettingsBundle, after: SettingsBundle): Set<String> {
+        val a = before.normalized()
+        val b = after.normalized()
+        return buildSet {
+            if (a.searchesTitles != b.searchesTitles) add("searchesTitles")
+            if (a.tmdbKey != b.tmdbKey) add("tmdbKey")
+            if (a.omdbKey != b.omdbKey) add("omdbKey")
+            if (a.youtubeKey != b.youtubeKey) add("youtubeKey")
+            if (a.notMyServices != b.notMyServices) add("notMyServices")
+            if (a.myChannels != b.myChannels) add("myChannels")
+            if (a.myPlans != b.myPlans) add("myPlans")
+            if (a.dock != b.dock) add("dock")
+            if (a.homeOrder != b.homeOrder) add("homeOrder")
+            if (a.hiddenSections != b.hiddenSections) add("hiddenSections")
+            if (a.appSort != b.appSort) add("appSort")
+            if (a.activeMediaServer != b.activeMediaServer) add("activeMediaServer")
+            MediaServerKind.entries.forEach { kind ->
+                if (a.mediaServers?.get(kind) != b.mediaServers?.get(kind)) add(mediaServerFieldKey(kind))
+            }
+            if (a.checksForUpdates != b.checksForUpdates) add("checksForUpdates")
+            if (a.regionBadgeStyle != b.regionBadgeStyle) add("regionBadgeStyle")
+            if (a.ukListings != b.ukListings) add("ukListings")
+            if (a.shownApps != b.shownApps) add("shownApps")
+            if (a.hiddenApps != b.hiddenApps) add("hiddenApps")
+        }
+    }
+
+    /** Returns the portable field keys in [bundle] whose values differ from Tellypad's defaults. */
+    fun configuredFields(bundle: SettingsBundle): Set<String> {
+        val clean = bundle.normalized()
+        return buildSet {
+            if (clean.searchesTitles != null && clean.searchesTitles != defaultBundle.searchesTitles) add("searchesTitles")
+            if (!clean.tmdbKey.isNullOrBlank()) add("tmdbKey")
+            if (!clean.omdbKey.isNullOrBlank()) add("omdbKey")
+            if (!clean.youtubeKey.isNullOrBlank()) add("youtubeKey")
+            if (!clean.notMyServices.isNullOrEmpty()) add("notMyServices")
+            if (!clean.myChannels.isNullOrEmpty()) add("myChannels")
+            if (!clean.myPlans.isNullOrEmpty()) add("myPlans")
+            if (clean.dock != null) add("dock")
+            if (clean.homeOrder != null && clean.homeOrder != defaultBundle.homeOrder) add("homeOrder")
+            if (!clean.hiddenSections.isNullOrEmpty()) add("hiddenSections")
+            if (clean.appSort != null && clean.appSort != defaultBundle.appSort) add("appSort")
+            if (clean.activeMediaServer != null) add("activeMediaServer")
+            clean.mediaServers.orEmpty().keys.forEach { kind -> add(mediaServerFieldKey(kind)) }
+            if (clean.checksForUpdates != null && clean.checksForUpdates != defaultBundle.checksForUpdates) add("checksForUpdates")
+            if (clean.regionBadgeStyle != null && clean.regionBadgeStyle != defaultBundle.regionBadgeStyle) add("regionBadgeStyle")
+            if (!clean.ukListings.isNullOrBlank()) add("ukListings")
+            if (!clean.shownApps.isNullOrEmpty()) add("shownApps")
+            if (!clean.hiddenApps.isNullOrEmpty()) add("hiddenApps")
+        }
+    }
+
+    /**
+     * Returns normalized per-field timestamps for [bundle]. When [fieldUpdatedAt] is absent (legacy
+     * local state or legacy Firestore doc), seeds [fallbackUpdatedAtMillis] only on configured
+     * non-default fields so untouched defaults never overwrite another device's settings.
+     * Expands any legacy coarse `mediaServers` timestamp onto the configured per-server keys.
+     */
+    fun effectiveTimestamps(
+        bundle: SettingsBundle,
+        fieldUpdatedAt: Map<String, Long>,
+        fallbackUpdatedAtMillis: Long,
+    ): Map<String, Long> {
+        val cleanMap = buildMap {
+            fieldUpdatedAt.forEach { (k, v) ->
+                if (k in validTimestampKeys && v > 0L) put(k, v)
+            }
+            val legacyMediaTs = remove("mediaServers")
+            if (legacyMediaTs != null) {
+                bundle.mediaServers.orEmpty().keys.forEach { kind ->
+                    val key = mediaServerFieldKey(kind)
+                    if ((this[key] ?: 0L) < legacyMediaTs) put(key, legacyMediaTs)
+                }
+            }
+        }
+        if (cleanMap.isNotEmpty()) return cleanMap
+        if (fallbackUpdatedAtMillis <= 0L) return emptyMap()
+        return configuredFields(bundle).associateWith { fallbackUpdatedAtMillis }
+    }
+
+    /** True if [a] and [b] represent the same portable settings (ignoring transient JSON/timestamp metadata). */
     fun sameContent(a: SettingsBundle, b: SettingsBundle): Boolean =
-        a.copy(presentFields = emptySet()) == b.copy(presentFields = emptySet())
+        a.copy(presentFields = emptySet(), fieldUpdatedAt = null) == b.copy(presentFields = emptySet(), fieldUpdatedAt = null)
 
     /** True if [bundle] carries any user-entered key, media server, custom dock, or non-default toggle. */
     fun hasConfiguredValues(bundle: SettingsBundle): Boolean =
-        !bundle.tmdbKey.isNullOrBlank() ||
-            !bundle.omdbKey.isNullOrBlank() ||
-            !bundle.youtubeKey.isNullOrBlank() ||
-            !bundle.ukListings.isNullOrBlank() ||
-            !bundle.notMyServices.isNullOrEmpty() ||
-            !bundle.myChannels.isNullOrEmpty() ||
-            !bundle.myPlans.isNullOrEmpty() ||
-            bundle.dock != null ||
-            bundle.activeMediaServer != null ||
-            !bundle.mediaServers.isNullOrEmpty() ||
-            bundle.searchesTitles == false ||
-            bundle.checksForUpdates == false ||
-            (bundle.hiddenSections != null && bundle.hiddenSections.isNotEmpty()) ||
-            (bundle.homeOrder != null && bundle.homeOrder != HomeSection.entries) ||
-            (bundle.appSort != null && bundle.appSort != AppSort.MOST_USED)
+        configuredFields(bundle).isNotEmpty()
 }
