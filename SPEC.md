@@ -270,8 +270,12 @@ falls back to opening mapped apps without region labels or profile IDs.
   titles.
 - **Voice.** Whether the TV lets apps use its speech service and the remote's microphone.
 - **Audio device.** Whether Tellypad can always tell which device sound is going to, and its
-  battery level. Apps can't connect Bluetooth headphones themselves, so connecting and
-  pairing happen in the TV's settings, and which page that is may vary by TV.
+  battery level. Which Bluetooth settings intent opens **Remotes & Accessories** on each TV
+  (`com.android.tv.settings.DEVICES`, `com.android.tv.settings.CONNECTED_DEVICES`,
+  `android.settings.SLICE_SETTINGS` with `WRITE_SECURE_SETTINGS` for the connected-devices slice,
+  `ACTION_BLUETOOTH_SETTINGS`, or `com.google.android.intent.action.CONNECT_INPUT` for pairing).
+  Apps can't connect Bluetooth headphones themselves without shell/Shizuku privileges, so
+  connecting and pairing happen in the TV's settings.
 
 ## Where film and show data comes from
 

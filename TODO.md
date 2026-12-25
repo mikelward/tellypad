@@ -80,9 +80,14 @@ These are wanted, but come later.
 ## Audio device
 
 - [x] Show the battery level, on headphones that report it.
-- [ ] **Blocked:** switch paired Bluetooth audio devices from the audio button. Android restricts
-      direct A2DP connect to system apps (`BLUETOOTH_PRIVILEGED`), so the audio button goes
-      straight to the TV's Bluetooth settings rather than adding a read-only menu tap.
+- [x] Open Google TV's Remotes & Accessories / Bluetooth settings directly from the headphones
+      button (`DEVICES`, `CONNECTED_DEVICES`, `SLICE_SETTINGS` with ADB-granted
+      `WRITE_SECURE_SETTINGS`, `ACTION_BLUETOOTH_SETTINGS`, and `CONNECT_INPUT` fallback) instead
+      of landing on top-level TV settings.
+- [ ] Optional one-tap connect/disconnect popup for paired and recently used Bluetooth audio
+      devices via Shizuku (Android 12+ restricts direct A2DP connect to `BLUETOOTH_PRIVILEGED`,
+      which `shell` holds), falling back to the TV's Bluetooth settings when Shizuku isn't
+      running.
 
 ## Search
 

@@ -110,6 +110,12 @@ else
     skipped=1
 fi
 
+if out=$(on_tv pm grant "$APP" android.permission.WRITE_SECURE_SETTINGS); then
+    say "Allowed the headphones button to open Remotes & Accessories directly."
+else
+    say "Couldn't allow direct Remotes & Accessories shortcut (optional): $out"
+fi
+
 if out=$(on_tv cmd notification allow_listener "$APP/tv.tellypad.apps.PlaybackListener"); then
     say "Allowed notification access, to remember what was playing."
 else

@@ -87,8 +87,15 @@ class SetupTvTest(unittest.TestCase):
         self.assertIn(["cmd", "package", "compile", "-m", "speed", "-f", "tv.tellypad.debug"], calls)
         self.assertIn(["settings", "put", "secure", "accessibility_enabled", "1"], calls)
         self.assertIn(["pm", "grant", "tv.tellypad.debug", "android.permission.READ_TV_LISTINGS"], calls)
+        self.assertIn(["pm", "grant", "tv.tellypad.debug", "android.permission.WRITE_SECURE_SETTINGS"], calls)
         self.assertEqual(state["services"], SERVICE)
         self.assertEqual(calls[-1][:2], ["am", "start"])
+
+    def test_succeeds_when_optional_write_secure_settings_is_refused(self):
+        result, state = self.run_script(refused=["android.permission.WRITE_SECURE_SETTINGS"])
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("Couldn't allow direct Remotes & Accessories shortcut (optional)", result.stdout)
+        self.assertEqual(state["calls"][-1][:2], ["am", "start"])
 
     def test_keeps_other_accessibility_services(self):
         other = "com.example.reader/com.example.reader.Service$Main"
