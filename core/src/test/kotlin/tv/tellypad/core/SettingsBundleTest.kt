@@ -1,0 +1,112 @@
+package tv.tellypad.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.net.HttpURLConnection
+import java.net.InetAddress
+import java.net.URL
+import java.net.URLEncoder
+
+class SettingsBundleTest {
+    @Test
+    fun `encode and decode round-trip portable settings and normalize values`() {
+        val raw = SettingsBundle(
+            searchesTitles = true,
+            tmdbKey = " tmdb-abc ",
+            omdbKey = " omdb-123 ",
+            youtubeKey = " yt-999 ",
+            notMyServices = setOf("hulu"),
+            myChannels = setOf("prime-max"),
+            myPlans = setOf("youtube-premium"),
+            dock = (1..8).map { "com.example.app$it" } + listOf("com.example.app1", "  "),
+            homeOrder = listOf(HomeSection.DOCK, HomeSection.APPS, HomeSection.CONTINUE_WATCHING),
+            hiddenSections = setOf(HomeSection.APPS, HomeSection.CONTINUE_WATCHING),
+            appSort = AppSort.NAME,
+            activeMediaServer = MediaServerKind.JELLYFIN,
+            mediaServers = mapOf(
+                MediaServerKind.JELLYFIN to MediaServerConfig(MediaServerKind.JELLYFIN, "192.0.2.10:8096/", " tok "),
+            ),
+            checksForUpdates = false,
+        )
+        val json = SettingsBundle.encode(raw)
+        val decoded = SettingsBundle.decode(json)
+        assertNotNull(decoded)
+        assertEquals("tmdb-abc", decoded!!.tmdbKey)
+        assertEquals("omdb-123", decoded.omdbKey)
+        assertEquals("yt-999", decoded.youtubeKey)
+        assertEquals((1..8).map { "com.example.app$it" }, decoded.dock)
+        assertEquals(setOf(HomeSection.CONTINUE_WATCHING), decoded.hiddenSections)
+        assertEquals(AppSort.NAME, decoded.appSort)
+        assertEquals("http://192.0.2.10:8096", decoded.mediaServers?.get(MediaServerKind.JELLYFIN)?.url)
+        assertEquals("tok", decoded.mediaServers?.get(MediaServerKind.JELLYFIN)?.token)
+    }
+
+    @Test
+    fun `decode rejects malformed JSON, unrelated objects, empty bundles, and future versions`() {
+        assertNull(SettingsBundle.decode(""))
+        assertNull(SettingsBundle.decode("not json"))
+        assertNull(SettingsBundle.decode("{}"))
+        assertNull(SettingsBundle.decode("""{"hello": "world"}"""))
+        assertNull(SettingsBundle.decode("""{"version": 1}"""))
+        assertNull(SettingsBundle.decode("""{"tmdbKey": "missing-version"}"""))
+        assertNull(SettingsBundle.decode("""{"version": 999, "tmdbKey": "k"}"""))
+    }
+
+    @Test
+    fun `PhoneEntryServer serves JSON download and validates uploaded settings JSON`() {
+        val exported = SettingsBundle.encode(SettingsBundle(tmdbKey = "exported-key"))
+        var received: String? = null
+        val server = PhoneEntryServer(
+            bindAddress = InetAddress.getByName("127.0.0.1"),
+            title = "Transfer settings",
+            secret = false,
+            maxBodyBytes = 64 * 1024,
+            downloadFilename = SettingsBundle.DEFAULT_FILENAME,
+            exportContent = { exported },
+            multiline = true,
+            validate = { if (SettingsBundle.decode(it) == null) "Invalid settings" else null },
+            onSubmit = { received = it },
+        )
+        val baseUrl = server.start()
+        try {
+            // GET form includes download link and textarea.
+            val formConn = URL(baseUrl).openConnection() as HttpURLConnection
+            assertEquals(200, formConn.responseCode)
+            val formHtml = formConn.inputStream.bufferedReader().readText()
+            assertTrue(formHtml.contains("/download"))
+            assertTrue(formHtml.contains("<textarea"))
+
+            // GET /download serves JSON attachment.
+            val dlConn = URL("$baseUrl/download").openConnection() as HttpURLConnection
+            assertEquals(200, dlConn.responseCode)
+            assertTrue(dlConn.getHeaderField("Content-Disposition").orEmpty().contains("tellypad-settings.json"))
+            val downloaded = dlConn.inputStream.bufferedReader().readText()
+            assertEquals("exported-key", SettingsBundle.decode(downloaded)?.tmdbKey)
+
+            // POST invalid JSON returns 400.
+            val badConn = (URL(baseUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                outputStream.use { it.write("value=not-json".encodeToByteArray()) }
+            }
+            assertEquals(400, badConn.responseCode)
+            assertNull(received)
+
+            // POST valid JSON returns 200 and delivers payload.
+            val payload = SettingsBundle.encode(SettingsBundle(omdbKey = "imported-omdb"))
+            val formBody = "value=${URLEncoder.encode(payload, "UTF-8")}"
+            val okConn = (URL(baseUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                outputStream.use { it.write(formBody.encodeToByteArray()) }
+            }
+            assertEquals(200, okConn.responseCode)
+            assertEquals("imported-omdb", SettingsBundle.decode(received.orEmpty())?.omdbKey)
+        } finally {
+            server.stop()
+        }
+    }
+}

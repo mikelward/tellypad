@@ -179,6 +179,42 @@ open class TellypadApp : Application() {
         installDiagnosticLog()
         TellypadLog.pinnedEvent("app: started, version %s", safe(BuildConfig.VERSION_NAME))
         logProcessExits()
+        appScope.launch(io) { importPendingSettings() }
+    }
+
+    /**
+     * Merges a staged settings bundle written by `scripts/setup-tv.sh --config` into `SavedState`
+     * via `HomeModel.importSettingsNow` and deletes the staging file only once persisted (or invalid),
+     * so transient read/write failures can retry on the next launch.
+     */
+    internal suspend fun importPendingSettings(): Boolean {
+        val candidates = listOfNotNull(
+            getExternalFilesDir(null)?.let { java.io.File(it, PENDING_SETTINGS_FILE) },
+            java.io.File(filesDir, PENDING_SETTINGS_FILE),
+        )
+        val pending = candidates.firstOrNull { it.isFile } ?: return false
+        val raw = try {
+            pending.readText()
+        } catch (e: java.io.IOException) {
+            TellypadLog.failure(e, "settings: couldn't read staged settings")
+            return false
+        }
+        val bundle = tv.tellypad.core.SettingsBundle.decode(raw)
+        if (bundle == null) {
+            TellypadLog.warning("settings: ignored invalid staged settings file")
+            if (!pending.delete() && pending.exists()) {
+                TellypadLog.warning("settings: couldn't delete invalid staged settings file")
+            }
+            return false
+        }
+        if (!home.importSettingsNow(bundle)) {
+            return false
+        }
+        if (!pending.delete() && pending.exists()) {
+            TellypadLog.warning("settings: couldn't delete staged settings file")
+        }
+        TellypadLog.event("settings: applied staged settings")
+        return true
     }
 
     /**
@@ -226,6 +262,7 @@ open class TellypadApp : Application() {
 
     companion object {
         const val TAG = "Tellypad"
+        const val PENDING_SETTINGS_FILE = "pending-settings.json"
     }
 }
 

@@ -73,6 +73,51 @@ data class SavedState(
     val mediaServer: tv.tellypad.core.MediaServerConfig?
         get() = activeMediaServer?.let { kind -> mediaServers[kind] ?: tv.tellypad.core.MediaServerConfig(kind, "") }
     val canSearchLibrary: Boolean get() = mediaServer?.isReady == true
+
+    /** Portable settings snapshot for QR transfer, ADB bootstrap, or cloud sync. */
+    fun toSettingsBundle(): tv.tellypad.core.SettingsBundle = tv.tellypad.core.SettingsBundle(
+        searchesTitles = searchesTitles,
+        tmdbKey = tmdbKey,
+        omdbKey = omdbKey,
+        youtubeKey = youtubeKey,
+        notMyServices = notMyServices,
+        myChannels = myChannels,
+        myPlans = myPlans,
+        dock = dock,
+        homeOrder = homeOrder,
+        hiddenSections = hiddenSections,
+        appSort = appSort,
+        activeMediaServer = activeMediaServer,
+        mediaServers = mediaServers,
+        checksForUpdates = checksForUpdates,
+    )
+
+    /**
+     * Returns a copy with all fields present in [bundle] applied, keeping device-local state intact.
+     * Nullable fields explicitly present as `null` in a decoded bundle clear the destination value,
+     * while omitted keys preserve the destination value.
+     */
+    fun applying(bundle: tv.tellypad.core.SettingsBundle): SavedState {
+        val clean = bundle.normalized()
+        fun <T> pickNullable(key: String, incoming: T?, current: T?): T? =
+            if (key in clean.presentFields) incoming else (incoming ?: current)
+        return copy(
+            searchesTitles = clean.searchesTitles ?: searchesTitles,
+            tmdbKey = pickNullable("tmdbKey", clean.tmdbKey, tmdbKey),
+            omdbKey = pickNullable("omdbKey", clean.omdbKey, omdbKey),
+            youtubeKey = pickNullable("youtubeKey", clean.youtubeKey, youtubeKey),
+            notMyServices = clean.notMyServices ?: notMyServices,
+            myChannels = clean.myChannels ?: myChannels,
+            myPlans = clean.myPlans ?: myPlans,
+            dock = pickNullable("dock", clean.dock, dock),
+            homeOrder = clean.homeOrder ?: homeOrder,
+            hiddenSections = clean.hiddenSections ?: hiddenSections,
+            appSort = clean.appSort ?: appSort,
+            activeMediaServer = pickNullable("activeMediaServer", clean.activeMediaServer, activeMediaServer),
+            mediaServers = clean.mediaServers ?: mediaServers,
+            checksForUpdates = clean.checksForUpdates ?: checksForUpdates,
+        )
+    }
 }
 
 object SavedStateSerializer : Serializer<SavedState> {

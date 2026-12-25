@@ -1,0 +1,132 @@
+package tv.tellypad.core
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+
+/**
+ * Portable snapshot of Tellypad's user settings (keys, services, layout, and personal library),
+ * excluding device-local history such as app usage, installed apps, and Continue watching.
+ *
+ * Field names intentionally match `SavedState` so the same JSON file can be imported over the
+ * phone QR page, pushed via `scripts/setup-tv.sh --config`, or synced via Firestore.
+ */
+@Serializable
+data class SettingsBundle(
+    val version: Int = CURRENT_VERSION,
+    val searchesTitles: Boolean? = null,
+    val tmdbKey: String? = null,
+    val omdbKey: String? = null,
+    val youtubeKey: String? = null,
+    val notMyServices: Set<String>? = null,
+    val myChannels: Set<String>? = null,
+    val myPlans: Set<String>? = null,
+    val dock: List<String>? = null,
+    val homeOrder: List<HomeSection>? = null,
+    val hiddenSections: Set<HomeSection>? = null,
+    val appSort: AppSort? = null,
+    val activeMediaServer: MediaServerKind? = null,
+    val mediaServers: Map<MediaServerKind, MediaServerConfig>? = null,
+    val checksForUpdates: Boolean? = null,
+    /** JSON keys explicitly present in the decoded object, so explicit nulls clear destination fields while omitted keys keep them. */
+    @kotlinx.serialization.Transient
+    val presentFields: Set<String> = emptySet(),
+) {
+    companion object {
+        const val CURRENT_VERSION = 1
+        const val DEFAULT_FILENAME = "tellypad-settings.json"
+        internal val KNOWN_SETTING_KEYS = setOf(
+            "searchesTitles",
+            "tmdbKey",
+            "omdbKey",
+            "youtubeKey",
+            "notMyServices",
+            "myChannels",
+            "myPlans",
+            "dock",
+            "homeOrder",
+            "hiddenSections",
+            "appSort",
+            "activeMediaServer",
+            "mediaServers",
+            "checksForUpdates",
+        )
+
+        private val encodeJson = Json {
+            prettyPrint = true
+            encodeDefaults = true
+        }
+
+        private val decodeJson = Json {
+            ignoreUnknownKeys = true
+        }
+
+        fun encode(bundle: SettingsBundle): String =
+            encodeJson.encodeToString(serializer(), bundle.normalized())
+
+        /** Parses and validates a JSON settings bundle, or returns null on invalid JSON / unsupported version. */
+        fun decode(raw: String): SettingsBundle? {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty() || !trimmed.startsWith("{")) return null
+            return try {
+                val obj = decodeJson.parseToJsonElement(trimmed) as? kotlinx.serialization.json.JsonObject ?: return null
+                if ("version" !in obj) return null
+                val parsed = decodeJson.decodeFromJsonElement(serializer(), obj)
+                if (parsed.version !in 1..CURRENT_VERSION) {
+                    TellypadLog.warning("settings: unsupported bundle version")
+                    return null
+                }
+                val normalized = parsed.copy(presentFields = obj.keys).normalized()
+                if (!normalized.hasAnySetting()) return null
+                normalized
+            } catch (e: SerializationException) {
+                // kotlinx.serialization's message can quote input JSON near the error, which may contain API keys.
+                TellypadLog.warning("settings: unreadable settings bundle (%s)", com.mikelward.androidlog.safe(e.javaClass.simpleName))
+                null
+            } catch (e: IllegalArgumentException) {
+                TellypadLog.warning("settings: invalid settings bundle (%s)", com.mikelward.androidlog.safe(e.javaClass.simpleName))
+                null
+            }
+        }
+    }
+
+    /** True if at least one portable setting field is present in this bundle (including explicit nulls). */
+    fun hasAnySetting(): Boolean =
+        presentFields.any { it in KNOWN_SETTING_KEYS } ||
+            searchesTitles != null ||
+            tmdbKey != null ||
+            omdbKey != null ||
+            youtubeKey != null ||
+            notMyServices != null ||
+            myChannels != null ||
+            myPlans != null ||
+            dock != null ||
+            homeOrder != null ||
+            hiddenSections != null ||
+            appSort != null ||
+            activeMediaServer != null ||
+            mediaServers != null ||
+            checksForUpdates != null
+
+    /** Trims API keys, normalizes media server URLs, and ensures HomeLayout invariants hold. */
+    fun normalized(): SettingsBundle {
+        val cleanedServers = mediaServers?.mapValues { (kind, cfg) ->
+            val normalizedUrl = cfg.url.trim().let { u ->
+                if (u.isEmpty()) "" else PersonalLibrary.normalizeBaseUrl(u) ?: ""
+            }
+            cfg.copy(kind = kind, url = normalizedUrl, token = cfg.token.trim())
+        }
+        val cleanedOrder = homeOrder?.let { HomeLayout(it, hiddenSections ?: emptySet()).normalizedOrder }
+        val cleanedHidden = hiddenSections?.minus(HomeSection.APPS)
+        val cleanedDock = dock?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct()
+        return copy(
+            tmdbKey = tmdbKey?.trim()?.ifEmpty { null },
+            omdbKey = omdbKey?.trim()?.ifEmpty { null },
+            youtubeKey = youtubeKey?.trim()?.ifEmpty { null },
+            dock = cleanedDock,
+            homeOrder = cleanedOrder,
+            hiddenSections = cleanedHidden,
+            mediaServers = cleanedServers,
+        )
+    }
+}

@@ -61,11 +61,12 @@ your media server address or token.
 - If you configure a **Personal library** server (Plex, Jellyfin or Emby) in Tellypad's settings:
   what you search for, as you type or say it, with your API token in an HTTP header, sent only
   to the server address you entered.
-- If you open a key or server entry screen (such as **TMDB key**, **OMDb key**, **YouTube key**, or
-  **Personal library**): Tellypad runs a temporary plain-HTTP web page on your home Wi-Fi under a
-  random one-time address so you can paste from your phone. Because it uses plain HTTP, what you
-  submit crosses your local network unencrypted. It stops as soon as you leave that screen, sends
-  nothing off your network, and never logs what you paste.
+- If you open a key, server, or **Transfer settings** screen (such as **TMDB key**, **OMDb key**,
+  **YouTube key**, **Personal library**, or **Transfer settings**): Tellypad runs a temporary
+  plain-HTTP web page on your home Wi-Fi under a random one-time address so you can paste from your
+  phone, or export/import a settings JSON file between TVs. Because it uses plain HTTP, what you
+  download or submit crosses your local network unencrypted. It stops as soon as you leave that
+  screen, sends nothing off your network, and never logs what you export or import.
 - If you open **Send bug report** in **About Tellypad**: Tellypad runs the same kind of temporary page
   on your home Wi-Fi, showing the report to copy or download with your phone. The report has
   Tellypad's version, the TV's model and Android version, which features are on, how many apps are

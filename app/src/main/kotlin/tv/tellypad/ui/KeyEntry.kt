@@ -136,3 +136,60 @@ fun KeyEntry(
         }
     }
 }
+
+/**
+ * Shows a QR code and local Wi-Fi address for exporting or importing Tellypad settings from a phone.
+ */
+@Composable
+fun TransferScreen(
+    phoneUrl: String?,
+    phoneQr: QrCodeMatrix?,
+    vpnOn: Boolean = false,
+    onDone: () -> Unit,
+) {
+    val done = remember { FocusRequester() }
+    LaunchedEffect(Unit) { done.requestFocus() }
+    Row(
+        Modifier.fillMaxSize().padding(horizontal = Overscan.Horizontal, vertical = Overscan.Vertical),
+        horizontalArrangement = Arrangement.spacedBy(32.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Column(
+            Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(stringResource(R.string.transfer_settings), fontSize = TextSize.Display)
+            Text(
+                stringResource(R.string.transfer_settings_instructions),
+                fontSize = TextSize.Heading,
+                color = TellypadColors.TextSecondary,
+            )
+            if (phoneUrl.isNullOrBlank()) {
+                Text(
+                    stringResource(R.string.transfer_settings_no_wifi),
+                    fontSize = TextSize.Body,
+                    color = TellypadColors.TextSecondary,
+                )
+            }
+            Text(
+                stringResource(R.string.done),
+                fontSize = TextSize.Heading,
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .focusRequester(done)
+                    .selectable(TileCorner, onClick = onDone)
+                    .background(TellypadColors.Surface, RoundedCornerShape(TileCorner))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+        }
+        if (!phoneUrl.isNullOrBlank()) {
+            PhoneCard(
+                title = stringResource(R.string.phone_entry_title),
+                description = stringResource(R.string.phone_entry_qr),
+                url = phoneUrl,
+                qr = phoneQr,
+                vpnOn = vpnOn,
+            )
+        }
+    }
+}

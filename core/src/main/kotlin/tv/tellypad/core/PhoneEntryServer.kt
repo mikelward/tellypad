@@ -40,6 +40,9 @@ class PhoneEntryServer(
     private val readTimeoutMillis: Int = READ_TIMEOUT_MILLIS,
     private val maxClients: Int = MAX_CLIENTS,
     private val report: (() -> String)? = null,
+    private val downloadFilename: String? = null,
+    private val exportContent: (() -> String)? = null,
+    private val multiline: Boolean = false,
 ) {
     private val stopped = AtomicBoolean(false)
     /** Open connections, oldest first. */
@@ -179,7 +182,8 @@ class PhoneEntryServer(
                 TellypadLog.event("phone: report downloaded")
                 return
             }
-            if (!matchesPath(path, "/$token")) {
+            val isDownload = exportContent != null && matchesPath(path, "/$token/download")
+            if (!isDownload && !matchesPath(path, "/$token")) {
                 writeResponse(socket, 404, "Not Found", "text/plain; charset=utf-8", "Not found")
                 return
             }
@@ -191,6 +195,23 @@ class PhoneEntryServer(
                 } else {
                     writeResponse(socket, 405, "Method Not Allowed", "text/plain; charset=utf-8", "Method not allowed")
                 }
+                return
+            }
+
+            if (isDownload) {
+                if (method != "GET") {
+                    writeResponse(socket, 405, "Method Not Allowed", "text/plain; charset=utf-8", "Method not allowed")
+                    return
+                }
+                val filename = downloadFilename ?: SettingsBundle.DEFAULT_FILENAME
+                writeResponse(
+                    socket,
+                    200,
+                    "OK",
+                    "application/json; charset=utf-8",
+                    exportContent.invoke(),
+                    extraHeaders = listOf("""Content-Disposition: attachment; filename="$filename""""),
+                )
                 return
             }
 
@@ -240,8 +261,31 @@ class PhoneEntryServer(
 
     private fun renderForm(error: String?): String {
         val escapedTitle = escapeHtml(title)
-        val inputAttrs = if (secret) """type="password"""" else """type="text" inputmode="url""""
         val errorHtml = error?.let { "<p class=\"err\">${escapeHtml(it)}</p>" }.orEmpty()
+        val exportHtml = if (exportContent != null) {
+            val filename = escapeHtml(downloadFilename ?: SettingsBundle.DEFAULT_FILENAME)
+            """<section class="card">
+<h2>Export from this TV</h2>
+<p>Save this TV's keys, services and layout so you can load them on another TV.</p>
+<a class="btn secondary" href="/$token/download">Download $filename</a>
+</section>
+<h2>Import to this TV</h2>"""
+        } else {
+            ""
+        }
+        val fieldHtml = if (multiline) {
+            """<input type="file" id="file" accept=".json,application/json">
+<textarea name="value" id="val" rows="8" placeholder="Paste settings JSON or choose a file above" autocomplete="off" autocapitalize="none" spellcheck="false" required></textarea>
+<script>document.getElementById('file').addEventListener('change',function(e){var f=e.target.files[0];if(!f)return;var r=new FileReader();r.onload=function(){document.getElementById('val').value=r.result;};r.readAsText(f);});</script>"""
+        } else {
+            val inputAttrs = if (secret) """type="password"""" else """type="text" inputmode="url""""
+            """<input name="value" $inputAttrs autocomplete="off" autocapitalize="none" spellcheck="false" autofocus required>"""
+        }
+        val intro = if (exportContent != null) {
+            "Choose a saved settings file or paste JSON below to send to Tellypad on this TV."
+        } else {
+            "Paste or type it here to send directly to Tellypad on your TV."
+        }
         return """<!doctype html>
 <html lang="en">
 <head>
@@ -252,19 +296,24 @@ class PhoneEntryServer(
 body{font-family:system-ui,-apple-system,sans-serif;background:#10141c;color:#f3f6fb;margin:0;padding:24px;display:flex;justify-content:center}
 main{width:100%;max-width:440px}
 h1{font-size:1.35rem;margin:0 0 8px}
-p{color:#b6c0d2;margin:0 0 16px;line-height:1.4}
-input{width:100%;box-sizing:border-box;padding:14px;font-size:1rem;border-radius:10px;border:1px solid #354156;background:#1b2230;color:#fff;margin-bottom:14px}
-button{width:100%;padding:14px;font-size:1rem;font-weight:600;border:0;border-radius:10px;background:#4fa3ff;color:#08121f;cursor:pointer}
+h2{font-size:1.05rem;margin:20px 0 6px}
+p{color:#b6c0d2;margin:0 0 14px;line-height:1.4}
+.card{background:#161c28;border:1px solid #2b3648;border-radius:12px;padding:16px;margin-bottom:16px}
+input,textarea{width:100%;box-sizing:border-box;padding:14px;font-size:1rem;border-radius:10px;border:1px solid #354156;background:#1b2230;color:#fff;margin-bottom:14px;font-family:inherit}
+textarea{font-family:ui-monospace,monospace;font-size:0.85rem}
+button,.btn{display:block;width:100%;box-sizing:border-box;text-align:center;text-decoration:none;padding:14px;font-size:1rem;font-weight:600;border:0;border-radius:10px;background:#4fa3ff;color:#08121f;cursor:pointer}
+.btn.secondary{background:#253145;color:#f3f6fb}
 .err{color:#ff8a80}
 </style>
 </head>
 <body>
 <main>
 <h1>$escapedTitle</h1>
-<p>Paste or type it here to send directly to Tellypad on your TV.</p>
+$exportHtml
+<p>$intro</p>
 $errorHtml
 <form method="post" action="/$token">
-<input name="value" $inputAttrs autocomplete="off" autocapitalize="none" spellcheck="false" autofocus required>
+$fieldHtml
 <button type="submit">Send to TV</button>
 </form>
 </main>

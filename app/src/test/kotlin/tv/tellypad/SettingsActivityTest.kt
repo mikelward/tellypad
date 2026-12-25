@@ -104,7 +104,7 @@ class SettingsActivityTest {
 
     @Test
     fun `Send bug report opens from About, and Back returns to it`() {
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 15)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 16)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 4)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -116,8 +116,23 @@ class SettingsActivityTest {
     }
 
     @Test
-    fun `credits TMDB and JustWatch in About, and Back returns to it`() {
+    fun `opens Transfer settings and returns with Done and Back`() {
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 15)
+        compose.onNodeWithText("Transfer settings").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Done").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Transfer settings").assertIsFocused()
+
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Done").assertIsFocused()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("Transfer settings").assertIsFocused()
+    }
+
+    @Test
+    fun `credits TMDB and JustWatch in About, and Back returns to it`() {
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 16)
         compose.onNodeWithText("About Tellypad").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Version").assertIsFocused()

@@ -171,6 +171,20 @@ class HomeModel(
         val cleaned = key?.trim()?.takeIf { it.isNotEmpty() }
         scope.launch { update("the YouTube key") { it.copy(youtubeKey = cleaned) } }
     }
+
+    /** Applies a portable [tv.tellypad.core.SettingsBundle] onto the saved settings. */
+    fun importSettings(bundle: tv.tellypad.core.SettingsBundle) {
+        scope.launch { importSettingsNow(bundle) }
+    }
+
+    /** Applies [bundle] and awaits persistence, returning false if saving to disk failed. */
+    suspend fun importSettingsNow(bundle: tv.tellypad.core.SettingsBundle): Boolean = try {
+        saved.updateData { it.applying(bundle) }
+        true
+    } catch (e: java.io.IOException) {
+        TellypadLog.failure(e, "state: couldn't save imported settings")
+        false
+    }
     fun setHomeButton(on: Boolean) {
         scope.launch { update("the Home button") { it.copy(homeButton = on) } }
     }
