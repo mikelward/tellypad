@@ -91,6 +91,25 @@ class Opener(
     suspend fun openLiveChannel(channelId: Long): Boolean =
         start(Intent(Intent.ACTION_VIEW, android.media.tv.TvContract.buildChannelUri(channelId)), "a live channel")
 
+    /** Opens a YouTube video directly in the installed YouTube app (through Tellyport if mapped to a region). */
+    suspend fun openYouTubeVideo(video: tv.tellypad.core.YouTubeVideo): Boolean {
+        if (!tv.tellypad.core.YouTubeVideos.isValidVideoId(video.id)) return false
+        val url = video.watchUrl
+        val ytPackage = withContext(dispatcher) {
+            YOUTUBE_PACKAGES.firstOrNull { pkg ->
+                context.packageManager.getLeanbackLaunchIntentForPackage(pkg) != null ||
+                    context.packageManager.getLaunchIntentForPackage(pkg) != null
+            }
+        }
+        if (ytPackage != null) {
+            val inRegion = tellyport.intentFor(ytPackage, url)
+            if (inRegion != null) return start(inRegion, "a YouTube video in its region")
+            val direct = linkIntent(url, ytPackage)
+            if (direct != null && start(direct, "a YouTube video")) return true
+        }
+        return start(Intent(Intent.ACTION_VIEW, Uri.parse(url)), "a YouTube video")
+    }
+
     /** Opens Tellyport itself (for example from the top-bar active region badge). */
     suspend fun openTellyport(): Boolean {
         val pkg = withContext(dispatcher) { tellyport.installed()?.packageName } ?: return false
@@ -130,5 +149,9 @@ class Opener(
             TellypadLog.failure(e, "open: not allowed to open %s", safe(what))
             false
         }
+    }
+
+    private companion object {
+        val YOUTUBE_PACKAGES = listOf("com.google.android.youtube.tv", "com.google.android.youtube")
     }
 }

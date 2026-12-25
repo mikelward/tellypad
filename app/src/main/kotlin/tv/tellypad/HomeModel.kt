@@ -163,6 +163,12 @@ class HomeModel(
         val cleaned = key?.trim()?.takeIf { it.isNotEmpty() }
         scope.launch { update("the OMDb key") { it.copy(omdbKey = cleaned) } }
     }
+
+    /** Saves or clears the user's YouTube Data API v3 key for video search. */
+    fun setYoutubeKey(key: String?) {
+        val cleaned = key?.trim()?.takeIf { it.isNotEmpty() }
+        scope.launch { update("the YouTube key") { it.copy(youtubeKey = cleaned) } }
+    }
     fun setHomeButton(on: Boolean) {
         scope.launch { update("the Home button") { it.copy(homeButton = on) } }
     }

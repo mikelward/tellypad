@@ -54,6 +54,9 @@ enum class TitleProblem { UNREACHABLE, KEY_REFUSED }
 /** Why personal library results are missing. */
 enum class LibraryProblem { UNREACHABLE, TOKEN_REFUSED }
 
+/** Why YouTube video results are missing. */
+enum class YouTubeProblem { UNREACHABLE, KEY_REFUSED, QUOTA_EXCEEDED }
+
 data class SearchResults(
     /** What these are the results for: a newer search may still be under way. */
     val query: String = "",
@@ -62,10 +65,12 @@ data class SearchResults(
     val watching: List<WatchItem> = emptyList(),
     val titles: List<FoundTitle> = emptyList(),
     val liveChannels: List<tv.tellypad.core.LiveChannel> = emptyList(),
+    val youtubeVideos: List<tv.tellypad.core.YouTubeVideo> = emptyList(),
     /** Films and shows are still being looked for. */
     val searching: Boolean = false,
     val problem: TitleProblem? = null,
     val libraryProblem: LibraryProblem? = null,
+    val youtubeProblem: YouTubeProblem? = null,
     val searchIn: List<SearchTarget> = emptyList(),
     /** The [resultKey] of what's called exactly what was searched for, if anything is. */
     val exact: Any? = null,
@@ -73,8 +78,8 @@ data class SearchResults(
     val best: Any? = null,
 ) {
     /** The [resultKey] of the first result on the page. */
-    val first: Any? get() = (apps.firstOrNull() ?: settings.firstOrNull() ?: watching.firstOrNull() ?: titles.firstOrNull() ?: liveChannels.firstOrNull())?.let(::resultKey)
-    val isEmpty get() = apps.isEmpty() && settings.isEmpty() && watching.isEmpty() && titles.isEmpty() && liveChannels.isEmpty()
+    val first: Any? get() = (apps.firstOrNull() ?: settings.firstOrNull() ?: watching.firstOrNull() ?: titles.firstOrNull() ?: liveChannels.firstOrNull() ?: youtubeVideos.firstOrNull())?.let(::resultKey)
+    val isEmpty get() = apps.isEmpty() && settings.isEmpty() && watching.isEmpty() && titles.isEmpty() && liveChannels.isEmpty() && youtubeVideos.isEmpty()
     val hasTmdbTitles get() = titles.any { it.title.details != null || it.title.id.startsWith("movie/") || it.title.id.startsWith("tv/") }
 }
 
@@ -84,10 +89,11 @@ fun resultKey(result: Any): Any = when (result) {
     is WatchItem -> result.key
     is FoundTitle -> result.title.id
     is tv.tellypad.core.LiveChannel -> "live/${result.id}"
+    is tv.tellypad.core.YouTubeVideo -> "yt/${result.id}"
     else -> result
 }
 
-/** One visit to the search page. [source] is null while TMDB search is off; [library] is null without a media server. */
+/** One visit to the search page. [source] is null while TMDB search is off; [library] is null without a media server; [youtube] is null without a YouTube key. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SearchModel(
     home: Flow<HomeState?>,
@@ -98,6 +104,7 @@ class SearchModel(
     library: Flow<tv.tellypad.data.LibrarySource?> = kotlinx.coroutines.flow.flowOf(null),
     sharedPrograms: Flow<List<tv.tellypad.core.SharedProgram>> = kotlinx.coroutines.flow.flowOf(emptyList()),
     liveChannels: Flow<List<tv.tellypad.core.LiveChannel>> = kotlinx.coroutines.flow.flowOf(emptyList()),
+    youtube: Flow<tv.tellypad.data.YouTubeSource?> = kotlinx.coroutines.flow.flowOf(null),
 ) {
     val query = MutableStateFlow("")
 
@@ -105,61 +112,88 @@ class SearchModel(
         val query: String,
         val titles: List<Title> = emptyList(),
         val library: List<tv.tellypad.core.LibraryItem> = emptyList(),
+        val youtubeVideos: List<tv.tellypad.core.YouTubeVideo> = emptyList(),
         val searching: Boolean = false,
         val locating: Boolean = false,
         val problem: TitleProblem? = null,
         val libraryProblem: LibraryProblem? = null,
+        val youtubeProblem: YouTubeProblem? = null,
         /** Something was found for [query] itself, rather than kept from the search before. */
         val fresh: Boolean = false,
     )
 
     private var last = emptyList<Title>()
     private var lastLibrary = emptyList<tv.tellypad.core.LibraryItem>()
+    private var lastYouTube = emptyList<tv.tellypad.core.YouTubeVideo>()
 
     /** The films and shows last on the page, and the search whose own answers put them in order. */
     private var shown = emptyList<tv.tellypad.core.PersonalLibrary.MergedTitle>()
     private var orderedFor: String? = null
 
-    private val online: Flow<Online> = combine(query.map { it.trim() }.distinctUntilChanged(), source, library) { q, s, l -> Triple(q, s, l) }
-        .transformLatest { (query, source, lib) ->
-            if (query.isEmpty() || (source == null && lib == null)) {
-                last = emptyList()
-                lastLibrary = emptyList()
-                emit(Online(query))
-            } else {
-                emitAll(look(query, source, lib))
-            }
-        }
+    private data class OnlineInputs(
+        val query: String,
+        val source: TitleSource?,
+        val library: tv.tellypad.data.LibrarySource?,
+        val youtube: tv.tellypad.data.YouTubeSource?,
+    )
 
-    private fun look(query: String, source: TitleSource?, lib: tv.tellypad.data.LibrarySource?): Flow<Online> = channelFlow {
+    private val online: Flow<Online> = combine(
+        query.map { it.trim() }.distinctUntilChanged(),
+        source,
+        library,
+        youtube,
+        ::OnlineInputs,
+    ).transformLatest { (query, source, lib, yt) ->
+        if (query.isEmpty() || (source == null && lib == null && yt == null)) {
+            last = emptyList()
+            lastLibrary = emptyList()
+            lastYouTube = emptyList()
+            emit(Online(query))
+        } else {
+            emitAll(look(query, source, lib, yt))
+        }
+    }
+
+    private fun look(
+        query: String,
+        source: TitleSource?,
+        lib: tv.tellypad.data.LibrarySource?,
+        yt: tv.tellypad.data.YouTubeSource?,
+    ): Flow<Online> = channelFlow {
         val prevTitles = last.filter { Search.rank(query, it.name, allowFuzzy = false) != null }
         val prevLibrary = lastLibrary.filter { Search.rank(query, it.name, allowFuzzy = false) != null }
+        val prevYouTube = lastYouTube.filter { Search.rank(query, it.title, allowFuzzy = false) != null }
         // What still fits stays up, so the row doesn't blink with each letter.
-        send(Online(query, prevTitles, prevLibrary, searching = true))
+        send(Online(query, prevTitles, prevLibrary, prevYouTube, searching = true))
         delay(TYPING_PAUSE_MILLIS)
 
         val lock = Mutex()
         var tmdbDone = source == null
         var libDone = lib == null
+        var ytDone = yt == null
         var tmdbTitles = if (source == null) emptyList() else prevTitles
         var libItems = if (lib == null) emptyList() else prevLibrary
+        var ytVideos = if (yt == null) emptyList() else prevYouTube
         var locating = false
         var problem: TitleProblem? = null
         var libProblem: LibraryProblem? = null
+        var ytProblem: YouTubeProblem? = null
 
         suspend fun publish() {
-            val bothDone = tmdbDone && libDone
-            val freshResults = (tmdbDone && tmdbTitles.isNotEmpty()) || (libDone && libItems.isNotEmpty())
+            val allDone = tmdbDone && libDone && ytDone
+            val freshResults = (tmdbDone && tmdbTitles.isNotEmpty()) || (libDone && libItems.isNotEmpty()) || (ytDone && ytVideos.isNotEmpty())
             send(
                 Online(
                     query = query,
                     titles = tmdbTitles,
                     library = libItems,
-                    searching = !bothDone && !freshResults,
+                    youtubeVideos = ytVideos,
+                    searching = !allDone && !freshResults,
                     locating = locating,
                     problem = problem,
                     libraryProblem = libProblem,
-                    fresh = freshResults,
+                    youtubeProblem = ytProblem,
+                    fresh = (tmdbDone && tmdbTitles.isNotEmpty()) || (libDone && libItems.isNotEmpty()),
                 ),
             )
         }
@@ -198,6 +232,18 @@ class SearchModel(
                 }
             }
         }
+        if (yt != null) {
+            launch {
+                val (found, error) = searchYouTube(yt, query)
+                lock.withLock {
+                    lastYouTube = found
+                    ytVideos = found
+                    ytProblem = error
+                    ytDone = true
+                    publish()
+                }
+            }
+        }
     }
 
     private suspend fun searchTmdb(source: TitleSource?, query: String): Pair<List<Title>, TitleProblem?> {
@@ -217,6 +263,21 @@ class SearchModel(
         } catch (e: IOException) {
             TellypadLog.failure(e, "library: search failed")
             emptyList<tv.tellypad.core.LibraryItem>() to if (e is tv.tellypad.data.LibraryTokenRefusedException) LibraryProblem.TOKEN_REFUSED else LibraryProblem.UNREACHABLE
+        }
+    }
+
+    private suspend fun searchYouTube(yt: tv.tellypad.data.YouTubeSource?, query: String): Pair<List<tv.tellypad.core.YouTubeVideo>, YouTubeProblem?> {
+        if (yt == null) return emptyList<tv.tellypad.core.YouTubeVideo>() to null
+        return try {
+            yt.search(query) to null
+        } catch (e: IOException) {
+            TellypadLog.failure(e, "youtube: search failed")
+            val problem = when (e) {
+                is tv.tellypad.data.YouTubeQuotaExceededException -> YouTubeProblem.QUOTA_EXCEEDED
+                is KeyRefusedException -> YouTubeProblem.KEY_REFUSED
+                else -> YouTubeProblem.UNREACHABLE
+            }
+            emptyList<tv.tellypad.core.YouTubeVideo>() to problem
         }
     }
 
@@ -285,11 +346,13 @@ class SearchModel(
         )
         if (firstAnswer) orderedFor = query.trim()
         val titles = shown.map { FoundTitle(it.title, it.age, it.options, it.locating) }
+        val youtubeVideos = if (current) online.youtubeVideos else emptyList()
         val page = apps.map { Candidate(resultKey(it), Search.matchApp(query, it)) } +
             settings.map { Candidate(resultKey(it), Search.matchSetting(query, it, searchable.settings.getValue(it))) } +
             watching.map { Candidate(resultKey(it), Search.match(query, it.title)) } +
             titles.map { Candidate(resultKey(it), Search.match(query, it.title.name), online = true) } +
-            matchedLive.map { Candidate(resultKey(it), tv.tellypad.core.LiveTv.match(query, it)) }
+            matchedLive.map { Candidate(resultKey(it), tv.tellypad.core.LiveTv.match(query, it)) } +
+            youtubeVideos.map { Candidate(resultKey(it), Search.match(query, it.title), online = true) }
         SearchResults(
             query,
             apps,
@@ -297,9 +360,11 @@ class SearchModel(
             watching,
             titles,
             liveChannels = matchedLive,
+            youtubeVideos = youtubeVideos,
             searching = online.searching || !current,
             problem = online.problem.takeIf { current },
             libraryProblem = online.libraryProblem.takeIf { current },
+            youtubeProblem = online.youtubeProblem.takeIf { current },
             searchIn = searchable.targets,
             exact = Search.exact(page),
             best = Search.best(page),

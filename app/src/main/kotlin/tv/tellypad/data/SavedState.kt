@@ -39,6 +39,8 @@ data class SavedState(
     val tmdbKey: String? = null,
     /** The user's own key for OMDb (IMDb, Rotten Tomatoes, Metacritic scores). A secret: never logged or shown again. */
     val omdbKey: String? = null,
+    /** The user's own key for YouTube Data API v3 video search. A secret: never logged or shown again. */
+    val youtubeKey: String? = null,
     /** Installed services the user doesn't watch, by [tv.tellypad.core.Service.id]. */
     val notMyServices: Set<String> = emptySet(),
     /** Add-on channels subscribed to inside another service, by [tv.tellypad.core.AddonChannel.id]. */
