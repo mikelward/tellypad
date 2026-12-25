@@ -49,7 +49,8 @@ From top to bottom:
 - **The dock** starts with the streaming apps you have, and holds up to seven. Hold OK on an
   app to add, move or remove it, or open its **App info** or **Play Store** page.
 - **Apps' order** counts opens from Tellypad, with older ones counting less. It changes only
-  when Home comes up, never while you're looking at it.
+  when Home comes up, never while you're looking at it. **Sort apps** in Tellypad's settings orders
+  them by name instead (maintainer, 2026-12-25). The dock keeps its own order.
 - **Phone apps you installed** are listed too, though Google's home screen hides them.
 - **Apps with the same name** say which is which, such as "Paramount+ (US)" or "Netflix (phone)".
   Search still finds each by its own name.

@@ -21,7 +21,11 @@ data class Usage(val score: Double, val at: Long) {
     }
 }
 
-/** What Home shows: the dock in the user's order, then every other app, most used first. */
+/** How the apps outside the dock are ordered. */
+@Serializable
+enum class AppSort { MOST_USED, NAME }
+
+/** What Home shows: the dock in the user's order, then every other app, by [AppSort]. */
 data class HomeApps(val dock: List<TvApp>, val others: List<TvApp>)
 
 object Home {
@@ -32,14 +36,16 @@ object Home {
      * streaming apps, in [Services] order. An app that's gone keeps its place in the saved dock
      * in case it comes back, but isn't shown; past [DOCK_SIZE], the rest are listed with the others.
      */
-    fun arrange(apps: List<TvApp>, savedDock: List<String>?, usage: Map<String, Usage>, now: Long): HomeApps {
+    fun arrange(apps: List<TvApp>, savedDock: List<String>?, usage: Map<String, Usage>, now: Long, sort: AppSort = AppSort.MOST_USED): HomeApps {
         val byPackage = apps.associateBy { it.packageName }
         val dock = (savedDock ?: defaultDock(byPackage.keys)).mapNotNull { byPackage[it] }.distinct().take(DOCK_SIZE)
         val inDock = dock.mapTo(HashSet()) { it.packageName }
-        val others = apps.filter { it.packageName !in inDock }.sortedWith(
-            compareByDescending<TvApp> { usage[it.packageName]?.scoreAt(now) ?: 0.0 }
-                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.label },
-        )
+        val byName = compareBy(String.CASE_INSENSITIVE_ORDER, TvApp::label)
+        val order = when (sort) {
+            AppSort.MOST_USED -> compareByDescending<TvApp> { usage[it.packageName]?.scoreAt(now) ?: 0.0 }.then(byName)
+            AppSort.NAME -> byName
+        }
+        val others = apps.filter { it.packageName !in inDock }.sortedWith(order)
         return HomeApps(dock, others)
     }
 

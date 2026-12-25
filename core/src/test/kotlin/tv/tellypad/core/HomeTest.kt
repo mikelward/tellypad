@@ -28,6 +28,13 @@ class HomeTest {
     }
 
     @Test
+    fun `sorted by name, use doesn't matter`() {
+        val usage = mapOf("zed" to Usage(0.0, 0).opened(0))
+        val home = Home.arrange(listOf(zed, vlc, plexamp), emptyList(), usage, 0, AppSort.NAME)
+        assertEquals(listOf(plexamp, vlc, zed), home.others)
+    }
+
+    @Test
     fun `recent use outweighs more use long ago`() {
         var old = Usage(0.0, 0)
         repeat(4) { old = old.opened(0) }

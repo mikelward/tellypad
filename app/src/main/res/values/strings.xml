@@ -98,6 +98,9 @@
     <string name="tellyport" translatable="false">Tellyport</string>
     <string name="home_layout">Home sections</string>
     <string name="home_layout_about">Choose which sections show on Home and in what order.</string>
+    <string name="app_sort">Sort apps</string>
+    <string name="app_sort_used">Most used first</string>
+    <string name="app_sort_name">By name</string>
     <string name="dock">Dock</string>
     <string name="shown">Shown</string>
     <string name="hidden">Hidden</string>

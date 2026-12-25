@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import tv.tellypad.core.AppSort
 import tv.tellypad.core.Home
 import tv.tellypad.core.HomeApps
 import tv.tellypad.core.TellypadLog
@@ -56,6 +57,7 @@ class HomeModel(
         val hidden: Map<String, Long>,
         val searchesTitles: Boolean,
         val layout: tv.tellypad.core.HomeLayout,
+        val appSort: AppSort,
     )
 
     /**
@@ -76,14 +78,14 @@ class HomeModel(
         .onStart { emit(state.first().apps) }
 
     /** What the user changes on Home itself, which shows at once. */
-    private val choices = state.map { Choices(it.dock, it.hidden, it.canSearchTitles, it.homeLayout) }.distinctUntilChanged()
+    private val choices = state.map { Choices(it.dock, it.hidden, it.canSearchTitles, it.homeLayout, it.appSort) }.distinctUntilChanged()
 
     /** Null until the saved state is read. */
     val home: StateFlow<HomeState?> = combine(apps, choices, snapshot) { apps, choices, snapshot ->
         if (snapshot == null) return@combine null
         HomeState(
             Watching.row(snapshot.shared, snapshot.seen, apps.mapTo(HashSet()) { it.packageName }, choices.hidden),
-            Home.arrange(apps, choices.dock, snapshot.usage, snapshot.at),
+            Home.arrange(apps, choices.dock, snapshot.usage, snapshot.at, choices.appSort),
             choices.searchesTitles,
             choices.layout,
         )
@@ -224,6 +226,10 @@ class HomeModel(
                 it.copy(hiddenSections = next.hidden)
             }
         }
+    }
+
+    fun setAppSort(sort: AppSort) {
+        scope.launch { update("the order of apps") { it.copy(appSort = sort) } }
     }
 
     fun opened(packageName: String) {

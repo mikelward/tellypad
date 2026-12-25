@@ -25,6 +25,7 @@ import tv.tellypad.apps.PlaybackListener
 import tv.tellypad.apps.SharedWatching
 import tv.tellypad.apps.Tellyport
 import tv.tellypad.apps.installedServices
+import tv.tellypad.core.AppSort
 import tv.tellypad.core.HomeLayout
 import tv.tellypad.core.HomeSection
 import tv.tellypad.core.Services
@@ -290,6 +291,13 @@ class SettingsActivity : ComponentActivity() {
             lastEditedSection = null
             go(Page.LAYOUT, 11)
         },
+        SettingItem(
+            stringResource(R.string.app_sort),
+            null,
+            stringResource(if (state.appSort == AppSort.NAME) R.string.app_sort_name else R.string.app_sort_used),
+        ) {
+            app.home.setAppSort(if (state.appSort == AppSort.NAME) AppSort.MOST_USED else AppSort.NAME)
+        },
         SettingItem(stringResource(R.string.headphone_battery), stringResource(R.string.headphone_battery_about), onOff(showsBattery)) {
             if (showsBattery) openAppInfo() else askForBluetooth.launch(android.Manifest.permission.BLUETOOTH_CONNECT)
         },
@@ -299,7 +307,7 @@ class SettingsActivity : ComponentActivity() {
             state.mediaServer?.kind?.label ?: stringResource(R.string.off),
         ) {
             leftLibrary = 0
-            go(Page.LIBRARY, 13)
+            go(Page.LIBRARY, 14)
         },
     ) + listOfNotNull(
         opensInRegion?.let { (install, allowed) ->
