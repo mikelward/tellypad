@@ -53,6 +53,13 @@ class Opener(
     suspend fun openAppInfo(packageName: String): Boolean =
         start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)), "app info")
 
+    /** Opens [packageName]'s Google Play listing, falling back to the web URL if Play Store isn't present. */
+    suspend fun openPlayStore(packageName: String): Boolean {
+        val id = Uri.encode(packageName)
+        return start(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$id")), "Play Store") ||
+            start(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$id")), "Play Store web page")
+    }
+
     /** Opens [setting]'s page, or the TV's settings if it won't open. */
     suspend fun open(setting: TvSetting): Boolean = openFirst(setting.intents(context) + TvSetting.TV.intents(context), "a setting")
 

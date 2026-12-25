@@ -65,6 +65,7 @@ interface HomeActions {
     fun openAudio()
     fun openTellyport() {}
     fun openAppInfo(app: TvApp)
+    fun openPlayStore(app: TvApp)
     fun addToDock(app: TvApp)
     fun removeFromDock(app: TvApp)
     fun moveInDock(app: TvApp, by: Int)
@@ -397,6 +398,7 @@ private fun AppMenu(
                 add(MenuItem(label, onPickRegion))
             }
             add(item(stringResource(R.string.app_info)) { actions.openAppInfo(app) })
+            add(item(stringResource(R.string.play_store)) { actions.openPlayStore(app) })
         },
         onDismiss = close,
     )

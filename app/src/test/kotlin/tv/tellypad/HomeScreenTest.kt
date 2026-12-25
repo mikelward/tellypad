@@ -61,6 +61,7 @@ class HomeScreenTest {
         override fun openTvSettings() { did += "TV settings" }
         override fun openAudio() { did += "audio" }
         override fun openAppInfo(app: TvApp) { did += "info ${app.label}" }
+        override fun openPlayStore(app: TvApp) { did += "play ${app.label}" }
         override fun addToDock(app: TvApp) { did += "add ${app.label}" }
         override fun removeFromDock(app: TvApp) {
             home = home!!.let { HomeApps(it.dock - app, listOf(app) + it.others) }
@@ -676,5 +677,16 @@ class HomeScreenTest {
         compose.onNodeWithContentDescription("Headphones").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("audio"), did)
+    }
+
+    @Test
+    fun `Hold OK on an app offers Play Store and opens it with OK`() {
+        show()
+        // First dock app (YouTube): Move right, Remove from dock, App info, Play Store.
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
+        compose.onNodeWithText("Play Store").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("play YouTube"), did)
     }
 }
