@@ -24,3 +24,4 @@ build/
 hs_err_pid*.log
 replay_pid*.log
 __pycache__/
+/app/google-services.json

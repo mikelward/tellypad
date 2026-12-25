@@ -5,6 +5,15 @@ plugins {
     alias(libs.plugins.kover)
 }
 
+// Firebase's plugin is applied only when app/google-services.json is present:
+// CI and fresh clones carry none, so without this guard the build would fail.
+// Without it Tellypad builds cleanly with cloud sync dormant.
+if (file("google-services.json").exists()) {
+    apply(plugin = libs.plugins.google.services.get().pluginId)
+} else {
+    logger.lifecycle("tellypad: app/google-services.json not found; building with Firebase sync dormant.")
+}
+
 // versionCode is the commit count, so every build of main is newer than the
 // last. A shallow clone undercounts: run scripts/unshallow.sh before a release.
 fun git(vararg args: String): String? = try {
@@ -162,9 +171,17 @@ dependencies {
     implementation(libs.androidlog.logging.android)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.androidx.datastore)
+    implementation(libs.androidx.fragment)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.googleid)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.auth)
+    implementation(libs.firebase.firestore)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.zxing.core)
     implementation(platform(libs.androidx.compose.bom))

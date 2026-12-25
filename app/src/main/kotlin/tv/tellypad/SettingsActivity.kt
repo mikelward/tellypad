@@ -60,7 +60,7 @@ class SettingsActivity : ComponentActivity() {
         refresh()
     }
 
-    private enum class Page { MAIN, SETUP, SERVICES, CHANNELS, KEY, OMDB_KEY, YOUTUBE_KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, TRANSFER, ABOUT, BUG_REPORT }
+    private enum class Page { MAIN, SETUP, SERVICES, CHANNELS, KEY, OMDB_KEY, YOUTUBE_KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, TRANSFER, SYNC, ABOUT, BUG_REPORT }
 
     /** The page Settings opened on, which Back leaves from. */
     private var rootPage = Page.MAIN
@@ -230,6 +230,17 @@ class SettingsActivity : ComponentActivity() {
                         },
                         onDone = { page = Page.MAIN },
                     )
+                    Page.SYNC -> {
+                        val syncUser by app.sync.user.collectAsStateWithLifecycle()
+                        val syncStatus by app.sync.status.collectAsStateWithLifecycle()
+                        key(syncUser?.uid) {
+                            SettingsScreen(
+                                stringResource(R.string.sync_settings),
+                                syncItems(syncUser, syncStatus),
+                                about = stringResource(R.string.sync_settings_about),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -258,16 +269,73 @@ class SettingsActivity : ComponentActivity() {
     private fun items(state: SavedState, home: HomeState?, updateAvailable: Boolean): List<SettingItem> {
         val choices = choices(state, home)
         val news = if (updateAvailable) stringResource(R.string.update_available) else ""
-        return choices +
+        val syncUser by app.sync.user.collectAsStateWithLifecycle()
+        val transferRow = SettingItem(
+            stringResource(R.string.transfer_settings),
+            stringResource(R.string.transfer_settings_about),
+            stringResource(R.string.open),
+        ) { go(Page.TRANSFER, choices.size) }
+        val syncRow = if (app.sync.available) {
             SettingItem(
-                stringResource(R.string.transfer_settings),
-                stringResource(R.string.transfer_settings_about),
-                stringResource(R.string.open),
-            ) { go(Page.TRANSFER, choices.size) } +
+                stringResource(R.string.sync_settings),
+                stringResource(R.string.sync_settings_about),
+                syncUser?.email ?: stringResource(if (syncUser != null) R.string.sync_signed_in else R.string.sync_signed_out),
+            ) { go(Page.SYNC, choices.size + 1) }
+        } else {
+            null
+        }
+        val beforeAbout = choices + listOfNotNull(transferRow, syncRow)
+        return beforeAbout +
             SettingItem(stringResource(R.string.about), stringResource(R.string.about_about), news) {
                 leftAbout = 0
-                go(Page.ABOUT, choices.size + 1)
+                go(Page.ABOUT, beforeAbout.size)
             }
+    }
+
+    @Composable
+    private fun syncItems(
+        syncUser: tv.tellypad.data.SyncUser?,
+        syncStatus: tv.tellypad.data.SyncStatus,
+    ): List<SettingItem> {
+        if (syncUser == null) {
+            return listOf(
+                SettingItem(stringResource(R.string.sync_sign_in), null, "") {
+                    lifecycleScope.launch {
+                        val message = when (app.sync.signIn(this@SettingsActivity)) {
+                            tv.tellypad.data.SyncSignInResult.Success,
+                            tv.tellypad.data.SyncSignInResult.Canceled,
+                            -> null
+                            tv.tellypad.data.SyncSignInResult.NoAccount -> R.string.sync_error_no_account
+                            tv.tellypad.data.SyncSignInResult.Refused -> R.string.sync_error_refused
+                            tv.tellypad.data.SyncSignInResult.Unavailable,
+                            tv.tellypad.data.SyncSignInResult.Failed,
+                            -> R.string.sync_error_failed
+                        }
+                        if (message != null) {
+                            Toast.makeText(this@SettingsActivity, message, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                },
+            )
+        }
+        val statusLabel = when (syncStatus) {
+            tv.tellypad.data.SyncStatus.Idle -> ""
+            tv.tellypad.data.SyncStatus.Syncing -> stringResource(R.string.sync_status_syncing)
+            is tv.tellypad.data.SyncStatus.Synced -> stringResource(R.string.sync_status_synced)
+            tv.tellypad.data.SyncStatus.Failed -> stringResource(R.string.sync_status_failed)
+        }
+        return listOf(
+            SettingItem(
+                stringResource(R.string.sync_now),
+                syncUser.email ?: stringResource(R.string.sync_signed_in),
+                statusLabel,
+            ) {
+                lifecycleScope.launch { app.sync.syncNow() }
+            },
+            SettingItem(stringResource(R.string.sync_sign_out), null, "") {
+                lifecycleScope.launch { app.sync.signOut(this@SettingsActivity) }
+            },
+        )
     }
 
     @Composable

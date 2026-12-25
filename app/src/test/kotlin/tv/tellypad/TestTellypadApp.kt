@@ -15,6 +15,12 @@ class TestTellypadApp : TellypadApp() {
     /** How often Tellypad asked for its versions. */
     val checks = AtomicInteger()
 
+    /** Optional fake cloud sync client for Settings UI tests. */
+    @Volatile var syncClient: tv.tellypad.data.SettingsSyncClient? = null
+
+    override val sync: tv.tellypad.data.SettingsSyncClient
+        get() = syncClient ?: super.sync
+
     override val updater by lazy { AppUpdater(this, isDebug = true, currentVersionCode = 15, fetchText = { checks.incrementAndGet(); releases }, memory = updateMemory) }
 
     override fun installDiagnosticLog() {

@@ -1,6 +1,7 @@
 # Privacy
 
-Tellypad has no account, ads or analytics.
+Tellypad needs no account and has no ads or analytics. Optional Google sign-in for syncing
+settings across TVs is off unless you turn it on.
 
 **On the TV only**: which apps you have and how often you open them from Tellypad, your dock,
 and, if you turn on Continue watching, the titles in it and how far through them you are.
@@ -73,6 +74,13 @@ your media server address or token.
   installed, and the newest part of the debug log. That can name apps on your TV. What error
   messages said is left out, since they can quote an address. It crosses your local network
   unencrypted, and goes nowhere else until you share it.
+- If you sign in with Google under **Sync settings** (available only in builds configured with
+  Firebase): Tellypad uses Firebase Authentication and Cloud Firestore to sync your portable
+  settings bundle (API keys, Your services/channels/plans, dock, Home layout, app sort, Personal
+  library config, and update-check preference) across your TVs under your private user document
+  (`users/{uid}/settings/tellypad`, readable and writable only by your signed-in account). Your app
+  usage, installed app list, Continue watching history, and debug log never sync and stay on the TV.
+  Google's privacy policy applies, and you can sign out anytime.
 - To see if there's a new version, about once a day while you use Home (unless you turn off **Check
   for updates automatically** in **About Tellypad**) or when you check yourself: a request to GitHub
   for Tellypad's list of versions. A build from GitHub also downloads the new version from there. Neither says which version
