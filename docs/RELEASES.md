@@ -103,8 +103,9 @@ Tellypad can sync a user's portable settings bundle across TVs via Firebase Auth
 When `GOOGLE_SERVICES_JSON` is set, `.github/workflows/release.yml` validates it with
 `scripts/materialize_google_services.py`, stages `app/google-services.json` for each build whose
 package ID is present (`tv.tellypad.debug` for `assembleSideload`, `tv.tellypad` for
-`:app:bundleRelease`), and deletes it afterwards. Remember to update Google Play's Data Safety form
-when Play builds include Firebase sync (`docs/play-store-listing.md`).
+`:app:bundleRelease`), verifies the packaged APK/AAB retained `default_web_client_id` and Firebase
+init metadata after resource shrinking, and deletes it afterwards. Remember to update Google Play's
+Data Safety form when Play builds include Firebase sync (`docs/play-store-listing.md`).
 
 ## Release signing (for Play)
 

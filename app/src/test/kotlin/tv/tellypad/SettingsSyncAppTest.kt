@@ -257,6 +257,27 @@ class SettingsSyncAppTest {
     }
 
     @Test
+    fun `FirebaseSettingsSync stays dormant when default_web_client_id is missing`() {
+        val app = ApplicationProvider.getApplicationContext<TestTellypadApp>()
+        var authTouched = false
+        val sync = FirebaseSettingsSync(
+            context = app,
+            home = app.home,
+            scope = app.appScope,
+            store = InMemoryCloudStore(),
+            firebaseAvailable = { true },
+            webClientId = { null },
+            auth = {
+                authTouched = true
+                error("auth must not be accessed when sync is dormant")
+            },
+        )
+        assertFalse(sync.available)
+        sync.start()
+        assertFalse(authTouched)
+    }
+
+    @Test
     fun `Sync settings signs in, syncs, signs out, and restores focus on Back with remote keys`() {
         val app = compose.activity.application as TestTellypadApp
         val fake = FakeSyncClient()

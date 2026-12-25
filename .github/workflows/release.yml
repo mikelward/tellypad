@@ -89,6 +89,9 @@ jobs:
             fi
           fi
           ./gradlew assembleSideload
+          if [ "$HAS_SIDELOAD_FIREBASE" = "true" ]; then
+            python3 scripts/materialize_google_services.py --verify-bundle app/build/outputs/apk/sideload/app-sideload.apk app/google-services.json tv.tellypad.debug
+          fi
           rm -f app/google-services.json
 
       - name: Say release signing is missing
@@ -140,8 +143,11 @@ jobs:
             rm -f app/google-services.json
           fi
           ./gradlew :app:bundleRelease
-          rm -f app/google-services.json
           aab=app/build/outputs/bundle/release/app-release.aab
+          if [ "$HAS_RELEASE_FIREBASE" = "true" ]; then
+            python3 scripts/materialize_google_services.py --verify-bundle "$aab" app/google-services.json tv.tellypad
+          fi
+          rm -f app/google-services.json
           jarsigner -verify "$aab"
           echo "PLAY_AAB_PATH=$aab" >> "${GITHUB_ENV}"
 
