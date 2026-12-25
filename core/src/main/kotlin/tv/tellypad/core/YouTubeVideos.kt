@@ -39,10 +39,18 @@ object YouTubeVideos {
         }
     }
 
-    /** Extracts the first `error.errors[0].reason` from a YouTube API error payload, or null. */
+    /** The reason in `error.details` for a key that's wrong or has expired. */
+    const val API_KEY_INVALID = "API_KEY_INVALID"
+
+    /**
+     * Why YouTube refused, from an API error payload, or null: [API_KEY_INVALID] if `error.details` says so,
+     * as `error.errors` then only says `badRequest`, or else the first reason in `error.errors`.
+     */
     fun parseErrorReason(body: String): String? = try {
-        json.decodeFromString(ErrorEnvelope.serializer(), body)
-            .error?.errors?.firstOrNull()?.reason?.trim()?.ifEmpty { null }
+        json.decodeFromString(ErrorEnvelope.serializer(), body).error?.let { error ->
+            error.details.firstOrNull { it.reason == API_KEY_INVALID }?.reason
+                ?: error.errors.firstOrNull()?.reason?.trim()?.ifEmpty { null }
+        }
     } catch (e: Exception) {
         TellypadLog.failure(e, "youtube: unreadable error response")
         null
@@ -102,7 +110,7 @@ object YouTubeVideos {
     private data class ErrorEnvelope(val error: ApiError? = null)
 
     @Serializable
-    private data class ApiError(val errors: List<ErrorDetail> = emptyList())
+    private data class ApiError(val errors: List<ErrorDetail> = emptyList(), val details: List<ErrorDetail> = emptyList())
 
     @Serializable
     private data class ErrorDetail(val reason: String? = null)

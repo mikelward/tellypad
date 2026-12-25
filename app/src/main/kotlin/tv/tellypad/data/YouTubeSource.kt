@@ -94,6 +94,6 @@ open class HttpYouTubeSource(
         const val MAX_BYTES = 256 * 1024
         const val MAX_ERROR_BYTES = 32 * 1024
         val QUOTA_REASONS = setOf("quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded")
-        val KEY_REFUSED_REASONS = setOf("keyInvalid", "keyExpired", "accessNotConfigured", "ipRefererBlocked", "forbidden")
+        val KEY_REFUSED_REASONS = setOf(YouTubeVideos.API_KEY_INVALID, "keyInvalid", "keyExpired", "accessNotConfigured", "ipRefererBlocked", "forbidden")
     }
 }

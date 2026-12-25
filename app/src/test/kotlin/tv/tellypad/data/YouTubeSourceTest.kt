@@ -77,7 +77,10 @@ class YouTubeSourceTest {
             exchange.responseBody.use { it.write(body) }
         }
         server.createContext("/badkey") { exchange ->
-            val body = """{"error":{"code":400,"errors":[{"reason":"keyInvalid"}]}}""".encodeToByteArray()
+            // What YouTube really answers for a made-up key.
+            val body = ("""{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.",""" +
+                """"errors":[{"message":"API key not valid.","domain":"global","reason":"badRequest"}],"status":"INVALID_ARGUMENT",""" +
+                """"details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"API_KEY_INVALID","domain":"googleapis.com"}]}}""").encodeToByteArray()
             exchange.sendResponseHeaders(400, body.size.toLong())
             exchange.responseBody.use { it.write(body) }
         }
