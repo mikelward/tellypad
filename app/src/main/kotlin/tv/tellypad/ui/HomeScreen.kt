@@ -112,6 +112,7 @@ fun HomeScreen(
     followingGames: List<FollowedGame> = emptyList(),
     regionBadgeStyle: tv.tellypad.core.RegionBadgeStyle = tv.tellypad.core.RegionBadgeStyle.ICON,
     tvSettings: List<QuickTvSetting> = emptyList(),
+    tellyportInstalled: Boolean = false,
 ) {
     val scroll = rememberScrollState()
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
@@ -228,6 +229,12 @@ fun HomeScreen(
                                 modifier = Modifier.weight(1f, fill = false),
                                 contentDescription = activeRegion.name,
                                 compact = regionBadgeStyle == tv.tellypad.core.RegionBadgeStyle.ICON && activeIcon != null,
+                                onClick = actions::openTellyport,
+                            )
+                        } else if (tellyportInstalled) {
+                            TopBarIconButton(
+                                R.drawable.ic_tellyport,
+                                stringResource(R.string.tellyport),
                                 onClick = actions::openTellyport,
                             )
                         }

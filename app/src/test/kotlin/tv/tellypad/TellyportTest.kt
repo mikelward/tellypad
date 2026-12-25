@@ -386,4 +386,19 @@ class TellyportTest {
         assertEquals(london, tellyport.activeRegion.value)
         assertEquals(listOf(london, ny), tellyport.profiles.value)
     }
+
+    @Test
+    fun `reports isInstalled when Tellyport is present even before OPEN_APPS is granted`() = runTest {
+        tellyport.prepare()
+        assertFalse(tellyport.isInstalled.value)
+
+        packages.installPackage(PackageInfo().apply { packageName = "tv.tellyport" })
+        tellyport.prepare()
+        assertTrue(tellyport.isInstalled.value)
+        assertNull(tellyport.activeRegion.value)
+
+        packages.removePackage("tv.tellyport")
+        tellyport.prepare()
+        assertFalse(tellyport.isInstalled.value)
+    }
 }

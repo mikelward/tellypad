@@ -1036,4 +1036,35 @@ class HomeScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithContentDescription("Severance", substring = true).assertDoesNotExist()
     }
+
+    @Test
+    fun `shows Tellyport icon between headphones and settings when installed with no active profile`() {
+        watching = partWatched
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        home?.let { HomeState(watching, it) },
+                        AudioDevice(AudioDevice.Kind.BLUETOOTH, "WH-1000XM5"),
+                        "20:14",
+                        object : HomeActions by actions {
+                            override fun openTellyport() { did += "tellyport" }
+                        },
+                        tellyportInstalled = true,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        // Up to Voice search, Right to Search, Right to Headphones, Right to Tellyport button.
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 3)
+        compose.onNode(androidx.compose.ui.test.hasContentDescription("Tellyport") and androidx.compose.ui.test.isFocused()).assertExists()
+        compose.captureNow("home-tellyport-idle")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("tellyport"), did)
+        // Right from Tellyport reaches the Settings gear.
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertSelected("Settings")
+    }
 }
