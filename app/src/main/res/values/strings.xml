@@ -150,4 +150,11 @@
     <string name="could_not_change_profile">Couldn\'t change Tellyport profile</string>
     <string name="setting_assistant">Default assistant</string>
     <string name="default_assistant_about">Set Tellypad as the TV\'s digital assistant so the remote\'s mic button opens Tellypad voice search instead of Google Assistant.</string>
+    <string name="youtube_videos">YouTube</string>
+    <string name="youtube_key">YouTube key</string>
+    <string name="youtube_key_about">Optional YouTube Data API v3 key to show YouTube videos directly in Search (about 100 searches per day on the free quota).</string>
+    <string name="youtube_key_enter">Type or paste your YouTube API key (leave blank to clear)</string>
+    <string name="youtube_unreachable">Can\'t reach YouTube right now</string>
+    <string name="youtube_key_refused">YouTube didn\'t accept your key. Check YouTube key in Tellypad settings.</string>
+    <string name="youtube_quota_exceeded">YouTube\'s daily search limit was reached</string>
 </resources>

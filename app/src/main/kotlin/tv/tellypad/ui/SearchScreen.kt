@@ -3,6 +3,7 @@ package tv.tellypad.ui
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,6 +23,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,6 +72,7 @@ interface SearchActions {
     fun open(app: TvApp)
     fun open(setting: TvSetting)
     fun open(channel: tv.tellypad.core.LiveChannel) {}
+    fun open(video: tv.tellypad.core.YouTubeVideo) {}
     fun resume(item: WatchItem)
     fun watch(title: Title, option: WatchOption)
 
@@ -298,6 +304,31 @@ fun SearchScreen(
                         }
                     }
                 }
+                if (results.youtubeVideos.isNotEmpty() || results.youtubeProblem != null) {
+                    SectionHeading(stringResource(R.string.youtube_videos))
+                    results.youtubeProblem?.let { problem ->
+                        val message = when (problem) {
+                            tv.tellypad.YouTubeProblem.KEY_REFUSED -> R.string.youtube_key_refused
+                            tv.tellypad.YouTubeProblem.QUOTA_EXCEEDED -> R.string.youtube_quota_exceeded
+                            tv.tellypad.YouTubeProblem.UNREACHABLE -> R.string.youtube_unreachable
+                        }
+                        Text(
+                            stringResource(message),
+                            fontSize = TextSize.Body,
+                            color = TellypadColors.TextSecondary,
+                            modifier = Modifier.padding(start = Overscan.Horizontal, bottom = 8.dp),
+                        )
+                    }
+                    if (results.youtubeVideos.isNotEmpty()) {
+                        ResultRow {
+                            results.youtubeVideos.forEach { video ->
+                                key(video.id) {
+                                    YouTubeVideoCard(video, Modifier.ifBest(video)) { actions.open(video) }
+                                }
+                            }
+                        }
+                    }
+                }
                 if (showSearchIn) {
                     SectionHeading(stringResource(R.string.search_in))
                     ResultRow {
@@ -404,4 +435,54 @@ fun Pill(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
             .padding(horizontal = 17.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, fontSize = TextSize.Heading, maxLines = 1) }
+}
+
+@Composable
+private fun YouTubeVideoCard(
+    video: tv.tellypad.core.YouTubeVideo,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val art = tv.tellypad.data.LocalArt.current
+    val thumbnail by androidx.compose.runtime.produceState(video.thumbnail?.let(art::cached), video.thumbnail) {
+        value = video.thumbnail?.let { art.load(it) }
+    }
+    val description = if (video.channel.isNotEmpty()) "${video.title}, ${video.channel}" else video.title
+    Column(Modifier.width(ResultWidth)) {
+        Box(
+            modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .selectable(TileCorner, onClick = onClick)
+                .semantics { contentDescription = description }
+                .clip(RoundedCornerShape(TileCorner))
+                .background(TellypadColors.Surface),
+        ) {
+            if (thumbnail != null) {
+                Image(
+                    thumbnail!!,
+                    contentDescription = null,
+                    Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            }
+        }
+        Text(
+            video.title,
+            fontSize = TextSize.Body,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        if (video.channel.isNotEmpty()) {
+            Text(
+                video.channel,
+                fontSize = TextSize.Secondary,
+                color = TellypadColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }

@@ -1,0 +1,107 @@
+package tv.tellypad.data
+
+import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.util.concurrent.atomic.AtomicInteger
+
+@RunWith(RobolectricTestRunner::class)
+class YouTubeSourceTest {
+    @Test
+    fun `search parses videos and caches repeated queries`() = runTest {
+        val calls = AtomicInteger(0)
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/search") { exchange ->
+            calls.incrementAndGet()
+            val body = """{"items":[{"id":{"videoId":"vid123"},"snippet":{"title":"Maker Video","channelTitle":"Maker Lab"}}]}"""
+                .encodeToByteArray()
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val source = HttpYouTubeSource("test-key", baseUrl = "http://127.0.0.1:${server.address.port}/search")
+            val first = source.search("maker")
+            val second = source.search("MAKER")
+            assertEquals(1, calls.get())
+            assertEquals(1, first.size)
+            assertEquals("vid123", first.single().id)
+            assertEquals(first, second)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun `search does not follow redirects so the API key is never leaked`() = runTest {
+        val redirectTargetCalls = AtomicInteger(0)
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/search") { exchange ->
+            exchange.responseHeaders.add("Location", "http://127.0.0.1:${server.address.port}/other")
+            exchange.sendResponseHeaders(302, -1)
+            exchange.close()
+        }
+        server.createContext("/other") { exchange ->
+            redirectTargetCalls.incrementAndGet()
+            exchange.sendResponseHeaders(200, -1)
+            exchange.close()
+        }
+        server.start()
+        try {
+            val source = HttpYouTubeSource("secret-key", baseUrl = "http://127.0.0.1:${server.address.port}/search")
+            try {
+                source.search("cats")
+                fail("Expected IOException on 302 redirect")
+            } catch (_: IOException) {
+                // Expected.
+            }
+            assertEquals(0, redirectTargetCalls.get())
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun `search distinguishes quota exceeded and refused API key`() = runTest {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/quota") { exchange ->
+            val body = """{"error":{"code":403,"errors":[{"reason":"quotaExceeded"}]}}""".encodeToByteArray()
+            exchange.sendResponseHeaders(403, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.createContext("/badkey") { exchange ->
+            val body = """{"error":{"code":400,"errors":[{"reason":"keyInvalid"}]}}""".encodeToByteArray()
+            exchange.sendResponseHeaders(400, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val quotaSource = HttpYouTubeSource("k", baseUrl = "http://127.0.0.1:${server.address.port}/quota")
+            var quotaThrown = false
+            try {
+                quotaSource.search("test")
+            } catch (_: YouTubeQuotaExceededException) {
+                quotaThrown = true
+            }
+            assertTrue(quotaThrown)
+
+            val badKeySource = HttpYouTubeSource("k", baseUrl = "http://127.0.0.1:${server.address.port}/badkey")
+            var keyRefused = false
+            try {
+                badKeySource.search("test")
+            } catch (_: KeyRefusedException) {
+                keyRefused = true
+            }
+            assertTrue(keyRefused)
+        } finally {
+            server.stop(0)
+        }
+    }
+}

@@ -1,0 +1,99 @@
+package tv.tellypad.data
+
+import android.net.Uri
+import android.util.LruCache
+import com.mikelward.androidlog.safe
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
+import kotlinx.serialization.SerializationException
+import tv.tellypad.core.TellypadLog
+import tv.tellypad.core.YouTubeVideo
+import tv.tellypad.core.YouTubeVideos
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** Thrown when the user's YouTube Data API v3 daily quota is exhausted. */
+class YouTubeQuotaExceededException : IOException("YouTube daily search quota exceeded")
+
+/** Searches YouTube videos for a query. */
+interface YouTubeSource {
+    suspend fun search(query: String): List<YouTubeVideo>
+}
+
+/**
+ * YouTube Data API v3 client using the user's own [key].
+ *
+ * Each `search.list` call costs 100 units against the default 10,000-unit daily quota (~100 searches/day),
+ * so recent queries are cached in memory for the session.
+ */
+open class HttpYouTubeSource(
+    private val key: String,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val timeoutMillis: Int = TIMEOUT_MILLIS,
+    private val baseUrl: String = "https://www.googleapis.com/youtube/v3/search",
+) : YouTubeSource {
+    private val cache = LruCache<String, List<YouTubeVideo>>(CACHE_SIZE)
+
+    override suspend fun search(query: String): List<YouTubeVideo> {
+        val cleaned = query.trim()
+        if (cleaned.isEmpty()) return emptyList()
+        val cacheKey = cleaned.lowercase()
+        cache.get(cacheKey)?.let { return it }
+        val address = Uri.parse(baseUrl).buildUpon()
+            .appendQueryParameter("part", "snippet")
+            .appendQueryParameter("type", "video")
+            .appendQueryParameter("maxResults", MAX_RESULTS.toString())
+            .appendQueryParameter("q", cleaned)
+            .appendQueryParameter("key", key)
+            .build()
+            .toString()
+        val videos = try {
+            runInterruptible(dispatcher) {
+                YouTubeVideos.parse(fetch(address))
+            }
+        } catch (e: SerializationException) {
+            throw IOException("YouTube response wasn't readable", e)
+        }
+        cache.put(cacheKey, videos)
+        return videos
+    }
+
+    protected open fun fetch(address: String): String {
+        val connection = URL(address).openConnection() as HttpURLConnection
+        try {
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = timeoutMillis
+            connection.readTimeout = timeoutMillis
+            connection.setRequestProperty("Accept", "application/json")
+            val code = connection.responseCode
+            if (code != HttpURLConnection.HTTP_OK) {
+                val errorBody = connection.errorStream?.use { it.readUpTo(MAX_ERROR_BYTES).decodeToString() }.orEmpty()
+                val reason = YouTubeVideos.parseErrorReason(errorBody)
+                // Never log the address: it contains the user's YouTube API key.
+                TellypadLog.warning("youtube: answered HTTP %s (reason=%s)", safe(code), safe(reason ?: "unknown"))
+                when {
+                    reason in QUOTA_REASONS -> throw YouTubeQuotaExceededException()
+                    code == HttpURLConnection.HTTP_UNAUTHORIZED ||
+                        reason in KEY_REFUSED_REASONS ||
+                        (code == HttpURLConnection.HTTP_FORBIDDEN && reason == null) -> throw KeyRefusedException()
+                    else -> throw IOException("HTTP $code")
+                }
+            }
+            return connection.inputStream.use { it.readUpTo(MAX_BYTES).decodeToString() }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private companion object {
+        const val MAX_RESULTS = 10
+        const val CACHE_SIZE = 50
+        const val TIMEOUT_MILLIS = 5_000
+        const val MAX_BYTES = 256 * 1024
+        const val MAX_ERROR_BYTES = 32 * 1024
+        val QUOTA_REASONS = setOf("quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded")
+        val KEY_REFUSED_REASONS = setOf("keyInvalid", "keyExpired", "accessNotConfigured", "ipRefererBlocked", "forbidden")
+    }
+}

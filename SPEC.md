@@ -134,7 +134,10 @@ a TMDB key, and their direct app or channel links are used first when opening. I
 show lazily fetches its IMDb, Rotten Tomatoes and Metacritic scores from OMDb and shows them beside
 the **Films and shows** heading. If you configure a **Personal library** server (Plex, Jellyfin or
 Emby) in Tellypad's settings, Search also queries your server and puts matching films and shows you
-own first, opening them in the Plex, Jellyfin or Emby app. Once a search starts to answer, what
+own first, opening them in the Plex, Jellyfin or Emby app. If you add your own **YouTube key**
+(YouTube Data API v3, about 100 searches per day on the free 10,000-unit quota) in Tellypad's
+settings, Search also shows a **YouTube** row of matching videos that open directly in YouTube
+(through Tellyport when YouTube is mapped to a region). Once a search starts to answer, what
 comes in later never moves what's already showing.
 
 ## Switching region

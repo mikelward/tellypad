@@ -130,6 +130,13 @@ open class TellypadApp : Application() {
             .stateIn(appScope, SharingStarted.Eagerly, null)
     }
 
+    /** Null while no YouTube Data API v3 key is configured. */
+    open val youtube: StateFlow<tv.tellypad.data.YouTubeSource?> by lazy {
+        home.state.map { it.youtubeKey?.takeIf { k -> k.isNotBlank() } }.distinctUntilChanged()
+            .map { key -> key?.let { tv.tellypad.data.HttpYouTubeSource(it) } }
+            .stateIn(appScope, SharingStarted.Eagerly, null)
+    }
+
     /** Null while no personal media server (Plex, Jellyfin, or Emby) is configured. */
     open val library: StateFlow<tv.tellypad.data.LibrarySource?> by lazy {
         home.state.map { it.mediaServer?.takeIf { s -> s.isReady } }.distinctUntilChanged()

@@ -73,9 +73,9 @@ These are wanted, but come later.
 ## Audio device
 
 - [x] Show the battery level, on headphones that report it.
-- [ ] List paired devices from the audio button, with a way into the TV's Bluetooth settings.
-      Apps can't connect a device themselves, so first find out whether picking one can do
-      more than open those settings.
+- [ ] **Blocked:** switch paired Bluetooth audio devices from the audio button. Android restricts
+      direct A2DP connect to system apps (`BLUETOOTH_PRIVILEGED`), so the audio button goes
+      straight to the TV's Bluetooth settings rather than adding a read-only menu tap.
 
 ## Search
 
@@ -88,8 +88,9 @@ These are wanted, but come later.
 - [x] Show TMDB's logo with its credit, which its terms ask for.
 - [x] Add a phone / QR code entry flow for typing or pasting a TMDB API key (and long settings
       values) without using the TV remote.
-- [ ] Show YouTube videos in the results, instead of only searching inside YouTube. Look at the
-      YouTube Data API and its limits.
+- [x] Show YouTube videos in the results, instead of only searching inside YouTube, using an
+      optional user-supplied YouTube Data API v3 key (100 units/search on the 10,000-unit free
+      daily quota, ~100 searches/day).
 
 ## Fuller coverage
 
