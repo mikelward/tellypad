@@ -30,6 +30,8 @@ data class LiveChannel(
     val art: String? = null,
     /** UTC epoch millis when [nowPlaying] ends, used to refresh when a program rolls over. */
     val programEndsAtMillis: Long? = null,
+    /** With a gap in the guide now, UTC epoch millis when the next program starts, if it's known. */
+    val nextProgramStartsAtMillis: Long? = null,
 ) {
     val label: String get() = if (number.isNullOrBlank()) name else "$number $name"
 }
@@ -51,11 +53,15 @@ object LiveTv {
         nowMillis: Long,
     ): List<LiveChannel> {
         val currentByChannel = HashMap<Long, ProgramRow>()
+        val nextStartByChannel = HashMap<Long, Long>()
         for (program in programs) {
             val start = program.startMillis ?: continue
             val end = program.endMillis ?: continue
-            if (start <= nowMillis && nowMillis < end && !program.title.isNullOrBlank()) {
+            if (program.title.isNullOrBlank()) continue
+            if (start <= nowMillis && nowMillis < end) {
                 currentByChannel.putIfAbsent(program.channelId, program)
+            } else if (start > nowMillis) {
+                nextStartByChannel.merge(program.channelId, start, ::minOf)
             }
         }
         val seenIds = HashSet<Long>()
@@ -77,20 +83,35 @@ object LiveTv {
                 nowPlaying = nowPlaying,
                 art = art,
                 programEndsAtMillis = if (nowPlaying != null) current.endMillis else null,
+                nextProgramStartsAtMillis = if (nowPlaying == null) nextStartByChannel[row.id] else null,
             )
         }
     }
 
-    /** Earliest UTC timestamp strictly after [nowMillis] when a currently-airing program ends, or null. */
+    /**
+     * Earliest UTC timestamp strictly after [nowMillis] when what's on changes: a program ends, or one
+     * starts after a gap. Null if none is known.
+     */
     fun nextBoundaryMillis(channels: List<LiveChannel>, nowMillis: Long): Long? =
-        channels.mapNotNull { it.programEndsAtMillis?.takeIf { end -> end > nowMillis } }.minOrNull()
+        channels.mapNotNull { it.programEndsAtMillis ?: it.nextProgramStartsAtMillis }.filter { it > nowMillis }.minOrNull()
 
-    /** Best [Search.match] across a live channel's name, number, and currently-airing program. */
-    fun match(query: String, channel: LiveChannel): Match = listOfNotNull(
+    /** Best [Search.match] across a live channel's name, number, and currently-airing program, or null if none does. */
+    fun match(query: String, channel: LiveChannel): Match? = listOfNotNull(
         Search.match(query, channel.name),
         channel.number?.let { Search.match(query, it) },
         channel.nowPlaying?.let { Search.match(query, it) },
-    ).minBy { it.ordinal }
+    ).minByOrNull { it.ordinal }
+
+    /**
+     * [found], where the channels already [shown] for the same search keep their place while they're still in
+     * [channels], even once the program that matched has ended. What's new goes after them.
+     */
+    fun holdStill(shown: List<LiveChannel>, found: List<LiveChannel>, channels: List<LiveChannel>): List<LiveChannel> {
+        val byId = channels.associateBy { it.id }
+        val held = shown.mapNotNull { byId[it.id] }
+        val heldIds = held.mapTo(HashSet()) { it.id }
+        return (held + found.filter { it.id !in heldIds }).take(MAX_RESULTS)
+    }
 
     /**
      * Matches [channels] against [query] by channel name, channel number, or currently-airing

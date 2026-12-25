@@ -106,10 +106,64 @@ class LiveTvAppTest {
         assertEquals("Match of the Day", loaded.single().nowPlaying)
         assertEquals(now + 50_000L, loaded.single().programEndsAtMillis)
         assertEquals(
-            listOf(Channels.CONTENT_URI, TvContract.buildProgramsUriForChannel(1L, now, now)),
+            listOf(Channels.CONTENT_URI, TvContract.buildProgramsUriForChannel(1L, now, now + 6 * 60 * 60 * 1000L)),
             provider.queriedUris,
         )
         assertTrue(provider.projections.all { it != null && it.isNotEmpty() })
+    }
+
+    @Test
+    fun `LiveTvGuide knows when the next program starts after a gap`() {
+        val now = 1_000_000L
+        val info = ProviderInfo().apply { authority = TvContract.AUTHORITY }
+        val provider = Robolectric.buildContentProvider(FakeLiveTvProvider::class.java).create(info).get()
+        provider.channelsCursor = MatrixCursor(arrayOf(Channels._ID, Channels.COLUMN_DISPLAY_NAME, Channels.COLUMN_TYPE)).apply {
+            addRow(arrayOf<Any?>(1L, "BBC One", Channels.TYPE_DVB_T))
+        }
+        provider.programsCursor = MatrixCursor(
+            arrayOf(
+                Programs.COLUMN_CHANNEL_ID,
+                Programs.COLUMN_TITLE,
+                Programs.COLUMN_START_TIME_UTC_MILLIS,
+                Programs.COLUMN_END_TIME_UTC_MILLIS,
+            ),
+        ).apply {
+            addRow(arrayOf<Any?>(1L, "Next up", now + 10_000L, now + 50_000L))
+            addRow(arrayOf<Any?>(1L, "Later", now + 50_000L, now + 90_000L))
+        }
+        shadowOf(context).grantPermissions(SharedWatching.PERMISSION)
+        val channel = LiveTvGuide(context, now = { now }).load().single()
+        assertEquals(null, channel.nowPlaying)
+        assertEquals(now + 10_000L, channel.nextProgramStartsAtMillis)
+    }
+
+    @Test
+    fun `a live channel stays in its place when the program that matched ends`() = runTest {
+        val live = MutableStateFlow(
+            listOf(LiveChannel(1L, null, "BBC One", nowPlaying = "Match of the Day"), LiveChannel(2L, null, "Match TV")),
+        )
+        val model = SearchModel(
+            home = flowOf(HomeState(apps = HomeApps(emptyList(), emptyList()), watching = emptyList(), searchesTitles = false)),
+            searchable = flowOf(Searchable()),
+            source = flowOf(null),
+            watchable = flowOf(Watchable(home = "GB")),
+            scope = backgroundScope,
+            liveChannels = live,
+        )
+        model.query.value = "match"
+        testScheduler.runCurrent()
+        val before = model.results.value.liveChannels.map { it.id }
+        assertEquals(setOf(1L, 2L), before.toSet())
+
+        live.value = live.value.map { if (it.id == 1L) it.copy(nowPlaying = "News") else it }
+        testScheduler.runCurrent()
+        assertEquals(before, model.results.value.liveChannels.map { it.id })
+        assertEquals("News", model.results.value.liveChannels.first { it.id == 1L }.nowPlaying)
+
+        // A new search only finds what matches it.
+        model.query.value = "match t"
+        testScheduler.runCurrent()
+        assertEquals(listOf(2L), model.results.value.liveChannels.map { it.id })
     }
 
     @Test

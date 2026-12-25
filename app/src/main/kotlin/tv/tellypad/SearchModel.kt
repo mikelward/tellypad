@@ -130,6 +130,10 @@ class SearchModel(
     private var shown = emptyList<tv.tellypad.core.PersonalLibrary.MergedTitle>()
     private var orderedFor: String? = null
 
+    /** The live channels last on the page, and the search they're for. */
+    private var shownLive = emptyList<tv.tellypad.core.LiveChannel>()
+    private var liveFor: String? = null
+
     private data class OnlineInputs(
         val query: String,
         val source: TitleSource?,
@@ -299,6 +303,8 @@ class SearchModel(
         if (query.isBlank()) {
             shown = emptyList()
             orderedFor = null
+            shownLive = emptyList()
+            liveFor = null
             return@combine SearchResults(query)
         }
         val watching = Search.find(query, home.watching) { it.title }
@@ -325,7 +331,14 @@ class SearchModel(
                 watching.none { Titles.sameName(it.title, item.title) }
         }
         val sharedItems = Search.find(query, eligibleCatalog) { it.title }
-        val matchedLive = tv.tellypad.core.LiveTv.find(query, live)
+        // A program ending mustn't take away the channel that's selected.
+        val matchedLive = tv.tellypad.core.LiveTv.holdStill(
+            shownLive.takeIf { liveFor == query.trim() }.orEmpty(),
+            tv.tellypad.core.LiveTv.find(query, live),
+            live,
+        )
+        shownLive = matchedLive
+        liveFor = query.trim()
         val merged = tv.tellypad.core.SharedCatalog.merge(
             sharedItems,
             tv.tellypad.core.PersonalLibrary.merge(libraryItems, onlineTitles, appLabels),
