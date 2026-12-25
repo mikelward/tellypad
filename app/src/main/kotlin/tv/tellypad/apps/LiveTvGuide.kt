@@ -102,7 +102,13 @@ open class LiveTvGuide(
                     packageName = row.string(Channels.COLUMN_PACKAGE_NAME),
                     link = row.string(Channels.COLUMN_APP_LINK_INTENT_URI),
                 )
-            }.toList()
+            }.toList().also { read ->
+                // Why there are none to show, when there aren't.
+                TellypadLog.event(
+                    "live: read %s channels: %s to show, %s hidden by the TV, %s rows of films",
+                    safe(read.size), safe(read.count { it.isShown }), safe(read.count { it.isHiddenByTv }), safe(read.count { it.type == Channels.TYPE_PREVIEW }),
+                )
+            }
         } ?: emptyList()
     } catch (e: RuntimeException) {
         TellypadLog.failure(e, "live: couldn't read channels")

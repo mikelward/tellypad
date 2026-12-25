@@ -114,7 +114,7 @@ object Guide {
         val shown = rows.filter { it.isShown }.distinctBy { it.id }
         val sources = shown.map { it.packageName }.distinct().withIndex().associate { it.value to it.index }
         return shown.sortedWith(
-            compareBy<ChannelRow> { it.type == null || it.type == TYPE_OTHER }
+            compareBy<ChannelRow> { it.isFromApp }
                 .thenBy { sources[it.packageName] }
                 .thenBy { numberParts(it.number).getOrElse(0) { Int.MAX_VALUE } }
                 .thenBy { numberParts(it.number).getOrElse(1) { 0 } },
@@ -219,7 +219,4 @@ object Guide {
             else -> window.startMillis
         }.coerceAtLeast(start),
     )
-
-    /** `TvContract.Channels.TYPE_OTHER`: a channel an app shares, rather than one the TV receives. */
-    private const val TYPE_OTHER = "TYPE_OTHER"
 }

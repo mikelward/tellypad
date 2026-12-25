@@ -49,6 +49,17 @@ class GuideTest {
     }
 
     @Test
+    fun `an app's channels are shown though it can't say they're to be browsed`() {
+        val rows = listOf(
+            row(1, "1", "Films", "TYPE_OTHER", "pluto", browsable = 0),
+            row(2, "2", "Skipped in the scan", browsable = 0),
+            row(3, "3", "A row of films", LiveTv.TYPE_PREVIEW, "pluto", browsable = 0),
+        )
+        assertEquals(listOf(1L), Guide.order(rows).map { it.id })
+        assertEquals(listOf(1L), LiveTv.build(rows, emptyList(), start).map { it.id })
+    }
+
+    @Test
     fun `programs that can't be placed are left out, and the rest put in order`() {
         val channel = Guide.channel(
             row(1, "101", " BBC One ").copy(link = "intent:#Intent;end"),

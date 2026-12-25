@@ -175,6 +175,9 @@ Live TV is in Apps.
   Pluto TV share with it. All that leaves the TV is requests for programs' pictures, to the addresses
   those apps gave. Channels that no app shares are missing: an online
   source would add them, but it's a separate decision (`TODO.md`, *More live channels*).
+- **An app's channels show even if the TV marks them as not for browsing.** Every app's channels
+  start with that mark, and the app can't remove it. For channels the TV receives, it means they
+  were turned off, so those stay out.
 - **Channels down, time across**, for twelve hours from the current half hour. What's selected is
   described at the top. Up and down stay at the same time, and the guide doesn't move by itself
   while you're using it.
