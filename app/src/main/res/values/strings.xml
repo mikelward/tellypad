@@ -225,6 +225,15 @@
     <string name="catalog_empty">Nothing listed for this service in this region.</string>
     <string name="open_app_name">Open %1$s</string>
     <string name="following">Following</string>
+    <string name="following_about">Series, sports teams and leagues on Home.</string>
     <string name="follow">Follow</string>
     <string name="unfollow">Unfollow</string>
+    <string name="unfollow_name">Unfollow %1$s</string>
+    <string name="live_now">Live</string>
+    <string name="sports_and_leagues">Sports and leagues</string>
+    <string name="sports_and_leagues_about">Live and upcoming games from ESPN, matched to your apps and TV guide.</string>
+    <string name="follow_entire_league">Follow entire league</string>
+    <string name="sports_loading">Loading teams…</string>
+    <string name="sports_unreachable">Can\'t reach ESPN right now</string>
+    <string name="no_sports_app">No app installed for %1$s</string>
 </resources>

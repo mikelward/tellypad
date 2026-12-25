@@ -863,7 +863,24 @@ class HomeScreenTest {
             tv.tellypad.core.FollowedUpdate(lastOfUs, tv.tellypad.core.FollowedUpdate.Kind.NEW, lastOfUs.lastEpisode!!),
             tv.tellypad.core.FollowedUpdate(severance, tv.tellypad.core.FollowedUpdate.Kind.UPCOMING, severance.nextEpisode!!),
         )
+        val arsenal = tv.tellypad.core.FollowedSport("soccer/eng.1", "Premier League", teamId = "359", teamName = "Arsenal")
+        val liveGame = tv.tellypad.core.FollowedGame(
+            event = tv.tellypad.core.SportEvent(
+                id = "701",
+                leagueId = "soccer/eng.1",
+                leagueName = "Premier League",
+                name = "Arsenal at Chelsea",
+                shortName = "ARS @ CHE",
+                startMillis = java.time.Instant.parse("2026-12-25T15:00:00Z").toEpochMilli(),
+                state = tv.tellypad.core.SportEvent.State.LIVE,
+                statusDetail = "67'",
+                scoreText = "2 - 1",
+            ),
+            followed = arsenal,
+            liveChannel = tv.tellypad.core.LiveChannel(99L, "401", "Sky Sports"),
+        )
         var following by mutableStateOf(updates)
+        var followingGames by mutableStateOf(listOf(liveGame))
         val opened = mutableListOf<String>()
         val customActions = object : HomeActions {
             override fun open(app: TvApp) {}
@@ -872,6 +889,10 @@ class HomeScreenTest {
             override fun openFollowed(update: tv.tellypad.core.FollowedUpdate) { opened += update.series.name }
             override fun unfollow(series: tv.tellypad.core.FollowedSeries) {
                 following = following.filterNot { it.series.tmdbId == series.tmdbId }
+            }
+            override fun openGame(game: tv.tellypad.core.FollowedGame) { opened += game.event.name }
+            override fun unfollowSport(sport: tv.tellypad.core.FollowedSport) {
+                followingGames = followingGames.filterNot { it.followed.key == sport.key }
             }
             override fun openSettings() {}
             override fun openSearch() {}
@@ -892,6 +913,7 @@ class HomeScreenTest {
                         AudioDevice(AudioDevice.Kind.BLUETOOTH, "WH-1000XM5"),
                         "20:14",
                         customActions,
+                        followingGames = followingGames,
                     )
                 }
             }
@@ -899,11 +921,20 @@ class HomeScreenTest {
         compose.waitForIdle()
         compose.captureNow("home-following")
 
-        // Down from Dock lands on Following row.
+        // Down from Dock lands on the live game first in Following row.
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithContentDescription("Arsenal at Chelsea", substring = true).assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("Arsenal at Chelsea"), opened)
+
+        // Hold OK on the live game -> Unfollow Arsenal removes it and moves focus to The Last of Us.
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Unfollow Arsenal").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithContentDescription("Arsenal at Chelsea", substring = true).assertDoesNotExist()
         compose.onNodeWithContentDescription("The Last of Us", substring = true).assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertEquals(listOf("The Last of Us"), opened)
+        assertEquals(listOf("Arsenal at Chelsea", "The Last of Us"), opened)
 
         // Right moves to upcoming show; Hold OK -> Unfollow removes it.
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)

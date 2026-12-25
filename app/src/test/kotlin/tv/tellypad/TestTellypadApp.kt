@@ -21,6 +21,18 @@ class TestTellypadApp : TellypadApp() {
     override val sync: tv.tellypad.data.SettingsSyncClient
         get() = syncClient ?: super.sync
 
+    /** In-memory sports source so tests never call ESPN over the network. */
+    @Volatile var sportsSource: tv.tellypad.data.SportsSource = object : tv.tellypad.data.SportsSource {
+        override suspend fun scoreboard(league: tv.tellypad.core.SportLeague) = emptyList<tv.tellypad.core.SportEvent>()
+        override suspend fun teams(league: tv.tellypad.core.SportLeague) = listOf(
+            tv.tellypad.core.SportTeam("359", league.id, "Arsenal", "ARS"),
+            tv.tellypad.core.SportTeam("363", league.id, "Chelsea", "CHE"),
+        )
+    }
+
+    override val sports: tv.tellypad.data.SportsSource
+        get() = sportsSource
+
     override val updater by lazy { AppUpdater(this, isDebug = true, currentVersionCode = 15, fetchText = { checks.incrementAndGet(); releases }, memory = updateMemory) }
 
     override fun installDiagnosticLog() {

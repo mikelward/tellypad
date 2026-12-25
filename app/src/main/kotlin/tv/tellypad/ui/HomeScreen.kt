@@ -45,7 +45,9 @@ import tv.tellypad.HomeState
 import tv.tellypad.R
 import tv.tellypad.apps.Tellyport
 import tv.tellypad.core.AudioDevice
+import tv.tellypad.core.FollowedGame
 import tv.tellypad.core.FollowedSeries
+import tv.tellypad.core.FollowedSport
 import tv.tellypad.core.FollowedUpdate
 import tv.tellypad.core.Home
 import tv.tellypad.core.HomeApps
@@ -63,6 +65,8 @@ interface HomeActions {
     fun hide(item: WatchItem)
     fun openFollowed(update: FollowedUpdate) {}
     fun unfollow(series: FollowedSeries) {}
+    fun openGame(game: FollowedGame) {}
+    fun unfollowSport(sport: FollowedSport) {}
     fun openSettings()
     fun openSearch()
     fun openVoiceSearch()
@@ -101,6 +105,7 @@ fun HomeScreen(
     profiles: List<Tellyport.Region> = emptyList(),
     updateAvailable: Boolean = false,
     sharedCatalogPackages: Set<String> = emptySet(),
+    followingGames: List<FollowedGame> = emptyList(),
 ) {
     val scroll = rememberScrollState()
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
@@ -117,13 +122,13 @@ fun HomeScreen(
     val visibleSections = remember(home) { home?.layout?.visible.orEmpty() }
     val showDock = HomeSection.DOCK in visibleSections
     val gridApps = remember(home, showDock) { home?.let { if (showDock) it.apps.others else it.apps.dock + it.apps.others }.orEmpty() }
-    val all = remember(home, visibleSections, gridApps) {
+    val all = remember(home, visibleSections, gridApps, followingGames) {
         home?.let { h ->
             visibleSections.flatMap { section ->
                 when (section) {
                     HomeSection.CONTINUE_WATCHING -> h.watching.map { it.key }
                     HomeSection.DOCK -> h.apps.dock.map { it.packageName }
-                    HomeSection.FOLLOWING -> h.following.map { it.key }
+                    HomeSection.FOLLOWING -> followingGames.map { it.key } + h.following.map { it.key }
                     HomeSection.APPS -> gridApps.map { it.packageName }
                 }
             }
@@ -220,7 +225,7 @@ fun HomeScreen(
                         when (section) {
                             HomeSection.CONTINUE_WATCHING -> home.watching.isNotEmpty()
                             HomeSection.DOCK -> home.apps.dock.isNotEmpty()
-                            HomeSection.FOLLOWING -> home.following.isNotEmpty()
+                            HomeSection.FOLLOWING -> followingGames.isNotEmpty() || home.following.isNotEmpty()
                             HomeSection.APPS -> true
                         }
                     }
@@ -275,17 +280,28 @@ fun HomeScreen(
                                     }
                                 }
                             }
-                            HomeSection.FOLLOWING -> if (home.following.isNotEmpty()) {
+                            HomeSection.FOLLOWING -> if (followingGames.isNotEmpty() || home.following.isNotEmpty()) {
                                 SectionHeading(stringResource(R.string.following))
                                 Row(
                                     Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Overscan.Horizontal),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
+                                    followingGames.forEachIndexed { index, game ->
+                                        key(game.key) {
+                                            GameCard(
+                                                game,
+                                                Modifier.focusRequester(requester(game.key)).then(upFromFirstRow(index)),
+                                                onLongClick = { menuFor = game },
+                                                onFocus = { onSelected(game.key) },
+                                            ) { actions.openGame(game) }
+                                        }
+                                    }
+                                    val gameCount = followingGames.size
                                     home.following.forEachIndexed { index, update ->
                                         key(update.key) {
                                             FollowCard(
                                                 update,
-                                                Modifier.focusRequester(requester(update.key)).then(upFromFirstRow(index)),
+                                                Modifier.focusRequester(requester(update.key)).then(upFromFirstRow(gameCount + index)),
                                                 onLongClick = { menuFor = update },
                                                 onFocus = { onSelected(update.key) },
                                             ) { actions.openFollowed(update) }
@@ -391,6 +407,16 @@ fun HomeScreen(
                     MenuItem(stringResource(R.string.unfollow)) {
                         menuFor = null
                         actions.unfollow(about.series)
+                    },
+                ),
+                onDismiss = { menuFor = null },
+            )
+            is FollowedGame -> SideMenu(
+                about.event.name,
+                listOf(
+                    MenuItem(stringResource(R.string.unfollow_name, about.followed.label)) {
+                        menuFor = null
+                        actions.unfollowSport(about.followed)
                     },
                 ),
                 onDismiss = { menuFor = null },

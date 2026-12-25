@@ -58,6 +58,9 @@ class MainActivity : ComponentActivity(), HomeActions {
     private var buttonsLost = false
     private var waitingForButtons: Job? = null
     private var refreshFollowingJob: Job? = null
+    private var resolveGamesJob: Job? = null
+    private var currentVisitId by mutableStateOf(0L)
+    private var visitGames by mutableStateOf<Pair<Long, List<tv.tellypad.core.FollowedGame>>?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,6 +79,11 @@ class MainActivity : ComponentActivity(), HomeActions {
                     val sharedCatalogPackages = androidx.compose.runtime.remember(sharedCatalog) {
                         sharedCatalog.mapTo(HashSet()) { it.packageName }
                     }
+                    val readyGames = visitGames?.takeIf { it.first == currentVisitId }?.second
+                    val followedSports = state?.followedSports.orEmpty()
+                    val followingGames = androidx.compose.runtime.remember(readyGames, followedSports) {
+                        tv.tellypad.core.Sports.retainFollowed(readyGames.orEmpty(), followedSports)
+                    }
                     val setupPrompt = state?.let { saved ->
                         allowed?.let {
                             Setup.banner(
@@ -89,7 +97,20 @@ class MainActivity : ComponentActivity(), HomeActions {
                         }
                     }
                     // The apps wait until it's known whether there's a banner, which would move them.
-                    HomeScreen(home.takeIf { state != null && allowed != null }, audio, currentTime(), this, homePresses, regions, activeRegion, setupPrompt, profiles, updateAvailable = newVersion != null, sharedCatalogPackages = sharedCatalogPackages)
+                    HomeScreen(
+                        home.takeIf { state != null && allowed != null && readyGames != null },
+                        audio,
+                        currentTime(),
+                        this,
+                        homePresses,
+                        regions,
+                        activeRegion,
+                        setupPrompt,
+                        profiles,
+                        updateAvailable = newVersion != null,
+                        sharedCatalogPackages = sharedCatalogPackages,
+                        followingGames = followingGames,
+                    )
                 }
             }
         }
@@ -97,8 +118,31 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     override fun onStart() {
         super.onStart()
-        app.home.shown()
-        lifecycleScope.launch(Dispatchers.IO) { app.refreshSharedCatalog() }
+        val visitId = app.home.shown()
+        currentVisitId = visitId
+        val guideRefresh = lifecycleScope.launch(Dispatchers.IO) { app.refreshSharedCatalog() }
+        val tellyportReady = lifecycleScope.launch { app.tellyport.prepare() }
+        resolveGamesJob?.cancel()
+        resolveGamesJob = lifecycleScope.launch(Dispatchers.Default) {
+            val h = app.home.home.filterNotNull().first { it.visitId >= visitId }
+            val resolved = if (h.followedSports.isEmpty() || h.sportEvents.isEmpty()) {
+                emptyList()
+            } else {
+                guideRefresh.join()
+                tellyportReady.join()
+                val w = app.watchable.first()
+                tv.tellypad.core.Sports.games(
+                    h.followedSports,
+                    h.sportEvents,
+                    w,
+                    app.liveChannels.value,
+                    h.snapshotAtMillis,
+                    h.sportsCheckedAtMillis,
+                )
+            }
+            visitGames = visitId to resolved
+        }
+        app.home.refreshSports(app.sports)
         refreshFollowingJob?.cancel()
         refreshFollowingJob = lifecycleScope.launch(Dispatchers.IO) {
             val source = app.titles.filterNotNull().first()
@@ -106,7 +150,6 @@ class MainActivity : ComponentActivity(), HomeActions {
             app.home.refreshFollowing(source, watchable)
         }
         ButtonService.visitGoogle(false)
-        lifecycleScope.launch { app.tellyport.prepare() }
         checkSetup()
         app.checkForUpdate()
     }
@@ -193,6 +236,24 @@ class MainActivity : ComponentActivity(), HomeActions {
     }
 
     override fun unfollow(series: FollowedSeries) = app.home.unfollowSeries(series.tmdbId)
+
+    override fun openGame(game: tv.tellypad.core.FollowedGame) {
+        val channel = game.liveChannel
+        if (channel != null) {
+            opening(channel.name) { app.opener.openLiveChannel(channel) }
+            return
+        }
+        val option = game.watchOption
+        if (option != null) {
+            opening(option.serviceName) {
+                app.opener.openApp(option.packageName, option.profileId).also { if (it) app.home.opened(option.packageName) }
+            }
+            return
+        }
+        say(getString(R.string.no_sports_app, game.event.leagueName))
+    }
+
+    override fun unfollowSport(sport: tv.tellypad.core.FollowedSport) = app.home.unfollowSport(sport.key)
 
     override fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
 

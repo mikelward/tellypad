@@ -99,8 +99,11 @@ open class TellypadApp : Application() {
     /** Live TV channels and currently-airing programs from this TV's guide; never leaves the TV. */
     open val liveChannels: StateFlow<List<tv.tellypad.core.LiveChannel>> get() = _liveChannels
 
+    open val sports: tv.tellypad.data.SportsSource by lazy { tv.tellypad.data.EspnSportsSource() }
+
     fun refreshSharedCatalog() {
         _catalog.value = sharedPrograms.load()
+        _liveChannels.value = liveTvGuide.load()
     }
 
     fun refreshCatalog() {

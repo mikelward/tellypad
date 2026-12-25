@@ -24,12 +24,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import tv.tellypad.core.AppSort
 import tv.tellypad.core.FollowedSeries
+import tv.tellypad.core.FollowedSport
 import tv.tellypad.core.FollowedUpdate
 import tv.tellypad.core.Following
 import tv.tellypad.core.Guide
 import tv.tellypad.core.GuideChannel
 import tv.tellypad.core.Home
 import tv.tellypad.core.HomeApps
+import tv.tellypad.core.SportEvent
+import tv.tellypad.core.Sports
 import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.Title
 import tv.tellypad.core.Titles
@@ -40,6 +43,7 @@ import tv.tellypad.core.WatchItem
 import tv.tellypad.core.Watchable
 import tv.tellypad.core.Watching
 import tv.tellypad.data.SavedState
+import tv.tellypad.data.SportsSource
 import tv.tellypad.data.TitleSource
 import java.io.IOException
 import java.time.Instant
@@ -51,6 +55,11 @@ data class HomeState(
     val searchesTitles: Boolean = false,
     val layout: tv.tellypad.core.HomeLayout = tv.tellypad.core.HomeLayout(),
     val following: List<FollowedUpdate> = emptyList(),
+    val followedSports: List<FollowedSport> = emptyList(),
+    val sportEvents: List<SportEvent> = emptyList(),
+    val sportsCheckedAtMillis: Map<String, Long> = emptyMap(),
+    val snapshotAtMillis: Long = 0L,
+    val visitId: Long = 0L,
 )
 
 /** What Home shows and the changes it makes. Lives as long as the process, like the launcher itself. */
@@ -71,7 +80,11 @@ class HomeModel(
         val shared: List<WatchItem>,
         val seen: List<WatchItem>,
         val followed: List<FollowedSeries>,
+        val followedSports: List<FollowedSport>,
+        val sportEvents: List<SportEvent>,
+        val sportsCheckedAtMillis: Map<String, Long>,
         val at: Long,
+        val visitId: Long,
     )
 
     private data class Choices(
@@ -81,6 +94,7 @@ class HomeModel(
         val layout: tv.tellypad.core.HomeLayout,
         val appSort: AppSort,
         val followedIds: Set<String>,
+        val followedSportKeys: Set<String>,
     )
 
     /**
@@ -88,6 +102,7 @@ class HomeModel(
      * user is still looking at them.
      */
     private val snapshot = MutableStateFlow<Snapshot?>(null)
+    private var nextVisitId = 0L
 
     /** Failing storage reads as nothing saved, so the apps and settings stay in reach. */
     val state: Flow<SavedState> = saved.data.catch { e ->
@@ -109,6 +124,7 @@ class HomeModel(
             it.homeLayout,
             it.appSort,
             it.followedSeries.mapTo(HashSet()) { s -> s.tmdbId },
+            it.followedSports.mapTo(HashSet()) { s -> s.key },
         )
     }.distinctUntilChanged()
 
@@ -122,6 +138,11 @@ class HomeModel(
             choices.searchesTitles,
             choices.layout,
             Following.updates(snapshot.followed.filter { it.tmdbId in choices.followedIds }, todayIso),
+            snapshot.followedSports.filter { it.key in choices.followedSportKeys },
+            snapshot.sportEvents,
+            snapshot.sportsCheckedAtMillis,
+            snapshot.at,
+            snapshot.visitId,
         )
     }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -131,7 +152,8 @@ class HomeModel(
      * Home came up: bring the order and Continue watching up to date, once. A TV slow to say what
      * apps share gets its answer shown next time, so nothing moves while something's being chosen.
      */
-    fun shown() {
+    fun shown(): Long {
+        val visitId = ++nextVisitId
         // An earlier visit's slow answer mustn't replace this one's.
         visit?.cancel()
         visit = scope.launch {
@@ -141,10 +163,21 @@ class HomeModel(
             // Without notification access, what it told Tellypad goes.
             if (!remembers && last.seen.isNotEmpty()) update("what was playing") { it.copy(seen = emptyList()) }
             val seen = if (remembers) last.seen else emptyList()
-            snapshot.value = Snapshot(last.usage, withTimeoutOrNull(LONGEST_WAIT_MILLIS) { asked.await() } ?: last.shared, seen, last.followedSeries, now())
+            snapshot.value = Snapshot(
+                last.usage,
+                withTimeoutOrNull(LONGEST_WAIT_MILLIS) { asked.await() } ?: last.shared,
+                seen,
+                last.followedSeries,
+                last.followedSports,
+                last.cachedSportEvents,
+                last.sportsCheckedAtMillis,
+                now(),
+                visitId,
+            )
             val shared = asked.await() ?: return@launch
             if (shared != last.shared) update("Continue watching") { it.copy(shared = shared) }
         }
+        return visitId
     }
 
     /** Another page came up. Android may have closed Tellypad since Home was, and nothing's read until this. */
@@ -431,6 +464,96 @@ class HomeModel(
             update("followed series") { savedState ->
                 savedState.copy(
                     followedSeries = savedState.followedSeries.map { refreshed[it.tmdbId] ?: it },
+                )
+            }
+        }
+    }
+
+    /** Follows or unfollows a sports league or team; refreshes ESPN scoreboards when newly followed. */
+    fun toggleFollowSport(sport: FollowedSport, source: SportsSource? = null) {
+        scope.launch {
+            var added = false
+            update("followed sports") { current ->
+                val wasFollowed = Sports.isFollowed(current.followedSports, sport.key)
+                added = !wasFollowed
+                val updated = Sports.toggle(current.followedSports, sport)
+                val activeLeagues = updated.mapTo(HashSet()) { it.leagueId }
+                current.copy(
+                    followedSports = updated,
+                    cachedSportEvents = current.cachedSportEvents.filter { it.leagueId in activeLeagues },
+                    sportsCheckedAtMillis = current.sportsCheckedAtMillis.filterKeys { it in activeLeagues },
+                )
+            }
+            if (added && source != null) {
+                refreshSports(source, force = true)
+            }
+        }
+    }
+
+    fun unfollowSport(key: String) {
+        scope.launch {
+            update("followed sports") { current ->
+                val updated = Sports.unfollow(current.followedSports, key)
+                val activeLeagues = updated.mapTo(HashSet()) { it.leagueId }
+                current.copy(
+                    followedSports = updated,
+                    cachedSportEvents = current.cachedSportEvents.filter { it.leagueId in activeLeagues },
+                    sportsCheckedAtMillis = current.sportsCheckedAtMillis.filterKeys { it in activeLeagues },
+                )
+            }
+        }
+    }
+
+    private var sportsRefresh: Job? = null
+
+    /**
+     * Refreshes ESPN scoreboards in the background for any followed leagues due for a refresh,
+     * saving results for the next Home visit so nothing on Home moves while in view.
+     */
+    fun refreshSports(
+        source: SportsSource,
+        force: Boolean = false,
+        dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
+    ) {
+        sportsRefresh?.cancel()
+        sportsRefresh = scope.launch(dispatcher) {
+            val savedState = state.first()
+            val leagueIds = savedState.followedSports.map { it.leagueId }.distinct()
+            if (leagueIds.isEmpty()) return@launch
+            val at = now()
+            val due = leagueIds.filter { force || Sports.needsRefresh(savedState.sportsCheckedAtMillis[it] ?: 0L, at) }
+            if (due.isEmpty()) return@launch
+            val fetchedByLeague = HashMap<String, List<SportEvent>>(due.size)
+            for (leagueId in due) {
+                val league = Sports.league(leagueId) ?: continue
+                try {
+                    fetchedByLeague[leagueId] = source.scoreboard(league)
+                } catch (e: IOException) {
+                    TellypadLog.failure(e, "sports: couldn't refresh league %s", safe(leagueId))
+                }
+            }
+            if (fetchedByLeague.isEmpty()) return@launch
+            update("followed sports") { current ->
+                val activeLeagues = current.followedSports.mapTo(HashSet()) { it.leagueId }
+                val merged = buildList {
+                    for (leagueId in activeLeagues) {
+                        val fresh = fetchedByLeague[leagueId]
+                        if (fresh != null) {
+                            addAll(fresh)
+                        } else {
+                            addAll(current.cachedSportEvents.filter { it.leagueId == leagueId })
+                        }
+                    }
+                }
+                val updatedChecked = current.sportsCheckedAtMillis
+                    .filterKeys { it in activeLeagues }
+                    .toMutableMap()
+                for (leagueId in fetchedByLeague.keys) {
+                    if (leagueId in activeLeagues) updatedChecked[leagueId] = at
+                }
+                current.copy(
+                    cachedSportEvents = merged,
+                    sportsCheckedAtMillis = updatedChecked,
                 )
             }
         }
