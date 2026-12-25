@@ -28,7 +28,11 @@ for. When you pick a different profile for an app from Home's Hold OK menu, Tell
 Tellyport to update that app's profile. All of this stays on your TV.
 
 **Nearby devices**, if you turn on Headphone battery in Tellypad's settings, is used only on the
-TV to show the battery level of connected Bluetooth headphones. It is never kept or sent.
+TV to show the battery level of connected Bluetooth headphones (and, where needed, open the TV's
+Pair accessory screen). It is never kept or sent. If you grant the optional ADB-only
+`WRITE_SECURE_SETTINGS` permission (which `scripts/setup-tv.sh` does), Tellypad uses it only to
+open the TV's own **Remotes & Accessories** settings screen directly and never modifies any
+system setting.
 
 **Your TMDB key**, optional **OMDb key**, optional **YouTube key**, and any **Personal library**
 server address and API token are kept in Tellypad's own storage, never logged, and sent only to

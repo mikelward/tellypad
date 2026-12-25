@@ -1,11 +1,16 @@
 package tv.tellypad.apps
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Resources
 import android.provider.Settings
 import androidx.annotation.StringRes
 import androidx.annotation.WorkerThread
+import androidx.core.net.toUri
 import com.mikelward.androidlog.safe
 import tv.tellypad.R
 import tv.tellypad.SettingsActivity
@@ -33,10 +38,17 @@ val TvSetting.label: Int
     }
 
 /** What opens each setting, best first. TVs differ in which pages they have. */
+@WorkerThread
 fun TvSetting.intents(context: Context): List<Intent> = when (this) {
-    TvSetting.BLUETOOTH -> listOf(Intent(Settings.ACTION_BLUETOOTH_SETTINGS), Intent().setComponent(ACCESSORIES))
+    TvSetting.BLUETOOTH -> bluetoothIntents(context) + listOf(
+        // Last Bluetooth fallback before top-level TV settings: opens "Pair accessory" when allowed.
+        Intent(ACTION_CONNECT_INPUT).setPackage(TV_SETTINGS_PACKAGE),
+    )
     // Android TV's own "add accessory" page.
-    TvSetting.PAIR -> listOf(Intent("com.google.android.intent.action.CONNECT_INPUT"), Intent(Settings.ACTION_BLUETOOTH_SETTINGS), Intent().setComponent(ACCESSORIES))
+    TvSetting.PAIR -> listOf(
+        Intent(ACTION_CONNECT_INPUT).setPackage(TV_SETTINGS_PACKAGE),
+        Intent(ACTION_CONNECT_INPUT),
+    ) + bluetoothIntents(context)
     TvSetting.SOUND -> listOf(Intent(Settings.ACTION_SOUND_SETTINGS))
     TvSetting.DISPLAY -> listOf(Intent(Settings.ACTION_DISPLAY_SETTINGS))
     TvSetting.CAPTIONS -> listOf(Intent(Settings.ACTION_CAPTIONING_SETTINGS))
@@ -63,7 +75,87 @@ fun settingsOnThisTv(context: Context): List<TvSetting> = TvSetting.entries.filt
     setting in ALWAYS || setting.intents(context).any { it.resolveActivity(context.packageManager) != null }
 }.also { TellypadLog.event("search: %s settings pages", safe(it.size)) }
 
+/**
+ * Bluetooth / Remotes & Accessories screens that list paired devices, best first.
+ * Google TV's `TvSettings` does not handle `Settings.ACTION_BLUETOOTH_SETTINGS`.
+ */
+private fun bluetoothIntents(context: Context): List<Intent> = buildList {
+    add(Intent(ACTION_TV_DEVICES).setPackage(TV_SETTINGS_PACKAGE))
+    systemIntentForAction(context, ACTION_TV_CONNECTED_DEVICES)?.let(::add)
+    connectedDevicesSliceIntent(context)?.let(::add)
+    add(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+}
+
+private fun systemIntentForAction(context: Context, action: String): Intent? {
+    val probe = Intent(action)
+    val match = context.packageManager
+        .queryIntentActivities(probe, PackageManager.MATCH_DEFAULT_ONLY or PackageManager.MATCH_SYSTEM_ONLY)
+        .firstOrNull { info ->
+            val activity = info.activityInfo ?: return@firstOrNull false
+            activity.exported && (
+                activity.permission == null ||
+                    context.checkSelfPermission(activity.permission) == PackageManager.PERMISSION_GRANTED
+                )
+        }
+        ?.activityInfo ?: return null
+    return Intent(action).setComponent(ComponentName(match.packageName, match.name))
+}
+
+/**
+ * Opens Google TV's Remotes & Accessories slice via `TvSettings`'s `SliceActivity`.
+ * `SliceActivity` requires `WRITE_SECURE_SETTINGS` (granted once via ADB / `setup-tv.sh`).
+ */
+internal fun connectedDevicesSliceIntent(context: Context): Intent? {
+    if (context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) {
+        return null
+    }
+    val sliceUri = connectedDevicesSliceUri(context) ?: return null
+    return Intent(ACTION_SLICE_SETTINGS)
+        .setPackage(TV_SETTINGS_PACKAGE)
+        .putExtra(EXTRA_SLICE_URI, sliceUri)
+        .putExtra(EXTRA_STARTUP_VERIFICATION_REQUIRED, false)
+}
+
+@SuppressLint("DiscouragedApi")
+private fun connectedDevicesSliceUri(context: Context): String? {
+    val fromOverlay = try {
+        val resources = context.packageManager.getResourcesForApplication(TV_SETTINGS_PACKAGE)
+        val id = resources.getIdentifier(CONNECTED_DEVICES_SLICE_URI_RES, "string", TV_SETTINGS_PACKAGE)
+        if (id != 0) {
+            resources.getString(id).trim().takeIf { isContentSliceUri(it) }
+        } else {
+            null
+        }
+    } catch (e: PackageManager.NameNotFoundException) {
+        // Phones and non-TV builds have no TvSettings package.
+        TellypadLog.failure(e, "settings: TvSettings package not installed")
+        null
+    } catch (e: Resources.NotFoundException) {
+        TellypadLog.failure(e, "settings: connected_devices_slice_uri resource missing")
+        null
+    }
+    if (fromOverlay != null) return fromOverlay
+    return DEFAULT_CONNECTED_DEVICES_SLICE_URI.takeIf {
+        context.packageManager.resolveContentProvider(DEFAULT_CONNECTED_DEVICES_SLICE_AUTHORITY, 0) != null
+    }
+}
+
+private fun isContentSliceUri(raw: String): Boolean {
+    if (!raw.startsWith("content://")) return false
+    val authority = raw.toUri().authority
+    return !authority.isNullOrBlank()
+}
+
 private val ALWAYS = setOf(TvSetting.BLUETOOTH, TvSetting.PAIR, TvSetting.TELLYPAD, TvSetting.TV)
 
-/** Google TV's page for remotes, headphones and other accessories. */
-private val ACCESSORIES = ComponentName("com.android.tv.settings", "com.android.tv.settings.accessories.AccessoriesActivity")
+internal const val TV_SETTINGS_PACKAGE = "com.android.tv.settings"
+internal const val ACTION_TV_DEVICES = "com.android.tv.settings.DEVICES"
+internal const val ACTION_TV_CONNECTED_DEVICES = "com.android.tv.settings.CONNECTED_DEVICES"
+internal const val ACTION_CONNECT_INPUT = "com.google.android.intent.action.CONNECT_INPUT"
+internal const val ACTION_SLICE_SETTINGS = "android.settings.SLICE_SETTINGS"
+internal const val EXTRA_SLICE_URI = "slice_uri"
+internal const val EXTRA_STARTUP_VERIFICATION_REQUIRED = "startup_verification_required"
+internal const val DEFAULT_CONNECTED_DEVICES_SLICE_AUTHORITY = "com.android.tv.settings.accessories.sliceprovider"
+internal const val DEFAULT_CONNECTED_DEVICES_SLICE_URI = "content://$DEFAULT_CONNECTED_DEVICES_SLICE_AUTHORITY/general"
+private const val CONNECTED_DEVICES_SLICE_URI_RES = "connected_devices_slice_uri"
+

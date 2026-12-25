@@ -66,7 +66,9 @@ class Opener(
     }
 
     /** Opens [setting]'s page, or the TV's settings if it won't open. */
-    suspend fun open(setting: TvSetting): Boolean = openFirst(setting.intents(context) + TvSetting.TV.intents(context), "a setting")
+    suspend fun open(setting: TvSetting): Boolean = withContext(dispatcher) {
+        openFirst(setting.intents(context) + TvSetting.TV.intents(context), "a setting")
+    }
 
     /** Searches for [query] in an app (optionally in [profileId]), or opens the app if it won't take one. */
     suspend fun searchIn(packageName: String, query: String, profileId: String? = null): Boolean {

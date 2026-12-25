@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Not required, so Google Play offers it to phones too, for trying it without a TV. -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
@@ -20,6 +21,11 @@
 
     <!-- Optional: read Bluetooth headphone battery level when turned on in Tellypad settings. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+    <!-- Optional (ADB-only): lets Tellypad open Google TV's Remotes & Accessories slice directly. -->
+    <uses-permission
+        android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
 
     <!-- Opening apps in their region with Tellyport, or its debug build. The user is asked. -->
     <uses-permission android:name="tv.tellyport.permission.OPEN_APPS" />
@@ -42,10 +48,18 @@
         </intent>
         <!-- The TV's settings pages, speech service, and the apps Search in offers. -->
         <package android:name="com.android.tv.settings" />
+        <package android:name="com.google.android.tv.btservices" />
         <package android:name="tv.tellyport" />
         <package android:name="tv.tellyport.debug" />
         <package android:name="com.android.vending" />
         <package android:name="com.google.android.katniss" />
+        <intent>
+            <action android:name="com.android.tv.settings.CONNECTED_DEVICES" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.app.slice.category.SLICE" />
+        </intent>
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
