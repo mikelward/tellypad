@@ -163,6 +163,42 @@ class PhoneEntryServerTest {
         }
     }
 
+    @Test
+    fun `a report is shown and downloaded, and nothing is taken`() {
+        val server = PhoneEntryServer(
+            InetAddress.getLoopbackAddress(), "Bug report", onSubmit = { error("took $it") }, token = "testtoken", report = { "line <1>\nline 2" },
+        )
+        fun open(path: String) = URL("http://127.0.0.1:${server.port}$path").openConnection() as HttpURLConnection
+        try {
+            server.start()
+            val page = open("/testtoken").inputStream.bufferedReader().readText()
+            assertTrue(page, "line &lt;1&gt;\nline 2</textarea>" in page)
+            assertTrue(page, "href=\"/testtoken/tellypad-bug-report.txt\"" in page)
+
+            val download = open("/testtoken/tellypad-bug-report.txt")
+            assertEquals("line <1>\nline 2", download.inputStream.bufferedReader().readText())
+            assertEquals("attachment; filename=\"tellypad-bug-report.txt\"", download.getHeaderField("Content-Disposition"))
+
+            assertEquals(404, open("/wrong/tellypad-bug-report.txt").responseCode)
+            val sent = open("/testtoken").apply { requestMethod = "POST"; doOutput = true }
+            sent.outputStream.use { it.write("value=x".toByteArray()) }
+            assertEquals(405, sent.responseCode)
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun `a page for typing offers no report`() {
+        val server = loopbackServer()
+        try {
+            server.start()
+            assertEquals(404, (URL("${server.url}/tellypad-bug-report.txt").openConnection() as HttpURLConnection).responseCode)
+        } finally {
+            server.stop()
+        }
+    }
+
     private fun loopbackServer() = PhoneEntryServer(
         bindAddress = InetAddress.getLoopbackAddress(),
         title = "TMDB API key",

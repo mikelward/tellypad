@@ -70,6 +70,10 @@ From top to bottom:
   offers **Update available**, which opens the update in About Tellypad. Tellypad checks GitHub at
   most once a day, when Home comes up; About Tellypad can turn that off. A dot rather than a banner,
   so nothing on Home moves (maintainer, 2026-12-25).
+- **Bug reports.** **Send bug report** in About Tellypad shows a QR code for a page with the report,
+  to copy or download on a phone, since a TV rarely has an app to share with. Plain text, not a zip,
+  so it can be pasted whole (maintainer, 2026-12-25). It leaves out exception messages, which can
+  quote an address or a key.
 - **Setup banner.** Until Home button and Continue watching are set up (or the banner is
   dismissed), Home shows a compact **Finish setting up** banner that opens a single-page setup
   checklist. If the Home or mic button is on and allowed but Android doesn't start Tellypad's
@@ -183,7 +187,7 @@ falls back to opening mapped apps without region labels or profile IDs.
   its home screen unless the link ends in `&source=30`.
 - **Search in.** Which apps take a search, and whether they show results or just open.
 - **Keys from a phone.** Whether a VPN on the TV keeps the phone from opening Tellypad's page.
-  The entry screen says so while a VPN carries everything.
+  The entry and bug report screens say so while a VPN carries everything.
 - **Direct title links.** Which streaming apps on Google TV cleanly open Wikidata deep links
   (Netflix, Disney+, Prime Video, Apple TV, Hulu, BBC iPlayer, MUBI, Crunchyroll) rather than
   showing an error or landing on their home screen, and how often Wikidata has an ID for searched

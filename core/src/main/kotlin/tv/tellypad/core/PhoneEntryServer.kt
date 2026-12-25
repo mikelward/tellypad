@@ -25,6 +25,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * and accepts one POST at the same path; every other request gets 404. Never logs submitted values.
  * At most [maxClients] connections are open at once: a new one closes the oldest, so idle ones can't
  * keep the phone out.
+ *
+ * With a [report], the page shows that text to copy or download instead, and takes nothing.
  */
 class PhoneEntryServer(
     private val bindAddress: InetAddress,
@@ -37,6 +39,7 @@ class PhoneEntryServer(
     private val maxBodyBytes: Int = MAX_BODY_BYTES,
     private val readTimeoutMillis: Int = READ_TIMEOUT_MILLIS,
     private val maxClients: Int = MAX_CLIENTS,
+    private val report: (() -> String)? = null,
 ) {
     private val stopped = AtomicBoolean(false)
     /** Open connections, oldest first. */
@@ -168,8 +171,26 @@ class PhoneEntryServer(
                 }
             }
 
-            if (!matchesTokenPath(path)) {
+            if (report != null && method == "GET" && matchesPath(path, "/$token/${BugReport.FILENAME}")) {
+                writeResponse(
+                    socket, 200, "OK", "text/plain; charset=utf-8", report.invoke(),
+                    extraHeaders = listOf("""Content-Disposition: attachment; filename="${BugReport.FILENAME}""""),
+                )
+                TellypadLog.event("phone: report downloaded")
+                return
+            }
+            if (!matchesPath(path, "/$token")) {
                 writeResponse(socket, 404, "Not Found", "text/plain; charset=utf-8", "Not found")
+                return
+            }
+
+            if (report != null) {
+                if (method == "GET") {
+                    writeResponse(socket, 200, "OK", "text/html; charset=utf-8", renderReport(report.invoke()))
+                    TellypadLog.event("phone: report shown")
+                } else {
+                    writeResponse(socket, 405, "Method Not Allowed", "text/plain; charset=utf-8", "Method not allowed")
+                }
                 return
             }
 
@@ -211,8 +232,8 @@ class PhoneEntryServer(
         }
     }
 
-    private fun matchesTokenPath(path: String): Boolean {
-        val expected = "/$token".toByteArray(StandardCharsets.UTF_8)
+    private fun matchesPath(path: String, expectedPath: String): Boolean {
+        val expected = expectedPath.toByteArray(StandardCharsets.UTF_8)
         val actual = path.toByteArray(StandardCharsets.UTF_8)
         return MessageDigest.isEqual(expected, actual)
     }
@@ -251,6 +272,43 @@ $errorHtml
 </html>"""
     }
 
+    /** Copies with `execCommand`, since browsers keep the newer clipboard API for https pages. */
+    private fun renderReport(text: String): String = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tellypad</title>
+<style>
+body{font-family:system-ui,-apple-system,sans-serif;background:#10141c;color:#f3f6fb;margin:0;padding:24px;display:flex;justify-content:center}
+main{width:100%;max-width:640px}
+h1{font-size:1.35rem;margin:0 0 8px}
+p{color:#b6c0d2;margin:0 0 16px;line-height:1.4}
+button,a{display:block;width:100%;box-sizing:border-box;padding:14px;font-size:1rem;font-weight:600;text-align:center;text-decoration:none;border:0;border-radius:10px;background:#4fa3ff;color:#08121f;margin-bottom:14px}
+a{background:#253145;color:#f3f6fb}
+textarea{width:100%;box-sizing:border-box;height:60vh;padding:14px;font-family:ui-monospace,monospace;font-size:.75rem;border-radius:10px;border:1px solid #354156;background:#1b2230;color:#f3f6fb}
+</style>
+</head>
+<body>
+<main>
+<h1>${escapeHtml(title)}</h1>
+<p>It can name apps on your TV, so read it before you share it.</p>
+<button type="button" id="copy">Copy</button>
+<a href="/$token/${BugReport.FILENAME}" download>Download</a>
+<textarea id="report" readonly>
+${escapeHtml(text)}</textarea>
+<script>
+document.getElementById('copy').addEventListener('click', function () {
+  var report = document.getElementById('report');
+  report.focus();
+  report.setSelectionRange(0, report.value.length);
+  this.textContent = document.execCommand('copy') ? 'Copied' : 'Press and hold the text to copy it';
+});
+</script>
+</main>
+</body>
+</html>"""
+
     private fun renderDone(): String = """<!doctype html>
 <html lang="en">
 <head>
@@ -272,13 +330,14 @@ p{color:#b6c0d2;margin:0;line-height:1.4}
 </body>
 </html>"""
 
-    private fun writeResponse(socket: Socket, status: Int, reason: String, contentType: String, body: String) {
+    private fun writeResponse(socket: Socket, status: Int, reason: String, contentType: String, body: String, extraHeaders: List<String> = emptyList()) {
         val bytes = body.toByteArray(StandardCharsets.UTF_8)
         val header = buildString {
             append("HTTP/1.1 ").append(status).append(' ').append(reason).append("\r\n")
             append("Content-Type: ").append(contentType).append("\r\n")
             append("Content-Length: ").append(bytes.size).append("\r\n")
             append("Cache-Control: no-store\r\n")
+            for (line in extraHeaders) append(line).append("\r\n")
             append("Connection: close\r\n\r\n")
         }.toByteArray(StandardCharsets.US_ASCII)
         val out = socket.getOutputStream()

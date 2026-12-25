@@ -103,6 +103,19 @@ class SettingsActivityTest {
     }
 
     @Test
+    fun `Send bug report opens from About, and Back returns to it`() {
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 15)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 4)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Done").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithText("Send bug report").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithText("About Tellypad").assertIsFocused()
+    }
+
+    @Test
     fun `credits TMDB and JustWatch in About, and Back returns to it`() {
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 15)
         compose.onNodeWithText("About Tellypad").assertIsFocused()

@@ -32,6 +32,7 @@ import tv.tellypad.core.Services
 import tv.tellypad.core.TvSetting
 import tv.tellypad.data.SavedState
 import tv.tellypad.ui.AboutScreen
+import tv.tellypad.ui.AboutScreenRows
 import tv.tellypad.ui.KeyEntry
 import tv.tellypad.ui.MenuItem
 import tv.tellypad.ui.SettingItem
@@ -59,7 +60,7 @@ class SettingsActivity : ComponentActivity() {
         refresh()
     }
 
-    private enum class Page { MAIN, SETUP, SERVICES, CHANNELS, KEY, OMDB_KEY, YOUTUBE_KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, ABOUT }
+    private enum class Page { MAIN, SETUP, SERVICES, CHANNELS, KEY, OMDB_KEY, YOUTUBE_KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, ABOUT, BUG_REPORT }
 
     /** The page Settings opened on, which Back leaves from. */
     private var rootPage = Page.MAIN
@@ -80,6 +81,7 @@ class SettingsActivity : ComponentActivity() {
     private var channelsApp by mutableStateOf("" to "")
     private var leftServices = 0
     private var leftLibrary = 0
+    private var leftAbout = 0
 
     private val askForWatching = registerForActivityResult(RequestPermission()) { allowed ->
         // Refused for good, Android stops asking: its own page is then the only way.
@@ -100,6 +102,8 @@ class SettingsActivity : ComponentActivity() {
             else -> Page.MAIN
         }
         page = rootPage
+        // Opened for the update, so that's what's selected.
+        if (rootPage == Page.ABOUT) leftAbout = AboutScreenRows.UPDATES
         setContent {
             TellypadTheme {
                 val state by app.home.state.collectAsStateWithLifecycle(SavedState())
@@ -111,6 +115,10 @@ class SettingsActivity : ComponentActivity() {
                     page = when (page) {
                         Page.CHANNELS -> Page.SERVICES
                         Page.LIBRARY_URL, Page.LIBRARY_TOKEN -> Page.LIBRARY
+                        Page.BUG_REPORT -> {
+                            leftAbout = AboutScreenRows.BUG_REPORT
+                            Page.ABOUT
+                        }
                         else -> rootPage
                     }
                 }
@@ -183,9 +191,10 @@ class SettingsActivity : ComponentActivity() {
                         onOpenPlayStore = { opening(getString(R.string.google_play)) { app.updater.openPlayStore() } },
                         checksForUpdates = state.checksForUpdates,
                         onChecksForUpdates = { app.home.setChecksForUpdates(!state.checksForUpdates) },
-                        // Opened for the update, so that's what's selected.
-                        start = if (rootPage == Page.ABOUT) 1 else 0,
+                        onBugReport = { page = Page.BUG_REPORT },
+                        start = leftAbout,
                     )
+                    Page.BUG_REPORT -> PhoneBugReport(state, home)
                     Page.KEY -> PhoneKeyEntry(
                         label = stringResource(R.string.tmdb_key_enter),
                         secret = true,
@@ -235,7 +244,10 @@ class SettingsActivity : ComponentActivity() {
     private fun items(state: SavedState, home: HomeState?, updateAvailable: Boolean): List<SettingItem> {
         val choices = choices(state, home)
         val news = if (updateAvailable) stringResource(R.string.update_available) else ""
-        return choices + SettingItem(stringResource(R.string.about), stringResource(R.string.about_about), news) { go(Page.ABOUT, choices.size) }
+        return choices + SettingItem(stringResource(R.string.about), stringResource(R.string.about_about), news) {
+            leftAbout = 0
+            go(Page.ABOUT, choices.size)
+        }
     }
 
     @Composable
@@ -524,112 +536,68 @@ class SettingsActivity : ComponentActivity() {
         validate: (String) -> String? = { null },
         onSave: (String) -> Unit,
     ) {
-        var phoneUrl by androidx.compose.runtime.remember(label) { androidx.compose.runtime.mutableStateOf<String?>(null) }
-        var phoneQr by androidx.compose.runtime.remember(label) { androidx.compose.runtime.mutableStateOf<tv.tellypad.ui.QrCodeMatrix?>(null) }
-        var vpnOn by androidx.compose.runtime.remember(label) { androidx.compose.runtime.mutableStateOf(false) }
         val currentValidate by androidx.compose.runtime.rememberUpdatedState(validate)
         val currentOnSave by androidx.compose.runtime.rememberUpdatedState(onSave)
-        val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-        androidx.compose.runtime.DisposableEffect(label, secret, lifecycle) {
-            val generation = java.util.concurrent.atomic.AtomicLong(0L)
-            val serverRef = java.util.concurrent.atomic.AtomicReference<tv.tellypad.core.PhoneEntryServer?>(null)
-            var startJob: kotlinx.coroutines.Job? = null
-
-            fun stopAsync(target: tv.tellypad.core.PhoneEntryServer?) {
-                if (target != null) kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch { target.stop() }
-            }
-
-            fun stopServer() {
-                generation.incrementAndGet()
-                startJob?.cancel()
-                startJob = null
-                stopAsync(serverRef.getAndSet(null))
-                phoneUrl = null
-                phoneQr = null
-            }
-
-            fun startServer() {
-                val myGen = generation.incrementAndGet()
-                startJob?.cancel()
-                stopAsync(serverRef.getAndSet(null))
-                startJob = lifecycleScope.launch {
-                    val lan = withContext(Dispatchers.IO) { tv.tellypad.apps.findLanAddress(app) } ?: return@launch
-                    if (generation.get() != myGen) return@launch
-                    val insideVpn = withContext(Dispatchers.IO) { tv.tellypad.apps.isInsideFullVpn(app) }
-                    val started = withContext(Dispatchers.IO) {
-                        try {
-                            val candidate = tv.tellypad.core.PhoneEntryServer(
-                                bindAddress = lan,
-                                title = label,
-                                secret = secret,
-                                validate = { currentValidate(it) },
-                                onSubmit = { value ->
-                                    if (generation.get() == myGen) {
-                                        lifecycleScope.launch {
-                                            if (generation.get() == myGen) currentOnSave(value)
-                                        }
-                                    }
-                                },
-                                onStopped = {
-                                    lifecycleScope.launch {
-                                        if (generation.get() == myGen) {
-                                            phoneUrl = null
-                                            phoneQr = null
-                                        }
-                                    }
-                                },
-                            )
-                            candidate.start()
-                            val qr = tv.tellypad.ui.QrCodeEncoder.encode(candidate.url)
-                            if (generation.get() != myGen || !serverRef.compareAndSet(null, candidate)) {
-                                candidate.stop()
-                                null
-                            } else if (generation.get() != myGen) {
-                                if (serverRef.compareAndSet(candidate, null)) candidate.stop()
-                                null
-                            } else {
-                                candidate to qr
-                            }
-                        } catch (e: java.io.IOException) {
-                            tv.tellypad.core.TellypadLog.failure(e, "phone: couldn't start entry page")
-                            null
-                        }
-                    }
-                    if (started != null && generation.get() == myGen) {
-                        vpnOn = insideVpn
-                        phoneUrl = started.first.url
-                        phoneQr = started.second
-                    }
-                }
-            }
-
-            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-                when (event) {
-                    androidx.lifecycle.Lifecycle.Event.ON_START -> startServer()
-                    androidx.lifecycle.Lifecycle.Event.ON_STOP -> stopServer()
-                    else -> Unit
-                }
-            }
-            lifecycle.addObserver(observer)
-            if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
-                startServer()
-            }
-            onDispose {
-                lifecycle.removeObserver(observer)
-                stopServer()
-            }
-        }
+        val phone = tv.tellypad.ui.rememberPhonePage(label, secret) { lan, ifShowing, onStopped ->
+            tv.tellypad.core.PhoneEntryServer(
+                bindAddress = lan,
+                title = label,
+                secret = secret,
+                validate = { currentValidate(it) },
+                onSubmit = { value -> ifShowing { currentOnSave(value) } },
+                onStopped = onStopped,
+            )
+        } as? tv.tellypad.ui.PhonePage.Showing
         KeyEntry(
             label = label,
             initial = initial,
             secret = secret,
-            phoneUrl = phoneUrl,
-            phoneQr = phoneQr,
-            vpnOn = vpnOn,
+            phoneUrl = phone?.url,
+            phoneQr = phone?.qr,
+            vpnOn = phone?.vpnOn == true,
             validate = validate,
             onSave = onSave,
         )
     }
+
+    /** Serves a bug report to a phone while this is showing. */
+    @Composable
+    private fun PhoneBugReport(state: SavedState, home: HomeState?) {
+        val title = stringResource(R.string.bug_report)
+        val build by androidx.compose.runtime.rememberUpdatedState { app.bugReport(features(state), home?.apps?.run { dock.size + others.size } ?: 0) }
+        val phone = tv.tellypad.ui.rememberPhonePage(title) { lan, _, onStopped ->
+            tv.tellypad.core.PhoneEntryServer(
+                bindAddress = lan,
+                title = title,
+                onSubmit = {},
+                onStopped = onStopped,
+                report = { build() },
+            )
+        }
+        tv.tellypad.ui.BugReportScreen(phone, onDone = ::leaveBugReport)
+    }
+
+    private fun leaveBugReport() {
+        leftAbout = AboutScreenRows.BUG_REPORT
+        page = Page.ABOUT
+    }
+
+    /** What's on, in English for whoever reads the report. */
+    private fun features(state: SavedState): List<Pair<String, Boolean>> = listOf(
+        "Continue watching" to sharesWatching,
+        "Remember what's playing" to remembersPlaying,
+        "Search films and shows" to state.canSearchTitles,
+        "OMDb key" to !state.omdbKey.isNullOrBlank(),
+        "YouTube key" to !state.youtubeKey.isNullOrBlank(),
+        "Home button" to (usesButtons && state.homeButton),
+        "Mic button" to (usesButtons && state.micButton),
+        "Default assistant" to isDefaultAssistant,
+        "Sort apps by name" to (state.appSort == AppSort.NAME),
+        "Headphone battery" to showsBattery,
+        "Personal library" to state.canSearchLibrary,
+        "Open in region" to (opensInRegion?.second == true),
+        "Check for updates automatically" to state.checksForUpdates,
+    )
 
     companion object {
         private const val EXTRA_SETUP = "tv.tellypad.SETUP"
