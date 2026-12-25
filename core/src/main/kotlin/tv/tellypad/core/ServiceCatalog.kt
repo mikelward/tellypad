@@ -49,6 +49,40 @@ object ServiceCatalog {
     fun canBrowse(packageName: String, sharedPackages: Set<String>): Boolean =
         Services.forPackage(packageName)?.providerNames?.isNotEmpty() == true || packageName in sharedPackages
 
+    /**
+     * Regions the user can browse for an app: its mapped Tellyport regions first, followed by
+     * every other configured Tellyport profile so the user can browse another country's catalog
+     * and launch the app through Tellyport in that country. When the app has no mapped regions
+     * and Tellyport has profiles, the TV's [homeCountry] is included first (unless already covered
+     * by a profile) so the user can also browse without switching region.
+     */
+    fun availableRegions(
+        mapped: List<AppRegion>,
+        allProfiles: List<AppRegion>,
+        homeCountry: String,
+    ): List<AppRegion> {
+        val validMapped = mapped.filter { it.country.isNotBlank() }
+        val validProfiles = allProfiles.filter { it.country.isNotBlank() }
+        if (validMapped.isEmpty() && validProfiles.isEmpty()) return emptyList()
+        val seenIds = HashSet<String>()
+        val seenPairs = HashSet<Pair<String, String>>()
+        val result = mutableListOf<AppRegion>()
+        fun addUnique(region: AppRegion) {
+            val id = region.profileId?.takeIf { it.isNotBlank() }
+            if (id != null && !seenIds.add(id)) return
+            val pair = region.country to region.name
+            if (id == null && !seenPairs.add(pair)) return
+            if (id != null) seenPairs.add(pair)
+            result += region
+        }
+        if (validMapped.isEmpty() && homeCountry.isNotBlank() && validProfiles.none { it.country == homeCountry }) {
+            addUnique(AppRegion(country = homeCountry, name = homeCountry, profileId = null))
+        }
+        validMapped.forEach(::addUnique)
+        validProfiles.forEach(::addUnique)
+        return result
+    }
+
     /** @throws SerializationException if [json] isn't a JSON object from TMDB. */
     fun parseProviders(json: String): List<WatchProvider> {
         val root = Json.parseToJsonElement(json) as? JsonObject

@@ -97,15 +97,17 @@ open class Tellyport(private val context: Context, private val dispatcher: Corou
      */
     suspend fun intentFor(packageName: String, linkUri: String? = null, profileId: String? = null): Intent? = withContext(dispatcher) {
         val install = installed()?.takeIf(::isAllowed) ?: return@withContext null
-        val apps = loading.withLock { appsWithRegion(install) }
-        if (apps != null && packageName !in apps) return@withContext null
+        val profile = profileId?.trim()?.ifEmpty { null }
+        if (profile == null) {
+            val apps = loading.withLock { appsWithRegion(install) }
+            if (apps != null && packageName !in apps) return@withContext null
+        }
         Intent(ACTION)
             .setPackage(install.packageName)
             .putExtra(Intent.EXTRA_PACKAGE_NAME, packageName)
             .apply {
                 val link = linkUri?.trim()?.ifEmpty { null }
                 if (link != null) putExtra(EXTRA_LINK_URI, link)
-                val profile = profileId?.trim()?.ifEmpty { null }
                 if (profile != null) putExtra(EXTRA_PROFILE_ID, profile)
             }
     }
