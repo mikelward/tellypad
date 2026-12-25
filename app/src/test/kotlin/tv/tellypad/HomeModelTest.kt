@@ -18,6 +18,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import tv.tellypad.core.AppSort
 import tv.tellypad.core.TvApp
 import tv.tellypad.core.WatchItem
 import tv.tellypad.data.SavedState
@@ -93,6 +94,20 @@ class HomeModelTest {
         assertEquals(listOf(vlc, zed), model.home.value?.apps?.others)
         model.opened("zed")
         model.needed()
+        runCurrent()
+        assertEquals(listOf(vlc, zed), model.home.value?.apps?.others)
+    }
+
+    @Test
+    fun `sorting by name ignores what's been opened`() = runTest {
+        installed.emit(listOf(vlc, zed))
+        val model = model()
+        model.opened("zed")
+        runCurrent()
+        model.shown()
+        runCurrent()
+        assertEquals(listOf(zed, vlc), model.home.value?.apps?.others)
+        model.setAppSort(AppSort.NAME)
         runCurrent()
         assertEquals(listOf(vlc, zed), model.home.value?.apps?.others)
     }

@@ -12,6 +12,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import tv.tellypad.BuildConfig
+import tv.tellypad.core.AppSort
 import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.TvApp
 import tv.tellypad.core.UpdateRecord
@@ -54,6 +55,7 @@ data class SavedState(
     val homeOrder: List<tv.tellypad.core.HomeSection> = tv.tellypad.core.HomeSection.entries,
     /** Sections the user chose to hide on Home (Apps can never be hidden). */
     val hiddenSections: Set<tv.tellypad.core.HomeSection> = emptySet(),
+    val appSort: AppSort = AppSort.MOST_USED,
     /** Which personal media server is active, or null when Personal library is off. */
     val activeMediaServer: tv.tellypad.core.MediaServerKind? = null,
     /** Saved address and token per server kind, kept when switching or turning off. Token is a secret: never logged. */

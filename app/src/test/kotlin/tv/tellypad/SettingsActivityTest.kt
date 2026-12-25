@@ -104,7 +104,7 @@ class SettingsActivityTest {
 
     @Test
     fun `credits TMDB and JustWatch in About, and Back returns to it`() {
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 14)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 15)
         compose.onNodeWithText("About Tellypad").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Version").assertIsFocused()
@@ -126,7 +126,7 @@ class SettingsActivityTest {
     @Test
     fun `configures a personal Jellyfin library from settings`() {
         val app = compose.activity.application as TellypadApp
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 13)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 14)
         compose.onNodeWithText("Personal library").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Server").assertIsFocused()
@@ -176,12 +176,26 @@ class SettingsActivityTest {
 
     @Test
     fun `asks for Bluetooth permission to show headphone battery`() {
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 12)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 13)
         compose.onNodeWithText("Headphone battery").assertIsFocused()
         compose.captureNow("settings-headphone-battery")
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         val asked = shadowOf(compose.activity).nextStartedActivity
         assertEquals(listOf(android.Manifest.permission.BLUETOOTH_CONNECT), asked.getStringArrayExtra("android.content.pm.extra.REQUEST_PERMISSIONS_NAMES")?.toList())
+    }
+
+    @Test
+    fun `apps can be sorted by name, and back`() {
+        val app = compose.activity.application as TellypadApp
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 12)
+        compose.onNodeWithText("Sort apps").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { app.home.state.first().appSort == tv.tellypad.core.AppSort.NAME } }
+        compose.waitFor { compose.onAllNodesWithText("By name").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Sort apps").assertIsFocused()
+        compose.captureNow("settings-sort-apps")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { app.home.state.first().appSort == tv.tellypad.core.AppSort.MOST_USED } }
     }
 
     @Test
