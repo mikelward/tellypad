@@ -174,11 +174,17 @@ open class TellypadApp : Application() {
         audioDevice(this).stateIn(appScope, SharingStarted.WhileSubscribed(5_000), null)
     }
 
+    /** Optional Google/Firebase settings sync; dormant in builds without `app/google-services.json`. */
+    open val sync: tv.tellypad.data.SettingsSyncClient by lazy {
+        tv.tellypad.data.FirebaseSettingsSync(this, home, appScope, io = io)
+    }
+
     override fun onCreate() {
         super.onCreate()
         installDiagnosticLog()
         TellypadLog.pinnedEvent("app: started, version %s", safe(BuildConfig.VERSION_NAME))
         logProcessExits()
+        (sync as? tv.tellypad.data.FirebaseSettingsSync)?.start()
         appScope.launch(io) { importPendingSettings() }
     }
 

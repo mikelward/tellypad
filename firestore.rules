@@ -1,0 +1,36 @@
+rules_version = '2';
+
+// Tellypad settings sync: each signed-in user may only read and write their own
+// portable settings document under users/{uid}/settings/tellypad.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/settings/tellypad {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['payload', 'updatedAtMillis', 'version'])
+        && request.resource.data.payload is string
+        && request.resource.data.payload.size() > 0
+        && request.resource.data.payload.size() <= 65536
+        && request.resource.data.updatedAtMillis is int
+        && request.resource.data.updatedAtMillis >= 0
+        && request.resource.data.version is int
+        && request.resource.data.version >= 1;
+      allow update: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['payload', 'updatedAtMillis', 'version'])
+        && request.resource.data.payload is string
+        && request.resource.data.payload.size() > 0
+        && request.resource.data.payload.size() <= 65536
+        && request.resource.data.updatedAtMillis is int
+        && request.resource.data.updatedAtMillis >= resource.data.updatedAtMillis
+        && request.resource.data.version is int
+        && request.resource.data.version >= 1;
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

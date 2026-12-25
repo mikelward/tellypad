@@ -173,4 +173,18 @@
     <string name="transfer_settings_invalid">That file isn\'t a valid Tellypad settings file.</string>
     <string name="transfer_settings_imported">Settings imported</string>
     <string name="transfer_settings_failed">Couldn\'t save imported settings. Try again.</string>
+    <string name="sync_settings">Sync settings</string>
+    <string name="sync_settings_about">Sign in with Google to sync your keys, services and layout across TVs.</string>
+    <string name="sync_signed_out">Off</string>
+    <string name="sync_signed_in">On</string>
+    <string name="sync_sign_in">Sign in with Google</string>
+    <string name="sync_sign_out">Sign out</string>
+    <string name="sync_now">Sync now</string>
+    <string name="sync_status_syncing">Syncing…</string>
+    <string name="sync_status_synced">Up to date</string>
+    <string name="sync_status_failed">Sync failed</string>
+    <string name="sync_account">Account</string>
+    <string name="sync_error_no_account">Add a Google account in TV settings first.</string>
+    <string name="sync_error_refused">Google Play services refused sign-in for this build.</string>
+    <string name="sync_error_failed">Couldn\'t sign in right now. Try again.</string>
 </resources>

@@ -177,13 +177,62 @@ class HomeModel(
         scope.launch { importSettingsNow(bundle) }
     }
 
-    /** Applies [bundle] and awaits persistence, returning false if saving to disk failed. */
-    suspend fun importSettingsNow(bundle: tv.tellypad.core.SettingsBundle): Boolean = try {
-        saved.updateData { it.applying(bundle) }
+    /**
+     * Applies [bundle] and awaits persistence, returning false if saving to disk failed.
+     * When [updatedAtMillis] is provided (e.g. from cloud sync), records that exact timestamp;
+     * otherwise advances the local timestamp so other devices can pull the imported settings.
+     */
+    suspend fun importSettingsNow(
+        bundle: tv.tellypad.core.SettingsBundle,
+        updatedAtMillis: Long? = null,
+    ): Boolean = try {
+        saved.updateData { current ->
+            val next = current.applying(bundle)
+            val stamp = updatedAtMillis ?: maxOf(now(), current.settingsUpdatedAtMillis + 1L)
+            next.copy(settingsUpdatedAtMillis = stamp)
+        }
         true
     } catch (e: java.io.IOException) {
         TellypadLog.failure(e, "state: couldn't save imported settings")
         false
+    }
+
+    /**
+     * Applies a cloud pull atomically inside DataStore only if the local `settingsUpdatedAtMillis`
+     * still equals [expectedUpdatedAtMillis]. Returns `Applied`, `Stale` (a local edit happened in
+     * flight), or `Failed` on disk I/O error.
+     */
+    suspend fun applyPulledSettings(
+        bundle: tv.tellypad.core.SettingsBundle,
+        remoteUpdatedAtMillis: Long,
+        expectedUpdatedAtMillis: Long,
+    ): PullApplyResult = try {
+        var applied = false
+        saved.updateData { current ->
+            if (current.settingsUpdatedAtMillis != expectedUpdatedAtMillis) {
+                current
+            } else {
+                applied = true
+                current.applying(bundle).copy(settingsUpdatedAtMillis = remoteUpdatedAtMillis)
+            }
+        }
+        if (applied) PullApplyResult.APPLIED else PullApplyResult.STALE
+    } catch (e: java.io.IOException) {
+        TellypadLog.failure(e, "state: couldn't save synced settings")
+        PullApplyResult.FAILED
+    }
+
+    enum class PullApplyResult { APPLIED, STALE, FAILED }
+
+    /** Records [updatedAtMillis] after pushing local settings only if the local revision hasn't moved. */
+    suspend fun markSettingsUpdatedAt(updatedAtMillis: Long, expectedUpdatedAtMillis: Long) {
+        update("sync timestamp") { current ->
+            if (current.settingsUpdatedAtMillis == expectedUpdatedAtMillis) {
+                current.copy(settingsUpdatedAtMillis = updatedAtMillis)
+            } else {
+                current
+            }
+        }
     }
     fun setHomeButton(on: Boolean) {
         scope.launch { update("the Home button") { it.copy(homeButton = on) } }
@@ -279,7 +328,14 @@ class HomeModel(
 
     private suspend fun update(what: String, change: (SavedState) -> SavedState) {
         try {
-            saved.updateData { change(it) }
+            saved.updateData { current ->
+                val next = change(current)
+                if (next.toSettingsBundle() != current.toSettingsBundle()) {
+                    next.copy(settingsUpdatedAtMillis = maxOf(now(), current.settingsUpdatedAtMillis + 1L))
+                } else {
+                    next
+                }
+            }
         } catch (e: IOException) {
             // Full or failing storage: Home keeps working, and this change is lost.
             TellypadLog.failure(e, "home: couldn't save %s", safe(what))

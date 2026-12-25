@@ -190,7 +190,9 @@ falls back to opening mapped apps without region labels or profile IDs.
   The entry, bug report, and transfer screens say so while a VPN carries everything. **Transfer
   settings** uses the same local-Wi-Fi QR page to download a `tellypad-settings.json` bundle (keys,
   services, layout, and personal library) from one TV and upload it to another;
-  `scripts/setup-tv.sh --config <file>` pushes the same file over ADB.
+  `scripts/setup-tv.sh --config <file>` pushes the same file over ADB. In builds configured with
+  `app/google-services.json`, **Sync settings** also offers optional **Sign in with Google** to
+  sync that same portable bundle automatically across TVs via Firestore (`users/{uid}/settings/tellypad`).
 - **Direct title links.** Which streaming apps on Google TV cleanly open Wikidata deep links
   (Netflix, Disney+, Prime Video, Apple TV, Hulu, BBC iPlayer, MUBI, Crunchyroll) rather than
   showing an error or landing on their home screen, and how often Wikidata has an ID for searched
