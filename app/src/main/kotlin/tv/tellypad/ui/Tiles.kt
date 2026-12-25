@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,6 +25,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -39,13 +41,14 @@ import tv.tellypad.core.TvApp
 
 val TileCorner = 8.dp
 
-/** An app: its banner, or its icon and name until there is one. */
+/** An app: its banner or rectangular adaptive icon, a centered legacy icon, or its name when it has no art. */
 @Composable
 fun AppTile(
     app: TvApp,
     modifier: Modifier = Modifier,
     regionName: String? = null,
     regionDescription: String? = regionName,
+    showLabel: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     onFocus: () -> Unit = {},
     onClick: () -> Unit,
@@ -57,34 +60,72 @@ fun AppTile(
     Tile(description, modifier, TellypadColors.Surface, onLongClick, onFocus, onClick) {
         Box(Modifier.fillMaxSize()) {
             val shown = art
-            if (shown?.isBanner == true) {
-                Image(shown.image, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            } else {
-                Column(
-                    Modifier.fillMaxSize().padding(horizontal = 4.dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    if (shown != null) Image(shown.image, contentDescription = null, Modifier.size(24.dp))
-                    TileLabel(app.label, maxLines = if (shown == null && regionName.isNullOrBlank()) 2 else 1)
+            val regionInLabelRow = shown != null && shown.fillsTile && !shown.isBanner && showLabel
+            when {
+                shown == null -> {
+                    Box(Modifier.fillMaxSize().padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                        TileLabel(app.label, maxLines = if (regionName.isNullOrBlank()) 2 else 1)
+                    }
+                }
+                shown.fillsTile -> {
+                    Image(shown.image, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    if (!shown.isBanner && showLabel) {
+                        Row(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .background(
+                                    Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f))),
+                                )
+                                .padding(horizontal = 4.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            TileLabel(app.label, maxLines = 1, modifier = Modifier.weight(1f))
+                            if (!regionName.isNullOrBlank()) {
+                                RegionTileBadge(regionName)
+                            }
+                        }
+                    }
+                }
+                showLabel -> {
+                    Column(
+                        Modifier.fillMaxSize().padding(horizontal = 4.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Image(shown.image, contentDescription = null, Modifier.size(24.dp))
+                        TileLabel(app.label, maxLines = 1)
+                    }
+                }
+                else -> {
+                    Image(
+                        shown.image,
+                        contentDescription = null,
+                        Modifier.fillMaxSize().padding(8.dp),
+                        contentScale = ContentScale.Fit,
+                    )
                 }
             }
-            if (!regionName.isNullOrBlank()) {
-                Text(
-                    regionName,
-                    fontSize = TextSize.Badge,
-                    color = TellypadColors.Text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(4.dp)
-                        .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(4.dp))
-                        .padding(horizontal = 4.dp, vertical = 1.dp),
-                )
+            if (!regionInLabelRow && !regionName.isNullOrBlank()) {
+                RegionTileBadge(regionName, Modifier.align(Alignment.BottomEnd).padding(4.dp))
             }
         }
     }
+}
+
+@Composable
+private fun RegionTileBadge(regionName: String, modifier: Modifier = Modifier) {
+    Text(
+        regionName,
+        fontSize = TextSize.Badge,
+        color = TellypadColors.Text,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(4.dp))
+            .padding(horizontal = 4.dp, vertical = 1.dp),
+    )
 }
 
 /** Tellypad's own guide, which looks like an app but has no banner of its own. */
@@ -138,7 +179,7 @@ private fun Tile(
 }
 
 @Composable
-private fun TileLabel(label: String, maxLines: Int) {
+private fun TileLabel(label: String, maxLines: Int, modifier: Modifier = Modifier) {
     Text(
         label,
         fontSize = TextSize.Body,
@@ -146,7 +187,7 @@ private fun TileLabel(label: String, maxLines: Int) {
         textAlign = TextAlign.Center,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(horizontal = 4.dp),
+        modifier = modifier.padding(horizontal = 4.dp),
     )
 }
 

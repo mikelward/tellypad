@@ -528,6 +528,9 @@ class SettingsActivity : ComponentActivity() {
                 }
             }
         },
+        SettingItem(stringResource(R.string.app_labels), stringResource(R.string.app_labels_about), onOff(state.showAppLabels)) {
+            app.home.setShowAppLabels(!state.showAppLabels)
+        },
         SettingItem(stringResource(R.string.headphone_battery), stringResource(R.string.headphone_battery_about), onOff(showsBattery)) {
             if (showsBattery) openAppInfo(R.string.app_info_bluetooth) else askForBluetooth.launch(android.Manifest.permission.BLUETOOTH_CONNECT)
         },
@@ -537,7 +540,7 @@ class SettingsActivity : ComponentActivity() {
             state.mediaServer?.kind?.label ?: stringResource(R.string.off),
         ) {
             leftLibrary = 0
-            go(Page.LIBRARY, 15)
+            go(Page.LIBRARY, 16)
         },
         SettingItem(
             stringResource(R.string.sports_and_leagues),
@@ -545,13 +548,13 @@ class SettingsActivity : ComponentActivity() {
             state.followedSports.joinToString { it.label }.ifEmpty { stringResource(R.string.none) },
         ) {
             leftSports = 0
-            go(Page.SPORTS, 16)
+            go(Page.SPORTS, 17)
         },
         SettingItem(
             stringResource(R.string.uk_guide),
             stringResource(R.string.uk_guide_about),
             onOff(state.ukListings != null),
-        ) { go(Page.UK_GUIDE, 17) },
+        ) { go(Page.UK_GUIDE, 18) },
     ) + (
         opensInRegion?.let { (install, allowed) ->
             val badgeValue = when (state.regionBadgeStyle) {
@@ -1111,6 +1114,7 @@ class SettingsActivity : ComponentActivity() {
         "Mic button" to (usesButtons && state.micButton),
         "Default assistant" to isDefaultAssistant,
         "Sort apps by name" to (state.appSort == AppSort.NAME),
+        "App labels" to state.showAppLabels,
         "Headphone battery" to showsBattery,
         "Personal library" to state.canSearchLibrary,
         "UK TV guide" to (state.ukListings != null),

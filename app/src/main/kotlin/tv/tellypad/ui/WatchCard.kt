@@ -104,7 +104,7 @@ private fun picture(item: WatchItem): ImageBitmap? {
     val art = LocalArt.current
     val appArt = LocalAppArt.current
     val picture by produceState(item.art?.let(art::cached), item.art, item.packageName) {
-        value = item.art?.let { art.load(it) } ?: appArt.load(item.packageName)?.takeIf { it.isBanner }?.image
+        value = item.art?.let { art.load(it) } ?: appArt.load(item.packageName)?.takeIf { it.fillsTile }?.image
     }
     return picture
 }

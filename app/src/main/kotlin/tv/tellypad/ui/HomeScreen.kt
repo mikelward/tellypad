@@ -117,6 +117,7 @@ fun HomeScreen(
     regionBadgeStyle: tv.tellypad.core.RegionBadgeStyle = tv.tellypad.core.RegionBadgeStyle.ICON,
     tvSettings: List<QuickTvSetting> = emptyList(),
     tellyportInstalled: Boolean = false,
+    showAppLabels: Boolean = false,
 ) {
     val scroll = rememberScrollState()
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
@@ -352,6 +353,7 @@ fun HomeScreen(
                                                 dockTileModifier.focusRequester(requester(app.packageName)).then(upFromFirstRow(index)),
                                                 regionName = regionBadges[app.packageName],
                                                 regionDescription = regionDescriptions[app.packageName],
+                                                showLabel = showAppLabels,
                                                 onLongClick = { menuFor = app },
                                                 onFocus = { onSelected(app.packageName) },
                                             ) { actions.open(app) }
@@ -414,6 +416,7 @@ fun HomeScreen(
                                                     gridTileModifier.focusRequester(requester(app.packageName)).then(if (index < gridColumns) upFromFirstRow(index) else Modifier),
                                                     regionName = regionBadges[app.packageName],
                                                     regionDescription = regionDescriptions[app.packageName],
+                                                    showLabel = showAppLabels,
                                                     onLongClick = { menuFor = app },
                                                     onFocus = { onSelected(app.packageName) },
                                                 ) { actions.open(app) }
@@ -448,6 +451,7 @@ fun HomeScreen(
                                                     gridTileModifier.focusRequester(requester(app.packageName)),
                                                     regionName = regionBadges[app.packageName],
                                                     regionDescription = regionDescriptions[app.packageName],
+                                                    showLabel = showAppLabels,
                                                     onLongClick = { menuFor = app },
                                                     onFocus = { onSelected(app.packageName) },
                                                 ) { actions.open(app) }

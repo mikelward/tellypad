@@ -139,7 +139,7 @@ private fun followPicture(artUrl: String?, packageName: String?): ImageBitmap? {
     val art = LocalArt.current
     val appArt = LocalAppArt.current
     val picture by produceState(artUrl?.let(art::cached), artUrl, packageName) {
-        value = artUrl?.let { art.load(it) } ?: packageName?.let { appArt.load(it)?.takeIf { a -> a.isBanner }?.image }
+        value = artUrl?.let { art.load(it) } ?: packageName?.let { appArt.load(it)?.takeIf { a -> a.fillsTile }?.image }
     }
     return picture
 }

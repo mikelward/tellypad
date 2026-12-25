@@ -116,6 +116,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                         regionBadgeStyle = state?.regionBadgeStyle ?: tv.tellypad.core.RegionBadgeStyle.ICON,
                         tvSettings = quickTvSettings,
                         tellyportInstalled = tellyportInstalled,
+                        showAppLabels = state?.showAppLabels == true,
                     )
                 }
             }

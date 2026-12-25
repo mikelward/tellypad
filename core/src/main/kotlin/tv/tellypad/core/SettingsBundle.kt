@@ -32,6 +32,7 @@ data class SettingsBundle(
     val ukListings: String? = null,
     val shownApps: Set<String>? = null,
     val hiddenApps: Set<String>? = null,
+    val showAppLabels: Boolean? = null,
     /** Optional per-field last-modified timestamps carried inside the synced payload JSON. */
     val fieldUpdatedAt: Map<String, Long>? = null,
     /** JSON keys explicitly present in the decoded object, so explicit nulls clear destination fields while omitted keys keep them. */
@@ -60,6 +61,7 @@ data class SettingsBundle(
             "ukListings",
             "shownApps",
             "hiddenApps",
+            "showAppLabels",
         )
 
         private val encodeJson = Json {
@@ -120,7 +122,8 @@ data class SettingsBundle(
             regionBadgeStyle != null ||
             ukListings != null ||
             shownApps != null ||
-            hiddenApps != null
+            hiddenApps != null ||
+            showAppLabels != null
 
     /** Trims API keys, normalizes media server URLs, and ensures HomeLayout invariants hold. */
     fun normalized(): SettingsBundle {
