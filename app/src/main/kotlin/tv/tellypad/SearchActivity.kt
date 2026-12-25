@@ -171,7 +171,7 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
     }
 
     override fun onHeard(text: String) {
-        model.query.value = text
+        model.hear(text)
         listening = Listening.HEARD
     }
 

@@ -127,6 +127,39 @@ class YouTubeSearchAppTest {
     }
 
     @Test
+    fun `typing slowly is one YouTube search, and a spoken one doesn't wait`() = runTest {
+        val asked = mutableListOf<String>()
+        val model = SearchModel(
+            home = flowOf(HomeState(apps = HomeApps(emptyList(), emptyList()), watching = emptyList(), searchesTitles = false)),
+            searchable = flowOf(Searchable()),
+            source = flowOf(null),
+            watchable = flowOf(Watchable(home = "GB", packages = emptyMap())),
+            scope = backgroundScope,
+            youtube = flowOf(object : YouTubeSource {
+                override suspend fun search(query: String): List<YouTubeVideo> {
+                    asked += query
+                    return emptyList()
+                }
+            }),
+        )
+        "bench".forEach {
+            model.type(it.toString())
+            testScheduler.advanceTimeBy(1_500)
+        }
+        assertEquals(emptyList<String>(), asked)
+        testScheduler.advanceTimeBy(1_000)
+        assertEquals(listOf("bench"), asked)
+
+        // What's heard is shown as it's spoken, so the search may already be waiting.
+        model.query.value = "cats"
+        testScheduler.advanceTimeBy(500)
+        assertEquals(listOf("bench"), asked)
+        model.hear("cats")
+        testScheduler.runCurrent()
+        assertEquals(listOf("bench", "cats"), asked)
+    }
+
+    @Test
     fun `SearchModel surfaces YouTube quota error`() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val scope = TestScope(dispatcher)
