@@ -52,7 +52,7 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
 
     private val app get() = application as TellypadApp
     private val holder by viewModels<Holder>()
-    private val model by lazy { holder.model { SearchModel(app.home.home, app.searchable, app.titles, app.watchable, it, app.library, app.catalog) } }
+    private val model by lazy { holder.model { SearchModel(app.home.home, app.searchable, app.titles, app.watchable, it, app.library, app.catalog, app.liveChannels) } }
     private val voice by lazy { Voice(this, this) }
     private var listening by mutableStateOf(Listening.NO)
 
@@ -77,11 +77,18 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
                     val home by app.home.home.collectAsStateWithLifecycle()
                     val library by app.library.collectAsStateWithLifecycle()
                     val catalog by app.catalog.collectAsStateWithLifecycle()
+                    val liveChannels by app.liveChannels.collectAsStateWithLifecycle()
+                    androidx.compose.runtime.LaunchedEffect(liveChannels) {
+                        val nextBoundary = tv.tellypad.core.LiveTv.nextBoundaryMillis(liveChannels, System.currentTimeMillis())
+                            ?: return@LaunchedEffect
+                        kotlinx.coroutines.delay((nextBoundary - System.currentTimeMillis()).coerceAtLeast(1_000L))
+                        app.refreshCatalog()
+                    }
                     val regions by app.tellyport.regions.collectAsStateWithLifecycle()
                     val ratingsSource by app.ratings.collectAsStateWithLifecycle()
                     val names = home?.apps?.run { dock + others }.orEmpty().associate { it.packageName to it.label }
                     val regionNames = regions.mapValues { (_, list) -> list.map { it.name }.distinct().joinToString(" · ") }
-                    SearchScreen(query, results, listening, home?.searchesTitles == true || library != null || catalog.isNotEmpty(), searchable.settings, names, this, regionNames, ratingsSource)
+                    SearchScreen(query, results, listening, home?.searchesTitles == true || library != null || catalog.isNotEmpty() || liveChannels.isNotEmpty(), searchable.settings, names, this, regionNames, ratingsSource)
                 }
             }
         }
@@ -176,6 +183,10 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
     }
 
     override fun open(setting: TvSetting) = opening(getString(R.string.tv_settings)) { app.opener.open(setting) }
+
+    override fun open(channel: tv.tellypad.core.LiveChannel) = opening(channel.label) {
+        app.opener.openLiveChannel(channel.id)
+    }
 
     override fun resume(item: WatchItem) = opening(item.title) {
         app.opener.resume(item).also { if (it) app.home.opened(item.packageName) }

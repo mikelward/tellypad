@@ -15,6 +15,7 @@
     <string name="search_hint">Search apps and settings</string>
     <string name="search_hint_titles">Search apps, films and shows</string>
     <string name="films_and_shows">Films and shows</string>
+    <string name="live_tv">Live TV</string>
     <string name="titles_credit">From TMDB and JustWatch</string>
     <string name="titles_unreachable">Can\'t reach TMDB right now</string>
     <string name="key_refused">TMDB didn\'t accept your key. Change it in Tellypad settings.</string>

@@ -87,6 +87,10 @@ class Opener(
         return searchIn(packageName, titleName, profileId)
     }
 
+    /** Tunes the TV directly to a live TV channel by its Android TV Input Framework channel ID. */
+    suspend fun openLiveChannel(channelId: Long): Boolean =
+        start(Intent(Intent.ACTION_VIEW, android.media.tv.TvContract.buildChannelUri(channelId)), "a live channel")
+
     /** Opens Tellyport itself (for example from the top-bar active region badge). */
     suspend fun openTellyport(): Boolean {
         val pkg = withContext(dispatcher) { tellyport.installed()?.packageName } ?: return false

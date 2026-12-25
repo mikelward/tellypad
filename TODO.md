@@ -114,7 +114,7 @@ what it would send off the TV before using it.
       (`TvContract.PreviewPrograms`), searched locally with direct app links (nothing leaves the TV).
       Still check on a real TV how many apps share enough and whether any expose `Searchable`
       providers worth querying.
-- [ ] Search live TV: channels and programs from the TV's own tuner and guide, and apps with
+- [x] Search live TV: channels and programs from the TV's own tuner and guide, and apps with
       live channels such as Pluto TV and Plex.
 - [x] Search your own Plex, Jellyfin or Emby library.
 - [ ] Look for official listings from services TMDB covers thinly, starting with the free ones:

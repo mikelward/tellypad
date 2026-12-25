@@ -61,6 +61,7 @@ data class SearchResults(
     val settings: List<TvSetting> = emptyList(),
     val watching: List<WatchItem> = emptyList(),
     val titles: List<FoundTitle> = emptyList(),
+    val liveChannels: List<tv.tellypad.core.LiveChannel> = emptyList(),
     /** Films and shows are still being looked for. */
     val searching: Boolean = false,
     val problem: TitleProblem? = null,
@@ -72,8 +73,8 @@ data class SearchResults(
     val best: Any? = null,
 ) {
     /** The [resultKey] of the first result on the page. */
-    val first: Any? get() = (apps.firstOrNull() ?: settings.firstOrNull() ?: watching.firstOrNull() ?: titles.firstOrNull())?.let(::resultKey)
-    val isEmpty get() = apps.isEmpty() && settings.isEmpty() && watching.isEmpty() && titles.isEmpty()
+    val first: Any? get() = (apps.firstOrNull() ?: settings.firstOrNull() ?: watching.firstOrNull() ?: titles.firstOrNull() ?: liveChannels.firstOrNull())?.let(::resultKey)
+    val isEmpty get() = apps.isEmpty() && settings.isEmpty() && watching.isEmpty() && titles.isEmpty() && liveChannels.isEmpty()
     val hasTmdbTitles get() = titles.any { it.title.details != null || it.title.id.startsWith("movie/") || it.title.id.startsWith("tv/") }
 }
 
@@ -82,6 +83,7 @@ fun resultKey(result: Any): Any = when (result) {
     is TvApp -> result.packageName
     is WatchItem -> result.key
     is FoundTitle -> result.title.id
+    is tv.tellypad.core.LiveChannel -> "live/${result.id}"
     else -> result
 }
 
@@ -95,6 +97,7 @@ class SearchModel(
     scope: CoroutineScope,
     library: Flow<tv.tellypad.data.LibrarySource?> = kotlinx.coroutines.flow.flowOf(null),
     sharedPrograms: Flow<List<tv.tellypad.core.SharedProgram>> = kotlinx.coroutines.flow.flowOf(emptyList()),
+    liveChannels: Flow<List<tv.tellypad.core.LiveChannel>> = kotlinx.coroutines.flow.flowOf(emptyList()),
 ) {
     val query = MutableStateFlow("")
 
@@ -228,10 +231,10 @@ class SearchModel(
     val results: StateFlow<SearchResults> = combine(
         query,
         home.filterNotNull(),
-        combine(searchable, sharedPrograms) { s, p -> s to p },
+        combine(searchable, sharedPrograms, liveChannels) { s, p, l -> Triple(s, p, l) },
         online,
         watchable,
-    ) { query, home, (searchable, catalog), online, watchable ->
+    ) { query, home, (searchable, catalog, live), online, watchable ->
         if (query.isBlank()) {
             shown = emptyList()
             orderedFor = null
@@ -261,6 +264,7 @@ class SearchModel(
                 watching.none { Titles.sameName(it.title, item.title) }
         }
         val sharedItems = Search.find(query, eligibleCatalog) { it.title }
+        val matchedLive = tv.tellypad.core.LiveTv.find(query, live)
         val merged = tv.tellypad.core.SharedCatalog.merge(
             sharedItems,
             tv.tellypad.core.PersonalLibrary.merge(libraryItems, onlineTitles, appLabels),
@@ -284,13 +288,15 @@ class SearchModel(
         val page = apps.map { Candidate(resultKey(it), Search.matchApp(query, it)) } +
             settings.map { Candidate(resultKey(it), Search.matchSetting(query, it, searchable.settings.getValue(it))) } +
             watching.map { Candidate(resultKey(it), Search.match(query, it.title)) } +
-            titles.map { Candidate(resultKey(it), Search.match(query, it.title.name), online = true) }
+            titles.map { Candidate(resultKey(it), Search.match(query, it.title.name), online = true) } +
+            matchedLive.map { Candidate(resultKey(it), tv.tellypad.core.LiveTv.match(query, it)) }
         SearchResults(
             query,
             apps,
             settings,
             watching,
             titles,
+            liveChannels = matchedLive,
             searching = online.searching || !current,
             problem = online.problem.takeIf { current },
             libraryProblem = online.libraryProblem.takeIf { current },
