@@ -106,6 +106,7 @@ fun HomeScreen(
     updateAvailable: Boolean = false,
     sharedCatalogPackages: Set<String> = emptySet(),
     followingGames: List<FollowedGame> = emptyList(),
+    regionBadgeStyle: tv.tellypad.core.RegionBadgeStyle = tv.tellypad.core.RegionBadgeStyle.ICON,
 ) {
     val scroll = rememberScrollState()
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
@@ -136,7 +137,11 @@ fun HomeScreen(
     }
     val allIndex = remember(all) { all.withIndex().associate { it.value to it.index } }
     val appNames = remember(home) { home?.apps?.let { (it.dock + it.others).associate { app -> app.packageName to app.label } }.orEmpty() }
-    val regionBadges = remember(regions) { regions.mapValues { it.value.badgeLabel() } }
+    val regionBadges = remember(regions, regionBadgeStyle) { regions.mapValues { it.value.badgeLabel(regionBadgeStyle) } }
+    val regionDescriptions = remember(regions) { regions.mapValues { it.value.nameLabel() } }
+    val profilesById = remember(profiles, regions) {
+        (profiles + regions.values.flatten()).filter { it.profileId != null }.associateBy { it.profileId }
+    }
     // Plain holder (not snapshot state): focus moves must not recompose the entire Home screen.
     val selection = remember { Selection() }
     var hasFocus by remember { mutableStateOf(false) }
@@ -204,7 +209,22 @@ fun HomeScreen(
                             onClick = actions::openAudio,
                         )
                         if (activeRegion != null) {
-                            TopBarButton(R.drawable.ic_location, activeRegion.name, Modifier.weight(1f, fill = false), onClick = actions::openTellyport)
+                            val activeIcon = tv.tellypad.core.resolveRegionIcon(activeRegion.icon, activeRegion.country)
+                            val activeBadge = tv.tellypad.core.formatRegionBadge(
+                                activeRegion.icon,
+                                activeRegion.country,
+                                activeRegion.name,
+                                regionBadgeStyle,
+                            )
+                            val showPin = regionBadgeStyle == tv.tellypad.core.RegionBadgeStyle.NAME || activeIcon == null
+                            TopBarButton(
+                                icon = if (showPin) R.drawable.ic_location else null,
+                                label = activeBadge,
+                                modifier = Modifier.weight(1f, fill = false),
+                                contentDescription = activeRegion.name,
+                                compact = regionBadgeStyle == tv.tellypad.core.RegionBadgeStyle.ICON && activeIcon != null,
+                                onClick = actions::openTellyport,
+                            )
                         }
                     }
                     TopBarIconButton(
@@ -250,6 +270,7 @@ fun HomeScreen(
                                                 appName = appNames[item.packageName].orEmpty(),
                                                 Modifier.focusRequester(requester(item.key)).then(upFromFirstRow(index)),
                                                 regionName = regionBadges[item.packageName],
+                                                regionDescription = regionDescriptions[item.packageName],
                                                 onLongClick = { menuFor = item },
                                                 onFocus = { onSelected(item.key) },
                                             ) { actions.resume(item) }
@@ -273,6 +294,7 @@ fun HomeScreen(
                                                 app,
                                                 DockTile.focusRequester(requester(app.packageName)).then(upFromFirstRow(index)),
                                                 regionName = regionBadges[app.packageName],
+                                                regionDescription = regionDescriptions[app.packageName],
                                                 onLongClick = { menuFor = app },
                                                 onFocus = { onSelected(app.packageName) },
                                             ) { actions.open(app) }
@@ -291,6 +313,7 @@ fun HomeScreen(
                                             GameCard(
                                                 game,
                                                 Modifier.focusRequester(requester(game.key)).then(upFromFirstRow(index)),
+                                                regionBadgeStyle = regionBadgeStyle,
                                                 onLongClick = { menuFor = game },
                                                 onFocus = { onSelected(game.key) },
                                             ) { actions.openGame(game) }
@@ -299,9 +322,23 @@ fun HomeScreen(
                                     val gameCount = followingGames.size
                                     home.following.forEachIndexed { index, update ->
                                         key(update.key) {
+                                            val series = update.series
+                                            val liveRegion = series.profileId?.let { profilesById[it] }
+                                                ?: series.packageName?.let { regions[it]?.singleOrNull() }
+                                            val followBadge = if (series.regionName != null || series.regionIcon != null || series.regionCountry != null || series.profileId != null) {
+                                                tv.tellypad.core.formatRegionBadge(
+                                                    liveRegion?.icon ?: series.regionIcon,
+                                                    liveRegion?.country ?: series.regionCountry,
+                                                    liveRegion?.name ?: series.regionName,
+                                                    regionBadgeStyle,
+                                                )
+                                            } else {
+                                                null
+                                            }
                                             FollowCard(
                                                 update,
                                                 Modifier.focusRequester(requester(update.key)).then(upFromFirstRow(gameCount + index)),
+                                                regionBadge = followBadge,
                                                 onLongClick = { menuFor = update },
                                                 onFocus = { onSelected(update.key) },
                                             ) { actions.openFollowed(update) }
@@ -323,6 +360,7 @@ fun HomeScreen(
                                                 app,
                                                 GridTile.focusRequester(requester(app.packageName)).then(if (index < COLUMNS) upFromFirstRow(index) else Modifier),
                                                 regionName = regionBadges[app.packageName],
+                                                regionDescription = regionDescriptions[app.packageName],
                                                 onLongClick = { menuFor = app },
                                                 onFocus = { onSelected(app.packageName) },
                                             ) { actions.open(app) }
@@ -384,8 +422,9 @@ fun HomeScreen(
                     val itemRegions = regions[about.packageName].orEmpty()
                     if (itemRegions.size > 1) {
                         itemRegions.forEach { region ->
+                            val label = region.menuLabel() ?: region.name
                             add(
-                                MenuItem(stringResource(R.string.open_in_region_name, region.name)) {
+                                MenuItem(stringResource(R.string.open_in_region_name, label)) {
                                     menuFor = null
                                     actions.resumeInRegion(about, region.profileId)
                                 },
@@ -430,8 +469,19 @@ private data object SettingsMenu
 private data class RegionPicker(val app: TvApp)
 private const val TOP_SETTINGS_KEY = "top:settings"
 
-private fun List<Tellyport.Region>?.badgeLabel(): String? =
+private fun List<Tellyport.Region>?.badgeLabel(style: tv.tellypad.core.RegionBadgeStyle): String? =
+    this?.let { list ->
+        tv.tellypad.core.formatRegionBadges(
+            list.map { tv.tellypad.core.AppRegion(it.country, it.name, it.profileId, it.icon) },
+            style,
+        )
+    }
+
+private fun List<Tellyport.Region>?.nameLabel(): String? =
     this?.map { it.name }?.distinct()?.joinToString(" · ")?.ifBlank { null }
+
+private fun Tellyport.Region.menuLabel(): String? =
+    tv.tellypad.core.formatRegionMenuLabel(icon, country, name)
 
 @Composable
 private fun AppMenu(
@@ -455,7 +505,8 @@ private fun AppMenu(
         buildList {
             if (appRegions.size > 1) {
                 appRegions.forEach { region ->
-                    add(item(stringResource(R.string.open_in_region_name, region.name)) { actions.openInRegion(app, region.profileId) })
+                    val label = region.menuLabel() ?: region.name
+                    add(item(stringResource(R.string.open_in_region_name, label)) { actions.openInRegion(app, region.profileId) })
                 }
             }
             if (place < 0) {
@@ -466,7 +517,7 @@ private fun AppMenu(
                 add(item(stringResource(R.string.remove_from_dock)) { actions.removeFromDock(app) })
             }
             if (!isOwn && profiles.isNotEmpty() && appRegions.size <= 1 && app.packageName !in Tellyport.PACKAGES) {
-                val current = appRegions.badgeLabel()
+                val current = appRegions.firstOrNull()?.menuLabel()
                 val label = if (current == null) {
                     stringResource(R.string.set_region)
                 } else {
@@ -501,7 +552,8 @@ private fun RegionPickerMenu(
         buildList {
             profiles.forEach { profile ->
                 val selected = profile.profileId != null && profile.profileId in activeIds
-                val label = if (selected) "${profile.name} ✓" else profile.name
+                val display = profile.menuLabel() ?: profile.name
+                val label = if (selected) "$display ✓" else display
                 add(
                     MenuItem(label) {
                         close()

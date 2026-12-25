@@ -28,6 +28,7 @@ data class SettingsBundle(
     val activeMediaServer: MediaServerKind? = null,
     val mediaServers: Map<MediaServerKind, MediaServerConfig>? = null,
     val checksForUpdates: Boolean? = null,
+    val regionBadgeStyle: RegionBadgeStyle? = null,
     /** JSON keys explicitly present in the decoded object, so explicit nulls clear destination fields while omitted keys keep them. */
     @kotlinx.serialization.Transient
     val presentFields: Set<String> = emptySet(),
@@ -50,6 +51,7 @@ data class SettingsBundle(
             "activeMediaServer",
             "mediaServers",
             "checksForUpdates",
+            "regionBadgeStyle",
         )
 
         private val encodeJson = Json {
@@ -106,7 +108,8 @@ data class SettingsBundle(
             appSort != null ||
             activeMediaServer != null ||
             mediaServers != null ||
-            checksForUpdates != null
+            checksForUpdates != null ||
+            regionBadgeStyle != null
 
     /** Trims API keys, normalizes media server URLs, and ensures HomeLayout invariants hold. */
     fun normalized(): SettingsBundle {

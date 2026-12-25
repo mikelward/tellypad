@@ -45,6 +45,7 @@ fun AppTile(
     app: TvApp,
     modifier: Modifier = Modifier,
     regionName: String? = null,
+    regionDescription: String? = regionName,
     onLongClick: (() -> Unit)? = null,
     onFocus: () -> Unit = {},
     onClick: () -> Unit,
@@ -52,7 +53,7 @@ fun AppTile(
     if (app.packageName == Home.LIVE_TV) return LiveTvTile(app.label, modifier, onLongClick, onFocus, onClick)
     val loader = LocalAppArt.current
     val art by produceState(loader.cached(app.packageName), app.packageName, loader) { value = loader.load(app.packageName) }
-    val description = if (regionName.isNullOrBlank()) app.label else "${app.label}, $regionName"
+    val description = if (regionDescription.isNullOrBlank()) app.label else "${app.label}, $regionDescription"
     Tile(description, modifier, TellypadColors.Surface, onLongClick, onFocus, onClick) {
         Box(Modifier.fillMaxSize()) {
             val shown = art
@@ -143,14 +144,15 @@ private fun TileLabel(label: String, maxLines: Int) {
     )
 }
 
-/** A rounded button in the top bar; collapses to a circular icon when [label] is null. */
+/** A rounded button in the top bar; collapses to a circular button when [label] is null or [compact] is true. */
 @Composable
 fun TopBarButton(
-    @DrawableRes icon: Int,
+    @DrawableRes icon: Int?,
     label: String?,
     modifier: Modifier = Modifier,
     color: Color = TellypadColors.Text,
     contentDescription: String? = null,
+    compact: Boolean = false,
     onClick: () -> Unit,
 ) {
     Row(
@@ -159,16 +161,24 @@ fun TopBarButton(
             .widthIn(min = TopBarHeight)
             .selectable(TopBarHeight / 2, onClick = onClick)
             .semantics {
-                if (label == null && contentDescription != null) {
+                if (contentDescription != null && (label == null || icon == null)) {
                     this.contentDescription = contentDescription
                 }
             }
             .background(TellypadColors.Surface, RoundedCornerShape(TopBarHeight / 2))
-            .padding(horizontal = if (label != null) 16.dp else 0.dp),
+            .padding(
+                horizontal = when {
+                    label == null -> 0.dp
+                    compact -> 10.dp
+                    else -> 16.dp
+                },
+            ),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = if (label != null) Arrangement.spacedBy(8.dp) else Arrangement.Center,
+        horizontalArrangement = if (icon != null && label != null) Arrangement.spacedBy(8.dp) else Arrangement.Center,
     ) {
-        Icon(painterResource(icon), contentDescription = null, Modifier.size(if (label == null) 20.dp else 18.dp))
+        if (icon != null) {
+            Icon(painterResource(icon), contentDescription = null, Modifier.size(if (label == null) 20.dp else 18.dp))
+        }
         if (label != null) {
             Text(label, fontSize = TextSize.Heading, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 300.dp))
         }

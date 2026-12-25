@@ -43,6 +43,7 @@ fun WatchCard(
     appName: String,
     modifier: Modifier = Modifier,
     regionName: String? = null,
+    regionDescription: String? = regionName,
     onLongClick: (() -> Unit)? = null,
     onFocus: () -> Unit = {},
     width: Dp = CardWidth,
@@ -50,13 +51,14 @@ fun WatchCard(
     onClick: () -> Unit,
 ) {
     val details = listOfNotNull(appName.ifEmpty { null }, regionName?.ifBlank { null }, status(item)).joinToString(" · ")
+    val spokenDetails = listOfNotNull(appName.ifEmpty { null }, regionDescription?.ifBlank { null }, status(item)).joinToString(" · ")
     Column(Modifier.width(width)) {
         Box(
             modifier
                 .fillMaxWidth()
                 .aspectRatio(163f / 92)
                 .selectable(TileCorner, onLongClick, onFocus, onClick)
-                .semantics { contentDescription = "${item.title}, $details" }
+                .semantics { contentDescription = "${item.title}, $spokenDetails" }
                 .clip(RoundedCornerShape(TileCorner))
                 .background(TellypadColors.Surface),
         ) {

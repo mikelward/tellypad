@@ -45,8 +45,13 @@ data class TitleDetails(
 /** A service that has a title in [country]. */
 data class Offer(val provider: String, val country: String, val included: Boolean)
 
-/** A Tellyport region an app can open in: ISO country code, display name, and optional profile ID. */
-data class AppRegion(val country: String, val name: String = "", val profileId: String? = null)
+/** A Tellyport region an app can open in: ISO country code, display name, optional profile ID, and optional icon. */
+data class AppRegion(
+    val country: String,
+    val name: String = "",
+    val profileId: String? = null,
+    val icon: String? = null,
+)
 
 /** Somewhere to watch a title that this TV can open. */
 data class WatchOption(
@@ -58,6 +63,7 @@ data class WatchOption(
     val profileId: String? = null,
     /** Direct Android intent URI shared by the app on this TV (for example from PreviewPrograms). */
     val directLink: String? = null,
+    val regionIcon: String? = null,
 )
 
 /** What this TV can watch things with. */
@@ -106,6 +112,7 @@ object Titles {
                             included = offer.included,
                             regionName = region.name.ifBlank { null },
                             profileId = region.profileId,
+                            regionIcon = region.icon?.trim()?.ifEmpty { null },
                         )
                     }
                 }
@@ -121,6 +128,7 @@ object Titles {
                             included = offer.included,
                             regionName = region.name.ifBlank { null },
                             profileId = region.profileId,
+                            regionIcon = region.icon?.trim()?.ifEmpty { null },
                         )
                     }
                 }

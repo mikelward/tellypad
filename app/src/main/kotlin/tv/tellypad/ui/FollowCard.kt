@@ -42,6 +42,7 @@ private val FollowCardWidth = 163.dp
 fun FollowCard(
     update: FollowedUpdate,
     modifier: Modifier = Modifier,
+    regionBadge: String? = null,
     onLongClick: (() -> Unit)? = null,
     onFocus: () -> Unit = {},
     width: Dp = FollowCardWidth,
@@ -95,7 +96,11 @@ fun FollowCard(
                     )
                     .padding(horizontal = 5.dp, vertical = 1.dp),
             )
-            val region = series.regionName
+            val region = regionBadge ?: if (series.regionName != null || series.regionIcon != null || series.regionCountry != null) {
+                tv.tellypad.core.formatRegionBadge(series.regionIcon, series.regionCountry, series.regionName)
+            } else {
+                null
+            }
             if (!region.isNullOrBlank()) {
                 Text(
                     region,
@@ -153,6 +158,7 @@ private val LiveBadgeColor = Color(0xFFEF4444)
 fun GameCard(
     game: tv.tellypad.core.FollowedGame,
     modifier: Modifier = Modifier,
+    regionBadgeStyle: tv.tellypad.core.RegionBadgeStyle = tv.tellypad.core.RegionBadgeStyle.ICON,
     onLongClick: (() -> Unit)? = null,
     onFocus: () -> Unit = {},
     width: Dp = FollowCardWidth,
@@ -172,16 +178,24 @@ fun GameCard(
         event.scoreText ?: event.leagueName,
         channelOrService?.ifBlank { null },
     ).joinToString(" · ")
+    val liveTvLabel = stringResource(R.string.live_tv)
+    val opt = game.watchOption
     val cornerBadge = when {
-        game.liveChannel != null -> stringResource(R.string.live_tv)
-        !game.watchOption?.regionName.isNullOrBlank() -> game.watchOption?.regionName
+        game.liveChannel != null -> liveTvLabel
+        opt != null && (!opt.regionName.isNullOrBlank() || !opt.regionIcon.isNullOrBlank() || opt.profileId != null) ->
+            tv.tellypad.core.formatRegionBadge(opt.regionIcon, opt.country, opt.regionName, regionBadgeStyle)
+        else -> null
+    }
+    val spokenCorner = when {
+        game.liveChannel != null -> liveTvLabel
+        !opt?.regionName.isNullOrBlank() -> opt.regionName
         else -> null
     }
     val description = listOfNotNull(
         event.name,
         badge,
         subtitle.ifBlank { null },
-        cornerBadge,
+        spokenCorner,
     ).joinToString(", ")
 
     Column(Modifier.width(width)) {

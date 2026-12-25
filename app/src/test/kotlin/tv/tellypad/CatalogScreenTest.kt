@@ -106,7 +106,7 @@ class CatalogScreenTest {
             CompositionLocalProvider(LocalArt provides art) { CatalogScreen(state, actions) }
         }
 
-        compose.onNodeWithText("HBO Max · New York").assertIsDisplayed()
+        compose.onNodeWithText("HBO Max · 🇺🇸").assertIsDisplayed()
         compose.onNodeWithText("Films").assertIsDisplayed()
         compose.onNodeWithText("Shows").assertIsDisplayed()
         compose.onNodeWithText("From TMDB and JustWatch").assertIsDisplayed()
@@ -154,9 +154,9 @@ class CatalogScreenTest {
 
         // Up from the first film goes to the top bar; open region menu and select New York.
         compose.press(KeyEvent.KEYCODE_DPAD_UP)
-        compose.onNodeWithText("London").assertIsFocused()
+        compose.onNodeWithText("🇬🇧").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("London ✓").assertIsDisplayed()
+        compose.onNodeWithText("🇬🇧 London ✓").assertIsDisplayed()
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf(ny), actions.selectedRegions)
@@ -522,7 +522,8 @@ class CatalogScreenTest {
             CompositionLocalProvider(LocalArt provides art) { CatalogScreen(state, actions) }
         }
 
-        compose.onNodeWithText("BBC iPlayer · London").assertIsDisplayed()
+        compose.onNodeWithText("BBC iPlayer · 🇬🇧").assertIsDisplayed()
+        compose.onNodeWithContentDescription("BBC iPlayer · London").assertIsDisplayed()
         compose.onNodeWithText("Trending on iPlayer").assertIsDisplayed()
         compose.onNodeWithText("From BBC iPlayer on this TV").assertIsDisplayed()
         compose.onNodeWithText("Drama").assertIsDisplayed()

@@ -93,8 +93,34 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
                         savedState?.followedSeries.orEmpty().mapTo(HashSet()) { it.tmdbId }
                     }
                     val names = home?.apps?.run { dock + others }.orEmpty().associate { it.packageName to it.label }
+                    val badgeStyle = savedState?.regionBadgeStyle ?: tv.tellypad.core.RegionBadgeStyle.ICON
                     val regionNames = regions.mapValues { (_, list) -> list.map { it.name }.distinct().joinToString(" · ") }
-                    SearchScreen(query, results, listening, home?.searchesTitles == true || library != null || catalog.isNotEmpty() || liveChannels.isNotEmpty() || youtube != null, searchable.settings, names, this, regionNames, ratingsSource, followedIds)
+                    val regionBadges = regions.mapValues { (_, list) ->
+                        tv.tellypad.core.formatRegionBadges(
+                            list.map { tv.tellypad.core.AppRegion(it.country, it.name, it.profileId, it.icon) },
+                            badgeStyle,
+                        ).orEmpty()
+                    }
+                    val regionMenuLabels = regions.mapValues { (_, list) ->
+                        list.mapNotNull { tv.tellypad.core.formatRegionMenuLabel(it.icon, it.country, it.name) }
+                            .distinct()
+                            .joinToString(" · ")
+                    }
+                    SearchScreen(
+                        query,
+                        results,
+                        listening,
+                        home?.searchesTitles == true || library != null || catalog.isNotEmpty() || liveChannels.isNotEmpty() || youtube != null,
+                        searchable.settings,
+                        names,
+                        this,
+                        regionNames,
+                        ratingsSource,
+                        followedIds,
+                        regionBadges = regionBadges,
+                        regionMenuLabels = regionMenuLabels,
+                        regionBadgeStyle = badgeStyle,
+                    )
                 }
             }
         }
@@ -233,6 +259,8 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
             packageName = option?.packageName,
             serviceName = option?.serviceName,
             regionName = option?.regionName,
+            regionCountry = option?.country?.takeIf { option.regionName != null || option.profileId != null },
+            regionIcon = option?.regionIcon,
             profileId = option?.profileId,
             wikidataId = title.details?.wikidataId,
             lastEpisode = title.details?.lastEpisode,

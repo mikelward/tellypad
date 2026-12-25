@@ -282,7 +282,15 @@ object Sports {
                 }
                 for (region in matchingRegions) {
                     if (service?.servesCountry(region.country) == false) continue
-                    val opt = WatchOption(name, pkg, region.country, included = true, regionName = region.name, profileId = region.profileId)
+                    val opt = WatchOption(
+                        name,
+                        pkg,
+                        region.country,
+                        included = true,
+                        regionName = region.name,
+                        profileId = region.profileId,
+                        regionIcon = region.icon?.trim()?.ifEmpty { null },
+                    )
                     if (region.country == watchable.home) homeMatches += opt else regionMatches += opt
                 }
             }

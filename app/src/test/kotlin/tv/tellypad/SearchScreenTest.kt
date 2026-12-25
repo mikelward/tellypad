@@ -415,7 +415,7 @@ class SearchScreenTest {
         listening = Listening.HEARD
         show()
 
-        compose.onNodeWithText("Paramount+ with Showtime · San Francisco").assertIsDisplayed()
+        compose.onNodeWithText("Paramount+ with Showtime · 🇺🇸").assertIsDisplayed()
         compose.onNodeWithText(" · 2000").assertIsDisplayed()
         compose.onNodeWithText("1977").assertIsDisplayed()
         compose.onNodeWithText("Netflix").assertIsDisplayed()
@@ -583,10 +583,10 @@ class SearchScreenTest {
         }
         compose.waitForIdle()
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNode(androidx.compose.ui.test.hasText("Netflix · London") and androidx.compose.ui.test.hasClickAction()).assertIsFocused()
-        compose.onNodeWithText("Netflix · New York").assertExists()
+        compose.onNode(androidx.compose.ui.test.hasText("Netflix · 🇬🇧 London") and androidx.compose.ui.test.hasClickAction()).assertIsFocused()
+        compose.onNodeWithText("Netflix · 🇺🇸 New York").assertExists()
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        compose.onNodeWithText("Netflix · New York").assertIsFocused()
+        compose.onNodeWithText("Netflix · 🇺🇸 New York").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("ny"), picked.map { it.profileId })
     }

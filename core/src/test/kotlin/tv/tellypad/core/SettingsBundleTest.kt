@@ -33,6 +33,7 @@ class SettingsBundleTest {
                 MediaServerKind.JELLYFIN to MediaServerConfig(MediaServerKind.JELLYFIN, "192.0.2.10:8096/", " tok "),
             ),
             checksForUpdates = false,
+            regionBadgeStyle = RegionBadgeStyle.ICON_AND_NAME,
         )
         val json = SettingsBundle.encode(raw)
         val decoded = SettingsBundle.decode(json)
@@ -43,6 +44,7 @@ class SettingsBundleTest {
         assertEquals((1..8).map { "com.example.app$it" }, decoded.dock)
         assertEquals(setOf(HomeSection.CONTINUE_WATCHING), decoded.hiddenSections)
         assertEquals(AppSort.NAME, decoded.appSort)
+        assertEquals(RegionBadgeStyle.ICON_AND_NAME, decoded.regionBadgeStyle)
         assertEquals("http://192.0.2.10:8096", decoded.mediaServers?.get(MediaServerKind.JELLYFIN)?.url)
         assertEquals("tok", decoded.mediaServers?.get(MediaServerKind.JELLYFIN)?.token)
     }

@@ -120,6 +120,9 @@ fun SearchScreen(
     regionNames: Map<String, String> = emptyMap(),
     ratingsSource: tv.tellypad.data.RatingsSource? = null,
     followedIds: Set<String> = emptySet(),
+    regionBadges: Map<String, String> = regionNames,
+    regionMenuLabels: Map<String, String> = regionNames,
+    regionBadgeStyle: tv.tellypad.core.RegionBadgeStyle = tv.tellypad.core.RegionBadgeStyle.ICON,
 ) {
     var typing by remember { mutableStateOf(listening == Listening.NO) }
     var hasFocus by remember { mutableStateOf(false) }
@@ -223,7 +226,12 @@ fun SearchScreen(
                     ResultRow(Modifier.padding(top = 16.dp)) {
                         results.apps.forEach { app ->
                             key(app.packageName) {
-                                AppTile(app, ResultTile.ifBest(app), regionName = regionNames[app.packageName]) { actions.open(app) }
+                                AppTile(
+                                    app,
+                                    ResultTile.ifBest(app),
+                                    regionName = regionBadges[app.packageName],
+                                    regionDescription = regionNames[app.packageName],
+                                ) { actions.open(app) }
                             }
                         }
                         results.settings.forEach { setting ->
@@ -279,12 +287,28 @@ fun SearchScreen(
                     ResultRow {
                         results.watching.forEach { item ->
                             key(item.key) {
-                                WatchCard(item, appNames[item.packageName].orEmpty(), Modifier.ifBest(item), regionName = regionNames[item.packageName], width = ResultWidth, showDetails = true) { actions.resume(item) }
+                                WatchCard(
+                                    item,
+                                    appNames[item.packageName].orEmpty(),
+                                    Modifier.ifBest(item),
+                                    regionName = regionBadges[item.packageName],
+                                    regionDescription = regionNames[item.packageName],
+                                    width = ResultWidth,
+                                    showDetails = true,
+                                ) { actions.resume(item) }
                             }
                         }
                         results.titles.forEach { found ->
                             key(found.title.id) {
-                                val region = found.options.firstOrNull()?.let { it.regionName ?: regionNames[it.packageName] }
+                                val firstOption = found.options.firstOrNull()
+                                val regionBadge = firstOption?.let { opt ->
+                                    if (opt.regionName != null || opt.regionIcon != null || opt.profileId != null) {
+                                        tv.tellypad.core.formatRegionBadge(opt.regionIcon, opt.country, opt.regionName, regionBadgeStyle)
+                                    } else {
+                                        regionBadges[opt.packageName]
+                                    }
+                                }
+                                val regionDesc = firstOption?.let { it.regionName ?: regionNames[it.packageName] }
                                 val ratings = if (found.title.id == focusedTitleId) {
                                     (focusedRatingsResult as? tv.tellypad.core.OmdbResult.Found)?.ratings
                                 } else {
@@ -293,7 +317,8 @@ fun SearchScreen(
                                 TitleCard(
                                     found,
                                     Modifier.ifBest(found),
-                                    regionName = region,
+                                    regionName = regionBadge,
+                                    regionDescription = regionDesc,
                                     externalRatings = ratings,
                                     onFocus = { focused ->
                                         if (focused) focusedTitleId = found.title.id
@@ -358,7 +383,7 @@ fun SearchScreen(
     choosing?.let { chosen ->
         // Where to watch it may only have been found since the menu opened.
         val found = results.titles.find { it.title.id == chosen.title.id } ?: chosen
-        SideMenu(found.title.name, choices(found, results.searchIn, regionNames, followedIds, actions) { choosing = null }) { choosing = null }
+        SideMenu(found.title.name, choices(found, results.searchIn, regionMenuLabels, followedIds, actions) { choosing = null }) { choosing = null }
     }
 }
 
@@ -367,7 +392,7 @@ fun SearchScreen(
 private fun choices(
     found: FoundTitle,
     searchIn: List<SearchTarget>,
-    regionNames: Map<String, String>,
+    regionMenuLabels: Map<String, String>,
     followedIds: Set<String>,
     actions: SearchActions,
     close: () -> Unit,
@@ -384,7 +409,12 @@ private fun choices(
     } else {
         found.options.map { option ->
             val base = if (option.included) option.serviceName else stringResource(R.string.rent_or_buy, option.serviceName)
-            val label = listOfNotNull(base, (option.regionName ?: regionNames[option.packageName])?.ifBlank { null }).joinToString(" · ")
+            val optionRegion = if (option.regionName != null || option.regionIcon != null || option.profileId != null) {
+                tv.tellypad.core.formatRegionMenuLabel(option.regionIcon, option.country, option.regionName)
+            } else {
+                regionMenuLabels[option.packageName]
+            }
+            val label = listOfNotNull(base, optionRegion?.ifBlank { null }).joinToString(" · ")
             MenuItem(label) {
                 close()
                 actions.watch(found.title, option)

@@ -55,7 +55,7 @@ class CatalogActivity : ComponentActivity(), CatalogActions {
                 sharedCatalog = app.catalog,
                 scope = it,
                 profiles = app.tellyport.profiles.map { list ->
-                    list.map { region -> AppRegion(region.country, region.name, region.profileId) }
+                    list.map { region -> AppRegion(region.country, region.name, region.profileId, region.icon) }
                 },
             )
         }
@@ -76,7 +76,12 @@ class CatalogActivity : ComponentActivity(), CatalogActions {
                     val followedIds = androidx.compose.runtime.remember(savedState?.followedSeries) {
                         savedState?.followedSeries.orEmpty().mapTo(HashSet()) { it.tmdbId }
                     }
-                    CatalogScreen(state, this, followedIds)
+                    CatalogScreen(
+                        state,
+                        this,
+                        followedIds,
+                        regionBadgeStyle = savedState?.regionBadgeStyle ?: tv.tellypad.core.RegionBadgeStyle.ICON,
+                    )
                 }
             }
         }
@@ -138,6 +143,8 @@ class CatalogActivity : ComponentActivity(), CatalogActions {
             packageName = option.packageName,
             serviceName = option.serviceName,
             regionName = option.regionName,
+            regionCountry = option.country.takeIf { option.regionName != null || option.profileId != null },
+            regionIcon = option.regionIcon,
             profileId = option.profileId,
             wikidataId = title.details?.wikidataId,
             lastEpisode = title.details?.lastEpisode,

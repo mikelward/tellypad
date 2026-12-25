@@ -39,12 +39,14 @@ class TellyportTest {
         override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, order: String?): MatrixCursor? {
             if (uri.lastPathSegment == "active") {
                 if (broken) throw IllegalStateException("broken")
-                val active = activeRegion ?: return MatrixCursor(arrayOf("region_code", "region_name"))
-                return MatrixCursor(arrayOf("region_code", "region_name")).apply { addRow(arrayOf(active.country, active.name)) }
+                val active = activeRegion ?: return MatrixCursor(arrayOf("region_code", "region_name", "profile_id", "profile_icon"))
+                return MatrixCursor(arrayOf("region_code", "region_name", "profile_id", "profile_icon")).apply {
+                    addRow(arrayOf(active.country, active.name, active.profileId, active.icon))
+                }
             }
             if (uri.lastPathSegment == "profiles" && !legacyProfilesFallback) {
-                return MatrixCursor(arrayOf("region_code", "region_name", "profile_id")).apply {
-                    configuredProfiles.forEach { p -> addRow(arrayOf(p.country, p.name, p.profileId)) }
+                return MatrixCursor(arrayOf("region_code", "region_name", "profile_id", "profile_icon")).apply {
+                    configuredProfiles.forEach { p -> addRow(arrayOf(p.country, p.name, p.profileId, p.icon)) }
                 }
             }
             asked++
@@ -55,13 +57,13 @@ class TellyportTest {
             return if (regions.isEmpty()) {
                 MatrixCursor(arrayOf("package_name")).apply { answer.forEach { addRow(arrayOf(it)) } }
             } else {
-                MatrixCursor(arrayOf("package_name", "region_code", "region_name", "profile_id")).apply {
+                MatrixCursor(arrayOf("package_name", "region_code", "region_name", "profile_id", "profile_icon")).apply {
                     answer.forEach { pkg ->
                         val list = regions[pkg].orEmpty()
                         if (list.isEmpty()) {
-                            addRow(arrayOf(pkg, null, null, null))
+                            addRow(arrayOf(pkg, null, null, null, null))
                         } else {
-                            list.forEach { r -> addRow(arrayOf(pkg, r.country, r.name, r.profileId)) }
+                            list.forEach { r -> addRow(arrayOf(pkg, r.country, r.name, r.profileId, r.icon)) }
                         }
                     }
                 }
@@ -328,5 +330,20 @@ class TellyportTest {
         tellyport.prepare()
         assertEquals(listOf(london), tellyport.regions.value["hulu"])
         assertEquals(emptyList<Tellyport.Region>(), tellyport.profiles.value)
+    }
+
+    @Test
+    fun `reads custom profile icons from apps, active, and profiles`() = runTest {
+        val london = Tellyport.Region("GB", "London", "ldn", icon = "🏠")
+        val ny = Tellyport.Region("US", "New York", "ny", icon = "🗽")
+        mapped = listOf("hulu")
+        mappedRegions = mapOf("hulu" to listOf(ny))
+        activeRegion = london
+        configuredProfiles = listOf(london, ny)
+        installTellyport()
+        tellyport.prepare()
+        assertEquals(listOf(ny), tellyport.regions.value["hulu"])
+        assertEquals(london, tellyport.activeRegion.value)
+        assertEquals(listOf(london, ny), tellyport.profiles.value)
     }
 }

@@ -226,13 +226,18 @@ it: in the wrong region it could show the wrong things, or lock. If Tellyport wo
 have a region, Tellypad uses its last answer, or without one asks it to open every app. Tellyport
 just opens an app that has no region.
 
-Tellyport exposes each mapped app's region (`region_code`, `region_name`, and `profile_id`),
-configured profiles (`/profiles`), and the current region (`/active`), supports `update()` on
-`/apps` to assign or clear an app's profile, and accepts optional `tv.tellyport.extra.PROFILE_ID`
-and `tv.tellyport.extra.LINK_URI` extras so Home, Continue watching, and Search can open an app or
-in-app search in the chosen region. Older Tellyport builds without those columns, `/active`, or
-`/profiles` still work: Tellypad ignores `/profiles` responses that fall back to `/apps` rows and
-falls back to opening mapped apps without region labels or profile IDs.
+Tellyport exposes each mapped app's region (`region_code`, `region_name`, `profile_id`, and
+optional `profile_icon`), configured profiles (`/profiles`), and the current region (`/active`),
+supports `update()` on `/apps` to assign or clear an app's profile, and accepts optional
+`tv.tellyport.extra.PROFILE_ID` and `tv.tellyport.extra.LINK_URI` extras so Home, Continue
+watching, and Search can open an app or in-app search in the chosen region. Older Tellyport builds
+without those columns, `/active`, or `/profiles` still work: Tellypad derives the country's flag
+from `region_code` when `profile_icon` is absent, ignores `/profiles` responses that fall back to
+`/apps` rows, and falls back to opening mapped apps without region labels or profile IDs. By
+default Tellypad shows each profile's icon (its custom emoji or country flag) on app tiles, cards,
+subtitles, and the top-bar active-region button while keeping full names in menus and TalkBack
+descriptions; **Region badges** in Settings switches between **Icon**, **Icon and name**, and
+**Name**.
 
 ## To find out on a real TV
 
@@ -277,6 +282,9 @@ falls back to opening mapped apps without region labels or profile IDs.
   `ACTION_BLUETOOTH_SETTINGS`, or `com.google.android.intent.action.CONNECT_INPUT` for pairing).
   Apps can't connect Bluetooth headphones themselves without shell/Shizuku privileges, so
   connecting and pairing happen in the TV's settings.
+- **Tellyport profile icons.** Whether the TV's system emoji font renders regional-indicator country
+  flags and custom emoji cleanly at chip sizes on tiles, cards, and the top bar, and whether live
+  icon edits in Tellyport refresh Tellypad immediately via `ContentObserver`.
 
 ## Where film and show data comes from
 

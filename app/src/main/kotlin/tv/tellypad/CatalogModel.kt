@@ -107,6 +107,7 @@ class CatalogModel(
         } ?: defaultPool.firstOrNull()
         val country = selectedRegion?.country ?: req.watchable.home
         val regionName = selectedRegion?.name?.ifBlank { null }
+        val regionIcon = selectedRegion?.icon?.trim()?.ifBlank { null }
         val profileId = selectedRegion?.profileId
         val service = Services.forPackage(packageName)?.takeIf { it.providerNames.isNotEmpty() }
         val effectiveGenre = if (service != null) req.genre else null
@@ -124,6 +125,7 @@ class CatalogModel(
             sharedPrograms = if (seedShared) regionalShared else emptyList(),
             sort = req.sort,
             genre = effectiveGenre,
+            regionIcon = regionIcon,
         )
         val viewKey = ViewKey(country, profileId, req.sort, effectiveGenre)
         val retainedSections = if (shownKey == viewKey && !shownSections.isEmpty) {
@@ -172,6 +174,7 @@ class CatalogModel(
                 sharedPrograms = regionalShared,
                 sort = req.sort,
                 genre = effectiveGenre,
+                regionIcon = regionIcon,
             )
             val held = ServiceCatalog.holdStill(retainedSections, merged)
             val hasTmdb = discovered.films.isNotEmpty() || discovered.shows.isNotEmpty() || shownFromTmdb

@@ -225,6 +225,10 @@ class HomeModel(
         scope.launch { update("checking for updates") { it.copy(checksForUpdates = on) } }
     }
 
+    fun setRegionBadgeStyle(style: tv.tellypad.core.RegionBadgeStyle) {
+        scope.launch { update("region badges") { it.copy(regionBadgeStyle = style) } }
+    }
+
     suspend fun saveUpdates(change: (UpdateRecord) -> UpdateRecord) = update("the new version") { it.copy(updates = change(it.updates)) }
 
     /** Saves or clears the user's OMDb API key for IMDb/RT/Metacritic ratings. */

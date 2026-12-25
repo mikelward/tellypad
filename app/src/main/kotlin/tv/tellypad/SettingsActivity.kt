@@ -490,12 +490,24 @@ class SettingsActivity : ComponentActivity() {
             leftSports = 0
             go(Page.SPORTS, 15)
         },
-    ) + listOfNotNull(
+    ) + (
         opensInRegion?.let { (install, allowed) ->
-            SettingItem(stringResource(R.string.open_in_region), stringResource(R.string.open_in_region_about), onOff(allowed)) {
-                if (allowed) openAppInfo() else askForTellyport.launch(install.permission)
+            val badgeValue = when (state.regionBadgeStyle) {
+                tv.tellypad.core.RegionBadgeStyle.ICON -> stringResource(R.string.region_badge_icon)
+                tv.tellypad.core.RegionBadgeStyle.ICON_AND_NAME -> stringResource(R.string.region_badge_icon_and_name)
+                tv.tellypad.core.RegionBadgeStyle.NAME -> stringResource(R.string.region_badge_name)
             }
-        },
+            listOf(
+                SettingItem(stringResource(R.string.open_in_region), stringResource(R.string.open_in_region_about), onOff(allowed)) {
+                    if (allowed) openAppInfo() else askForTellyport.launch(install.permission)
+                },
+                SettingItem(stringResource(R.string.region_badges), stringResource(R.string.region_badges_about), badgeValue) {
+                    val styles = tv.tellypad.core.RegionBadgeStyle.entries
+                    val next = styles[(styles.indexOf(state.regionBadgeStyle) + 1) % styles.size]
+                    app.home.setRegionBadgeStyle(next)
+                },
+            )
+        }.orEmpty()
     )
 
     @Composable

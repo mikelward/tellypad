@@ -28,6 +28,8 @@ data class FollowedSeries(
     val packageName: String? = null,
     val serviceName: String? = null,
     val regionName: String? = null,
+    val regionCountry: String? = null,
+    val regionIcon: String? = null,
     val profileId: String? = null,
     val wikidataId: String? = null,
     val lastEpisode: EpisodeInfo? = null,
@@ -90,6 +92,9 @@ object Following {
         packageName = option?.packageName ?: series.packageName,
         serviceName = option?.serviceName ?: series.serviceName,
         regionName = option?.regionName ?: if (option != null) null else series.regionName,
+        regionCountry = option?.country?.takeIf { option.regionName != null || option.profileId != null }
+            ?: if (option != null) null else series.regionCountry,
+        regionIcon = option?.regionIcon ?: if (option != null) null else series.regionIcon,
         profileId = option?.profileId ?: if (option != null) null else series.profileId,
         wikidataId = details.wikidataId ?: series.wikidataId,
         lastEpisode = details.lastEpisode ?: series.lastEpisode,
