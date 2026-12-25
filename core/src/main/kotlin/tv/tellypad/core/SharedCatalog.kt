@@ -15,6 +15,8 @@ data class PreviewRow(
     val offerPrice: String? = null,
     /** `TvContract.PreviewPrograms.COLUMN_TYPE`, required to keep only films and shows. */
     val type: Long? = null,
+    /** Display name of the app's Android TV preview channel (`TvContract.Channels.COLUMN_DISPLAY_NAME`). */
+    val rowName: String? = null,
 )
 
 /** One film or show an installed app already shares on this TV's home screen rows. */
@@ -32,6 +34,8 @@ data class SharedProgram(
     val isMovie: Boolean = true,
     /** True when the row is a single TV episode (`TYPE_TV_EPISODE`), so a series/season link is preferred. */
     val isEpisode: Boolean = false,
+    /** Name of the app's Android TV preview row, when the app published one. */
+    val rowName: String? = null,
 )
 
 /** Pure-Kotlin parser, deduplicator, and search result merger for on-TV shared app rows. */
@@ -65,6 +69,7 @@ object SharedCatalog {
         val releaseDate = ReleaseDates.normalizeIsoDate(row.releaseDate)
         val year = releaseDate?.take(4) ?: row.releaseDate?.trim()?.let { YEAR.find(it)?.groupValues?.get(1) }
         val isPaid = row.availability == AVAILABILITY_PAID_CONTENT || !row.offerPrice.isNullOrBlank()
+        val rowName = row.rowName?.trim()?.takeIf { it.isNotEmpty() }
         return SharedProgram(
             packageName = pkg,
             title = title,
@@ -75,6 +80,7 @@ object SharedCatalog {
             included = !isPaid,
             isMovie = isMovie,
             isEpisode = row.type == TYPE_TV_EPISODE,
+            rowName = rowName,
         )
     }
 
@@ -100,6 +106,7 @@ object SharedCatalog {
                     releaseDate = existing.releaseDate ?: program.releaseDate,
                     included = existing.included && program.included,
                     isEpisode = if (takeNewLink) program.isEpisode else existing.isEpisode,
+                    rowName = existing.rowName ?: program.rowName,
                 )
             }
         }

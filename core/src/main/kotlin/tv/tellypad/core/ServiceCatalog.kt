@@ -44,12 +44,19 @@ data class CatalogEntry(
     val stableKey: String = title.id,
 )
 
-/** Films and shows shown for one streaming service. */
+/** One named on-TV preview row published by the streaming app itself (e.g. "Trending on iPlayer"). */
+data class CatalogNamedRow(
+    val name: String,
+    val entries: List<CatalogEntry>,
+)
+
+/** Named on-TV rows, plus Films and Shows shown for one streaming service. */
 data class CatalogSections(
+    val namedRows: List<CatalogNamedRow> = emptyList(),
     val films: List<CatalogEntry> = emptyList(),
     val shows: List<CatalogEntry> = emptyList(),
 ) {
-    val isEmpty: Boolean get() = films.isEmpty() && shows.isEmpty()
+    val isEmpty: Boolean get() = namedRows.isEmpty() && films.isEmpty() && shows.isEmpty()
 }
 
 /**
@@ -184,7 +191,19 @@ object ServiceCatalog {
         val appShared = sharedPrograms.filter { it.packageName == packageName }.let { list ->
             if (sort == CatalogSort.NEW) list.sortedByDescending { it.releaseDate ?: it.year ?: "" } else list
         }
-        val appendUnmatchedShared = genre == null
+        val appendUnmatchedShared = genre == null && sort != CatalogSort.TOP_RATED
+        val namedRows = if (appendUnmatchedShared) {
+            buildNamedRows(
+                packageName = packageName,
+                serviceName = serviceName,
+                country = country,
+                regionName = cleanRegion,
+                profileId = profileId,
+                shared = appShared.filter { !it.rowName.isNullOrBlank() },
+            )
+        } else {
+            emptyList()
+        }
         val films = mergeRow(
             packageName = packageName,
             serviceName = serviceName,
@@ -207,7 +226,49 @@ object ServiceCatalog {
             isMovie = false,
             appendUnmatchedShared = appendUnmatchedShared,
         )
-        return CatalogSections(films = films, shows = shows)
+        return CatalogSections(namedRows = namedRows, films = films, shows = shows)
+    }
+
+    private fun buildNamedRows(
+        packageName: String,
+        serviceName: String,
+        country: String,
+        regionName: String?,
+        profileId: String?,
+        shared: List<SharedProgram>,
+    ): List<CatalogNamedRow> {
+        val grouped = LinkedHashMap<String, MutableList<CatalogEntry>>()
+        for (program in shared) {
+            val rowName = program.rowName?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+            val list = grouped.getOrPut(rowName) { mutableListOf() }
+            if (list.size >= MAX_PER_ROW) continue
+            val kind = if (program.isMovie) "movie" else "tv"
+            val slug = Search.words(program.title).joinToString("-")
+            val sharedId = if (program.year != null) {
+                "shared/$kind/$packageName/$slug/${program.year}"
+            } else {
+                "shared/$kind/$packageName/$slug"
+            }
+            list += CatalogEntry(
+                title = Title(
+                    id = sharedId,
+                    name = program.title,
+                    year = program.year,
+                    art = program.art,
+                ),
+                option = WatchOption(
+                    serviceName = serviceName,
+                    packageName = packageName,
+                    country = country,
+                    included = program.included,
+                    regionName = regionName,
+                    profileId = profileId,
+                    directLink = program.link,
+                ),
+                stableKey = "row/$rowName/$sharedId",
+            )
+        }
+        return grouped.entries.map { (name, entries) -> CatalogNamedRow(name, entries) }
     }
 
     private fun mergeRow(
@@ -250,7 +311,7 @@ object ServiceCatalog {
                     current.option
                 }
                 entries[matchIndex] = CatalogEntry(updatedTitle, updatedOption)
-            } else if (appendUnmatchedShared && entries.size < MAX_PER_ROW) {
+            } else if (appendUnmatchedShared && program.rowName.isNullOrBlank() && entries.size < MAX_PER_ROW) {
                 val slug = Search.words(program.title).joinToString("-")
                 val sharedId = if (program.year != null) {
                     "shared/$kind/$packageName/$slug/${program.year}"
@@ -302,9 +363,29 @@ object ServiceCatalog {
      * only new titles after them so nothing moves under the user's focus.
      */
     fun holdStill(shown: CatalogSections, incoming: CatalogSections): CatalogSections = CatalogSections(
+        namedRows = holdStillNamedRows(shown.namedRows, incoming.namedRows),
         films = holdStillRow(shown.films, incoming.films),
         shows = holdStillRow(shown.shows, incoming.shows),
     )
+
+    private fun holdStillNamedRows(
+        shown: List<CatalogNamedRow>,
+        incoming: List<CatalogNamedRow>,
+    ): List<CatalogNamedRow> {
+        if (shown.isEmpty()) return incoming
+        val incomingByName = incoming.associateBy { it.name }
+        val kept = shown.map { row ->
+            val fresh = incomingByName[row.name]
+            if (fresh != null) {
+                row.copy(entries = holdStillRow(row.entries, fresh.entries))
+            } else {
+                row
+            }
+        }
+        val keptNames = kept.mapTo(HashSet()) { it.name }
+        val extra = incoming.filter { it.name !in keptNames }
+        return kept + extra
+    }
 
     private fun holdStillRow(shown: List<CatalogEntry>, incoming: List<CatalogEntry>): List<CatalogEntry> {
         if (shown.isEmpty()) return incoming

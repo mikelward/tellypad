@@ -82,17 +82,28 @@ fun CatalogScreen(
 
     val viewKey = listOf(state.selectedRegion, state.sort, state.genre, state.packageName)
     var showsFirst by remember(viewKey) { mutableStateOf(false) }
+    var namedRowsAfterGeneric by remember(viewKey) { mutableStateOf(false) }
     if (state.sections.shows.isNotEmpty() && state.sections.films.isEmpty()) {
         showsFirst = true
     }
+    if (state.sections.namedRows.isEmpty() && (state.sections.films.isNotEmpty() || state.sections.shows.isNotEmpty())) {
+        namedRowsAfterGeneric = true
+    }
 
     val allKeys = remember(state.sections) {
-        (state.sections.films + state.sections.shows).mapTo(HashSet()) { it.stableKey }
+        (state.sections.namedRows.flatMap { it.entries } + state.sections.films + state.sections.shows)
+            .mapTo(HashSet()) { it.stableKey }
     }
-    val firstEntryKey = if (showsFirst) {
+    val firstNamedKey = state.sections.namedRows.firstOrNull()?.entries?.firstOrNull()?.stableKey
+    val firstGenericKey = if (showsFirst) {
         state.sections.shows.firstOrNull()?.stableKey ?: state.sections.films.firstOrNull()?.stableKey
     } else {
         state.sections.films.firstOrNull()?.stableKey ?: state.sections.shows.firstOrNull()?.stableKey
+    }
+    val firstEntryKey = if (namedRowsAfterGeneric) {
+        firstGenericKey ?: firstNamedKey
+    } else {
+        firstNamedKey ?: firstGenericKey
     }
     LaunchedEffect(firstEntryKey, state.loading, state.needsKey, state.problem, menuFor, regionMenuOpen, genreMenuOpen, hasFocus) {
         if (menuFor != null || regionMenuOpen || genreMenuOpen) return@LaunchedEffect
@@ -202,6 +213,31 @@ fun CatalogScreen(
                     )
                 }
 
+                @Composable
+                fun renderNamedRows() {
+                    state.sections.namedRows.forEachIndexed { rowIndex, row ->
+                        CatalogRowHeading(
+                            title = row.name,
+                            credit = if (rowIndex == 0) stringResource(R.string.catalog_from_app, state.appLabel) else null,
+                        )
+                        CatalogRow(
+                            entries = row.entries,
+                            requesterFor = ::cardRequester,
+                            onFocus = {
+                                waitingOnLoadingFocus = false
+                                selectedCardKey = it.stableKey
+                            },
+                            onSelect = actions::watch,
+                            onLongClick = {
+                                selectedCardKey = it.stableKey
+                                menuFor = it
+                            },
+                        )
+                    }
+                }
+
+                if (!namedRowsAfterGeneric) renderNamedRows()
+
                 val rows = buildList {
                     if (showsFirst) {
                         if (state.sections.shows.isNotEmpty()) add(R.string.shows to state.sections.shows)
@@ -230,6 +266,8 @@ fun CatalogScreen(
                         },
                     )
                 }
+
+                if (namedRowsAfterGeneric) renderNamedRows()
 
                 if (state.sections.isEmpty || state.loading || state.problem != null || state.needsKey) {
                     CatalogStatus(state, emptyAction, actions)
