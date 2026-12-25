@@ -8,7 +8,14 @@
     <string name="tellypad_settings">Tellypad settings</string>
     <string name="on">On</string>
     <string name="off">Off</string>
+    <string name="tv_only">TV only</string>
     <string name="shared_watching_about">Shows what you were part-way through in apps that share it with your TV.</string>
+    <string name="shared_watching_tv_only">Only available on Android TV. Use Continue watching for more apps on this device.</string>
+    <string name="listings_tv_only">TV channels and listings are only available on Android TV.</string>
+    <string name="app_info_watching">In App info, open Permissions to change TV listings for Continue watching.</string>
+    <string name="app_info_bluetooth">In App info, open Permissions to change Nearby devices.</string>
+    <string name="app_info_tellyport">In App info, open Permissions to change Tellyport access.</string>
+    <string name="app_info_permissions">In App info, open Permissions to allow Tellypad.</string>
     <string name="remember_playing">Continue watching for more apps</string>
     <string name="remember_playing_about">Remembers what was playing in other apps. Needs notification access. Tellypad doesn\'t read your notifications, and what you watch stays on this TV.</string>
     <string name="notification_access">notification access</string>
@@ -204,6 +211,9 @@
     <string name="youtube_key_refused">YouTube didn\'t accept your key. Check YouTube key in Tellypad settings.</string>
     <string name="youtube_quota_exceeded">YouTube\'s daily search limit was reached</string>
     <string name="bug_report">Send bug report</string>
+    <string name="bug_report_subject">Tellypad bug report</string>
+    <string name="bug_report_copied">Bug report copied to clipboard</string>
+    <string name="bug_report_failed">Couldn\'t share bug report</string>
     <string name="bug_report_about">Has recent errors and your setup. It leaves out what you watch or search for, and your keys.</string>
     <string name="bug_report_scan">Get it on your phone</string>
     <string name="bug_report_qr">QR code to open the bug report</string>

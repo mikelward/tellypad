@@ -2,6 +2,7 @@ package tv.tellypad
 
 import tv.tellypad.apps.AppUpdater
 import tv.tellypad.core.TellypadLog
+import tv.tellypad.ui.isTv
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -39,6 +40,12 @@ class TestTellypadApp : TellypadApp() {
     override val ukListings by lazy {
         object : tv.tellypad.data.ListingsSource(this@TestTellypadApp) {
             override fun open(address: String) = (listings ?: throw java.io.IOException("Can't be reached")).byteInputStream()
+        }
+    }
+
+    override val sharedWatching by lazy {
+        object : tv.tellypad.apps.SharedWatching(this@TestTellypadApp) {
+            override fun isAvailable(): Boolean = isTv
         }
     }
 

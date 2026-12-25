@@ -96,10 +96,11 @@ From top to bottom:
   offers **Update available**, which opens the update in About Tellypad. Tellypad checks GitHub at
   most once a day, when Home comes up; About Tellypad can turn that off. A dot rather than a banner,
   so nothing on Home moves (maintainer, 2026-12-25).
-- **Bug reports.** **Send bug report** in About Tellypad shows a QR code for a page with the report,
-  to copy or download on a phone, since a TV rarely has an app to share with. Plain text, not a zip,
-  so it can be pasted whole (maintainer, 2026-12-25). It leaves out exception messages, which can
-  quote an address or a key.
+- **Bug reports.** On a TV, **Send bug report** in About Tellypad shows a QR code for a page with
+  the report, to copy or download on a phone, since a TV rarely has an app to share with. On a phone
+  or tablet, it copies the report to the clipboard and opens Android's share sheet (`androidlog`
+  `DebugReport.deliver`). Plain text, not a zip, so it can be pasted whole (maintainer, 2026-12-25).
+  It leaves out exception messages, which can quote an address or a key.
 - **Setup banner.** Until Home button and Continue watching are set up (or the banner is
   dismissed), Home shows a compact **Finish setting up** banner that opens a single-page setup
   checklist with one-click **Allow permissions** (requesting missing runtime permissions together),

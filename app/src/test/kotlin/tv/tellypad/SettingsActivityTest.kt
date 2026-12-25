@@ -446,4 +446,74 @@ class SettingsActivityTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { runBlocking { app.home.state.first().regionBadgeStyle == tv.tellypad.core.RegionBadgeStyle.ICON } }
     }
+
+    @Test
+    fun `Continue watching explains what to change when opening App info`() {
+        val app = compose.activity.application as TellypadApp
+        shadowOf(app).grantPermissions(SharedWatching.PERMISSION)
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        compose.waitFor { compose.onAllNodesWithText("On").fetchSemanticsNodes().isNotEmpty() }
+
+        compose.onNodeWithText("Continue watching").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        val shadowApp = shadowOf(app)
+        compose.waitFor { shadowApp.peekNextStartedActivity() != null }
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, shadowApp.nextStartedActivity.action)
+        val toast = org.robolectric.shadows.ShadowToast.getTextOfLatestToast()
+        org.junit.Assert.assertTrue("Expected App info hint toast, got: $toast", toast.contains("Permissions") && toast.contains("Continue watching"))
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = PHONE)
+    fun `Continue watching says TV only on a phone and explains instead of opening App info`() {
+        compose.waitFor { compose.onAllNodesWithText("TV only").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Continue watching").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitForIdle()
+        assertNull(shadowOf(compose.activity).peekNextStartedActivity())
+        assertNull(shadowOf(compose.activity.application).peekNextStartedActivity())
+        val toast = org.robolectric.shadows.ShadowToast.getTextOfLatestToast()
+        org.junit.Assert.assertTrue("Expected TV-only toast, got: $toast", toast.contains("Android TV"))
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = PHONE)
+    fun `Send bug report on a phone opens the share sheet and copies to clipboard`() {
+        val app = compose.activity.application as TellypadApp
+        // Simulate a prior run on disk that still holds an exception message (e.g. from an older build).
+        val oldLog = object : com.mikelward.androidlog.DebugLog() {}
+        val firstSink = com.mikelward.androidlog.android.DebugFileSink(oldLog, app)
+        firstSink.start(installCrashHandler = false)
+        oldLog.addSink(firstSink, com.mikelward.androidlog.DebugLog.Destination.DEVICE)
+        oldLog.failure(java.io.IOException("https://example.com/?api_key=persisted_secret"), "titles: search failed")
+        firstSink.flushForCrash()
+        val activeSink = com.mikelward.androidlog.android.DebugFileSink(tv.tellypad.core.TellypadLog, app)
+        activeSink.start(installCrashHandler = false)
+        app.diagnosticSink = activeSink
+
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 18)
+        compose.onNodeWithText("About Tellypad").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 5)
+        compose.onNodeWithText("Send bug report").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+
+        val shadowActivity = shadowOf(compose.activity)
+        compose.waitFor { shadowActivity.peekNextStartedActivity() != null }
+        val chooser = shadowActivity.nextStartedActivity
+        assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+        val target = chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+        org.junit.Assert.assertNotNull(target)
+        assertEquals(Intent.ACTION_SEND, target!!.action)
+        assertEquals("text/plain", target.type)
+        assertEquals("Tellypad bug report", target.getStringExtra(Intent.EXTRA_SUBJECT))
+        val text = target.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+        org.junit.Assert.assertTrue("Expected report header, got: $text", text.startsWith("Tellypad ") && "not a TV" in text)
+        org.junit.Assert.assertTrue("Expected persisted earlier run in report, got: $text", "java.io.IOException" in text)
+        org.junit.Assert.assertFalse("Expected persisted exception message stripped, got: $text", "persisted_secret" in text)
+
+        val clipboard = compose.activity.getSystemService(android.content.ClipboardManager::class.java)
+        assertEquals(text, clipboard?.primaryClip?.getItemAt(0)?.text?.toString())
+    }
 }
