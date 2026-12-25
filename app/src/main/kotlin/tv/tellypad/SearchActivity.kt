@@ -52,7 +52,7 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
 
     private val app get() = application as TellypadApp
     private val holder by viewModels<Holder>()
-    private val model by lazy { holder.model { SearchModel(app.home.home, app.searchable, app.titles, app.watchable, it, app.library) } }
+    private val model by lazy { holder.model { SearchModel(app.home.home, app.searchable, app.titles, app.watchable, it, app.library, app.catalog) } }
     private val voice by lazy { Voice(this, this) }
     private var listening by mutableStateOf(Listening.NO)
 
@@ -76,11 +76,12 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
                     val searchable by app.searchable.collectAsStateWithLifecycle()
                     val home by app.home.home.collectAsStateWithLifecycle()
                     val library by app.library.collectAsStateWithLifecycle()
+                    val catalog by app.catalog.collectAsStateWithLifecycle()
                     val regions by app.tellyport.regions.collectAsStateWithLifecycle()
                     val ratingsSource by app.ratings.collectAsStateWithLifecycle()
                     val names = home?.apps?.run { dock + others }.orEmpty().associate { it.packageName to it.label }
                     val regionNames = regions.mapValues { (_, list) -> list.map { it.name }.distinct().joinToString(" · ") }
-                    SearchScreen(query, results, listening, home?.searchesTitles == true || library != null, searchable.settings, names, this, regionNames, ratingsSource)
+                    SearchScreen(query, results, listening, home?.searchesTitles == true || library != null || catalog.isNotEmpty(), searchable.settings, names, this, regionNames, ratingsSource)
                 }
             }
         }
@@ -94,6 +95,7 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
     override fun onStart() {
         super.onStart()
         app.home.needed()
+        app.refreshCatalog()
         lifecycleScope.launch { app.tellyport.prepare() }
     }
 
@@ -185,7 +187,7 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
         if (openingTitle?.isActive == true) return
         openingTitle = lifecycleScope.launch {
             val qid = title.details?.wikidataId
-            val link = if (qid != null && tv.tellypad.core.WikidataLinks.supportsPackage(option.packageName)) {
+            val link = option.directLink ?: if (qid != null && tv.tellypad.core.WikidataLinks.supportsPackage(option.packageName)) {
                 app.directLinks.deepLink(qid, option.packageName, isMovie = title.id.startsWith("movie/"))
             } else {
                 null

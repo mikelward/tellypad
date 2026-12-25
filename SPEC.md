@@ -125,13 +125,16 @@ your services shows its year, and OK offers to look for it in other apps. Holdin
 another service. The selected film or show says "Hold OK for more" when there is one.
 
 Search covers every region Tellyport has a profile for, queries TMDB films and shows together
-(up to 20 results) ranked by prefix/exact match boosted by popularity, votes, and viewer score. If
-you add your own **OMDb key** in Tellypad's settings, focusing a film or show lazily fetches its
-IMDb, Rotten Tomatoes and Metacritic scores from OMDb and shows them beside the **Films and shows**
-heading. If you configure a **Personal library** server (Plex, Jellyfin or Emby) in Tellypad's
-settings, Search also queries your server and puts matching films and shows you own first, opening
-them in the Plex, Jellyfin or Emby app. Once a search starts to answer, what comes in later never
-moves what's already showing.
+(up to 20 results) ranked by prefix/exact match boosted by popularity, votes, and viewer score.
+When **Continue watching** is allowed (`READ_TV_LISTINGS`), Search also searches the films and
+shows apps already publish to this TV's home screen rows (`PreviewPrograms`) locally — nothing
+leaves the TV, matching titles work even without a TMDB key, and their direct app links are used
+first when opening. If you add your own **OMDb key** in Tellypad's settings, focusing a film or
+show lazily fetches its IMDb, Rotten Tomatoes and Metacritic scores from OMDb and shows them beside
+the **Films and shows** heading. If you configure a **Personal library** server (Plex, Jellyfin or
+Emby) in Tellypad's settings, Search also queries your server and puts matching films and shows you
+own first, opening them in the Plex, Jellyfin or Emby app. Once a search starts to answer, what
+comes in later never moves what's already showing.
 
 ## Switching region
 

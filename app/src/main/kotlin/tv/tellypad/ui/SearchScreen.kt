@@ -230,7 +230,7 @@ fun SearchScreen(
                             }
                         }
                         // TMDB and JustWatch ask to be named wherever their data shows.
-                        if (results.titles.isNotEmpty()) {
+                        if (results.hasTmdbTitles) {
                             Text(
                                 stringResource(R.string.titles_credit),
                                 fontSize = TextSize.Badge,

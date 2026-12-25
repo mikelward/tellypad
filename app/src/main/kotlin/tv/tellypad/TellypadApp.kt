@@ -78,6 +78,15 @@ open class TellypadApp : Application() {
     open val appArt by lazy { AppArtLoader(this) }
     open val art by lazy { ArtLoader(this) }
     val sharedWatching by lazy { SharedWatching(this) }
+    open val sharedPrograms by lazy { tv.tellypad.apps.SharedPrograms(this) }
+    private val _catalog = kotlinx.coroutines.flow.MutableStateFlow<List<tv.tellypad.core.SharedProgram>>(emptyList())
+
+    /** Films and shows apps already share on this TV's home screen rows; never leaves the TV. */
+    open val catalog: StateFlow<List<tv.tellypad.core.SharedProgram>> get() = _catalog
+
+    fun refreshCatalog() {
+        appScope.launch(io) { _catalog.value = sharedPrograms.load() }
+    }
     private val installedApps by lazy { InstalledApps(this) }
     open val home: HomeModel by lazy {
         HomeModel(

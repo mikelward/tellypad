@@ -1,0 +1,290 @@
+package tv.tellypad.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class SharedCatalogTest {
+    @Test
+    fun `reads preview rows, skips hidden, non-film-show, or incomplete rows, and prefers thumbnail art`() {
+        assertNull(SharedCatalog.read(PreviewRow("bbc.iplayer.android", "Blue Planet", browsable = 0L, null, null, null, type = SharedCatalog.TYPE_TV_SERIES)))
+        assertNull(SharedCatalog.read(PreviewRow("", "Blue Planet", browsable = 1L, null, null, null, type = SharedCatalog.TYPE_TV_SERIES)))
+        assertNull(SharedCatalog.read(PreviewRow("bbc.iplayer.android", "   ", browsable = 1L, null, null, null, type = SharedCatalog.TYPE_TV_SERIES)))
+        // Non-film/show types (clip=4, channel=5, track=6, game=12, null) are skipped.
+        assertNull(SharedCatalog.read(PreviewRow("com.google.android.youtube.tv", "Dune clip", browsable = 1L, null, null, "yt://1", type = 4L)))
+        assertNull(SharedCatalog.read(PreviewRow("com.spotify.tv.android", "Album", browsable = 1L, null, null, "sp://1", type = 7L)))
+        assertNull(SharedCatalog.read(PreviewRow("bbc.iplayer.android", "Untyped", browsable = 1L, null, null, "bb://1", type = null)))
+
+        val item = SharedCatalog.read(
+            PreviewRow(
+                packageName = "bbc.iplayer.android",
+                title = "Blue Planet II",
+                browsable = 1L,
+                poster = "https://example.invalid/poster.jpg",
+                thumbnail = "https://example.invalid/thumb.jpg",
+                link = "https://www.bbc.co.uk/iplayer/episode/p05j1jkp",
+                releaseDate = "2017-10-29",
+                type = SharedCatalog.TYPE_TV_SERIES,
+            ),
+        )
+        assertEquals(
+            SharedProgram(
+                packageName = "bbc.iplayer.android",
+                title = "Blue Planet II",
+                art = "https://example.invalid/thumb.jpg",
+                link = "https://www.bbc.co.uk/iplayer/episode/p05j1jkp",
+                year = "2017",
+                isMovie = false,
+                isEpisode = false,
+            ),
+            item,
+        )
+    }
+
+    @Test
+    fun `deduplicates repeated preview rows and prefers series links over episode links`() {
+        val deduped = SharedCatalog.deduplicate(
+            listOf(
+                SharedProgram("bbc.iplayer.android", "Traitors", art = null, link = "iplayer://ep1", isMovie = false, isEpisode = true),
+                SharedProgram("bbc.iplayer.android", "Traitors", art = "https://example.invalid/t.jpg", link = null, isMovie = false, isEpisode = false),
+                SharedProgram("bbc.iplayer.android", "traitors!", art = null, link = "iplayer://series", isMovie = false, isEpisode = false),
+                SharedProgram("com.netflix.ninja", "Traitors", art = "https://example.invalid/n.jpg", link = "https://www.netflix.com/title/1", isMovie = false),
+            ),
+        )
+        assertEquals(2, deduped.size)
+        assertEquals("https://example.invalid/t.jpg", deduped[0].art)
+        assertEquals("iplayer://series", deduped[0].link)
+        assertEquals("com.netflix.ninja", deduped[1].packageName)
+    }
+
+    @Test
+    fun `merges shared programs into existing TMDB titles with directLink and appends unmatched titles`() {
+        val tmdbTitle = PersonalLibrary.MergedTitle(
+            title = Title("movie/27205", "Inception"),
+            age = "12A",
+            options = listOf(WatchOption("Netflix", "com.netflix.ninja", "GB", included = true)),
+            locating = false,
+        )
+        val shared = listOf(
+            SharedProgram("com.netflix.ninja", "Inception", art = "https://example.invalid/inc.jpg", link = "https://www.netflix.com/title/70131314", isMovie = true),
+            SharedProgram("bbc.iplayer.android", "Blue Planet", art = "https://example.invalid/bp.jpg", link = "https://www.bbc.co.uk/iplayer/episode/1", year = "2017", isMovie = false),
+            SharedProgram("com.uninstalled.app", "Hidden App Show", link = "app://1", isMovie = false),
+        )
+        val appNames = mapOf(
+            "com.netflix.ninja" to "Netflix",
+            "bbc.iplayer.android" to "BBC iPlayer",
+        )
+
+        val merged = SharedCatalog.merge(shared, listOf(tmdbTitle), appNames)
+        assertEquals(2, merged.size)
+        // Existing TMDB title gets the directLink attached to its Netflix option and artwork backfilled.
+        assertEquals("https://www.netflix.com/title/70131314", merged[0].options.single().directLink)
+        assertEquals("https://example.invalid/inc.jpg", merged[0].title.art)
+        // Unmatched shared program from installed app is appended; uninstalled app is skipped.
+        assertEquals("Blue Planet", merged[1].title.name)
+        assertEquals("BBC iPlayer", merged[1].options.single().serviceName)
+        assertEquals("https://www.bbc.co.uk/iplayer/episode/1", merged[1].options.single().directLink)
+    }
+
+    @Test
+    fun `does not attach a TV series link to a movie of the same name`() {
+        val movie = PersonalLibrary.MergedTitle(
+            title = Title("movie/1", "Fargo"),
+            age = "18",
+            options = listOf(WatchOption("Netflix", "com.netflix.ninja", "GB", included = true)),
+            locating = false,
+        )
+        val series = SharedProgram("com.netflix.ninja", "Fargo", link = "https://www.netflix.com/title/series", isMovie = false)
+
+        val merged = SharedCatalog.merge(listOf(series), listOf(movie), mapOf("com.netflix.ninja" to "Netflix"))
+        assertEquals(2, merged.size)
+        assertNull(merged[0].options.single().directLink)
+        assertEquals("shared/tv/com.netflix.ninja/fargo", merged[1].title.id)
+    }
+
+    @Test
+    fun `does not attach shared link when release year contradicts or multiple candidates are ambiguous`() {
+        val dune2021 = PersonalLibrary.MergedTitle(
+            title = Title("movie/438631", "Dune", year = "2021"),
+            age = "12A",
+            options = listOf(WatchOption("Netflix", "com.netflix.ninja", "GB", included = true)),
+            locating = false,
+        )
+        val dune1984 = SharedProgram(
+            packageName = "com.netflix.ninja",
+            title = "Dune",
+            link = "https://www.netflix.com/title/1984",
+            year = "1984",
+            isMovie = true,
+        )
+        val appNames = mapOf("com.netflix.ninja" to "Netflix")
+
+        val merged = SharedCatalog.merge(listOf(dune1984), listOf(dune2021), appNames)
+        assertEquals(2, merged.size)
+        assertNull(merged[0].options.single().directLink)
+        assertEquals("1984", merged[1].title.year)
+        assertEquals("https://www.netflix.com/title/1984", merged[1].options.single().directLink)
+    }
+
+    @Test
+    fun `preserves shared card identity and position in holdStill when matching TMDB result arrives`() {
+        val appNames = mapOf("com.netflix.ninja" to "Netflix")
+        val shared = listOf(
+            SharedProgram("com.netflix.ninja", "Inception", link = "https://www.netflix.com/title/70131314", year = "2010", isMovie = true),
+        )
+        val initialShown = SharedCatalog.merge(shared, emptyList(), appNames)
+        val initialId = initialShown.single().title.id
+
+        val incomingTmdb = listOf(
+            PersonalLibrary.MergedTitle(Title("movie/1", "Inception: Making Of", year = "2010"), null, emptyList(), false),
+            PersonalLibrary.MergedTitle(
+                Title("movie/27205", "Inception", year = "2010"),
+                age = "12A",
+                options = listOf(WatchOption("Netflix", "com.netflix.ninja", "GB", included = true)),
+                locating = false,
+            ),
+        )
+        val mergedAfterTmdb = SharedCatalog.merge(shared, incomingTmdb, appNames)
+        val held = PersonalLibrary.holdStill(initialShown, mergedAfterTmdb, keepOrder = true)
+
+        assertEquals(2, held.size)
+        assertEquals(initialId, held[0].title.id)
+        assertEquals("12A", held[0].age)
+        assertEquals("https://www.netflix.com/title/70131314", held[0].options.single().directLink)
+    }
+
+    @Test
+    fun `keeps same-name films with different release years separate in deduplicate and merge`() {
+        val dune1984 = SharedProgram("com.netflix.ninja", "Dune", link = "https://www.netflix.com/title/1984", year = "1984", isMovie = true)
+        val dune2021 = SharedProgram("com.netflix.ninja", "Dune", link = "https://www.netflix.com/title/2021", year = "2021", isMovie = true)
+
+        val deduped = SharedCatalog.deduplicate(listOf(dune1984, dune2021))
+        assertEquals(2, deduped.size)
+        assertEquals("1984", deduped[0].year)
+        assertEquals("2021", deduped[1].year)
+
+        val merged = SharedCatalog.merge(deduped, emptyList(), mapOf("com.netflix.ninja" to "Netflix"))
+        assertEquals(2, merged.size)
+        assertEquals("shared/movie/com.netflix.ninja/dune/1984", merged[0].title.id)
+        assertEquals("shared/movie/com.netflix.ninja/dune/2021", merged[1].title.id)
+        assertEquals("https://www.netflix.com/title/1984", merged[0].options.single().directLink)
+        assertEquals("https://www.netflix.com/title/2021", merged[1].options.single().directLink)
+    }
+
+    @Test
+    fun `honors disabled known services while still including apps outside the known-service list`() {
+        val shared = listOf(
+            SharedProgram("com.netflix.ninja", "Stranger Things", link = "https://www.netflix.com/title/1", isMovie = false),
+            SharedProgram("bbc.iplayer.android", "Blue Planet", link = "https://www.bbc.co.uk/iplayer/episode/1", isMovie = false),
+            SharedProgram("org.example.localtv", "Local News", link = "localtv://news", isMovie = false),
+        )
+        val appNames = mapOf(
+            "com.netflix.ninja" to "Netflix",
+            "bbc.iplayer.android" to "BBC iPlayer",
+            "org.example.localtv" to "Local TV",
+        )
+        // User turned off Netflix in Your services, kept BBC iPlayer enabled.
+        val merged = SharedCatalog.merge(
+            shared,
+            emptyList(),
+            appNames,
+            allowedServicePackages = setOf("bbc.iplayer.android"),
+        )
+        assertEquals(listOf("Blue Planet", "Local News"), merged.map { it.title.name })
+    }
+
+    @Test
+    fun `backfills year when enriching an undated title so subsequent conflicting years stay separate`() {
+        val undated = SharedProgram("com.netflix.ninja", "Dune", link = "https://www.netflix.com/title/u", year = null, isMovie = true)
+        val dune1984 = SharedProgram("bbc.iplayer.android", "Dune", link = "https://www.bbc.co.uk/iplayer/1984", year = "1984", isMovie = true)
+        val dune2021 = SharedProgram("com.disney.disneyplus", "Dune", link = "https://www.disneyplus.com/2021", year = "2021", isMovie = true)
+        val appNames = mapOf(
+            "com.netflix.ninja" to "Netflix",
+            "bbc.iplayer.android" to "BBC iPlayer",
+            "com.disney.disneyplus" to "Disney+",
+        )
+
+        val merged = SharedCatalog.merge(listOf(undated, dune1984, dune2021), emptyList(), appNames)
+        assertEquals(2, merged.size)
+        assertEquals("1984", merged[0].title.year)
+        assertEquals(listOf("com.netflix.ninja", "bbc.iplayer.android"), merged[0].options.map { it.packageName })
+        assertEquals("2021", merged[1].title.year)
+        assertEquals(listOf("com.disney.disneyplus"), merged[1].options.map { it.packageName })
+    }
+
+    @Test
+    fun `marks paid or priced preview rows as not included`() {
+        val paidByAvailability = SharedCatalog.read(
+            PreviewRow("com.amazon.amazonvideo.livingroom", "Paid Film", browsable = 1L, null, null, "prime://1", availability = SharedCatalog.AVAILABILITY_PAID_CONTENT, type = SharedCatalog.TYPE_MOVIE),
+        )!!
+        val paidByPrice = SharedCatalog.read(
+            PreviewRow("com.apple.atve.androidtv.appletv", "Priced Film", browsable = 1L, null, null, "apple://1", offerPrice = "$4.99", type = SharedCatalog.TYPE_MOVIE),
+        )!!
+        assertEquals(false, paidByAvailability.included)
+        assertEquals(false, paidByPrice.included)
+
+        val merged = SharedCatalog.merge(
+            listOf(paidByAvailability, paidByPrice),
+            emptyList(),
+            mapOf(
+                "com.amazon.amazonvideo.livingroom" to "Prime Video",
+                "com.apple.atve.androidtv.appletv" to "Apple TV",
+            ),
+        )
+        assertEquals(listOf(false, false), merged.map { it.options.single().included })
+    }
+
+    @Test
+    fun `ranks an added included shared option ahead of an existing rental option`() {
+        val tmdbRental = PersonalLibrary.MergedTitle(
+            title = Title("movie/27205", "Inception", year = "2010"),
+            age = "12A",
+            options = listOf(WatchOption("Apple TV", "com.apple.atve.androidtv.appletv", "GB", included = false)),
+            locating = false,
+        )
+        val sharedIncluded = SharedProgram(
+            packageName = "bbc.iplayer.android",
+            title = "Inception",
+            link = "https://www.bbc.co.uk/iplayer/episode/1",
+            year = "2010",
+            included = true,
+            isMovie = true,
+        )
+        val merged = SharedCatalog.merge(
+            listOf(sharedIncluded),
+            listOf(tmdbRental),
+            mapOf(
+                "com.apple.atve.androidtv.appletv" to "Apple TV",
+                "bbc.iplayer.android" to "BBC iPlayer",
+            ),
+            currentCountry = "GB",
+        )
+        assertEquals(listOf("bbc.iplayer.android", "com.apple.atve.androidtv.appletv"), merged.single().options.map { it.packageName })
+    }
+
+    @Test
+    fun `leaves region and profileId unspecified for apps with multiple Tellyport profiles`() {
+        val shared = listOf(
+            SharedProgram("com.netflix.ninja", "Stranger Things", link = "https://www.netflix.com/title/1", isMovie = false),
+            SharedProgram("bbc.iplayer.android", "Blue Planet", link = "https://www.bbc.co.uk/iplayer/episode/1", isMovie = false),
+        )
+        val merged = SharedCatalog.merge(
+            shared,
+            emptyList(),
+            mapOf("com.netflix.ninja" to "Netflix", "bbc.iplayer.android" to "BBC iPlayer"),
+            appRegions = mapOf(
+                "com.netflix.ninja" to listOf(AppRegion("US", "New York", "us-1"), AppRegion("GB", "London", "gb-1")),
+                "bbc.iplayer.android" to listOf(AppRegion("GB", "London", "gb-1")),
+            ),
+        )
+        val netflixOpt = merged[0].options.single()
+        assertNull(netflixOpt.regionName)
+        assertNull(netflixOpt.profileId)
+        assertEquals("", netflixOpt.country)
+
+        val iplayerOpt = merged[1].options.single()
+        assertEquals("London", iplayerOpt.regionName)
+        assertEquals("gb-1", iplayerOpt.profileId)
+        assertEquals("GB", iplayerOpt.country)
+    }
+}
