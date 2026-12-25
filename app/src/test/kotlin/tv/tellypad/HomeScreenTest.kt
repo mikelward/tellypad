@@ -647,4 +647,34 @@ class HomeScreenTest {
         compose.onNodeWithText("Move left").assertIsFocused()
         compose.onNodeWithText("Tellyport profile", substring = true).assertDoesNotExist()
     }
+
+    @Test
+    fun `headphone button is icon-only when disconnected and keeps focus across connection changes`() {
+        var audioState by androidx.compose.runtime.mutableStateOf<AudioDevice?>(null)
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(home?.let { HomeState(watching, it) }, audioState, "20:14", actions)
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Headphones").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Headphones").assertIsDisplayed()
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 2)
+        compose.onNodeWithContentDescription("Headphones").assertIsFocused()
+
+        // Connecting headphones expands the label without losing focus.
+        audioState = AudioDevice(AudioDevice.Kind.BLUETOOTH, "WH-1000XM5", batteryPercent = 80)
+        compose.waitForIdle()
+        compose.onNodeWithText("WH-1000XM5 · 80%").assertIsFocused()
+
+        // Disconnecting collapses back to icon-only without losing focus.
+        audioState = null
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Headphones").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("audio"), did)
+    }
 }

@@ -173,14 +173,20 @@ fun HomeScreen(
                         stringResource(searchHint(home?.searchesTitles == true)),
                         Modifier.width(330.dp).focusProperties { down = searchDown },
                         TellypadColors.TextSecondary,
-                        actions::openSearch,
+                        onClick = actions::openSearch,
                     )
                     Row(
                         Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
                     ) {
-                        TopBarButton(R.drawable.ic_headset, audio?.label() ?: stringResource(R.string.headphones), Modifier.weight(1f, fill = false), onClick = actions::openAudio)
+                        TopBarButton(
+                            R.drawable.ic_headset,
+                            audio?.label(),
+                            Modifier.weight(1f, fill = false),
+                            contentDescription = stringResource(R.string.headphones),
+                            onClick = actions::openAudio,
+                        )
                         if (activeRegion != null) {
                             TopBarButton(R.drawable.ic_location, activeRegion.name, Modifier.weight(1f, fill = false), onClick = actions::openTellyport)
                         }

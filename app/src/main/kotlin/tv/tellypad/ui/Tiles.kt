@@ -124,26 +124,35 @@ private fun TileLabel(label: String, maxLines: Int) {
     )
 }
 
-/** A rounded button in the top bar. */
+/** A rounded button in the top bar; collapses to a circular icon when [label] is null. */
 @Composable
 fun TopBarButton(
     @DrawableRes icon: Int,
-    label: String,
+    label: String?,
     modifier: Modifier = Modifier,
     color: Color = TellypadColors.Text,
+    contentDescription: String? = null,
     onClick: () -> Unit,
 ) {
     Row(
         modifier
             .height(TopBarHeight)
+            .widthIn(min = TopBarHeight)
             .selectable(TopBarHeight / 2, onClick = onClick)
+            .semantics {
+                if (label == null && contentDescription != null) {
+                    this.contentDescription = contentDescription
+                }
+            }
             .background(TellypadColors.Surface, RoundedCornerShape(TopBarHeight / 2))
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = if (label != null) 16.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = if (label != null) Arrangement.spacedBy(8.dp) else Arrangement.Center,
     ) {
-        Icon(painterResource(icon), contentDescription = null, Modifier.size(18.dp))
-        Text(label, fontSize = TextSize.Heading, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 300.dp))
+        Icon(painterResource(icon), contentDescription = null, Modifier.size(if (label == null) 20.dp else 18.dp))
+        if (label != null) {
+            Text(label, fontSize = TextSize.Heading, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 300.dp))
+        }
     }
 }
 
