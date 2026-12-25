@@ -30,6 +30,7 @@ open class Tellyport(private val context: Context, private val dispatcher: Corou
         val apps: Uri = Uri.parse("content://$packageName.apps/apps")
         val active: Uri = Uri.parse("content://$packageName.apps/active")
         val profiles: Uri = Uri.parse("content://$packageName.apps/profiles")
+        val home: Uri = Uri.parse("content://$packageName.apps/home")
     }
 
     /** A Tellyport profile's ISO country code (e.g. `US`), display name (e.g. `New York`), optional profile ID, and optional icon. */
@@ -141,6 +142,26 @@ open class Tellyport(private val context: Context, private val dispatcher: Corou
             loading.withLock { appsWithRegion(install) }
         }
         updated
+    }
+
+    /**
+     * Tells Tellyport whether Tellypad is [showing], or that it went away for [opened] if that's
+     * known, so it can turn a region off after a while on Home if the user set it to.
+     */
+    suspend fun sayHome(showing: Boolean, opened: String?): Unit = withContext(dispatcher) {
+        val install = installed()?.takeIf(::isAllowed) ?: return@withContext
+        val values = android.content.ContentValues().apply {
+            put(COLUMN_SHOWING, showing)
+            if (!showing && opened != null) put(COLUMN_PACKAGE, opened)
+        }
+        try {
+            if (context.contentResolver.update(install.home, values, null, null) == 0) {
+                TellypadLog.event("tellyport: this version doesn't take whether Home is showing, or isn't ready")
+            }
+        } catch (e: RuntimeException) {
+            // SecurityException included: the user can take the permission back at any time.
+            TellypadLog.failure(e, "tellyport: couldn't say whether Home is showing")
+        }
     }
 
     /** Has the answer ready, so opening an app doesn't wait for Tellyport to start. */
@@ -279,6 +300,7 @@ open class Tellyport(private val context: Context, private val dispatcher: Corou
         const val ACTION = "tv.tellyport.action.OPEN_APP_IN_REGION"
         const val EXTRA_PROFILE_ID = "tv.tellyport.extra.PROFILE_ID"
         const val EXTRA_LINK_URI = "tv.tellyport.extra.LINK_URI"
+        const val COLUMN_SHOWING = "showing"
         const val COLUMN_PACKAGE = "package_name"
         const val COLUMN_REGION_CODE = "region_code"
         const val COLUMN_REGION_NAME = "region_name"

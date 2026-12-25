@@ -23,6 +23,8 @@ class Opener(
     private val context: Context,
     private val tellyport: Tellyport = Tellyport(context),
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /** Told which app is about to open, or null if that's not known or it didn't open. */
+    private val onOpening: (String?) -> Unit = {},
 ) {
     /** Opens [packageName], through Tellyport if it belongs to a region (optionally in [profileId]). */
     suspend fun openApp(packageName: String, profileId: String? = null): Boolean {
@@ -156,13 +158,17 @@ class Opener(
 
     private suspend fun start(intent: Intent, what: String): Boolean = withContext(dispatcher) {
         try {
+            // Tellyport's intent names the app it's to open.
+            onOpening(intent.getStringExtra(Intent.EXTRA_PACKAGE_NAME) ?: intent.`package` ?: intent.component?.packageName)
             context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             TellypadLog.event("open: opened %s", safe(what))
             true
         } catch (e: ActivityNotFoundException) {
+            onOpening(null)
             TellypadLog.failure(e, "open: nothing opens %s", safe(what))
             false
         } catch (e: SecurityException) {
+            onOpening(null)
             TellypadLog.failure(e, "open: not allowed to open %s", safe(what))
             false
         }

@@ -239,7 +239,15 @@ subtitles, and the top-bar active-region button while keeping full names in menu
 descriptions; **Region badges** in Settings switches between **Icon**, **Icon and name**, and
 **Name**.
 
+Tellypad tells Tellyport when one of its screens comes up and when they go away, and which app it
+opened then (`update()` on `/home`). If the user has set Tellyport to turn off after a while on
+Home, or when an app is closed, Tellyport can then do that without its own accessibility service.
+The TV going to sleep on Home doesn't count as leaving it.
+
 ## To find out on a real TV
+
+- **Turning a region off.** Whether Tellyport's wait starts on coming back to Tellypad from a
+  streaming app, and stops on going back to that app from Recents.
 
 - **Setup checklist.** Whether Google TV walks through `RequestMultiplePermissions`
   (`READ_TV_LISTINGS`, `BLUETOOTH_CONNECT`, `RECORD_AUDIO`, and Tellyport's permission) cleanly
