@@ -1,6 +1,7 @@
 package tv.tellypad.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -9,6 +10,8 @@ import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.URL
 import java.net.URLEncoder
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 
 class SettingsBundleTest {
     @Test
@@ -58,7 +61,7 @@ class SettingsBundleTest {
     @Test
     fun `PhoneEntryServer serves JSON download and validates uploaded settings JSON`() {
         val exported = SettingsBundle.encode(SettingsBundle(tmdbKey = "exported-key"))
-        var received: String? = null
+        val received = CompletableFuture<String>()
         val server = PhoneEntryServer(
             bindAddress = InetAddress.getByName("127.0.0.1"),
             title = "Transfer settings",
@@ -68,7 +71,7 @@ class SettingsBundleTest {
             exportContent = { exported },
             multiline = true,
             validate = { if (SettingsBundle.decode(it) == null) "Invalid settings" else null },
-            onSubmit = { received = it },
+            onSubmit = { received.complete(it) },
         )
         val baseUrl = server.start()
         try {
@@ -93,7 +96,7 @@ class SettingsBundleTest {
                 outputStream.use { it.write("value=not-json".encodeToByteArray()) }
             }
             assertEquals(400, badConn.responseCode)
-            assertNull(received)
+            assertFalse(received.isDone)
 
             // POST valid JSON returns 200 and delivers payload.
             val payload = SettingsBundle.encode(SettingsBundle(omdbKey = "imported-omdb"))
@@ -104,7 +107,8 @@ class SettingsBundleTest {
                 outputStream.use { it.write(formBody.encodeToByteArray()) }
             }
             assertEquals(200, okConn.responseCode)
-            assertEquals("imported-omdb", SettingsBundle.decode(received.orEmpty())?.omdbKey)
+            // The phone is answered first, since taking the settings can close the page.
+            assertEquals("imported-omdb", SettingsBundle.decode(received.get(5, TimeUnit.SECONDS))?.omdbKey)
         } finally {
             server.stop()
         }
