@@ -881,25 +881,35 @@ class SettingsActivity : ComponentActivity() {
         opening(getString(R.string.app_info)) { app.opener.openAppInfo(packageName) }
     }
 
-    /** Shares the bug report via Android's share sheet and clipboard on non-TV devices. */
+    internal var deliverBugReport: (com.mikelward.androidlog.android.CollectedReport) -> ShareOutcome = { report ->
+        DebugReport.deliver(
+            context = this,
+            log = TellypadLog,
+            report = report,
+            subject = getString(R.string.bug_report_subject),
+            chooserTitle = getString(R.string.bug_report),
+            clipboardLabel = getString(R.string.bug_report_subject),
+        )
+    }
+
+    /** Shares the bug report via Android's share sheet and clipboard on non-TV devices, falling back to QR. */
     private fun shareBugReport(state: SavedState, home: HomeState?) {
         val snapshot = features(state)
         val appCount = home?.apps?.run { dock.size + others.size } ?: 0
         lifecycleScope.launch {
             val report = withContext(Dispatchers.IO) { app.collectBugReport(snapshot, appCount) }
-            val outcome = DebugReport.deliver(
-                context = this@SettingsActivity,
-                log = TellypadLog,
-                report = report,
-                subject = getString(R.string.bug_report_subject),
-                chooserTitle = getString(R.string.bug_report),
-                clipboardLabel = getString(R.string.bug_report_subject),
-            )
+            val outcome = deliverBugReport(report)
             TellypadLog.event("report: %s", safe(outcome))
             when (outcome) {
                 ShareOutcome.SHARED -> Unit
-                ShareOutcome.COPIED_ONLY -> Toast.makeText(this@SettingsActivity, R.string.bug_report_copied, Toast.LENGTH_LONG).show()
-                ShareOutcome.FAILED -> Toast.makeText(this@SettingsActivity, R.string.bug_report_failed, Toast.LENGTH_LONG).show()
+                ShareOutcome.COPIED_ONLY -> {
+                    Toast.makeText(this@SettingsActivity, R.string.bug_report_copied, Toast.LENGTH_LONG).show()
+                    page = Page.BUG_REPORT
+                }
+                ShareOutcome.FAILED -> {
+                    Toast.makeText(this@SettingsActivity, R.string.bug_report_failed, Toast.LENGTH_LONG).show()
+                    page = Page.BUG_REPORT
+                }
             }
         }
     }

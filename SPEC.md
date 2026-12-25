@@ -99,8 +99,9 @@ From top to bottom:
 - **Bug reports.** On a TV, **Send bug report** in About Tellypad shows a QR code for a page with
   the report, to copy or download on a phone, since a TV rarely has an app to share with. On a phone
   or tablet, it copies the report to the clipboard and opens Android's share sheet (`androidlog`
-  `DebugReport.deliver`). Plain text, not a zip, so it can be pasted whole (maintainer, 2026-12-25).
-  It leaves out exception messages, which can quote an address or a key.
+  `DebugReport.deliver`), falling back to the QR page if no share sheet can open. Plain text, not a
+  zip, so it can be pasted whole (maintainer, 2026-12-25). It leaves out exception messages, which
+  can quote an address or a key.
 - **Setup banner.** Until Home button and Continue watching are set up (or the banner is
   dismissed), Home shows a compact **Finish setting up** banner that opens a single-page setup
   checklist with one-click **Allow permissions** (requesting missing runtime permissions together),
