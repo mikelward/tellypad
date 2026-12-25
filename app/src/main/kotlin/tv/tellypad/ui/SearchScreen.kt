@@ -225,6 +225,7 @@ fun SearchScreen(
                             val ratingText = when (val res = focusedRatingsResult) {
                                 is tv.tellypad.core.OmdbResult.Found -> res.ratings.format().takeIf { it.isNotEmpty() }
                                 tv.tellypad.core.OmdbResult.KeyRefused -> stringResource(R.string.omdb_key_refused)
+                                tv.tellypad.core.OmdbResult.LimitReached -> stringResource(R.string.omdb_limit_reached)
                                 else -> null
                             }
                             if (ratingText != null) {

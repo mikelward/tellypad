@@ -54,13 +54,13 @@ class OmdbRatingsTest {
     }
 
     @Test
-    fun `distinguishes refused key from missing title or empty scores`() {
+    fun `distinguishes refused key, used-up key and missing title or empty scores`() {
         assertEquals(
             OmdbResult.KeyRefused,
             OmdbRatings.parse("""{"Response":"False","Error":"Invalid API key!"}"""),
         )
         assertEquals(
-            OmdbResult.KeyRefused,
+            OmdbResult.LimitReached,
             OmdbRatings.parse("""{"Response":"False","Error":"Request limit reached!"}"""),
         )
         assertEquals(

@@ -15,6 +15,9 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
+/** Thrown when OMDb says the key's lookups for today are used up. */
+class OmdbLimitReachedException : IOException("OMDb daily limit reached")
+
 /** Looks up IMDb, Rotten Tomatoes, and Metacritic ratings by IMDb ID. */
 interface RatingsSource {
     /** Returns cached ratings immediately without I/O, or null if not yet fetched / absent. */
@@ -52,6 +55,9 @@ open class OmdbSource(
         } catch (e: KeyRefusedException) {
             TellypadLog.failure(e, "omdb: API key refused")
             OmdbResult.KeyRefused
+        } catch (e: OmdbLimitReachedException) {
+            TellypadLog.failure(e, "omdb: daily limit reached")
+            OmdbResult.LimitReached
         } catch (e: SerializationException) {
             TellypadLog.failure(e, "omdb: unreadable response")
             return OmdbResult.NotFound
@@ -74,7 +80,9 @@ open class OmdbSource(
             connection.setRequestProperty("Accept", "application/json")
             val code = connection.responseCode
             if (code == HttpURLConnection.HTTP_UNAUTHORIZED) {
-                throw KeyRefusedException()
+                // OMDb answers 401 both for a wrong key and for one that's used up for today.
+                val body = connection.errorStream?.use { it.readUpTo(MAX_BYTES).decodeToString() }.orEmpty()
+                throw if (isLimitReached(body)) OmdbLimitReachedException() else KeyRefusedException()
             }
             if (code != HttpURLConnection.HTTP_OK) {
                 // Never log the address: it contains the user's OMDb API key.
@@ -85,6 +93,13 @@ open class OmdbSource(
         } finally {
             connection.disconnect()
         }
+    }
+
+    private fun isLimitReached(body: String): Boolean = try {
+        OmdbRatings.parse(body) == OmdbResult.LimitReached
+    } catch (e: SerializationException) {
+        TellypadLog.failure(e, "omdb: unreadable refusal")
+        false
     }
 
     private companion object {
