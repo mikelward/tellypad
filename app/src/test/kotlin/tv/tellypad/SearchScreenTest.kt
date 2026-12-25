@@ -202,7 +202,7 @@ class SearchScreenTest {
         exact = "movie/2",
         best = "movie/2",
     )
-    private val hulkLabel = "Hulk, Prime Video, 15, rated 8.2 out of 10"
+    private val hulkLabel = "Hulk, Prime Video, 2019, 15, rated 8.2 out of 10"
 
     @Test
     fun `something said waits for films, then goes to the exact match in any section`() {
@@ -377,14 +377,49 @@ class SearchScreenTest {
         results = films
         listening = Listening.HEARD
         show()
-        assertResult("The Kitchen, Hulu, 15, rated 8.2 out of 10")
+        assertResult("The Kitchen, Hulu, 2019, 15, rated 8.2 out of 10")
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("Rent or buy on Prime Video").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("The Kitchen on Hulu", "The Kitchen on Prime Video"), did)
-        assertResult("The Kitchen, Hulu, 15, rated 8.2 out of 10")
+        assertResult("The Kitchen, Hulu, 2019, 15, rated 8.2 out of 10")
+    }
+
+    @Test
+    fun `title card shows service and year together and keeps year visible when service is long`() {
+        val longService = WatchOption("Paramount+ with Showtime", "com.cbs.ott", "US", true, regionName = "San Francisco")
+        val withServiceAndYear = FoundTitle(
+            Title("movie/1", "How the Grinch Stole Christmas", "2000", null, 6.8),
+            age = null,
+            options = listOf(longService),
+        )
+        val yearOnly = FoundTitle(
+            Title("movie/2", "Halloween Is Grinch Night", "1977", null, 6.5),
+            age = null,
+            options = emptyList(),
+        )
+        val serviceOnly = FoundTitle(
+            Title("movie/3", "Mystery Special", null, null, null),
+            age = null,
+            options = listOf(WatchOption("Netflix", "com.netflix.ninja", "GB", true)),
+        )
+        results = found.copy(
+            apps = emptyList(),
+            settings = emptyList(),
+            watching = emptyList(),
+            searchIn = emptyList(),
+            titles = listOf(withServiceAndYear, yearOnly, serviceOnly),
+        )
+        listening = Listening.HEARD
+        show()
+
+        compose.onNodeWithText("Paramount+ with Showtime · San Francisco").assertIsDisplayed()
+        compose.onNodeWithText(" · 2000").assertIsDisplayed()
+        compose.onNodeWithText("1977").assertIsDisplayed()
+        compose.onNodeWithText("Netflix").assertIsDisplayed()
+        assertResult("How the Grinch Stole Christmas, Paramount+ with Showtime · San Francisco, 2000, rated 6.8 out of 10")
     }
 
     @Test
@@ -408,7 +443,7 @@ class SearchScreenTest {
         compose.onNodeWithText("Search in").assertDoesNotExist()
         results = films
         compose.waitForIdle()
-        assertResult("The Kitchen, Hulu, 15, rated 8.2 out of 10")
+        assertResult("The Kitchen, Hulu, 2019, 15, rated 8.2 out of 10")
         compose.onNodeWithText("Search in").assertExists()
     }
 

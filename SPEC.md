@@ -128,11 +128,13 @@ and shows that need a plan count only once it's on. An app that sells other serv
 such as Prime Video or Apple TV, has one row that opens a page of them, all off to begin with.
 An app's plan and channels show only while the app is on.
 
-Each result names the service OK opens, and its region if that means a switch, such as
-"Hulu · New York". Opening a film or show tries its direct link from Wikidata first for supported
-services, falling back to searching in the app when no direct link is available. A title on none of
-your services shows its year, and OK offers to look for it in other apps. Holding OK lets you pick
-another service. The selected film or show says "Hold OK for more" when there is one.
+Each result names the service OK opens (and its region if that means a switch) followed by its
+release year when known, such as "Netflix · 2000" or "Hulu · New York · 2019", ellipsizing long
+service names so the year stays visible. Opening a film or show tries its direct link from Wikidata
+first for supported services, falling back to searching in the app when no direct link is available.
+A title on none of your services shows its year, and OK offers to look for it in other apps. Holding
+OK lets you pick another service. The selected film or show says "Hold OK for more" when there is
+one.
 
 Search covers every region Tellyport has a profile for, queries TMDB films and shows together
 (up to 20 results) ranked by prefix/exact match boosted by popularity, votes, and viewer score.
