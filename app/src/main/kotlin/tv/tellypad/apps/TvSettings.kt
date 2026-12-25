@@ -14,8 +14,19 @@ import androidx.core.net.toUri
 import com.mikelward.androidlog.safe
 import tv.tellypad.R
 import tv.tellypad.SettingsActivity
+import tv.tellypad.core.QuickTvSetting
 import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.TvSetting
+
+@get:StringRes
+val QuickTvSetting.label: Int
+    get() = when (this) {
+        QuickTvSetting.NETWORK -> R.string.setting_network
+        QuickTvSetting.DISPLAY_AND_SOUND -> R.string.setting_display_and_sound
+        QuickTvSetting.DISPLAY -> R.string.setting_display
+        QuickTvSetting.SOUND -> R.string.setting_sound
+        QuickTvSetting.APPS -> R.string.apps
+    }
 
 @get:StringRes
 val TvSetting.label: Int
@@ -74,6 +85,21 @@ fun settingsOnThisTv(context: Context): List<TvSetting> = TvSetting.entries.filt
     // Android hides some system pages from other apps, so what must be there is never left out.
     setting in ALWAYS || setting.intents(context).any { it.resolveActivity(context.packageManager) != null }
 }.also { TellypadLog.event("search: %s settings pages", safe(it.size)) }
+
+/** The compact TV settings shortcuts this TV has direct pages for. */
+@WorkerThread
+fun quickTvSettings(context: Context): List<QuickTvSetting> {
+    val resolved = QUICK_CANDIDATES.mapNotNull { setting ->
+        val component = setting.intents(context).firstNotNullOfOrNull { it.resolveActivity(context.packageManager) }
+        component?.let { setting to it }
+    }.toMap()
+    val display = resolved[TvSetting.DISPLAY]
+    val sound = resolved[TvSetting.SOUND]
+    return QuickTvSetting.forTv(
+        available = resolved.keys,
+        displayAndSoundCombined = display != null && display == sound,
+    ).also { TellypadLog.event("settings: %s quick TV shortcuts", safe(it.size)) }
+}
 
 /**
  * Bluetooth / Remotes & Accessories screens that list paired devices, best first.
@@ -147,6 +173,7 @@ private fun isContentSliceUri(raw: String): Boolean {
 }
 
 private val ALWAYS = setOf(TvSetting.BLUETOOTH, TvSetting.PAIR, TvSetting.TELLYPAD, TvSetting.TV)
+private val QUICK_CANDIDATES = listOf(TvSetting.NETWORK, TvSetting.DISPLAY, TvSetting.SOUND, TvSetting.APPS)
 
 internal const val TV_SETTINGS_PACKAGE = "com.android.tv.settings"
 internal const val ACTION_TV_DEVICES = "com.android.tv.settings.DEVICES"

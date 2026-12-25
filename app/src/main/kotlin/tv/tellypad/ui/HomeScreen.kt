@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import tv.tellypad.HomeState
 import tv.tellypad.R
 import tv.tellypad.apps.Tellyport
+import tv.tellypad.apps.label
 import tv.tellypad.core.AudioDevice
 import tv.tellypad.core.FollowedGame
 import tv.tellypad.core.FollowedSeries
@@ -52,7 +53,9 @@ import tv.tellypad.core.FollowedUpdate
 import tv.tellypad.core.Home
 import tv.tellypad.core.HomeApps
 import tv.tellypad.core.HomeSection
+import tv.tellypad.core.QuickTvSetting
 import tv.tellypad.core.TvApp
+import tv.tellypad.core.TvSetting
 import tv.tellypad.core.WatchItem
 
 /** What the user can do on Home. */
@@ -71,6 +74,7 @@ interface HomeActions {
     fun openSearch()
     fun openVoiceSearch()
     fun openTvSettings()
+    fun openTvSetting(setting: TvSetting) = openTvSettings()
     fun openAudio()
     fun openTellyport() {}
     fun openAppInfo(app: TvApp)
@@ -107,6 +111,7 @@ fun HomeScreen(
     sharedCatalogPackages: Set<String> = emptySet(),
     followingGames: List<FollowedGame> = emptyList(),
     regionBadgeStyle: tv.tellypad.core.RegionBadgeStyle = tv.tellypad.core.RegionBadgeStyle.ICON,
+    tvSettings: List<QuickTvSetting> = emptyList(),
 ) {
     val scroll = rememberScrollState()
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
@@ -379,21 +384,39 @@ fun HomeScreen(
             SettingsMenu -> {
                 // As it was when the menu opened: a choice added later would move the others.
                 val offersUpdate = remember { updateAvailable }
-                SideMenu(
+                val shortcuts = remember { tvSettings }
+                SectionedSideMenu(
                     stringResource(R.string.settings),
-                    listOfNotNull(
-                        MenuItem(stringResource(R.string.tellypad_settings)) {
-                            menuFor = null
-                            actions.openSettings()
-                        },
-                        MenuItem(stringResource(R.string.tv_settings)) {
-                            menuFor = null
-                            actions.openTvSettings()
-                        },
-                        if (offersUpdate) MenuItem(stringResource(R.string.update_available)) {
-                            menuFor = null
-                            actions.openUpdate()
-                        } else null,
+                    listOf(
+                        MenuSection(
+                            stringResource(R.string.settings_section_tellypad),
+                            listOfNotNull(
+                                MenuItem(stringResource(R.string.tellypad_settings), icon = R.drawable.ic_tune) {
+                                    menuFor = null
+                                    actions.openSettings()
+                                },
+                                if (offersUpdate) MenuItem(
+                                    stringResource(R.string.update_available),
+                                    icon = R.drawable.ic_update,
+                                    accent = true,
+                                ) {
+                                    menuFor = null
+                                    actions.openUpdate()
+                                } else null,
+                            ),
+                        ),
+                        MenuSection(
+                            stringResource(R.string.settings_section_tv),
+                            shortcuts.map { shortcut ->
+                                MenuItem(stringResource(shortcut.label), icon = shortcut.icon()) {
+                                    menuFor = null
+                                    actions.openTvSetting(shortcut.setting)
+                                }
+                            } + MenuItem(stringResource(R.string.all_tv_settings), icon = R.drawable.ic_settings) {
+                                menuFor = null
+                                actions.openTvSettings()
+                            },
+                        ),
                     ),
                     onDismiss = { menuFor = null },
                 )
@@ -468,6 +491,14 @@ private class Selection(var key: String? = null, var place: Int = 0)
 private data object SettingsMenu
 private data class RegionPicker(val app: TvApp)
 private const val TOP_SETTINGS_KEY = "top:settings"
+
+@androidx.annotation.DrawableRes
+private fun QuickTvSetting.icon(): Int = when (this) {
+    QuickTvSetting.NETWORK -> R.drawable.ic_wifi
+    QuickTvSetting.DISPLAY_AND_SOUND, QuickTvSetting.DISPLAY -> R.drawable.ic_display
+    QuickTvSetting.SOUND -> R.drawable.ic_volume
+    QuickTvSetting.APPS -> R.drawable.ic_apps
+}
 
 private fun List<Tellyport.Region>?.badgeLabel(style: tv.tellypad.core.RegionBadgeStyle): String? =
     this?.let { list ->

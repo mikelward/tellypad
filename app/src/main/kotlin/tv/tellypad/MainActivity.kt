@@ -29,6 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import tv.tellypad.apps.ButtonService
+import tv.tellypad.apps.label
 import tv.tellypad.core.FollowedSeries
 import tv.tellypad.core.FollowedUpdate
 import tv.tellypad.core.Setup
@@ -75,6 +76,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                     val profiles by app.tellyport.profiles.collectAsStateWithLifecycle()
                     val buttonsConnected by ButtonService.connected.collectAsStateWithLifecycle()
                     val newVersion by app.newVersion.collectAsStateWithLifecycle()
+                    val quickTvSettings by app.quickTvSettings.collectAsStateWithLifecycle()
                     val sharedCatalog by app.catalog.collectAsStateWithLifecycle()
                     val sharedCatalogPackages = androidx.compose.runtime.remember(sharedCatalog) {
                         sharedCatalog.mapTo(HashSet()) { it.packageName }
@@ -111,6 +113,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                         sharedCatalogPackages = sharedCatalogPackages,
                         followingGames = followingGames,
                         regionBadgeStyle = state?.regionBadgeStyle ?: tv.tellypad.core.RegionBadgeStyle.ICON,
+                        tvSettings = quickTvSettings,
                     )
                 }
             }
@@ -277,6 +280,8 @@ class MainActivity : ComponentActivity(), HomeActions {
     }
 
     override fun openTvSettings() = opening(getString(R.string.tv_settings)) { app.opener.open(TvSetting.TV) }
+
+    override fun openTvSetting(setting: TvSetting) = opening(getString(setting.label)) { app.opener.open(setting) }
 
     override fun openAudio() = opening(getString(R.string.tv_settings)) { app.opener.open(TvSetting.BLUETOOTH) }
 
