@@ -29,6 +29,7 @@ data class SettingsBundle(
     val mediaServers: Map<MediaServerKind, MediaServerConfig>? = null,
     val checksForUpdates: Boolean? = null,
     val regionBadgeStyle: RegionBadgeStyle? = null,
+    val ukListings: String? = null,
     /** JSON keys explicitly present in the decoded object, so explicit nulls clear destination fields while omitted keys keep them. */
     @kotlinx.serialization.Transient
     val presentFields: Set<String> = emptySet(),
@@ -52,6 +53,7 @@ data class SettingsBundle(
             "mediaServers",
             "checksForUpdates",
             "regionBadgeStyle",
+            "ukListings",
         )
 
         private val encodeJson = Json {
@@ -109,7 +111,8 @@ data class SettingsBundle(
             activeMediaServer != null ||
             mediaServers != null ||
             checksForUpdates != null ||
-            regionBadgeStyle != null
+            regionBadgeStyle != null ||
+            ukListings != null
 
     /** Trims API keys, normalizes media server URLs, and ensures HomeLayout invariants hold. */
     fun normalized(): SettingsBundle {
@@ -126,6 +129,7 @@ data class SettingsBundle(
             tmdbKey = tmdbKey?.trim()?.ifEmpty { null },
             omdbKey = omdbKey?.trim()?.ifEmpty { null },
             youtubeKey = youtubeKey?.trim()?.ifEmpty { null },
+            ukListings = ukListings?.let(UkGuide::address),
             dock = cleanedDock,
             homeOrder = cleanedOrder,
             hiddenSections = cleanedHidden,

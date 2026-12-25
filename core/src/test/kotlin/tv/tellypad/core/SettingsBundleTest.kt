@@ -21,6 +21,7 @@ class SettingsBundleTest {
             tmdbKey = " tmdb-abc ",
             omdbKey = " omdb-123 ",
             youtubeKey = " yt-999 ",
+            ukListings = " https://example.com/epg.xml ",
             notMyServices = setOf("hulu"),
             myChannels = setOf("prime-max"),
             myPlans = setOf("youtube-premium"),
@@ -41,6 +42,7 @@ class SettingsBundleTest {
         assertEquals("tmdb-abc", decoded!!.tmdbKey)
         assertEquals("omdb-123", decoded.omdbKey)
         assertEquals("yt-999", decoded.youtubeKey)
+        assertEquals("https://example.com/epg.xml", decoded.ukListings)
         assertEquals((1..8).map { "com.example.app$it" }, decoded.dock)
         assertEquals(setOf(HomeSection.CONTINUE_WATCHING), decoded.hiddenSections)
         assertEquals(AppSort.NAME, decoded.appSort)

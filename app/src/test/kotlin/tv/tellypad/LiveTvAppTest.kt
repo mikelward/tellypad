@@ -48,6 +48,7 @@ import tv.tellypad.core.LiveChannel
 import tv.tellypad.core.Title
 import tv.tellypad.core.TvApp
 import tv.tellypad.core.TvSetting
+import tv.tellypad.core.UkGuide
 import tv.tellypad.core.WatchItem
 import tv.tellypad.core.WatchOption
 import tv.tellypad.core.Watchable
@@ -251,6 +252,31 @@ class LiveTvAppTest {
         val launched = shadowOf(context).nextStartedActivity
         assertEquals(Intent.ACTION_VIEW, launched.action)
         assertEquals(TvContract.buildChannelUri(42L), launched.data)
+    }
+
+    @Test
+    fun `a UK channel opens live in its app, then its app, then the app's store page`() = runTest {
+        val packages = shadowOf(context.packageManager)
+        val bbc = UkGuide.guide(null, 0, reading = false).first().channel
+        val opener = Opener(context, Tellyport(context))
+        shadowOf(context).checkActivities(true)
+        val store = ComponentName("com.android.vending", "Store")
+        packages.addActivityIfNotPresent(store)
+        packages.addIntentFilterForActivity(store, IntentFilter(Intent.ACTION_VIEW).apply { addCategory(Intent.CATEGORY_DEFAULT); addDataScheme("market") })
+        assertTrue(opener.openLiveChannel(bbc))
+        assertEquals("market", shadowOf(context).nextStartedActivity.data?.scheme)
+
+        val app = ComponentName("bbc.iplayer.android", "Main")
+        packages.addActivityIfNotPresent(app)
+        packages.addIntentFilterForActivity(app, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER); addCategory(Intent.CATEGORY_DEFAULT) })
+        assertTrue(opener.openLiveChannel(bbc))
+        assertEquals(Intent.ACTION_MAIN, shadowOf(context).nextStartedActivity.action)
+
+        packages.addIntentFilterForActivity(app, IntentFilter(Intent.ACTION_VIEW).apply { addCategory(Intent.CATEGORY_DEFAULT); addDataScheme("https") })
+        assertTrue(opener.openLiveChannel(bbc))
+        val launched = shadowOf(context).nextStartedActivity
+        assertEquals("bbc.iplayer.android", launched.`package`)
+        assertEquals("tv/playback/bbc_one_london", launched.data?.getQueryParameter("deeplink"))
     }
 
     class FakeLiveTvProvider : ContentProvider() {

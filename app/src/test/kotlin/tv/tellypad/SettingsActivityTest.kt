@@ -103,8 +103,31 @@ class SettingsActivityTest {
     }
 
     @Test
+    fun `adds the UK channels, only from a secure address, and turns them off again`() {
+        val app = compose.activity.application as TellypadApp
+        val label = "Type or paste an XMLTV address, such as the one at github.com/dp247/Freeview-EPG (leave blank to turn off)"
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 16)
+        compose.onNodeWithText("UK TV guide").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithContentDescription(label).assertIsFocused().performTextInput("http://example.com/epg.xml")
+        compose.onNodeWithContentDescription(label).performImeAction()
+        compose.waitFor { compose.onAllNodesWithText("Enter an address that starts with https://").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(null, runBlocking { app.home.state.first().ukListings })
+        compose.captureNow("settings-uk-guide")
+        compose.onNodeWithContentDescription(label).performTextReplacement(" https://example.com/epg.xml ")
+        compose.onNodeWithContentDescription(label).performImeAction()
+        compose.waitFor { runBlocking { app.home.state.first().ukListings == "https://example.com/epg.xml" } }
+        compose.waitFor { compose.onAllNodesWithText("UK TV guide").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("UK TV guide").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithContentDescription(label).performTextReplacement("")
+        compose.onNodeWithContentDescription(label).performImeAction()
+        compose.waitFor { runBlocking { app.home.state.first().ukListings == null } }
+    }
+
+    @Test
     fun `Send bug report opens from About, and Back returns to it`() {
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 17)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 18)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 4)
         compose.onNodeWithText("Get Tellyport").assertIsFocused()
@@ -137,7 +160,7 @@ class SettingsActivityTest {
 
     @Test
     fun `opens Transfer settings and returns with Done and Back`() {
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 16)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 17)
         compose.onNodeWithText("Transfer settings").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Done").assertIsFocused()
@@ -152,7 +175,7 @@ class SettingsActivityTest {
 
     @Test
     fun `credits TMDB and JustWatch in About, and Back returns to it`() {
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 17)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 18)
         compose.onNodeWithText("About Tellypad").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Version").assertIsFocused()
@@ -408,7 +431,7 @@ class SettingsActivityTest {
         compose.waitFor { compose.onAllNodesWithText("Region badges").fetchSemanticsNodes().isNotEmpty() }
 
         // Row 16 is Open apps in their region; row 17 is Region badges.
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 17)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 18)
         compose.onNodeWithText("Region badges").assertIsFocused()
         compose.onNodeWithText("Icon").assertIsDisplayed()
 

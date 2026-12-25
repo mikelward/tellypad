@@ -33,6 +33,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowToast
 import tv.tellypad.apps.GuideState
 import tv.tellypad.apps.LiveTvGuide
 import tv.tellypad.apps.SharedWatching
@@ -219,6 +220,52 @@ class LiveTvActivityTest {
         } finally {
             reading.countDown()
         }
+    }
+
+    private val testApp get() = app as TestTellypadApp
+
+    /** UK listings with BBC One's [title] on now. */
+    private fun ukListings(title: String): String {
+        val time = java.text.SimpleDateFormat("yyyyMMddHHmmss Z", java.util.Locale.ROOT)
+        return """<tv><programme channel="BBCOneLondonHD.uk" start="${time.format(now - 3_600_000)}" stop="${time.format(now + 3_600_000)}"><title>$title</title></programme></tv>"""
+    }
+
+    @Test
+    fun `the UK channels fill an empty guide, and OK opens one in its app's store page if it isn't here`() {
+        testApp.listings = ukListings("The Harbour")
+        allowed(channels = 0)
+        waitForText("No channels yet")
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 2)
+        compose.onNodeWithText("Add UK channels").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(SettingsActivity::class.java.name, shadowOf(app).nextStartedActivity.component?.className)
+        runBlocking { app.home.setUkListings("https://example.com/epg.xml") }
+        comeBack()
+        waitForText("BBC One")
+        compose.waitFor { compose.onAllNodes(hasContentDescription("BBC One, The Harbour", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("ITV1").assertIsDisplayed()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { shadowOf(app).peekNextStartedActivity() != null }
+        assertEquals("bbc.iplayer.android", shadowOf(app).nextStartedActivity.data?.getQueryParameter("id"))
+    }
+
+    @Test
+    fun `the UK channels go after the TV's own, and stay when new listings can't be read`() {
+        testApp.listings = ukListings("The Harbour")
+        runBlocking { app.home.setUkListings("https://example.com/epg.xml") }
+        allowed(channels = 1)
+        waitForText("The Harbour")
+        assertEquals(listOf("Channel 1", "BBC One", "BBC Two"), app.lineup.value?.channels?.toList()?.take(3)?.map { it.channel.name })
+        // Somewhere else, that can't be reached.
+        testApp.listings = null
+        runBlocking { app.home.setUkListings("https://example.com/other.xml") }
+        comeBack()
+        compose.waitFor { ShadowToast.getTextOfLatestToast() == "Couldn't get the UK listings. Check UK TV guide in Tellypad settings." }
+        compose.onNodeWithText("BBC One").assertIsDisplayed()
+        // Off, they go.
+        runBlocking { app.home.setUkListings(null) }
+        comeBack()
+        compose.waitFor { app.lineup.value?.channels?.size == 1 }
     }
 
     @Test

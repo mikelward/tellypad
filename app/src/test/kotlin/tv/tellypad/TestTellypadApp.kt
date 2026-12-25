@@ -33,6 +33,15 @@ class TestTellypadApp : TellypadApp() {
     override val sports: tv.tellypad.data.SportsSource
         get() = sportsSource
 
+    /** What the listings' address answers, so no test asks a real one; null when it can't be reached. */
+    @Volatile var listings: String? = null
+
+    override val ukListings by lazy {
+        object : tv.tellypad.data.ListingsSource(this@TestTellypadApp) {
+            override fun open(address: String) = (listings ?: throw java.io.IOException("Can't be reached")).byteInputStream()
+        }
+    }
+
     override val updater by lazy { AppUpdater(this, isDebug = true, currentVersionCode = 15, fetchText = { checks.incrementAndGet(); releases }, memory = updateMemory) }
 
     override fun installDiagnosticLog() {

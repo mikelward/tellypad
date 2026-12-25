@@ -13,13 +13,14 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 import tv.tellypad.apps.GuideState
 import tv.tellypad.apps.SearchIn
 import tv.tellypad.apps.SharedWatching
-import tv.tellypad.apps.Tellyport
 import tv.tellypad.core.GuideChannel
 import tv.tellypad.core.LiveChannel
 import tv.tellypad.core.TvSetting
@@ -52,14 +53,14 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
             TellypadTheme {
                 CompositionLocalProvider(LocalArt provides app.art) {
                     val lineup by app.lineup.collectAsStateWithLifecycle()
-                    val home by app.home.home.collectAsStateWithLifecycle()
-                    val regions by app.tellyport.regions.collectAsStateWithLifecycle()
-                    val sources = remember(home, regions) {
-                        home?.apps?.run { dock + others }.orEmpty().associate { it.packageName to it.label } +
-                            regions.mapValues { (_, list) -> list.map(Tellyport.Region::name).distinct().joinToString(" · ") }
-                    }
+                    val sources by app.channelSources.collectAsStateWithLifecycle()
                     lineup?.let { Page(it, sources) }
                 }
+            }
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                app.ukListingsFailed.collect { Toast.makeText(this@LiveTvActivity, R.string.uk_listings_failed, Toast.LENGTH_LONG).show() }
             }
         }
     }
@@ -91,6 +92,7 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
                             MenuItem(stringResource(R.string.tv_settings)) {
                                 opening(getString(R.string.tv_settings)) { app.opener.open(TvSetting.TV) }
                             },
+                            MenuItem(stringResource(R.string.uk_guide_add)) { startActivity(SettingsActivity.ukGuideIntent(this)) },
                         ),
                     )
                     channels.size == 0 -> GuideMessage(
@@ -131,7 +133,7 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
     override fun setFavorite(channel: GuideChannel, favorite: Boolean) = app.home.setFavoriteChannel(channel.key, favorite)
 
     override suspend fun move(channel: GuideChannel, beside: GuideChannel, after: Boolean): Boolean {
-        val all = (app.guide.value as? GuideState.Channels)?.channels.orEmpty()
+        val all = (app.lineup.value?.guide as? GuideState.Channels)?.channels.orEmpty()
         val saved = app.home.moveChannel(all, channel.key, beside.key, after)
         if (!saved) Toast.makeText(this, R.string.move_not_saved, Toast.LENGTH_LONG).show()
         return saved

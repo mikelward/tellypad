@@ -39,6 +39,7 @@ import tv.tellypad.core.SetupAccess
 import tv.tellypad.core.SetupHint
 import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.TvSetting
+import tv.tellypad.core.UkGuide
 import tv.tellypad.data.SavedState
 import tv.tellypad.ui.AboutScreen
 import tv.tellypad.ui.AboutScreenRows
@@ -78,7 +79,7 @@ class SettingsActivity : ComponentActivity() {
         refresh(advanceSetup = granted > 0)
     }
 
-    private enum class Page { MAIN, SETUP, SERVICES, CHANNELS, KEY, OMDB_KEY, YOUTUBE_KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_LEAGUE, TRANSFER, SYNC, ABOUT, BUG_REPORT }
+    private enum class Page { MAIN, SETUP, SERVICES, CHANNELS, KEY, OMDB_KEY, YOUTUBE_KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_LEAGUE, UK_GUIDE, TRANSFER, SYNC, ABOUT, BUG_REPORT }
 
     /** The page Settings opened on, which Back leaves from. */
     private var rootPage = Page.MAIN
@@ -122,6 +123,7 @@ class SettingsActivity : ComponentActivity() {
         rootPage = when {
             intent.getBooleanExtra(EXTRA_SETUP, false) -> Page.SETUP
             intent.getBooleanExtra(EXTRA_UPDATE, false) -> Page.ABOUT
+            intent.getBooleanExtra(EXTRA_UK_GUIDE, false) -> Page.UK_GUIDE
             else -> Page.MAIN
         }
         page = rootPage
@@ -256,6 +258,21 @@ class SettingsActivity : ComponentActivity() {
                     ) { key ->
                         app.home.setYoutubeKey(key)
                         page = Page.MAIN
+                    }
+                    Page.UK_GUIDE -> {
+                        val invalidAddress = stringResource(R.string.uk_guide_address_invalid)
+                        PhoneKeyEntry(
+                            label = stringResource(R.string.uk_guide_address_enter),
+                            initial = state.ukListings.orEmpty(),
+                            secret = false,
+                            validate = { entered -> invalidAddress.takeIf { entered.isNotEmpty() && UkGuide.address(entered) == null } },
+                        ) { entered ->
+                            lifecycleScope.launch {
+                                // Saved first, as Live TV reads it on coming back.
+                                app.home.setUkListings(UkGuide.address(entered))
+                                if (rootPage == Page.UK_GUIDE) finish() else page = Page.MAIN
+                            }
+                        }
                     }
                     Page.TRANSFER -> PhoneTransferSettings(
                         state = state,
@@ -490,6 +507,11 @@ class SettingsActivity : ComponentActivity() {
             leftSports = 0
             go(Page.SPORTS, 15)
         },
+        SettingItem(
+            stringResource(R.string.uk_guide),
+            stringResource(R.string.uk_guide_about),
+            onOff(state.ukListings != null),
+        ) { go(Page.UK_GUIDE, 16) },
     ) + (
         opensInRegion?.let { (install, allowed) ->
             val badgeValue = when (state.regionBadgeStyle) {
@@ -928,6 +950,7 @@ class SettingsActivity : ComponentActivity() {
         "Sort apps by name" to (state.appSort == AppSort.NAME),
         "Headphone battery" to showsBattery,
         "Personal library" to state.canSearchLibrary,
+        "UK TV guide" to (state.ukListings != null),
         "Open in region" to (opensInRegion?.second == true),
         "Check for updates automatically" to state.checksForUpdates,
     )
@@ -967,9 +990,14 @@ class SettingsActivity : ComponentActivity() {
     companion object {
         private const val EXTRA_SETUP = "tv.tellypad.SETUP"
         private const val EXTRA_UPDATE = "tv.tellypad.UPDATE"
+        private const val EXTRA_UK_GUIDE = "tv.tellypad.UK_GUIDE"
 
         fun setupIntent(context: android.content.Context): android.content.Intent =
             android.content.Intent(context, SettingsActivity::class.java).putExtra(EXTRA_SETUP, true)
+
+        /** Opens on where to get UK listings from. */
+        fun ukGuideIntent(context: android.content.Context): android.content.Intent =
+            android.content.Intent(context, SettingsActivity::class.java).putExtra(EXTRA_UK_GUIDE, true)
 
         /** Opens on About Tellypad's update. */
         fun updateIntent(context: android.content.Context): android.content.Intent =

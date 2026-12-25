@@ -32,6 +32,9 @@ import tv.tellypad.core.GuideChannel
 import tv.tellypad.core.GuideProgram
 import tv.tellypad.core.LiveChannel
 import tv.tellypad.core.OrderedChannels
+import tv.tellypad.core.Services
+import tv.tellypad.core.UkGuide
+import tv.tellypad.core.UkListings
 import tv.tellypad.data.ArtLoader
 import tv.tellypad.data.LocalArt
 import tv.tellypad.ui.GuideActions
@@ -117,7 +120,7 @@ class GuideScreenTest {
         compose.setContent {
             TellypadTheme {
                 CompositionLocalProvider(LocalArt provides pictures) {
-                    GuideScreen(remember(channels) { OrderedChannels(channels) }, cameUpAt, now, ::time, actions, mapOf("pluto" to "Pluto TV", "newyork" to "New York"), remember(choices) { ChannelArrangement(choices) }, channels.size < lineup.size)
+                    GuideScreen(remember(channels) { OrderedChannels(channels) }, cameUpAt, now, ::time, actions, Services.names + mapOf("pluto" to "Pluto TV", "newyork" to "New York"), remember(choices) { ChannelArrangement(choices) }, channels.size < lineup.size)
                 }
             }
         }
@@ -130,6 +133,24 @@ class GuideScreenTest {
     fun screenshot() {
         show()
         compose.captureNow("live-tv-guide")
+    }
+
+    @Test
+    fun `UK channels screenshot`() {
+        val listed = mapOf(
+            "BBCOneLondonHD.uk" to listOf(program("The Harbour", 0, 30, "Nell finds the missing boat, and someone who'd rather she hadn't."), program("Kitchen Rivals", 30, 90)),
+            "BBCTwoHD.uk" to listOf(program("Gardens of the North", -30, 60), program("Quiz Hour", 60, 120)),
+            "ITV1London.uk" to listOf(program("Coast Road", 0, 60), program("The Long Shift", 60, 120)),
+            "Channel4London.uk" to listOf(program("Sold in a Day", -15, 45), program("Grand Sheds", 45, 105)),
+            "5.uk" to listOf(program("Storm Watch", -30, 30), program("The Last Ferry", 30, 150)),
+            "ITV2.uk" to listOf(program("Two Trains", -60, 60)),
+        )
+        channels = UkGuide.guide(UkListings("", now, listed), now, reading = false)
+        show()
+        compose.captureNow("live-tv-guide-uk")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("watch ITV1"), did)
     }
 
     @Test
@@ -172,7 +193,7 @@ class GuideScreenTest {
                 GuideMessage(
                     app.getString(R.string.no_channels),
                     app.getString(R.string.no_channels_about),
-                    listOf(MenuItem(app.getString(R.string.play_store)) { did += "play" }, MenuItem(app.getString(R.string.tv_settings)) { did += "settings" }),
+                    listOf(MenuItem(app.getString(R.string.play_store)) { did += "play" }, MenuItem(app.getString(R.string.tv_settings)) { did += "settings" }, MenuItem(app.getString(R.string.uk_guide_add)) { did += "uk" }),
                 )
             }
         }
@@ -180,7 +201,9 @@ class GuideScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertEquals(listOf("play", "settings"), did)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("play", "settings", "uk"), did)
     }
 
     @Test
