@@ -166,6 +166,9 @@ class TitlesTest {
         assertEquals(listOf("tenplay"), Services.forProvider("10 Play", "AU").map { it.id })
         assertEquals(listOf("fandango"), Services.forProvider("Fandango at Home", "US").map { it.id })
         assertEquals(listOf("amcplus"), Services.forProvider("AMC+", "US").map { it.id })
+        assertEquals(listOf("youtubetv"), Services.forProvider("YouTube TV", "US").map { it.id })
+        assertEquals("YouTube TV", Services.forPackage("com.google.android.youtube.tvunplugged")?.name)
+        assertEquals("YouTube TV", Services.forPackage("com.google.android.apps.youtube.unplugged")?.name)
     }
 
     @Test

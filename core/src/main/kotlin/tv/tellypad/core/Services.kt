@@ -64,6 +64,7 @@ object Services {
         Service("fandango", "Fandango at Home", listOf("air.com.vudu.air.DownloaderTablet"), listOf("fandango at home", "vudu")),
         Service("philo", "Philo", listOf("com.philo.philo.google")),
         Service("fubo", "fuboTV", listOf("com.fubo.firetv.screen", "tv.fubo.mobile"), listOf("fubotv", "fubo")),
+        Service("youtubetv", "YouTube TV", listOf("com.google.android.youtube.tvunplugged", "com.google.android.apps.youtube.unplugged")),
         Service("amcplus", "AMC+", listOf("com.amcplus.amcandroidtv", "com.amcplus.amcfullepisodes"), listOf("amc+", "amc plus")),
         Service("pbs", "PBS", listOf("com.pbs.video")),
         Service("tubi", "Tubi", listOf("com.tubitv"), listOf("tubi", "tubi tv")),
