@@ -157,6 +157,15 @@ open class TellypadApp : Application() {
         }.flowOn(Dispatchers.IO).stateIn(appScope, SharingStarted.WhileSubscribed(5_000), Searchable())
     }
 
+    /** Pre-formatted Tellyport region labels for Search, computed off the main thread. */
+    internal val searchRegionLabels: StateFlow<SearchRegionLabels> by lazy {
+        combine(
+            tellyport.regions,
+            home.state.map { it.regionBadgeStyle }.distinctUntilChanged(),
+            ::buildSearchRegionLabels,
+        ).flowOn(Dispatchers.Default).stateIn(appScope, SharingStarted.WhileSubscribed(5_000), SearchRegionLabels())
+    }
+
     /** Null while searching films and shows is off, or has no key. */
     open val titles: StateFlow<TitleSource?> by lazy {
         home.state.map { it.usableKey.takeIf { _ -> it.canSearchTitles } }.distinctUntilChanged()

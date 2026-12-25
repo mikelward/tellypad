@@ -149,4 +149,26 @@ class SearchActivityTest {
         }
         assertFalse(Voice(context, events).start())
     }
+
+    @Test
+    fun `builds Search region badges, menu labels, and spoken names for each badge style`() {
+        val regions = mapOf(
+            "com.netflix.ninja" to listOf(
+                tv.tellypad.apps.Tellyport.Region("GB", "London", "ldn", "🏠"),
+                tv.tellypad.apps.Tellyport.Region("US", "New York", "ny"),
+            ),
+        )
+        val iconOnly = buildSearchRegionLabels(regions, tv.tellypad.core.RegionBadgeStyle.ICON)
+        assertEquals(tv.tellypad.core.RegionBadgeStyle.ICON, iconOnly.badgeStyle)
+        assertEquals("London · New York", iconOnly.regionNames["com.netflix.ninja"])
+        assertEquals("🏠 🇺🇸", iconOnly.regionBadges["com.netflix.ninja"])
+        assertEquals("🏠 London · 🇺🇸 New York", iconOnly.regionMenuLabels["com.netflix.ninja"])
+
+        val iconAndName = buildSearchRegionLabels(regions, tv.tellypad.core.RegionBadgeStyle.ICON_AND_NAME)
+        assertEquals("🏠 London · 🇺🇸 New York", iconAndName.regionBadges["com.netflix.ninja"])
+
+        val nameOnly = buildSearchRegionLabels(regions, tv.tellypad.core.RegionBadgeStyle.NAME)
+        assertEquals("London · New York", nameOnly.regionBadges["com.netflix.ninja"])
+    }
 }
+

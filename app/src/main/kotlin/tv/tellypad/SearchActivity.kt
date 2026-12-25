@@ -86,26 +86,13 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
                         kotlinx.coroutines.delay((nextBoundary - System.currentTimeMillis()).coerceAtLeast(1_000L))
                         app.refreshCatalog()
                     }
-                    val regions by app.tellyport.regions.collectAsStateWithLifecycle()
+                    val regionLabels by app.searchRegionLabels.collectAsStateWithLifecycle()
                     val ratingsSource by app.ratings.collectAsStateWithLifecycle()
                     val savedState by app.home.state.collectAsStateWithLifecycle(null)
                     val followedIds = androidx.compose.runtime.remember(savedState?.followedSeries) {
                         savedState?.followedSeries.orEmpty().mapTo(HashSet()) { it.tmdbId }
                     }
                     val names = home?.apps?.run { dock + others }.orEmpty().associate { it.packageName to it.label }
-                    val badgeStyle = savedState?.regionBadgeStyle ?: tv.tellypad.core.RegionBadgeStyle.ICON
-                    val regionNames = regions.mapValues { (_, list) -> list.map { it.name }.distinct().joinToString(" · ") }
-                    val regionBadges = regions.mapValues { (_, list) ->
-                        tv.tellypad.core.formatRegionBadges(
-                            list.map { tv.tellypad.core.AppRegion(it.country, it.name, it.profileId, it.icon) },
-                            badgeStyle,
-                        ).orEmpty()
-                    }
-                    val regionMenuLabels = regions.mapValues { (_, list) ->
-                        list.mapNotNull { tv.tellypad.core.formatRegionMenuLabel(it.icon, it.country, it.name) }
-                            .distinct()
-                            .joinToString(" · ")
-                    }
                     SearchScreen(
                         query,
                         results,
@@ -114,12 +101,12 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
                         searchable.settings,
                         names,
                         this,
-                        regionNames,
+                        regionLabels.regionNames,
                         ratingsSource,
                         followedIds,
-                        regionBadges = regionBadges,
-                        regionMenuLabels = regionMenuLabels,
-                        regionBadgeStyle = badgeStyle,
+                        regionBadges = regionLabels.regionBadges,
+                        regionMenuLabels = regionLabels.regionMenuLabels,
+                        regionBadgeStyle = regionLabels.badgeStyle,
                     )
                 }
             }
@@ -298,3 +285,31 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
                 intent.action == Intent.ACTION_VOICE_COMMAND
     }
 }
+
+/** Pre-formatted Tellyport region maps for [SearchScreen], computed off the main thread. */
+internal data class SearchRegionLabels(
+    val badgeStyle: tv.tellypad.core.RegionBadgeStyle = tv.tellypad.core.RegionBadgeStyle.ICON,
+    val regionNames: Map<String, String> = emptyMap(),
+    val regionBadges: Map<String, String> = emptyMap(),
+    val regionMenuLabels: Map<String, String> = emptyMap(),
+)
+
+internal fun buildSearchRegionLabels(
+    regions: Map<String, List<tv.tellypad.apps.Tellyport.Region>>,
+    badgeStyle: tv.tellypad.core.RegionBadgeStyle,
+): SearchRegionLabels = SearchRegionLabels(
+    badgeStyle = badgeStyle,
+    regionNames = regions.mapValues { (_, list) -> list.map { it.name }.distinct().joinToString(" · ") },
+    regionBadges = regions.mapValues { (_, list) ->
+        tv.tellypad.core.formatRegionBadges(
+            list.map { tv.tellypad.core.AppRegion(it.country, it.name, it.profileId, it.icon) },
+            badgeStyle,
+        ).orEmpty()
+    },
+    regionMenuLabels = regions.mapValues { (_, list) ->
+        list.mapNotNull { tv.tellypad.core.formatRegionMenuLabel(it.icon, it.country, it.name) }
+            .distinct()
+            .joinToString(" · ")
+    },
+)
+
