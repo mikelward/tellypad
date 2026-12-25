@@ -648,13 +648,8 @@ class SettingsActivity : ComponentActivity() {
                 },
                 onStopped = onStopped,
             )
-        } as? tv.tellypad.ui.PhonePage.Showing
-        tv.tellypad.ui.TransferScreen(
-            phoneUrl = phone?.url,
-            phoneQr = phone?.qr,
-            vpnOn = phone?.vpnOn == true,
-            onDone = onDone,
-        )
+        }
+        tv.tellypad.ui.TransferScreen(phone, onDone)
     }
     companion object {
         private const val EXTRA_SETUP = "tv.tellypad.SETUP"
