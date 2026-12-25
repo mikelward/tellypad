@@ -18,24 +18,29 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import tv.tellypad.apps.AppUpdater
 import tv.tellypad.apps.InstalledApps
 import tv.tellypad.apps.Opener
 import tv.tellypad.apps.PlaybackListener
 import tv.tellypad.apps.SearchIn
 import tv.tellypad.apps.SharedWatching
 import tv.tellypad.apps.Tellyport
+import tv.tellypad.apps.UpdateMemory
 import tv.tellypad.apps.audioDevice
 import tv.tellypad.apps.label
 import tv.tellypad.apps.settingsOnThisTv
 import tv.tellypad.apps.watchable
 import tv.tellypad.core.AudioDevice
+import tv.tellypad.core.AvailableUpdate
 import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.Watchable
 import tv.tellypad.data.ArtLoader
@@ -56,7 +61,20 @@ open class TellypadApp : Application() {
 
     val tellyport by lazy { Tellyport(this) }
     val opener by lazy { Opener(this, tellyport) }
-    open val updater by lazy { tv.tellypad.apps.AppUpdater(this) }
+    open val updater by lazy { AppUpdater(this, memory = updateMemory) }
+    protected val updateMemory by lazy { UpdateMemory(home.state.map { it.updates }, home::saveUpdates) }
+
+    /** The new version to point out on Home and in settings; null when there's none, or the user turned checking off. */
+    val newVersion: StateFlow<AvailableUpdate?> by lazy {
+        combine(updater.newVersion, home.state.map { it.checksForUpdates }) { found, checks -> found.takeIf { checks } }
+            .stateIn(appScope, SharingStarted.WhileSubscribed(5_000), null)
+    }
+
+    /** Looks for a new version if it's time to and the user hasn't turned that off. */
+    fun checkForUpdate() {
+        appScope.launch { if (home.state.first().checksForUpdates) updater.checkInBackground() }
+    }
+
     open val appArt by lazy { AppArtLoader(this) }
     open val art by lazy { ArtLoader(this) }
     val sharedWatching by lazy { SharedWatching(this) }

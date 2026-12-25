@@ -70,6 +70,7 @@ interface HomeActions {
     fun removeFromDock(app: TvApp)
     fun moveInDock(app: TvApp, by: Int)
     fun openSetup() {}
+    fun openUpdate() {}
     fun openAccessibility() {}
     fun dismissSetup() {}
 }
@@ -92,6 +93,7 @@ fun HomeScreen(
     activeRegion: Tellyport.Region? = null,
     setupPrompt: tv.tellypad.core.SetupPrompt? = null,
     profiles: List<Tellyport.Region> = emptyList(),
+    updateAvailable: Boolean = false,
 ) {
     val scroll = rememberScrollState()
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
@@ -194,8 +196,9 @@ fun HomeScreen(
                     }
                     TopBarIconButton(
                         R.drawable.ic_settings,
-                        stringResource(R.string.settings),
+                        stringResource(if (updateAvailable) R.string.settings_update_available else R.string.settings),
                         Modifier.focusRequester(topSettings),
+                        dot = updateAvailable,
                         onFocus = { selection.key = TOP_SETTINGS_KEY },
                     ) { menuFor = SettingsMenu }
                     Text(time, fontSize = TextSize.Display, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 4.dp))
@@ -292,20 +295,28 @@ fun HomeScreen(
             }
         }
         when (val about = menuFor) {
-            SettingsMenu -> SideMenu(
-                stringResource(R.string.settings),
-                listOf(
-                    MenuItem(stringResource(R.string.tellypad_settings)) {
-                        menuFor = null
-                        actions.openSettings()
-                    },
-                    MenuItem(stringResource(R.string.tv_settings)) {
-                        menuFor = null
-                        actions.openTvSettings()
-                    },
-                ),
-                onDismiss = { menuFor = null },
-            )
+            SettingsMenu -> {
+                // As it was when the menu opened: a choice added later would move the others.
+                val offersUpdate = remember { updateAvailable }
+                SideMenu(
+                    stringResource(R.string.settings),
+                    listOfNotNull(
+                        MenuItem(stringResource(R.string.tellypad_settings)) {
+                            menuFor = null
+                            actions.openSettings()
+                        },
+                        MenuItem(stringResource(R.string.tv_settings)) {
+                            menuFor = null
+                            actions.openTvSettings()
+                        },
+                        if (offersUpdate) MenuItem(stringResource(R.string.update_available)) {
+                            menuFor = null
+                            actions.openUpdate()
+                        } else null,
+                    ),
+                    onDismiss = { menuFor = null },
+                )
+            }
             is TvApp -> if (home != null) AppMenu(
                 about,
                 home.apps,

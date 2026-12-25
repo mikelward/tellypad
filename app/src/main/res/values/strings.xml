@@ -102,6 +102,10 @@
     <string name="updates">Updates</string>
     <string name="updates_about_debug">Checks GitHub for a newer debug APK and installs it.</string>
     <string name="updates_about_play">Checks GitHub for a newer release and opens Google Play.</string>
+    <string name="update_available">Update available</string>
+    <string name="settings_update_available">Settings, update available</string>
+    <string name="check_automatically">Check for updates automatically</string>
+    <string name="check_automatically_about">Shows a dot on Settings when there\'s a new version.</string>
     <string name="check_now">Check now</string>
     <string name="checking_updates">Checking…</string>
     <string name="up_to_date">Up to date</string>

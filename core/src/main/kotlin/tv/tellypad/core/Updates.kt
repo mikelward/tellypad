@@ -1,5 +1,6 @@
 package tv.tellypad.core
 
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -9,6 +10,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 
 /** Metadata for a newer release published on GitHub Releases (and uploaded to Google Play with the same versionCode). */
+@Serializable
 data class AvailableUpdate(
     val versionCode: Int,
     val tagName: String,
@@ -16,6 +18,10 @@ data class AvailableUpdate(
     /** Download URL for the signed debug APK (`tellypad-debug.apk`), when attached to the release. */
     val debugApkUrl: String? = null,
 )
+
+/** What outlasts Tellypad being closed: the newer version last found, and when it may next check by itself. */
+@Serializable
+data class UpdateRecord(val found: AvailableUpdate? = null, val nextCheckAt: Long = 0)
 
 /** Outcome of checking GitHub Releases for a newer build. */
 sealed interface UpdateCheck {

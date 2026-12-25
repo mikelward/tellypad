@@ -25,6 +25,9 @@ fun AboutScreen(
     isDebug: Boolean = BuildConfig.FROM_GITHUB,
     onUpdateAction: () -> Unit = {},
     onOpenPlayStore: () -> Unit = {},
+    checksForUpdates: Boolean = true,
+    onChecksForUpdates: () -> Unit = {},
+    start: Int = 0,
 ) {
     val updateValue = when (updateState) {
         UpdateState.Idle -> stringResource(R.string.check_now)
@@ -49,8 +52,15 @@ fun AboutScreen(
                 updateValue,
                 onUpdateAction,
             ),
+            SettingItem(
+                stringResource(R.string.check_automatically),
+                stringResource(R.string.check_automatically_about),
+                stringResource(if (checksForUpdates) R.string.on else R.string.off),
+                onChecksForUpdates,
+            ),
             SettingItem(stringResource(R.string.google_play), null, stringResource(R.string.open), onOpenPlayStore),
         ),
+        start,
     ) {
         Image(
             painterResource(R.drawable.tmdb_logo),

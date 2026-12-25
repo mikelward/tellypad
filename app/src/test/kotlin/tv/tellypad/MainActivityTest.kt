@@ -84,6 +84,21 @@ class MainActivityTest {
         assertEquals(1, count(LOST))
     }
 
+    @Test
+    fun `shows a new version when Home comes up, unless checking is off`() {
+        val app = compose.activity.application as TestTellypadApp
+        // It checks without being asked.
+        compose.waitFor { app.checks.get() == 1 }
+        app.home.setChecksForUpdates(false)
+        compose.waitFor { runBlocking { !app.home.state.first().checksForUpdates } }
+        app.releases = """[{"tag_name": "v20", "html_url": "https://github.com/mikelward/tellypad/releases/tag/v20"}]"""
+        runBlocking { app.updater.check() }
+        returnHome()
+        assertEquals(0, count("Settings, update available"))
+        app.home.setChecksForUpdates(true)
+        compose.waitFor { count("Settings, update available") > 0 }
+    }
+
     /** The Home button is on and allowed; no service ever starts under Robolectric. */
     private fun setUp() {
         val app = compose.activity.application as TellypadApp

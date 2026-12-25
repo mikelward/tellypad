@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -162,6 +163,8 @@ fun TopBarIconButton(
     @DrawableRes icon: Int,
     label: String,
     modifier: Modifier = Modifier,
+    /** A dot on the icon's corner: there's something new behind it. [label] says what. */
+    dot: Boolean = false,
     onFocus: () -> Unit = {},
     onClick: () -> Unit,
 ) {
@@ -174,6 +177,17 @@ fun TopBarIconButton(
         contentAlignment = Alignment.Center,
     ) {
         Icon(painterResource(icon), contentDescription = null, Modifier.size(20.dp))
+        if (dot) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 8.dp, end = 8.dp)
+                    .size(12.dp)
+                    .background(TellypadColors.Surface, CircleShape)
+                    .padding(2.dp)
+                    .background(TellypadColors.Accent, CircleShape),
+            )
+        }
     }
 }
 

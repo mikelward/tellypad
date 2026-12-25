@@ -5,16 +5,19 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import tv.tellypad.apps.AppUpdater
+import tv.tellypad.apps.UpdateMemory
 import tv.tellypad.apps.UpdateState
 import tv.tellypad.core.AvailableUpdate
 import tv.tellypad.core.UpdateCheck
@@ -50,6 +53,60 @@ class AppUpdaterTest {
         val failed = AppUpdater(context, isDebug = true, currentVersionCode = 15, dispatcher = dispatcher, fetchText = { null })
         assertEquals(UpdateCheck.Failed, failed.check())
         assertEquals(UpdateState.Failed, failed.state.value)
+    }
+
+    @Test
+    fun `checks by itself once a day, and an hour after a failure, even if Tellypad is closed in between`() = runTest {
+        val start = 1_800_000_000_000L
+        var now = start
+        var answer: String? = null
+        var asked = 0
+        val memory = UpdateMemory()
+        // A new one each time, as after Android closes Tellypad.
+        fun updater(version: Int = 15) = AppUpdater(
+            context,
+            isDebug = true,
+            currentVersionCode = version,
+            dispatcher = StandardTestDispatcher(testScheduler),
+            fetchText = { asked++; answer },
+            now = { now },
+            memory = memory,
+        )
+        val first = updater()
+        first.checkInBackground()
+        // Nobody asked, so nobody's told it failed.
+        assertEquals(UpdateState.Idle, first.state.value)
+        updater().checkInBackground()
+        assertEquals(1, asked)
+
+        now += AppUpdater.RETRY_MILLIS
+        answer = releaseJson
+        updater().checkInBackground()
+        assertEquals(2, asked)
+
+        // Closed, and not due: what was found still shows.
+        now += AppUpdater.CHECK_EVERY_MILLIS - 1
+        val reopened = updater()
+        reopened.checkInBackground()
+        assertEquals(2, asked)
+        assertEquals(20, reopened.newVersion.first()?.versionCode)
+        assertTrue(reopened.state.value is UpdateState.Available)
+
+        // A later failure doesn't take it back.
+        now += 1
+        answer = null
+        reopened.checkInBackground()
+        assertEquals(3, asked)
+        reopened.check()
+        assertEquals(20, reopened.newVersion.first()?.versionCode)
+
+        // Installing it does.
+        assertNull(updater(version = 20).newVersion.first())
+
+        // The TV's clock was ahead when it last checked, which mustn't stop it checking.
+        now = start - 30 * AppUpdater.CHECK_EVERY_MILLIS
+        updater().checkInBackground()
+        assertEquals(5, asked)
     }
 
     @Test

@@ -273,6 +273,47 @@ class HomeScreenTest {
     }
 
     @Test
+    fun `a dot on Settings says there's an update, and its menu opens it`() {
+        watching = partWatched
+        var updateAvailable by mutableStateOf(false)
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        home?.let { HomeState(watching, it) },
+                        AudioDevice(AudioDevice.Kind.BLUETOOTH, "WH-1000XM5"),
+                        "20:14",
+                        object : HomeActions by actions {
+                            override fun openUpdate() { did += "update" }
+                        },
+                        updateAvailable = updateAvailable,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 3)
+        compose.onNodeWithContentDescription("Settings").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        // Found while the menu is open: its choices stay where they are.
+        updateAvailable = true
+        compose.waitForIdle()
+        compose.onNodeWithText("Update available").assertDoesNotExist()
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithContentDescription("Settings, update available").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_LEFT)
+        compose.captureNow("home-update")
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.captureNow("home-update-menu")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.onNodeWithText("Update available").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("update"), did)
+    }
+
+    @Test
     fun `shows app regions and active region pill that opens Tellyport`() {
         watching = listOf(partWatched[1])
         val regions = mapOf(

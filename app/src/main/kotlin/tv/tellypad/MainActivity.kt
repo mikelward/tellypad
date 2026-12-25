@@ -63,6 +63,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                     val activeRegion by app.tellyport.activeRegion.collectAsStateWithLifecycle()
                     val profiles by app.tellyport.profiles.collectAsStateWithLifecycle()
                     val buttonsConnected by ButtonService.connected.collectAsStateWithLifecycle()
+                    val newVersion by app.newVersion.collectAsStateWithLifecycle()
                     val setupPrompt = state?.let { saved ->
                         allowed?.let {
                             Setup.banner(
@@ -76,7 +77,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                         }
                     }
                     // The apps wait until it's known whether there's a banner, which would move them.
-                    HomeScreen(home.takeIf { state != null && allowed != null }, audio, currentTime(), this, homePresses, regions, activeRegion, setupPrompt, profiles)
+                    HomeScreen(home.takeIf { state != null && allowed != null }, audio, currentTime(), this, homePresses, regions, activeRegion, setupPrompt, profiles, updateAvailable = newVersion != null)
                 }
             }
         }
@@ -88,6 +89,7 @@ class MainActivity : ComponentActivity(), HomeActions {
         ButtonService.visitGoogle(false)
         lifecycleScope.launch { app.tellyport.prepare() }
         checkSetup()
+        app.checkForUpdate()
     }
 
     /**
@@ -139,6 +141,8 @@ class MainActivity : ComponentActivity(), HomeActions {
     override fun hide(item: WatchItem) = app.home.hide(item)
 
     override fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
+
+    override fun openUpdate() = startActivity(SettingsActivity.updateIntent(this))
 
     override fun openSetup() = startActivity(SettingsActivity.setupIntent(this))
 

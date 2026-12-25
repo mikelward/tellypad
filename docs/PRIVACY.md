@@ -55,8 +55,9 @@ server address or token.
   so you can paste from your phone. Because it uses plain HTTP, what you submit crosses your local
   network unencrypted. It stops as soon as you leave that screen, sends nothing off your network,
   and never logs what you paste.
-- If you check for updates in **About Tellypad**: a request to GitHub for Tellypad's list of
-  versions. A build from GitHub also downloads the new version from there. Neither says which version
+- To see if there's a new version, about once a day while you use Home (unless you turn off **Check
+  for updates automatically** in **About Tellypad**) or when you check yourself: a request to GitHub
+  for Tellypad's list of versions. A build from GitHub also downloads the new version from there. Neither says which version
   you have or anything about you, but GitHub sees your TV's internet address, and its own privacy
   policy applies. Updating from Google Play is between your TV and Google.
 
