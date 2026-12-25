@@ -264,6 +264,14 @@ open class TellypadApp : Application() {
             .stateIn(appScope, SharingStarted.Eagerly, null)
     }
 
+    /** Checks a newly saved API key against its service without sending any user query. */
+    open suspend fun verifyApiKey(kind: tv.tellypad.data.ApiKeyKind, key: String): tv.tellypad.data.KeyCheckResult =
+        when (kind) {
+            tv.tellypad.data.ApiKeyKind.TMDB -> TmdbSource(key, io).verify()
+            tv.tellypad.data.ApiKeyKind.OMDB -> tv.tellypad.data.OmdbSource(key, io).verify()
+            tv.tellypad.data.ApiKeyKind.YOUTUBE -> tv.tellypad.data.HttpYouTubeSource(key, io).verify()
+        }
+
     /** Null while no personal media server (Plex, Jellyfin, or Emby) is configured. */
     open val library: StateFlow<tv.tellypad.data.LibrarySource?> by lazy {
         home.state.map { it.mediaServer?.takeIf { s -> s.isReady } }.distinctUntilChanged()

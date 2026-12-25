@@ -33,8 +33,34 @@ open class HttpYouTubeSource(
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val timeoutMillis: Int = TIMEOUT_MILLIS,
     private val baseUrl: String = "https://www.googleapis.com/youtube/v3/search",
+    private val verifyUrl: String = "https://www.googleapis.com/youtube/v3/i18nRegions",
 ) : YouTubeSource {
     private val cache = LruCache<String, List<YouTubeVideo>>(CACHE_SIZE)
+
+    /**
+     * Checks whether [key] is accepted by YouTube Data API v3 using `i18nRegions.list`
+     * (1 quota unit instead of 100 for `search.list`, and sends no user query).
+     */
+    suspend fun verify(): KeyCheckResult {
+        val address = Uri.parse(verifyUrl).buildUpon()
+            .appendQueryParameter("part", "snippet")
+            .appendQueryParameter("key", key)
+            .build()
+            .toString()
+        return try {
+            runInterruptible(dispatcher) { fetch(address) }
+            KeyCheckResult.WORKING
+        } catch (e: YouTubeQuotaExceededException) {
+            TellypadLog.failure(e, "youtube: key check hit daily quota")
+            KeyCheckResult.QUOTA_EXCEEDED
+        } catch (e: KeyRefusedException) {
+            TellypadLog.failure(e, "youtube: key check refused")
+            KeyCheckResult.REFUSED
+        } catch (e: IOException) {
+            TellypadLog.failure(e, "youtube: key check failed")
+            KeyCheckResult.UNREACHABLE
+        }
+    }
 
     override suspend fun search(query: String): List<YouTubeVideo> {
         val cleaned = query.trim()

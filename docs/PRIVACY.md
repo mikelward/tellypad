@@ -51,7 +51,9 @@ your media server address or token.
   shown and searched only on the TV and never sent anywhere.
 - If you add a TMDB key, or your copy of Tellypad was built with one, and **Search films and
   shows** is on (it is unless you turn it off): what you search for, as you type or say it,
-  with the key, sent to TMDB (themoviedb.org). It also gets requests for the pictures
+  with the key, sent to TMDB (themoviedb.org). Saving a TMDB key also sends a one-off
+  `/3/configuration` check (with no user query and redirects disabled) to verify the key. It also
+  gets requests for the pictures
   and details of what it finds, when you open **Browse catalog** on a streaming app (for that
   service's films and shows in the chosen region), and — at most once every six hours when Home
   opens — for the latest and next episode dates of TV series you follow (using only their TMDB IDs).
@@ -61,12 +63,15 @@ your media server address or token.
   at most once every 15 minutes when Home opens, with redirects disabled and no account or key).
   ESPN sees your TV's internet address and which league was requested, and ESPN's privacy policy
   applies. Nothing is sent to ESPN unless you follow a sport or open a league in Settings.
-- If you add an **OMDb key** in Tellypad's settings: when you focus a film or show in Search and
-  TMDB knows its IMDb ID, Tellypad asks OMDb (omdbapi.com) for that title's IMDb, Rotten Tomatoes,
+- If you add an **OMDb key** in Tellypad's settings: saving the key sends a one-off fixed-ID
+  verification lookup to OMDb (omdbapi.com) with no user query, and when you focus a film or show
+  in Search and TMDB knows its IMDb ID, Tellypad asks OMDb for that title's IMDb, Rotten Tomatoes,
   and Metacritic scores using its IMDb ID and your OMDb key (never your search text, and redirects
   are not followed). OMDb sees your TV's internet address, and its own privacy policy applies.
-- If you add a **YouTube key** in Tellypad's settings: what you search for, as you type or say it,
-  with your YouTube Data API v3 key, sent to Google (`www.googleapis.com/youtube/v3/search`, with
+- If you add a **YouTube key** in Tellypad's settings: saving the key sends a one-off
+  `www.googleapis.com/youtube/v3/i18nRegions` check (1 quota unit, no user query), and searching
+  sends what you search for, as you type or say it,
+  with your YouTube Data API v3 key, to Google (`www.googleapis.com/youtube/v3/search`, with
   redirects disabled). Video thumbnails are fetched from YouTube's image hosts (`i.ytimg.com`).
   Google sees your TV's internet address, and Google's privacy policy applies.
 - If you add an address under **UK TV guide** in Tellypad's settings: a request to that address for

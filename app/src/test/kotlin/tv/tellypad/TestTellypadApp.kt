@@ -22,6 +22,13 @@ class TestTellypadApp : TellypadApp() {
     override val sync: tv.tellypad.data.SettingsSyncClient
         get() = syncClient ?: super.sync
 
+    /** Stubbed key verification for Settings UI tests so no test calls external APIs. */
+    @Volatile var keyVerifier: suspend (tv.tellypad.data.ApiKeyKind, String) -> tv.tellypad.data.KeyCheckResult =
+        { _, _ -> tv.tellypad.data.KeyCheckResult.WORKING }
+
+    override suspend fun verifyApiKey(kind: tv.tellypad.data.ApiKeyKind, key: String): tv.tellypad.data.KeyCheckResult =
+        keyVerifier(kind, key)
+
     /** In-memory sports source so tests never call ESPN over the network. */
     @Volatile var sportsSource: tv.tellypad.data.SportsSource = object : tv.tellypad.data.SportsSource {
         override suspend fun scoreboard(league: tv.tellypad.core.SportLeague) = emptyList<tv.tellypad.core.SportEvent>()

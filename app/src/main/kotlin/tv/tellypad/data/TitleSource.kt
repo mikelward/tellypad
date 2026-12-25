@@ -53,9 +53,25 @@ interface TitleSource {
 class KeyRefusedException : IOException("The key was refused")
 
 /** TMDB, with the user's own [key]: either the short API key or the long read access token. */
-open class TmdbSource(private val key: String, private val dispatcher: CoroutineDispatcher = Dispatchers.IO) : TitleSource {
+open class TmdbSource(
+    private val key: String,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val baseUrl: String = "https://api.themoviedb.org/3/",
+) : TitleSource {
     private val known = LruCache<String, TitleDetails>(200)
     private val providers = ConcurrentHashMap<String, List<WatchProvider>>()
+
+    /** Checks whether [key] is accepted by TMDB without sending any user query. */
+    suspend fun verify(): KeyCheckResult = try {
+        get("configuration", emptyMap()) { }
+        KeyCheckResult.WORKING
+    } catch (e: KeyRefusedException) {
+        TellypadLog.failure(e, "titles: TMDB key check refused")
+        KeyCheckResult.REFUSED
+    } catch (e: IOException) {
+        TellypadLog.failure(e, "titles: TMDB key check failed")
+        KeyCheckResult.UNREACHABLE
+    }
 
     override suspend fun search(query: String): List<Title> = coroutineScope {
         val params = mapOf("query" to query, "include_adult" to "false")
@@ -133,7 +149,7 @@ open class TmdbSource(private val key: String, private val dispatcher: Coroutine
 
     private suspend fun <T> get(path: String, parameters: Map<String, String>, read: (String) -> T): T {
         val isToken = key.length > SHORT_KEY_LENGTH
-        val address = Uri.parse("https://api.themoviedb.org/3/").buildUpon().appendEncodedPath(path).apply {
+        val address = Uri.parse(baseUrl).buildUpon().appendEncodedPath(path).apply {
             parameters.forEach { (name, value) -> appendQueryParameter(name, value) }
             if (!isToken) appendQueryParameter("api_key", key)
         }.build().toString()
@@ -153,6 +169,7 @@ open class TmdbSource(private val key: String, private val dispatcher: Coroutine
     protected open fun fetch(address: String, authorization: String?): String {
         val connection = URL(address).openConnection() as HttpURLConnection
         try {
+            connection.instanceFollowRedirects = false
             connection.connectTimeout = TIMEOUT_MILLIS
             connection.readTimeout = TIMEOUT_MILLIS
             connection.setRequestProperty("Accept", "application/json")
