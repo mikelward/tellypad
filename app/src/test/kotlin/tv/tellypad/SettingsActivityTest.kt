@@ -618,4 +618,11 @@ class SettingsActivityTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Netflix").assertIsFocused()
     }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = PHONE)
+    fun `Settings renders comfortably scaled on a phone`() {
+        compose.onNodeWithText("Continue watching").assertIsFocused()
+        compose.captureNow("phone-settings")
+    }
 }

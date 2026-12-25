@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -49,6 +50,7 @@ data class MenuSection(val heading: String, val items: List<MenuItem>)
 /** A list of choices down the right-hand side, holding the selection until one is picked or Back. */
 @Composable
 fun SideMenu(title: String, items: List<MenuItem>, onDismiss: () -> Unit) {
+    val isTv = LocalContext.current.isTv
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }
     BackHandler(onBack = onDismiss)
@@ -59,10 +61,10 @@ fun SideMenu(title: String, items: List<MenuItem>, onDismiss: () -> Unit) {
                 .width(320.dp)
                 .background(TellypadColors.Panel)
                 .verticalScroll(rememberScrollState())
-                .padding(start = 32.dp, end = Overscan.Horizontal, top = Overscan.Vertical, bottom = Overscan.Vertical)
+                .padding(start = if (isTv) 32.dp else Overscan.Horizontal, end = Overscan.Horizontal, top = Overscan.Vertical, bottom = Overscan.Vertical)
                 .focusProperties { onExit = { cancelFocusChange() } }
                 .focusGroup(),
-            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Top),
         ) {
             Text(
                 title,
@@ -81,6 +83,7 @@ fun SideMenu(title: String, items: List<MenuItem>, onDismiss: () -> Unit) {
 /** A sectioned side menu down the right-hand side, keeping choices grouped and compact. */
 @Composable
 fun SectionedSideMenu(title: String, sections: List<MenuSection>, onDismiss: () -> Unit) {
+    val isTv = LocalContext.current.isTv
     val visibleSections = sections.filter { it.items.isNotEmpty() }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) {
@@ -94,10 +97,10 @@ fun SectionedSideMenu(title: String, sections: List<MenuSection>, onDismiss: () 
                 .width(320.dp)
                 .background(TellypadColors.Panel)
                 .verticalScroll(rememberScrollState())
-                .padding(start = 32.dp, end = Overscan.Horizontal, top = Overscan.Vertical, bottom = Overscan.Vertical)
+                .padding(start = if (isTv) 32.dp else Overscan.Horizontal, end = Overscan.Horizontal, top = Overscan.Vertical, bottom = Overscan.Vertical)
                 .focusProperties { onExit = { cancelFocusChange() } }
                 .focusGroup(),
-            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Top),
         ) {
             Text(
                 title,

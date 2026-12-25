@@ -16,6 +16,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
@@ -127,12 +128,44 @@ class HomeScreenTest {
 
     @Test
     @Config(qualifiers = PHONE)
-    fun `fits a TV's worth on a phone, and opens what's tapped`() {
+    fun `fits a TV's worth on a phone, fills screen width, and opens what's tapped`() {
+        val phoneDensity = androidx.compose.ui.unit.Density(2.625f)
+        val scale = tv.tellypad.ui.phoneFitScale((915 * 2.625f).toInt(), (412 * 2.625f).toInt(), phoneDensity)
+        org.junit.Assert.assertTrue("Phone scale should exceed old TV-height scale (0.763), got $scale", scale > 1.0f)
+
         watching = partWatched
         show()
         compose.captureNow("phone-home")
+        // Verify the first row of Apps fills across the screen width on a phone.
+        val rootBounds = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val firstGridTile = compose.onNodeWithContentDescription("Plex").fetchSemanticsNode().boundsInRoot
+        val lastFirstRowTile = compose.onNodeWithContentDescription("Paramount+").fetchSemanticsNode().boundsInRoot
+        val trailingGap = rootBounds.right - lastFirstRowTile.right
+        org.junit.Assert.assertTrue(
+            "App grid should fill phone width (left=${firstGridTile.left}, trailingGap=$trailingGap, rootRight=${rootBounds.right})",
+            trailingGap <= firstGridTile.left * 1.5f,
+        )
         compose.onNodeWithContentDescription("Netflix").assertIsDisplayed().performClick()
         assertEquals(listOf("open Netflix"), did)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun `settings side panel starts near the top on a phone`() {
+        watching = partWatched
+        show()
+        compose.onNodeWithContentDescription("Settings").performClick()
+        val focusedItem = compose.onNode(
+            androidx.compose.ui.test.hasText("Tellypad settings") and androidx.compose.ui.test.isFocused(),
+        )
+        focusedItem.assertIsDisplayed()
+        compose.captureNow("phone-settings-menu")
+        val rootBounds = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val firstItem = focusedItem.fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue(
+            "Settings side panel should start near the top (firstItemTop=${firstItem.top}, rootHeight=${rootBounds.height})",
+            firstItem.top < rootBounds.height * 0.35f,
+        )
     }
 
     @Test

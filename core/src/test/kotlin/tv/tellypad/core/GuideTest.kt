@@ -189,6 +189,9 @@ class GuideTest {
         assertEquals(top, Guide.show(later, 0, start + 10 * min, start))
         // What's on may have begun before the guide does.
         assertEquals(top, Guide.show(top, 0, start - 10 * min, start))
+        // Shorter viewports (e.g. phones) scroll once focus passes the last whole visible row.
+        assertEquals(top, Guide.show(top, 4, start, start, visibleRows = 5))
+        assertEquals(GuideWindow(1, start), Guide.show(top, 5, start, start, visibleRows = 5))
     }
 
     @Test

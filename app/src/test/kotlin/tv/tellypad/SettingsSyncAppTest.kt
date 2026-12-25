@@ -35,7 +35,7 @@ import tv.tellypad.data.SyncUser
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w960dp-h540dp-xhdpi", application = TestTellypadApp::class)
+@Config(sdk = [34], qualifiers = "w960dp-h540dp-television-xhdpi", application = TestTellypadApp::class)
 class SettingsSyncAppTest {
     @get:Rule
     val compose = createAndroidComposeRule<SettingsActivity>()

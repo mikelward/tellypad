@@ -11,7 +11,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -43,10 +45,10 @@ object TextSize {
     val Badge = 11.sp
 }
 
-/** The gap between the screen's edge and anything drawn, since some TVs cut the edges off. */
+/** The gap between the screen's edge and anything drawn; TVs need overscan padding, phones do not. */
 object Overscan {
-    val Horizontal = 48.dp
-    val Vertical = 27.dp
+    val Horizontal: Dp @Composable get() = if (LocalContext.current.isTv) 48.dp else 20.dp
+    val Vertical: Dp @Composable get() = if (LocalContext.current.isTv) 27.dp else 14.dp
 }
 
 @Composable

@@ -50,7 +50,7 @@ import tv.tellypad.ui.TellypadTheme
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w960dp-h540dp-xhdpi")
+@Config(sdk = [34], qualifiers = "w960dp-h540dp-television-xhdpi")
 class YouTubeSearchAppTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()

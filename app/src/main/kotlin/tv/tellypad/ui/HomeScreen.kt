@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -35,6 +36,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -92,6 +94,7 @@ interface HomeActions {
 
 private val DockTile = Modifier.size(width = 115.dp, height = 63.dp)
 private val GridTile = Modifier.size(width = 99.dp, height = 55.dp)
+private val PhoneMinGridTileWidth = 104.dp
 private val TileGap = 10.dp
 private const val COLUMNS = 8
 
@@ -192,15 +195,40 @@ fun HomeScreen(
         scroll.animateScrollTo(0)
     }
 
-    Box(Modifier.fillMaxSize().onFocusChanged { hasFocus = it.hasFocus }) {
-        val spec = with(LocalDensity.current) { remember { KeepClearOfEdges(44.dp.toPx()) } }
+    BoxWithConstraints(Modifier.fillMaxSize().onFocusChanged { hasFocus = it.hasFocus }) {
+        val isTv = LocalContext.current.isTv
+        val density = LocalDensity.current
+        val horizontalMargin = Overscan.Horizontal
+        val contentWidth = (maxWidth - horizontalMargin * 2).coerceAtLeast(1.dp)
+        val contentWidthPx = with(density) { contentWidth.toPx().toInt() }.coerceAtLeast(1)
+        val gapPx = with(density) { TileGap.roundToPx() }
+        val dockTileModifier = if (isTv) {
+            DockTile
+        } else {
+            val dockWidthPx = ((contentWidthPx - gapPx * (Home.DOCK_SIZE - 1)) / Home.DOCK_SIZE).coerceAtLeast(1)
+            val dockWidth = with(density) { dockWidthPx.toDp() }
+            Modifier.size(width = dockWidth, height = dockWidth * (63f / 115f))
+        }
+        val gridColumns = if (isTv) {
+            COLUMNS
+        } else {
+            ((contentWidth + TileGap) / (PhoneMinGridTileWidth + TileGap)).toInt().coerceAtLeast(1)
+        }
+        val gridTileModifier = if (isTv) {
+            GridTile
+        } else {
+            val tileWidthPx = ((contentWidthPx - gapPx * (gridColumns - 1)) / gridColumns).coerceAtLeast(1)
+            val tileWidth = with(density) { tileWidthPx.toDp() }
+            Modifier.size(width = tileWidth, height = tileWidth * (55f / 99f))
+        }
+        val spec = with(density) { remember { KeepClearOfEdges(44.dp.toPx()) } }
         CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
             Column(
                 Modifier.fillMaxSize().verticalScroll(scroll).padding(vertical = Overscan.Vertical),
             ) {
                 val voiceSearch = remember { FocusRequester() }
                 Row(
-                    Modifier.fillMaxWidth().height(TopBarHeight).padding(horizontal = Overscan.Horizontal),
+                    Modifier.fillMaxWidth().height(TopBarHeight).padding(horizontal = horizontalMargin),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -289,7 +317,7 @@ fun HomeScreen(
                             HomeSection.CONTINUE_WATCHING -> if (home.watching.isNotEmpty()) {
                                 SectionHeading(stringResource(R.string.continue_watching))
                                 Row(
-                                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Overscan.Horizontal),
+                                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = horizontalMargin),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
                                     home.watching.forEachIndexed { index, item ->
@@ -311,7 +339,7 @@ fun HomeScreen(
                                 Row(
                                     Modifier
                                         .padding(top = 16.dp)
-                                        .padding(horizontal = Overscan.Horizontal - 12.dp)
+                                        .padding(horizontal = horizontalMargin - 12.dp)
                                         .fillMaxWidth()
                                         .background(TellypadColors.Surface.copy(alpha = 0.7f), RoundedCornerShape(16.dp))
                                         .padding(12.dp),
@@ -321,7 +349,7 @@ fun HomeScreen(
                                         key(app.packageName) {
                                             AppTile(
                                                 app,
-                                                DockTile.focusRequester(requester(app.packageName)).then(upFromFirstRow(index)),
+                                                dockTileModifier.focusRequester(requester(app.packageName)).then(upFromFirstRow(index)),
                                                 regionName = regionBadges[app.packageName],
                                                 regionDescription = regionDescriptions[app.packageName],
                                                 onLongClick = { menuFor = app },
@@ -334,7 +362,7 @@ fun HomeScreen(
                             HomeSection.FOLLOWING -> if (followingGames.isNotEmpty() || home.following.isNotEmpty()) {
                                 SectionHeading(stringResource(R.string.following))
                                 Row(
-                                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Overscan.Horizontal),
+                                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = horizontalMargin),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
                                     followingGames.forEachIndexed { index, game ->
@@ -377,48 +405,13 @@ fun HomeScreen(
                             }
                             HomeSection.APPS -> {
                                 SectionHeading(stringResource(R.string.apps))
-                                FlowRow(
-                                    Modifier.padding(horizontal = Overscan.Horizontal),
-                                    horizontalArrangement = Arrangement.spacedBy(TileGap),
-                                    verticalArrangement = Arrangement.spacedBy(TileGap),
-                                    maxItemsInEachRow = COLUMNS,
-                                ) {
+                                val mainTiles = buildList<@Composable () -> Unit> {
                                     gridApps.forEachIndexed { index, app ->
-                                        key(app.packageName) {
-                                            AppTile(
-                                                app,
-                                                GridTile.focusRequester(requester(app.packageName)).then(if (index < COLUMNS) upFromFirstRow(index) else Modifier),
-                                                regionName = regionBadges[app.packageName],
-                                                regionDescription = regionDescriptions[app.packageName],
-                                                onLongClick = { menuFor = app },
-                                                onFocus = { onSelected(app.packageName) },
-                                            ) { actions.open(app) }
-                                        }
-                                    }
-                                    if (hiddenApps.isNotEmpty()) {
-                                        SettingTile(
-                                            stringResource(if (showMoreApps) R.string.less else R.string.more),
-                                            GridTile.focusRequester(moreAppsTile).then(if (gridApps.size < COLUMNS) upFromFirstRow(gridApps.size) else Modifier),
-                                            onFocus = { onSelected(MORE_APPS_KEY) },
-                                            onClick = { showMoreApps = !showMoreApps },
-                                        )
-                                    }
-                                    SettingTile(stringResource(R.string.tellypad_settings), GridTile.focusRequester(settings), onClick = actions::openSettings)
-                                    SettingTile(stringResource(R.string.tv_settings), GridTile, onClick = actions::openTvSettings)
-                                }
-                                if (showMoreApps && hiddenApps.isNotEmpty()) {
-                                    SectionHeading(stringResource(R.string.other_apps))
-                                    FlowRow(
-                                        Modifier.padding(horizontal = Overscan.Horizontal),
-                                        horizontalArrangement = Arrangement.spacedBy(TileGap),
-                                        verticalArrangement = Arrangement.spacedBy(TileGap),
-                                        maxItemsInEachRow = COLUMNS,
-                                    ) {
-                                        hiddenApps.forEach { app ->
+                                        add {
                                             key(app.packageName) {
                                                 AppTile(
                                                     app,
-                                                    GridTile.focusRequester(requester(app.packageName)),
+                                                    gridTileModifier.focusRequester(requester(app.packageName)).then(if (index < gridColumns) upFromFirstRow(index) else Modifier),
                                                     regionName = regionBadges[app.packageName],
                                                     regionDescription = regionDescriptions[app.packageName],
                                                     onLongClick = { menuFor = app },
@@ -427,6 +420,41 @@ fun HomeScreen(
                                             }
                                         }
                                     }
+                                    if (hiddenApps.isNotEmpty()) {
+                                        add {
+                                            SettingTile(
+                                                stringResource(if (showMoreApps) R.string.less else R.string.more),
+                                                gridTileModifier.focusRequester(moreAppsTile).then(if (gridApps.size < gridColumns) upFromFirstRow(gridApps.size) else Modifier),
+                                                onFocus = { onSelected(MORE_APPS_KEY) },
+                                                onClick = { showMoreApps = !showMoreApps },
+                                            )
+                                        }
+                                    }
+                                    add {
+                                        SettingTile(stringResource(R.string.tellypad_settings), gridTileModifier.focusRequester(settings), onClick = actions::openSettings)
+                                    }
+                                    add {
+                                        SettingTile(stringResource(R.string.tv_settings), gridTileModifier, onClick = actions::openTvSettings)
+                                    }
+                                }
+                                TileGrid(isTv, gridColumns, horizontalMargin, mainTiles)
+                                if (showMoreApps && hiddenApps.isNotEmpty()) {
+                                    SectionHeading(stringResource(R.string.other_apps))
+                                    val moreTiles = hiddenApps.map<TvApp, @Composable () -> Unit> { app ->
+                                        {
+                                            key(app.packageName) {
+                                                AppTile(
+                                                    app,
+                                                    gridTileModifier.focusRequester(requester(app.packageName)),
+                                                    regionName = regionBadges[app.packageName],
+                                                    regionDescription = regionDescriptions[app.packageName],
+                                                    onLongClick = { menuFor = app },
+                                                    onFocus = { onSelected(app.packageName) },
+                                                ) { actions.open(app) }
+                                            }
+                                        }
+                                    }
+                                    TileGrid(isTv, gridColumns, horizontalMargin, moreTiles)
                                 }
                             }
                         }
@@ -718,6 +746,39 @@ private fun BannerButton(label: String, modifier: Modifier = Modifier, onClick: 
             .background(TellypadColors.SettingTile, RoundedCornerShape(TileCorner))
             .padding(horizontal = 14.dp, vertical = 8.dp),
     )
+}
+
+@Composable
+private fun TileGrid(
+    isTv: Boolean,
+    columns: Int,
+    horizontalMargin: androidx.compose.ui.unit.Dp,
+    tiles: List<@Composable () -> Unit>,
+) {
+    if (isTv) {
+        FlowRow(
+            Modifier.fillMaxWidth().padding(horizontal = horizontalMargin),
+            horizontalArrangement = Arrangement.spacedBy(TileGap),
+            verticalArrangement = Arrangement.spacedBy(TileGap),
+            maxItemsInEachRow = columns,
+        ) {
+            tiles.forEach { it() }
+        }
+    } else {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = horizontalMargin),
+            verticalArrangement = Arrangement.spacedBy(TileGap),
+        ) {
+            tiles.chunked(columns).forEach { row ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(TileGap),
+                ) {
+                    row.forEach { it() }
+                }
+            }
+        }
+    }
 }
 
 @Composable

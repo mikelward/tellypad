@@ -213,13 +213,16 @@ object Guide {
     fun timeIn(cell: GuideCell, now: Long): Long = if (now in cell.startMillis until cell.endMillis) now else cell.startMillis
 
     /** [window] moved no further than it must be to show [row] and [at], and never before [start]. */
-    fun show(window: GuideWindow, row: Int, at: Long, start: Long): GuideWindow = GuideWindow(
-        firstRow = window.firstRow.coerceIn((row - ROWS + 1).coerceAtLeast(0), row.coerceAtLeast(0)),
-        startMillis = when {
-            at < window.startMillis -> startAt(at)
-            // Going later keeps what came before in sight.
-            at >= window.startMillis + 2 * HALF_HOUR -> startAt(at) - HALF_HOUR
-            else -> window.startMillis
-        }.coerceAtLeast(start),
-    )
+    fun show(window: GuideWindow, row: Int, at: Long, start: Long, visibleRows: Int = ROWS): GuideWindow {
+        val rows = visibleRows.coerceAtLeast(1)
+        return GuideWindow(
+            firstRow = window.firstRow.coerceIn((row - rows + 1).coerceAtLeast(0), row.coerceAtLeast(0)),
+            startMillis = when {
+                at < window.startMillis -> startAt(at)
+                // Going later keeps what came before in sight.
+                at >= window.startMillis + 2 * HALF_HOUR -> startAt(at) - HALF_HOUR
+                else -> window.startMillis
+            }.coerceAtLeast(start),
+        )
+    }
 }
