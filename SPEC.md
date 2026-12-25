@@ -115,9 +115,10 @@ such as Prime Video or Apple TV, has one row that opens a page of them, all off 
 An app's plan and channels show only while the app is on.
 
 Each result names the service OK opens, and its region if that means a switch, such as
-"Hulu · New York". A title on none of your services shows its year, and OK offers to look for
-it in other apps. Holding OK lets you pick another service. The selected film or show says "Hold OK
-for more" when there is one.
+"Hulu · New York". Opening a film or show tries its direct link from Wikidata first for supported
+services, falling back to searching in the app when no direct link is available. A title on none of
+your services shows its year, and OK offers to look for it in other apps. Holding OK lets you pick
+another service. The selected film or show says "Hold OK for more" when there is one.
 
 Search covers every region Tellyport has a profile for, queries TMDB films and shows together
 (up to 20 results) ranked by prefix/exact match boosted by popularity, votes, and viewer score. If
@@ -163,6 +164,10 @@ falls back to opening mapped apps without region labels or profile IDs.
 - **Search in.** Which apps take a search, and whether they show results or just open.
 - **Keys from a phone.** Whether a VPN on the TV keeps the phone from opening Tellypad's page.
   The entry screen says so while a VPN carries everything.
+- **Direct title links.** Which streaming apps on Google TV cleanly open Wikidata deep links
+  (Netflix, Disney+, Prime Video, Apple TV, Hulu, BBC iPlayer, MUBI, Crunchyroll) rather than
+  showing an error or landing on their home screen, and how often Wikidata has an ID for searched
+  titles.
 - **Voice.** Whether the TV lets apps use its speech service and the remote's microphone.
 - **Audio device.** Whether Tellypad can always tell which device sound is going to, and its
   battery level. Apps can't connect Bluetooth headphones themselves, so connecting and

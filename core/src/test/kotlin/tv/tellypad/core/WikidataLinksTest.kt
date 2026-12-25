@@ -1,0 +1,108 @@
+package tv.tellypad.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WikidataLinksTest {
+
+    @Test
+    fun `validates QIDs and rejects malformed values`() {
+        assertTrue(WikidataLinks.isValidQid("Q25188"))
+        assertTrue(WikidataLinks.isValidQid(" Q1 "))
+        assertFalse(WikidataLinks.isValidQid("Q0"))
+        assertFalse(WikidataLinks.isValidQid("25188"))
+        assertFalse(WikidataLinks.isValidQid("Q123&extra=1"))
+        assertFalse(WikidataLinks.isValidQid(""))
+    }
+
+    @Test
+    fun `parses claims preferring preferred rank and ignoring deprecated statements`() {
+        val json = """
+            {
+              "entities": {
+                "Q25188": {
+                  "claims": {
+                    "P1874": [
+                      {
+                        "rank": "deprecated",
+                        "mainsnak": { "datavalue": { "value": "99999999" } }
+                      },
+                      {
+                        "rank": "normal",
+                        "mainsnak": { "datavalue": { "value": "70131314" } }
+                      },
+                      {
+                        "rank": "preferred",
+                        "mainsnak": { "datavalue": { "value": "70131315" } }
+                      }
+                    ],
+                    "P8055": [
+                      {
+                        "rank": "normal",
+                        "mainsnak": { "datavalue": { "value": "amzn1.dv.gti.abc123" } }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+        """.trimIndent()
+
+        val claims = WikidataLinks.parseClaims(json, "Q25188")
+        assertEquals("70131315", claims["P1874"])
+        assertEquals("amzn1.dv.gti.abc123", claims["P8055"])
+    }
+
+    @Test
+    fun `builds deep links for supported streaming services and respects movie vs series`() {
+        val claims = mapOf(
+            "P1874" to "80057281",
+            "P7595" to "movie123",
+            "P7596" to "series456",
+            "P8055" to "B07ZPDN57Q",
+            "P14462" to "amzn1.dv.gti.xyz",
+            "P9586" to "umc.cmc.mov",
+            "P9751" to "umc.cmc.show",
+            "P6466" to "hulu-mov",
+            "P6467" to "hulu-ser",
+            "P827" to "b006m86d",
+            "P1651" to "dQw4w9WgXcQ",
+            "P7299" to "in-the-mood-for-love",
+            "P11330" to "GRMG8ZQZR",
+        )
+
+        assertEquals("https://www.netflix.com/title/80057281", WikidataLinks.deepLinkFor("com.netflix.ninja", claims, isMovie = true))
+        assertEquals("https://www.disneyplus.com/movies/_/movie123", WikidataLinks.deepLinkFor("com.disney.disneyplus", claims, isMovie = true))
+        assertEquals("https://www.disneyplus.com/series/_/series456", WikidataLinks.deepLinkFor("com.disney.disneyplus", claims, isMovie = false))
+        assertEquals("https://app.primevideo.com/detail?gti=amzn1.dv.gti.xyz", WikidataLinks.deepLinkFor("com.amazon.amazonvideo.livingroom", claims, isMovie = true))
+        assertEquals("https://www.primevideo.com/dp/B07ZPDN57Q", WikidataLinks.deepLinkFor("com.amazon.amazonvideo.livingroom", mapOf("P8055" to "B07ZPDN57Q"), isMovie = true))
+        assertEquals("https://tv.apple.com/movie/umc.cmc.mov", WikidataLinks.deepLinkFor("com.apple.atve.androidtv.appletv", claims, isMovie = true))
+        assertEquals("https://tv.apple.com/show/umc.cmc.show", WikidataLinks.deepLinkFor("com.apple.atve.androidtv.appletv", claims, isMovie = false))
+        assertEquals("https://www.hulu.com/movie/hulu-mov", WikidataLinks.deepLinkFor("com.hulu.livingroomplus", claims, isMovie = true))
+        assertEquals("https://www.hulu.com/series/hulu-ser", WikidataLinks.deepLinkFor("com.hulu.livingroomplus", claims, isMovie = false))
+        assertEquals("https://www.bbc.co.uk/iplayer/episodes/b006m86d", WikidataLinks.deepLinkFor("bbc.iplayer.android", claims, isMovie = false))
+        assertNull(WikidataLinks.deepLinkFor("com.google.android.youtube.tv", claims, isMovie = true))
+        assertEquals("https://mubi.com/films/in-the-mood-for-love", WikidataLinks.deepLinkFor("com.mubi", claims, isMovie = true))
+        assertEquals("https://www.crunchyroll.com/series/GRMG8ZQZR", WikidataLinks.deepLinkFor("com.crunchyroll.crunchyroid", claims, isMovie = false))
+        assertNull(WikidataLinks.deepLinkFor("com.crunchyroll.crunchyroid", mapOf("P4110" to "heroman"), isMovie = false))
+        assertNull(WikidataLinks.deepLinkFor("com.unknown.app", claims, isMovie = true))
+    }
+
+    @Test
+    fun `Tmdb details parses wikidata_id from external_ids`() {
+        val json = """
+            {
+              "watch/providers": { "results": {} },
+              "release_dates": { "results": [] },
+              "external_ids": {
+                "wikidata_id": "Q25188"
+              }
+            }
+        """.trimIndent()
+        val details = Tmdb.details(json)
+        assertEquals("Q25188", details.wikidataId)
+    }
+}

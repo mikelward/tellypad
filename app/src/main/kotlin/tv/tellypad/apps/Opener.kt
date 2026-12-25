@@ -72,6 +72,21 @@ class Opener(
         return openFirst(intents, "a search") || openApp(packageName, profileId)
     }
 
+    /**
+     * Opens a title directly at [deepLinkUri] in [packageName] (through Tellyport when mapped to a
+     * region), falling back to [searchIn] when no direct link is available or the app won't open it.
+     */
+    suspend fun openTitle(packageName: String, titleName: String, deepLinkUri: String? = null, profileId: String? = null): Boolean {
+        val link = deepLinkUri?.trim()?.ifEmpty { null }
+        if (link != null) {
+            val inRegion = tellyport.intentFor(packageName, link, profileId)
+            if (inRegion != null) return start(inRegion, "a title in its region")
+            val direct = linkIntent(link, packageName)
+            if (direct != null && start(direct, "a title")) return true
+        }
+        return searchIn(packageName, titleName, profileId)
+    }
+
     /** Opens Tellyport itself (for example from the top-bar active region badge). */
     suspend fun openTellyport(): Boolean {
         val pkg = withContext(dispatcher) { tellyport.installed()?.packageName } ?: return false

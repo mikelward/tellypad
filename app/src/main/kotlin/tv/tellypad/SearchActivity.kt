@@ -178,12 +178,30 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
         app.opener.resume(item).also { if (it) app.home.opened(item.packageName) }
     }
 
-    override fun watch(title: Title, option: WatchOption) = searchIn(option.packageName, option.serviceName, title.name, option.profileId)
+    internal var openingTitle: kotlinx.coroutines.Job? = null
+
+    override fun watch(title: Title, option: WatchOption) {
+        if (openingTitle?.isActive == true) return
+        openingTitle = lifecycleScope.launch {
+            val qid = title.details?.wikidataId
+            val link = if (qid != null && tv.tellypad.core.WikidataLinks.supportsPackage(option.packageName)) {
+                app.directLinks.deepLink(qid, option.packageName, isMovie = title.id.startsWith("movie/"))
+            } else {
+                null
+            }
+            val opened = app.opener.openTitle(option.packageName, title.name, link, option.profileId)
+            if (opened) {
+                app.home.opened(option.packageName)
+            } else {
+                Toast.makeText(this@SearchActivity, getString(R.string.could_not_open, option.serviceName), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
 
     override fun searchIn(target: SearchTarget, title: Title?) =
         searchIn(target.packageName, target.label, title?.name ?: model.query.value.trim())
 
-    /** No service says how to open one title, so this searches for it there. */
+    /** Searches for a query in an app when no direct title link is available. */
     private fun searchIn(packageName: String, label: String, query: String, profileId: String? = null) = opening(label) {
         app.opener.searchIn(packageName, query, profileId).also { if (it) app.home.opened(packageName) }
     }
