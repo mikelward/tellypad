@@ -516,4 +516,21 @@ class SettingsActivityTest {
         val clipboard = compose.activity.getSystemService(android.content.ClipboardManager::class.java)
         assertEquals(text, clipboard?.primaryClip?.getItemAt(0)?.text?.toString())
     }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = PHONE)
+    fun `Send bug report on a phone falls back to the QR page when no share sheet opens`() {
+        compose.activity.deliverBugReport = { com.mikelward.androidlog.android.ShareOutcome.COPIED_ONLY }
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 18)
+        compose.onNodeWithText("About Tellypad").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 5)
+        compose.onNodeWithText("Send bug report").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+
+        compose.waitFor { compose.onAllNodesWithText("Done").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Done").assertIsFocused()
+        val toast = org.robolectric.shadows.ShadowToast.getTextOfLatestToast()
+        org.junit.Assert.assertTrue("Expected copied toast, got: $toast", toast.contains("copied", ignoreCase = true))
+    }
 }
