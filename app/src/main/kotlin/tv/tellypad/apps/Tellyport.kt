@@ -32,8 +32,13 @@ open class Tellyport(private val context: Context, private val dispatcher: Corou
         val profiles: Uri = Uri.parse("content://$packageName.apps/profiles")
     }
 
-    /** A Tellyport profile's ISO country code (e.g. `US`), display name (e.g. `New York`), and optional profile ID. */
-    data class Region(val country: String, val name: String, val profileId: String? = null)
+    /** A Tellyport profile's ISO country code (e.g. `US`), display name (e.g. `New York`), optional profile ID, and optional icon. */
+    data class Region(
+        val country: String,
+        val name: String,
+        val profileId: String? = null,
+        val icon: String? = null,
+    )
 
     /** The [apps] with a region that [from] gave, when [changes] had been counted. */
     private data class Answer(
@@ -203,6 +208,7 @@ open class Tellyport(private val context: Context, private val dispatcher: Corou
             val codeCol = rows.getColumnIndex(COLUMN_REGION_CODE)
             val nameCol = rows.getColumnIndex(COLUMN_REGION_NAME)
             val profileCol = rows.getColumnIndex(COLUMN_PROFILE_ID)
+            val iconCol = rows.getColumnIndex(COLUMN_PROFILE_ICON)
             val apps = mutableSetOf<String>()
             val regions = linkedMapOf<String, MutableList<Region>>()
             while (rows.moveToNext()) {
@@ -212,10 +218,11 @@ open class Tellyport(private val context: Context, private val dispatcher: Corou
                     val code = rows.getString(codeCol)?.trim()?.uppercase()?.ifEmpty { null }
                     val name = rows.getString(nameCol)?.trim()?.ifEmpty { null }
                     val profileId = if (profileCol >= 0) rows.getString(profileCol)?.trim()?.ifEmpty { null } else null
+                    val icon = if (iconCol >= 0) rows.getString(iconCol)?.trim()?.ifEmpty { null } else null
                     if (code != null && name != null) {
                         val list = regions.getOrPut(pkg) { mutableListOf() }
-                        val region = Region(code, name, profileId)
-                        if (list.none { it.profileId == region.profileId && it.country == region.country && it.name == region.name }) {
+                        val region = Region(code, name, profileId, icon)
+                        if (list.none { it.profileId == region.profileId && it.country == region.country && it.name == region.name && it.icon == region.icon }) {
                             list += region
                         }
                     }
@@ -229,11 +236,13 @@ open class Tellyport(private val context: Context, private val dispatcher: Corou
             val codeCol = rows.getColumnIndex(COLUMN_REGION_CODE)
             val nameCol = rows.getColumnIndex(COLUMN_REGION_NAME)
             val profileCol = rows.getColumnIndex(COLUMN_PROFILE_ID)
+            val iconCol = rows.getColumnIndex(COLUMN_PROFILE_ICON)
             if (codeCol < 0 || nameCol < 0 || !rows.moveToFirst()) return null
             val code = rows.getString(codeCol)?.trim()?.uppercase()?.ifEmpty { null } ?: return null
             val name = rows.getString(nameCol)?.trim()?.ifEmpty { null } ?: return null
             val profileId = if (profileCol >= 0) rows.getString(profileCol)?.trim()?.ifEmpty { null } else null
-            Region(code, name, profileId)
+            val icon = if (iconCol >= 0) rows.getString(iconCol)?.trim()?.ifEmpty { null } else null
+            Region(code, name, profileId, icon)
         }
     } catch (e: RuntimeException) {
         TellypadLog.failure(e, "tellyport: couldn't read active region")
@@ -247,6 +256,7 @@ open class Tellyport(private val context: Context, private val dispatcher: Corou
             val codeCol = rows.getColumnIndex(COLUMN_REGION_CODE)
             val nameCol = rows.getColumnIndex(COLUMN_REGION_NAME)
             val profileCol = rows.getColumnIndex(COLUMN_PROFILE_ID)
+            val iconCol = rows.getColumnIndex(COLUMN_PROFILE_ICON)
             if (codeCol < 0 || nameCol < 0 || profileCol < 0) return emptyList()
             val raw = mutableListOf<tv.tellypad.core.RawTellyportProfile>()
             while (rows.moveToNext()) {
@@ -254,9 +264,10 @@ open class Tellyport(private val context: Context, private val dispatcher: Corou
                     country = rows.getString(codeCol),
                     name = rows.getString(nameCol),
                     profileId = rows.getString(profileCol),
+                    icon = if (iconCol >= 0) rows.getString(iconCol) else null,
                 )
             }
-            tv.tellypad.core.parseTellyportProfiles(raw).map { Region(it.country, it.name, it.profileId) }
+            tv.tellypad.core.parseTellyportProfiles(raw).map { Region(it.country, it.name, it.profileId, it.icon) }
         }.orEmpty()
     } catch (e: RuntimeException) {
         TellypadLog.failure(e, "tellyport: couldn't read profiles")
@@ -272,5 +283,6 @@ open class Tellyport(private val context: Context, private val dispatcher: Corou
         const val COLUMN_REGION_CODE = "region_code"
         const val COLUMN_REGION_NAME = "region_name"
         const val COLUMN_PROFILE_ID = "profile_id"
+        const val COLUMN_PROFILE_ICON = "profile_icon"
     }
 }

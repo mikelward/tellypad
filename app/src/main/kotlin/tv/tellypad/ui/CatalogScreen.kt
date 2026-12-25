@@ -33,6 +33,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -67,6 +68,7 @@ fun CatalogScreen(
     state: CatalogUiState,
     actions: CatalogActions,
     followedIds: Set<String> = emptySet(),
+    regionBadgeStyle: tv.tellypad.core.RegionBadgeStyle = tv.tellypad.core.RegionBadgeStyle.ICON,
 ) {
     val scroll = rememberScrollState()
     val cardRequesters = remember { mutableMapOf<String, FocusRequester>() }
@@ -148,8 +150,13 @@ fun CatalogScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    val headingText = state.selectedRegion?.name?.takeIf { state.regions.size == 1 && it.isNotBlank() }
-                        ?.let { "${state.appLabel} · $it" } ?: state.appLabel
+                    val singleRegion = state.selectedRegion?.takeIf { state.regions.size == 1 }
+                    val singleRegionBadge = singleRegion?.let { region ->
+                        tv.tellypad.core.formatRegionBadge(region.icon, region.country, region.name, regionBadgeStyle)
+                    }
+                    val singleRegionSpoken = singleRegion?.name?.ifBlank { singleRegion.country }
+                    val headingText = singleRegionBadge?.let { "${state.appLabel} · $it" } ?: state.appLabel
+                    val headingDescription = singleRegionSpoken?.let { "${state.appLabel} · $it" }
                     Row(
                         Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
@@ -161,14 +168,25 @@ fun CatalogScreen(
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false).semantics { heading() },
+                            modifier = Modifier.weight(1f, fill = false).semantics {
+                                heading()
+                                if (headingDescription != null && headingDescription != headingText) {
+                                    contentDescription = headingDescription
+                                }
+                            },
                         )
                         if (state.regions.size > 1) {
-                            val regionLabel = state.selectedRegion?.name?.ifBlank { state.selectedRegion.country } ?: ""
+                            val selected = state.selectedRegion
+                            val regionLabel = selected?.let {
+                                tv.tellypad.core.formatRegionBadge(it.icon, it.country, it.name, regionBadgeStyle)
+                            }.orEmpty()
+                            val regionDescription = selected?.name?.ifBlank { selected.country }
                             CatalogChip(
                                 label = regionLabel,
                                 active = false,
-                                modifier = Modifier.widthIn(max = 150.dp),
+                                modifier = Modifier.widthIn(max = 150.dp).semantics {
+                                    if (!regionDescription.isNullOrBlank()) contentDescription = regionDescription
+                                },
                                 onFocus = { waitingOnLoadingFocus = false },
                                 onClick = { regionMenuOpen = true },
                             )
@@ -309,7 +327,8 @@ fun CatalogScreen(
             SideMenu(
                 stringResource(R.string.catalog_region),
                 state.regions.map { region ->
-                    val name = region.name.ifBlank { region.country }
+                    val name = tv.tellypad.core.formatRegionMenuLabel(region.icon, region.country, region.name)
+                        ?: region.name.ifBlank { region.country }
                     val label = if (region == state.selectedRegion) "$name ✓" else name
                     MenuItem(label) {
                         regionMenuOpen = false

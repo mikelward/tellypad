@@ -89,8 +89,8 @@ your media server address or token.
   unencrypted, and goes nowhere else until you share it.
 - If you sign in with Google under **Sync settings** (available only in builds configured with
   Firebase): Tellypad uses Firebase Authentication and Cloud Firestore to sync your portable
-  settings bundle (API keys, Your services/channels/plans, dock, Home layout, app sort, Personal
-  library config, and update-check preference) across your TVs under your private user document
+  settings bundle (API keys, Your services/channels/plans, dock, Home layout, app sort, region
+  badge style, Personal library config, and update-check preference) across your TVs under your private user document
   (`users/{uid}/settings/tellypad`, readable and writable only by your signed-in account). Your app
   usage, installed app list, Continue watching history, and debug log never sync and stay on the TV.
   Google's privacy policy applies, and you can sign out anytime.

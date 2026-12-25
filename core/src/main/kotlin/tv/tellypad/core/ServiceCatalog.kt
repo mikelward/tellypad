@@ -186,8 +186,10 @@ object ServiceCatalog {
         sharedPrograms: List<SharedProgram> = emptyList(),
         sort: CatalogSort = CatalogSort.POPULAR,
         genre: CatalogGenre? = null,
+        regionIcon: String? = null,
     ): CatalogSections {
         val cleanRegion = regionName?.trim()?.ifBlank { null }
+        val cleanIcon = regionIcon?.trim()?.ifBlank { null }
         val appShared = sharedPrograms.filter { it.packageName == packageName }.let { list ->
             if (sort == CatalogSort.NEW) list.sortedByDescending { it.releaseDate ?: it.year ?: "" } else list
         }
@@ -210,6 +212,7 @@ object ServiceCatalog {
             country = country,
             regionName = cleanRegion,
             profileId = profileId,
+            regionIcon = cleanIcon,
             tmdbTitles = tmdbFilms,
             shared = appShared.filter { it.isMovie },
             isMovie = true,
@@ -221,6 +224,7 @@ object ServiceCatalog {
             country = country,
             regionName = cleanRegion,
             profileId = profileId,
+            regionIcon = cleanIcon,
             tmdbTitles = tmdbShows,
             shared = appShared.filter { !it.isMovie },
             isMovie = false,
@@ -277,6 +281,7 @@ object ServiceCatalog {
         country: String,
         regionName: String?,
         profileId: String?,
+        regionIcon: String?,
         tmdbTitles: List<Title>,
         shared: List<SharedProgram>,
         isMovie: Boolean,
@@ -292,6 +297,7 @@ object ServiceCatalog {
                     included = true,
                     regionName = regionName,
                     profileId = profileId,
+                    regionIcon = regionIcon,
                 ),
             )
         }.toMutableList()
@@ -333,6 +339,7 @@ object ServiceCatalog {
                         regionName = regionName,
                         profileId = profileId,
                         directLink = program.link,
+                        regionIcon = regionIcon,
                     ),
                 )
             }

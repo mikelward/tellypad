@@ -53,6 +53,7 @@ fun TitleCard(
     found: FoundTitle,
     modifier: Modifier = Modifier,
     regionName: String? = null,
+    regionDescription: String? = regionName,
     externalRatings: tv.tellypad.core.ExternalRatings? = null,
     onFocus: (Boolean) -> Unit = {},
     onLongClick: () -> Unit,
@@ -61,6 +62,7 @@ fun TitleCard(
     val title = found.title
     var selected by remember { mutableStateOf(false) }
     val service = found.options.firstOrNull()?.let { listOfNotNull(it.serviceName, regionName?.ifBlank { null }).joinToString(" · ") }
+    val spokenService = found.options.firstOrNull()?.let { listOfNotNull(it.serviceName, regionDescription?.ifBlank { null }).joinToString(" · ") }
     val locale = LocalLocale.current.platformLocale
     val dateLabel = ReleaseDates.formatTitle(
         releaseDate = title.releaseDate,
@@ -72,7 +74,7 @@ fun TitleCard(
     val picture by produceState(title.art?.let(art::cached), title.art) { value = title.art?.let { art.load(it) } }
     val score = title.score?.let { String.format(locale, "%.1f", it) }
     val extraScores = externalRatings?.takeUnless { it.isEmpty }?.format()
-    val description = listOfNotNull(title.name, service, dateLabel, found.age, score?.let { stringResource(R.string.score, it) }, extraScores).joinToString(", ")
+    val description = listOfNotNull(title.name, spokenService, dateLabel, found.age, score?.let { stringResource(R.string.score, it) }, extraScores).joinToString(", ")
     Column(Modifier.width(ResultWidth)) {
         Box(
             modifier

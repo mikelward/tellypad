@@ -374,22 +374,61 @@ class HomeScreenTest {
             }
         }
         compose.waitForIdle()
-        compose.onAllNodesWithText("New York").fetchSemanticsNodes().let { assertEquals(2, it.size) }
-        compose.onNodeWithText("London · New York").assertIsDisplayed()
+        compose.onAllNodesWithText("🇺🇸").fetchSemanticsNodes().let { assertEquals(2, it.size) }
+        compose.onNodeWithText("🇬🇧 🇺🇸").assertIsDisplayed()
         compose.onNodeWithText("Hulu · New York · 9 min left").assertDoesNotExist()
         compose.onNodeWithContentDescription("The Kitchen, Hulu · New York · 9 min left").assertIsDisplayed()
-        compose.onNodeWithText("London").assertIsDisplayed()
+        compose.onNodeWithText("🇬🇧").assertIsDisplayed()
+        compose.onNodeWithContentDescription("London").assertIsDisplayed()
 
         // Navigate to Netflix in the dock and Hold OK to pick a specific region.
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("Open in London").assertIsDisplayed()
-        compose.onNodeWithText("Open in New York").assertIsDisplayed()
+        compose.onNodeWithText("Open in 🇬🇧 London").assertIsDisplayed()
+        compose.onNodeWithText("Open in 🇺🇸 New York").assertIsDisplayed()
         compose.captureNow("home-multi-region")
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("region:Netflix:ny"), did)
+    }
+
+    @Test
+    fun `respects RegionBadgeStyle preference and custom profile icons`() {
+        var style by mutableStateOf(tv.tellypad.core.RegionBadgeStyle.ICON)
+        val regions = mapOf(
+            "Hulu" to listOf(tv.tellypad.apps.Tellyport.Region("US", "New York", "ny", icon = "🗽")),
+        )
+        val active = tv.tellypad.apps.Tellyport.Region("GB", "Home UK", "home", icon = "🏠")
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        home?.let { HomeState(emptyList(), it) },
+                        audio = null,
+                        time = "20:14",
+                        actions = actions,
+                        regions = regions,
+                        activeRegion = active,
+                        regionBadgeStyle = style,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("🗽").assertIsDisplayed()
+        compose.onNodeWithText("🏠").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Hulu, New York").assertIsDisplayed()
+
+        style = tv.tellypad.core.RegionBadgeStyle.ICON_AND_NAME
+        compose.waitForIdle()
+        compose.onNodeWithText("🗽 New York").assertIsDisplayed()
+        compose.onNodeWithText("🏠 Home UK").assertIsDisplayed()
+
+        style = tv.tellypad.core.RegionBadgeStyle.NAME
+        compose.waitForIdle()
+        compose.onNodeWithText("New York").assertIsDisplayed()
+        compose.onNodeWithText("Home UK").assertIsDisplayed()
     }
 
     @Test
@@ -412,7 +451,7 @@ class HomeScreenTest {
         // Focus Netflix in the dock (second tile) and Hold OK.
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("Open in City 1").assertIsFocused()
+        compose.onNodeWithText("Open in 🇺🇸 City 1").assertIsFocused()
         // 8 region items + Move left + Move right + Remove from dock -> 11 presses reach App info.
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 11)
         compose.onNodeWithText("App info").assertIsFocused()
@@ -448,10 +487,10 @@ class HomeScreenTest {
         }
         compose.waitForIdle()
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("Open in London").assertIsFocused()
-        compose.onNodeWithText("Open in New York").assertIsDisplayed()
+        compose.onNodeWithText("Open in 🇬🇧 London").assertIsFocused()
+        compose.onNodeWithText("Open in 🇺🇸 New York").assertIsDisplayed()
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        compose.onNodeWithText("Open in New York").assertIsFocused()
+        compose.onNodeWithText("Open in 🇺🇸 New York").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("resume:Global Show:ny"), did)
     }
@@ -674,11 +713,11 @@ class HomeScreenTest {
         // Dock actions come first (Move right, Remove from dock), then Tellyport profile.
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        compose.onNodeWithText("Tellyport profile (London)").assertIsFocused()
+        compose.onNodeWithText("Tellyport profile (🇬🇧 London)").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("London ✓").assertIsFocused()
+        compose.onNodeWithText("🇬🇧 London ✓").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        compose.onNodeWithText("New York").assertIsFocused()
+        compose.onNodeWithText("🇺🇸 New York").assertIsFocused()
         compose.captureNow("home-region-picker")
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("YouTube" to "ny"), chosen)
@@ -709,9 +748,9 @@ class HomeScreenTest {
             }
         }
         compose.waitForIdle()
-        // Multi-region YouTube: shows Open in London / Open in New York, never single-profile picker.
+        // Multi-region YouTube: shows Open in 🇬🇧 London / Open in 🇺🇸 New York, never single-profile picker.
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("Open in London").assertIsFocused()
+        compose.onNodeWithText("Open in 🇬🇧 London").assertIsFocused()
         compose.onNodeWithText("Tellyport profile", substring = true).assertDoesNotExist()
         compose.press(KeyEvent.KEYCODE_BACK)
 

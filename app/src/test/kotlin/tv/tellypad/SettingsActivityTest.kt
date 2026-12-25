@@ -397,4 +397,30 @@ class SettingsActivityTest {
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithText("Your services").assertIsFocused()
     }
+
+    @Test
+    fun `cycles Region badges preference with the remote when Tellyport is installed`() {
+        val app = compose.activity.application as TellypadApp
+        shadowOf(app.packageManager).installPackage(android.content.pm.PackageInfo().apply { packageName = "tv.tellyport" })
+        // Trigger onResume so SettingsActivity re-checks installed Tellyport.
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        compose.waitFor { compose.onAllNodesWithText("Region badges").fetchSemanticsNodes().isNotEmpty() }
+
+        // Row 16 is Open apps in their region; row 17 is Region badges.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 17)
+        compose.onNodeWithText("Region badges").assertIsFocused()
+        compose.onNodeWithText("Icon").assertIsDisplayed()
+
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { app.home.state.first().regionBadgeStyle == tv.tellypad.core.RegionBadgeStyle.ICON_AND_NAME } }
+        compose.onNodeWithText("Icon and name").assertIsDisplayed()
+
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { app.home.state.first().regionBadgeStyle == tv.tellypad.core.RegionBadgeStyle.NAME } }
+        compose.onNodeWithText("Name").assertIsDisplayed()
+
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { app.home.state.first().regionBadgeStyle == tv.tellypad.core.RegionBadgeStyle.ICON } }
+    }
 }

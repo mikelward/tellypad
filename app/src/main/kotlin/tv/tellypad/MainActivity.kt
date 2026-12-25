@@ -110,6 +110,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                         updateAvailable = newVersion != null,
                         sharedCatalogPackages = sharedCatalogPackages,
                         followingGames = followingGames,
+                        regionBadgeStyle = state?.regionBadgeStyle ?: tv.tellypad.core.RegionBadgeStyle.ICON,
                     )
                 }
             }

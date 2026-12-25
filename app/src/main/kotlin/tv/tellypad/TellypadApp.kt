@@ -199,7 +199,7 @@ open class TellypadApp : Application() {
                 apps,
                 notMine,
                 appRegions = regions.mapValues { (_, list) ->
-                    list.map { tv.tellypad.core.AppRegion(it.country, it.name, it.profileId) }
+                    list.map { tv.tellypad.core.AppRegion(it.country, it.name, it.profileId, it.icon) }
                 },
                 activeCountry = active?.country,
                 activeProfileId = active?.profileId,

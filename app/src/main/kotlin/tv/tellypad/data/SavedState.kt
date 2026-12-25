@@ -81,6 +81,8 @@ data class SavedState(
     val cachedSportEvents: List<tv.tellypad.core.SportEvent> = emptyList(),
     /** UTC epoch millis when each followed league's ESPN scoreboard was last successfully refreshed. */
     val sportsCheckedAtMillis: Map<String, Long> = emptyMap(),
+    /** How Tellyport regions are labeled on chips, cards, and subtitles. */
+    val regionBadgeStyle: tv.tellypad.core.RegionBadgeStyle = tv.tellypad.core.RegionBadgeStyle.ICON,
 ) {
     val channelChoices: ChannelChoices get() = ChannelChoices(favoriteChannels, channelOrder, hiddenChannels)
     val homeLayout: tv.tellypad.core.HomeLayout get() = tv.tellypad.core.HomeLayout(homeOrder, hiddenSections)
@@ -107,6 +109,7 @@ data class SavedState(
         activeMediaServer = activeMediaServer,
         mediaServers = mediaServers,
         checksForUpdates = checksForUpdates,
+        regionBadgeStyle = regionBadgeStyle,
     )
 
     /**
@@ -133,6 +136,7 @@ data class SavedState(
             activeMediaServer = pickNullable("activeMediaServer", clean.activeMediaServer, activeMediaServer),
             mediaServers = clean.mediaServers ?: mediaServers,
             checksForUpdates = clean.checksForUpdates ?: checksForUpdates,
+            regionBadgeStyle = clean.regionBadgeStyle ?: regionBadgeStyle,
         )
     }
 }

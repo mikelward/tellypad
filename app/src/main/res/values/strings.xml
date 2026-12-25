@@ -69,6 +69,11 @@
     <string name="your_services_about">Films and shows open in these.</string>
     <string name="open_in_region">Open apps in their region</string>
     <string name="open_in_region_about">Uses Tellyport for the apps it has a region for.</string>
+    <string name="region_badges">Region badges</string>
+    <string name="region_badges_about">How Tellyport profiles show on apps and cards.</string>
+    <string name="region_badge_icon">Icon</string>
+    <string name="region_badge_icon_and_name">Icon and name</string>
+    <string name="region_badge_name">Name</string>
     <string name="home_button">Home button opens Tellypad</string>
     <string name="home_button_about">Hold Home for TV settings.</string>
     <string name="mic_button">Mic button searches in Tellypad</string>

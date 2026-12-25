@@ -155,6 +155,7 @@ object SharedCatalog {
                 regionName = region?.name?.ifBlank { null },
                 profileId = region?.profileId,
                 directLink = program.link,
+                regionIcon = region?.icon?.trim()?.ifEmpty { null },
             )
             val candidates = result.indices.filter { idx ->
                 val title = result[idx].title
