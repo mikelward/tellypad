@@ -9,6 +9,8 @@ data class YouTubeVideo(
     val title: String,
     val channel: String,
     val thumbnail: String?,
+    /** Publish date (`YYYY-MM-DD`) parsed from YouTube's `snippet.publishedAt`, when known. */
+    val publishedAt: String? = null,
 ) {
     val watchUrl: String get() = "https://www.youtube.com/watch?v=$id"
 }
@@ -35,7 +37,8 @@ object YouTubeVideos {
                 snippet.thumbnails?.medium?.url,
                 snippet.thumbnails?.default?.url,
             ).map { it.trim() }.firstOrNull { it.startsWith("https://") }
-            YouTubeVideo(id = id, title = title, channel = channel, thumbnail = thumbnail)
+            val publishedAt = ReleaseDates.normalizeIsoDate(snippet.publishedAt)
+            YouTubeVideo(id = id, title = title, channel = channel, thumbnail = thumbnail, publishedAt = publishedAt)
         }
     }
 
@@ -94,6 +97,7 @@ object YouTubeVideos {
         val title: String? = null,
         val channelTitle: String? = null,
         val thumbnails: Thumbnails? = null,
+        val publishedAt: String? = null,
     )
 
     @Serializable

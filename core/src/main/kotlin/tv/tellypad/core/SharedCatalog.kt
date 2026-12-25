@@ -24,6 +24,8 @@ data class SharedProgram(
     val art: String? = null,
     val link: String? = null,
     val year: String? = null,
+    /** Full ISO release date (`YYYY-MM-DD`), when the app supplied one. */
+    val releaseDate: String? = null,
     /** False when the app marks the row as paid/rental/purchase (`AVAILABILITY_PAID_CONTENT` or an offer price). */
     val included: Boolean = true,
     /** True for films (`TYPE_MOVIE`), false for TV series/seasons/episodes. */
@@ -60,7 +62,8 @@ object SharedCatalog {
         val art = row.thumbnail?.trim()?.takeIf { it.isNotEmpty() }
             ?: row.poster?.trim()?.takeIf { it.isNotEmpty() }
         val link = row.link?.trim()?.takeIf { it.isNotEmpty() }
-        val year = row.releaseDate?.trim()?.let { YEAR.find(it)?.groupValues?.get(1) }
+        val releaseDate = ReleaseDates.normalizeIsoDate(row.releaseDate)
+        val year = releaseDate?.take(4) ?: row.releaseDate?.trim()?.let { YEAR.find(it)?.groupValues?.get(1) }
         val isPaid = row.availability == AVAILABILITY_PAID_CONTENT || !row.offerPrice.isNullOrBlank()
         return SharedProgram(
             packageName = pkg,
@@ -68,6 +71,7 @@ object SharedCatalog {
             art = art,
             link = link,
             year = year,
+            releaseDate = releaseDate,
             included = !isPaid,
             isMovie = isMovie,
             isEpisode = row.type == TYPE_TV_EPISODE,
@@ -93,6 +97,7 @@ object SharedCatalog {
                 byKey[key] = existing.copy(
                     link = if (takeNewLink) program.link else existing.link,
                     art = existing.art ?: program.art,
+                    releaseDate = existing.releaseDate ?: program.releaseDate,
                     included = existing.included && program.included,
                     isEpisode = if (takeNewLink) program.isEpisode else existing.isEpisode,
                 )
@@ -183,9 +188,14 @@ object SharedCatalog {
                 }
                 val updatedArt = current.title.art ?: program.art
                 val updatedYear = current.title.year ?: program.year
+                val updatedReleaseDate = current.title.releaseDate ?: program.releaseDate
                 result[index] = current.copy(
-                    title = if (updatedArt != current.title.art || updatedYear != current.title.year) {
-                        current.title.copy(art = updatedArt, year = updatedYear)
+                    title = if (
+                        updatedArt != current.title.art ||
+                        updatedYear != current.title.year ||
+                        updatedReleaseDate != current.title.releaseDate
+                    ) {
+                        current.title.copy(art = updatedArt, year = updatedYear, releaseDate = updatedReleaseDate)
                     } else {
                         current.title
                     },
@@ -199,6 +209,7 @@ object SharedCatalog {
                         name = program.title,
                         year = program.year,
                         art = program.art,
+                        releaseDate = program.releaseDate,
                     ),
                     age = null,
                     options = listOf(option),

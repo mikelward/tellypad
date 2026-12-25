@@ -30,7 +30,7 @@ class TitlesTest {
         )
         assertEquals(
             listOf(
-                Title("tv/1", "The Kitchen", "2022", "https://image.tmdb.org/t/p/w300/b.jpg", 8.2, votes = 900),
+                Title("tv/1", "The Kitchen", "2022", "https://image.tmdb.org/t/p/w300/b.jpg", 8.2, votes = 900, releaseDate = "2022-06-23"),
                 Title("movie/3", "Bears", votes = 1),
             ),
             found,

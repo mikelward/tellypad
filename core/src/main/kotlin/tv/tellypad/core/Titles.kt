@@ -22,6 +22,8 @@ data class Title(
     val details: TitleDetails? = null,
     val popularity: Double = 0.0,
     val votes: Int = 0,
+    /** Full ISO release or first-air date (`YYYY-MM-DD`), when known. */
+    val releaseDate: String? = null,
 )
 
 data class TitleDetails(
@@ -32,6 +34,8 @@ data class TitleDetails(
     val wikidataId: String? = null,
     /** IMDb ID (such as `tt1375666`) from TMDB `external_ids`, if known. */
     val imdbId: String? = null,
+    /** Full ISO date of the most recent aired episode (`YYYY-MM-DD`) for TV series, when known. */
+    val lastAirDate: String? = null,
 )
 
 /** A service that has a title in [country]. */
@@ -158,15 +162,18 @@ object Tmdb {
         val id = (item["id"] as? JsonPrimitive)?.intOrNull ?: return null
         val votes = (item["vote_count"] as? JsonPrimitive)?.intOrNull?.coerceAtLeast(0) ?: 0
         val popularity = (item["popularity"] as? JsonPrimitive)?.doubleOrNull?.coerceAtLeast(0.0) ?: 0.0
+        val rawDate = item.text("release_date") ?: item.text("first_air_date")
+        val releaseDate = ReleaseDates.normalizeIsoDate(rawDate)
         return Title(
             id = "$type/$id",
             name = item.text("title") ?: item.text("name") ?: return null,
-            year = (item.text("release_date") ?: item.text("first_air_date"))?.take(4),
+            year = releaseDate?.take(4) ?: rawDate?.take(4),
             art = (item.text("backdrop_path") ?: item.text("poster_path"))?.let { PICTURES + it },
             score = (item["vote_average"] as? JsonPrimitive)?.doubleOrNull
                 ?.takeIf { it > 0 && votes >= ENOUGH_VOTES },
             popularity = popularity,
             votes = votes,
+            releaseDate = releaseDate,
         )
     }
 
@@ -219,7 +226,14 @@ object Tmdb {
         val externalIds = answer["external_ids"] as? JsonObject
         val wikidataId = externalIds?.text("wikidata_id")?.takeIf(WikidataLinks::isValidQid)
         val imdbId = externalIds?.text("imdb_id")?.takeIf(OmdbRatings::isValidImdbId)
-        return TitleDetails(offers, (films + shows).toMap(), wikidataId = wikidataId, imdbId = imdbId)
+        val lastAirDate = ReleaseDates.normalizeIsoDate(answer.text("last_air_date"))
+        return TitleDetails(
+            offers,
+            (films + shows).toMap(),
+            wikidataId = wikidataId,
+            imdbId = imdbId,
+            lastAirDate = lastAirDate,
+        )
     }
 
     /** Even a web page reads as JSON of a kind, such as a hotel's sign-in page in TMDB's place. */

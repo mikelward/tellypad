@@ -1,5 +1,6 @@
 package tv.tellypad.ui
 
+import android.text.format.DateFormat
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -22,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,9 +37,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import tv.tellypad.FoundTitle
 import tv.tellypad.R
+import tv.tellypad.core.ReleaseDates
 import tv.tellypad.data.LocalArt
+
+internal val LocalToday = staticCompositionLocalOf<() -> LocalDate> { { LocalDate.now() } }
 
 /** A film or show. Its ratings show while it's selected, and only the ones that are known. */
 @Composable
@@ -53,13 +61,18 @@ fun TitleCard(
     val title = found.title
     var selected by remember { mutableStateOf(false) }
     val service = found.options.firstOrNull()?.let { listOfNotNull(it.serviceName, regionName?.ifBlank { null }).joinToString(" · ") }
-    val year = title.year?.ifBlank { null }
+    val locale = LocalLocale.current.platformLocale
+    val dateLabel = ReleaseDates.formatTitle(
+        releaseDate = title.releaseDate,
+        lastAirDate = title.details?.lastAirDate,
+        year = title.year,
+        today = LocalToday.current(),
+    ) { formatRecentDate(it, locale) }
     val art = LocalArt.current
     val picture by produceState(title.art?.let(art::cached), title.art) { value = title.art?.let { art.load(it) } }
-    val locale = LocalLocale.current.platformLocale
     val score = title.score?.let { String.format(locale, "%.1f", it) }
     val extraScores = externalRatings?.takeUnless { it.isEmpty }?.format()
-    val description = listOfNotNull(title.name, service, year, found.age, score?.let { stringResource(R.string.score, it) }, extraScores).joinToString(", ")
+    val description = listOfNotNull(title.name, service, dateLabel, found.age, score?.let { stringResource(R.string.score, it) }, extraScores).joinToString(", ")
     Column(Modifier.width(ResultWidth)) {
         Box(
             modifier
@@ -89,17 +102,22 @@ fun TitleCard(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp),
         )
-        TitleSubtitle(service, year)
+        TitleSubtitle(service, dateLabel)
     }
 }
 
+internal fun formatRecentDate(date: LocalDate, locale: Locale): String {
+    val pattern = DateFormat.getBestDateTimePattern(locale, "dMMM")
+    return date.format(DateTimeFormatter.ofPattern(pattern, locale))
+}
+
 @Composable
-private fun TitleSubtitle(service: String?, year: String?) {
-    if (service != null && year != null) {
-        // Keep the release year visible by ellipsizing the service/region prefix when both wouldn't fit.
+internal fun TitleSubtitle(primary: String?, suffix: String?) {
+    if (primary != null && suffix != null) {
+        // Keep the trailing date visible by ellipsizing the service/channel prefix when both wouldn't fit.
         Row(Modifier.fillMaxWidth()) {
             Text(
-                service,
+                primary,
                 modifier = Modifier.weight(1f, fill = false),
                 fontSize = TextSize.Secondary,
                 color = TellypadColors.TextSecondary,
@@ -108,7 +126,7 @@ private fun TitleSubtitle(service: String?, year: String?) {
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                " · $year",
+                " · $suffix",
                 fontSize = TextSize.Secondary,
                 color = TellypadColors.TextSecondary,
                 maxLines = 1,
@@ -117,7 +135,7 @@ private fun TitleSubtitle(service: String?, year: String?) {
         }
     } else {
         Text(
-            service ?: year.orEmpty(),
+            primary ?: suffix.orEmpty(),
             fontSize = TextSize.Secondary,
             color = TellypadColors.TextSecondary,
             maxLines = 1,
