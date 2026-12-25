@@ -25,6 +25,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 import tv.tellypad.core.AppRegion
 import tv.tellypad.core.CatalogEntry
+import tv.tellypad.core.CatalogGenre
 import tv.tellypad.core.CatalogSections
 import tv.tellypad.core.CatalogSort
 import tv.tellypad.core.SharedProgram
@@ -57,6 +58,7 @@ class CatalogScreenTest {
         val toggled = mutableListOf<CatalogEntry>()
         val openedApps = mutableListOf<String?>()
         val sorts = mutableListOf<CatalogSort>()
+        val genres = mutableListOf<CatalogGenre?>()
         val selectedRegions = mutableListOf<AppRegion>()
         var retries = 0
         var openedSettings = 0
@@ -67,6 +69,7 @@ class CatalogScreenTest {
         override fun toggleFollow(entry: CatalogEntry) { toggled += entry }
         override fun openApp(profileId: String?) { openedApps += profileId }
         override fun setSort(sort: CatalogSort) { sorts += sort }
+        override fun setGenre(genre: CatalogGenre?) { genres += genre }
         override fun selectRegion(region: AppRegion) { selectedRegions += region }
         override fun retry() { retries++ }
         override fun openSettings() { openedSettings++ }
@@ -279,6 +282,7 @@ class CatalogScreenTest {
                 country: String,
                 plans: Set<String>,
                 sort: CatalogSort,
+                genre: CatalogGenre?,
             ): DiscoveredCatalog {
                 seenSorts += sort
                 failWith?.let { throw it }
@@ -323,6 +327,7 @@ class CatalogScreenTest {
                 country: String,
                 plans: Set<String>,
                 sort: CatalogSort,
+                genre: CatalogGenre?,
             ) = DiscoveredCatalog(
                 films = listOf(Title("movie/1", "Dune", year = "2021")),
                 shows = emptyList(),
@@ -353,6 +358,7 @@ class CatalogScreenTest {
                 country: String,
                 plans: Set<String>,
                 sort: CatalogSort,
+                genre: CatalogGenre?,
             ): DiscoveredCatalog {
                 seenCountries += country
                 return DiscoveredCatalog(films = listOf(Title("movie/1", "Film in $country", year = "2024")))
@@ -378,5 +384,108 @@ class CatalogScreenTest {
         assertEquals("Film in JP", inJapan.sections.films.single().title.name)
         assertEquals("jp", inJapan.sections.films.single().option.profileId)
         assertTrue("JP" in seenCountries)
+    }
+
+    @Test
+    fun `selects Top rated sort and picks a genre from the Genre menu with D-pad`() {
+        val actions = RecordingActions()
+        val art = stubArt()
+        val state = sampleState().copy(
+            sort = CatalogSort.TOP_RATED,
+            genre = CatalogGenre.SCI_FI_FANTASY,
+        )
+        compose.setContent {
+            tv.tellypad.ui.TellypadTheme {
+                CompositionLocalProvider(LocalArt provides art) { CatalogScreen(state, actions) }
+            }
+        }
+
+        // Up from the first film goes to the top bar; navigate to Top rated and Genre chips.
+        compose.onNodeWithText("Top rated").assertIsDisplayed()
+        compose.onNodeWithText("Sci-Fi & Fantasy").assertIsDisplayed()
+
+        // Navigate up to top bar and move right across chips until Top rated is focused.
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        repeat(4) {
+            if (runCatching { compose.onNodeWithText("Top rated").assertIsFocused() }.isFailure) {
+                compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            }
+        }
+        compose.onNodeWithText("Top rated").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf(CatalogSort.TOP_RATED), actions.sorts)
+
+        // Right moves to the active genre pill; OK opens the Genre side menu.
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.onNodeWithText("Sci-Fi & Fantasy").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("All genres").assertIsDisplayed()
+        compose.onNodeWithText("Sci-Fi & Fantasy ✓").assertIsDisplayed()
+        compose.captureNow("catalog-genre")
+
+        // Pick Action (second item after All genres).
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf(CatalogGenre.ACTION), actions.genres)
+    }
+
+    @Test
+    fun `CatalogModel forwards Top rated and genre filter, omits unmatched shared rows, and hides TMDB filters for shared-only apps`() = runTest {
+        val seen = mutableListOf<Pair<CatalogSort, CatalogGenre?>>()
+        val source = object : TitleSource {
+            override suspend fun search(query: String) = emptyList<Title>()
+            override suspend fun details(id: String) = TitleDetails()
+            override suspend fun discover(
+                serviceId: String,
+                country: String,
+                plans: Set<String>,
+                sort: CatalogSort,
+                genre: CatalogGenre?,
+            ): DiscoveredCatalog {
+                seen += sort to genre
+                return DiscoveredCatalog(
+                    films = listOf(Title("movie/1", "Dune", year = "2021", score = 8.2)),
+                )
+            }
+        }
+        val shared = listOf(
+            SharedProgram("com.wbd.stream", "Dune", link = "max://dune", year = "2021", isMovie = true),
+            SharedProgram("com.wbd.stream", "Unrelated Comedy", link = "max://comedy", year = "2024", isMovie = true),
+        )
+        val model = CatalogModel(
+            packageName = "com.wbd.stream",
+            appLabel = "HBO Max",
+            titles = MutableStateFlow(source),
+            watchable = MutableStateFlow(Watchable(home = "US")),
+            sharedCatalog = MutableStateFlow(shared),
+            scope = backgroundScope,
+        )
+        val initial = model.state.first { !it.loading && it.fromTmdb }
+        assertTrue(initial.supportsTmdbFilters)
+        assertEquals(listOf("Dune", "Unrelated Comedy"), initial.sections.films.map { it.title.name })
+
+        model.setSort(CatalogSort.TOP_RATED)
+        model.setGenre(CatalogGenre.SCI_FI_FANTASY)
+        val filtered = model.state.first {
+            !it.loading && it.sort == CatalogSort.TOP_RATED && it.genre == CatalogGenre.SCI_FI_FANTASY
+        }
+        assertTrue((CatalogSort.TOP_RATED to CatalogGenre.SCI_FI_FANTASY) in seen)
+        assertEquals(listOf("Dune"), filtered.sections.films.map { it.title.name })
+        assertEquals("max://dune", filtered.sections.films.single().option.directLink)
+
+        // Shared-only app without a TMDB service hides Top rated and Genre filters.
+        val sharedOnly = CatalogModel(
+            packageName = "com.plexapp.android",
+            appLabel = "Plex",
+            titles = MutableStateFlow(source),
+            watchable = MutableStateFlow(Watchable(home = "US")),
+            sharedCatalog = MutableStateFlow(
+                listOf(SharedProgram("com.plexapp.android", "Home Movie", year = "2024", isMovie = true)),
+            ),
+            scope = backgroundScope,
+        )
+        val plexState = sharedOnly.state.first { !it.loading }
+        assertFalse(plexState.supportsTmdbFilters)
+        assertEquals(null, plexState.genre)
     }
 }

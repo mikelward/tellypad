@@ -46,6 +46,7 @@ interface TitleSource {
         country: String,
         plans: Set<String> = emptySet(),
         sort: CatalogSort = CatalogSort.POPULAR,
+        genre: tv.tellypad.core.CatalogGenre? = null,
     ): DiscoveredCatalog = DiscoveredCatalog()
 }
 
@@ -87,17 +88,19 @@ open class TmdbSource(private val key: String, private val dispatcher: Coroutine
         country: String,
         plans: Set<String>,
         sort: CatalogSort,
+        genre: tv.tellypad.core.CatalogGenre?,
     ): DiscoveredCatalog = coroutineScope {
         suspend fun discoverKind(isMovie: Boolean): Pair<List<Title>?, IOException?> {
+            if (genre != null && genre.genreIds(isMovie) == null) return emptyList<Title>() to null
             val kind = if (isMovie) "movie" else "tv"
             val read = if (isMovie) Tmdb::searchMovies else Tmdb::searchShows
             return try {
                 val list = providersFor(kind, country)
                 val ids = ServiceCatalog.providerIdsForService(serviceId, country, list, plans)
                 if (ids.isEmpty()) return emptyList<Title>() to null
-                val included = get("discover/$kind", ServiceCatalog.discoverParams(ids, country, isMovie, sort), read)
+                val included = get("discover/$kind", ServiceCatalog.discoverParams(ids, country, isMovie, sort, genre = genre), read)
                 val titles = included.ifEmpty {
-                    get("discover/$kind", ServiceCatalog.discoverParams(ids, country, isMovie, sort, includeRentBuy = true), read)
+                    get("discover/$kind", ServiceCatalog.discoverParams(ids, country, isMovie, sort, includeRentBuy = true, genre = genre), read)
                 }
                 titles.take(ServiceCatalog.MAX_PER_ROW) to null
             } catch (e: IOException) {

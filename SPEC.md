@@ -64,10 +64,10 @@ From top to bottom:
   soundbar. It opens the TV's Bluetooth settings.
 - **The dock** starts with [Live TV](#live-tv) and the streaming apps you have, and holds up to
   seven. Hold OK on an app to add, move or remove it, open its **App info** or **Play Store** page,
-  or **Browse catalog** on streaming services to see Popular or New films and shows for that app
-  (from TMDB and on-device `PreviewPrograms` rows), with a region picker listing every configured
-  Tellyport profile so you can browse another country's catalog and launch it through Tellyport in
-  that country.
+  or **Browse catalog** on streaming services to see Popular, New, or Top rated films and shows
+  for that app (from TMDB and on-device `PreviewPrograms` rows), with a genre filter and a region
+  picker listing every configured Tellyport profile so you can browse another country's catalog and
+  launch it through Tellyport in that country.
 - **Apps' order** counts opens from Tellypad, with older ones counting less. It changes only
   when Home comes up, never while you're looking at it. **Sort apps** in Tellypad's settings orders
   them by name instead (maintainer, 2026-12-25). The dock keeps its own order.

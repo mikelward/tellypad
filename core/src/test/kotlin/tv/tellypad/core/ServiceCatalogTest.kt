@@ -59,6 +59,47 @@ class ServiceCatalogTest {
         val newMovies = ServiceCatalog.discoverParams(listOf(1899), "US", isMovie = true, sort = CatalogSort.NEW, includeRentBuy = true)
         assertEquals("primary_release_date.desc", newMovies["sort_by"])
         assertFalse("with_watch_monetization_types" in newMovies)
+
+        val topRatedSciFiMovie = ServiceCatalog.discoverParams(
+            listOf(8),
+            "US",
+            isMovie = true,
+            sort = CatalogSort.TOP_RATED,
+            genre = CatalogGenre.SCI_FI_FANTASY,
+        )
+        assertEquals("vote_average.desc", topRatedSciFiMovie["sort_by"])
+        assertEquals("200", topRatedSciFiMovie["vote_count.gte"])
+        assertEquals("878|14", topRatedSciFiMovie["with_genres"])
+
+        val topRatedSciFiTv = ServiceCatalog.discoverParams(
+            listOf(8),
+            "US",
+            isMovie = false,
+            sort = CatalogSort.TOP_RATED,
+            genre = CatalogGenre.SCI_FI_FANTASY,
+        )
+        assertEquals("10765", topRatedSciFiTv["with_genres"])
+        assertEquals(null, CatalogGenre.HORROR.genreIds(isMovie = false))
+        assertEquals("27", CatalogGenre.HORROR.genreIds(isMovie = true))
+    }
+
+    @Test
+    fun `genre-filtered build keeps direct links on matched TMDB titles without appending unmatched shared rows`() {
+        val tmdbFilms = listOf(Title("movie/1", "Dune", year = "2021", score = 8.0))
+        val shared = listOf(
+            SharedProgram("com.wbd.stream", "Dune", link = "max://dune", year = "2021", isMovie = true),
+            SharedProgram("com.wbd.stream", "Unrelated Comedy", link = "max://comedy", year = "2024", isMovie = true),
+        )
+        val sections = ServiceCatalog.build(
+            packageName = "com.wbd.stream",
+            serviceName = "HBO Max",
+            country = "US",
+            tmdbFilms = tmdbFilms,
+            sharedPrograms = shared,
+            genre = CatalogGenre.SCI_FI_FANTASY,
+        )
+        assertEquals(listOf("Dune"), sections.films.map { it.title.name })
+        assertEquals("max://dune", sections.films.single().option.directLink)
     }
 
     @Test
