@@ -56,6 +56,10 @@ These are wanted, but come later.
 - [x] Support registering Tellypad as the TV's optional default digital assistant so the remote's
       mic button opens Tellypad voice search instead of Gemini.
 - [x] Make the on-screen mic button directly focusable on Home so voice search is one tap away.
+- [ ] Add a built-in TV app (dockable, movable, and in the default dock) that opens an EPG built
+      from Android TV's live channels and program guide (`TvContract.Channels` and
+      `TvContract.Programs`), tuning directly to a channel on OK. Check on a real TV which live
+      apps (such as YouTube TV) populate `TvContract`.
 
 ## Profiles
 
@@ -69,6 +73,9 @@ These are wanted, but come later.
 
 - [ ] Explore recommending what to watch: what to base it on, where it would go, and what
       would have to leave the TV.
+- [ ] Follow favorite series, teams, and leagues to surface new or upcoming episodes (via TMDB
+      or TVmaze) and live or upcoming games (via a sports schedule API with broadcaster-to-app
+      mapping through Tellyport).
 
 ## Audio device
 
@@ -104,6 +111,8 @@ what it would send off the TV before using it.
 - [x] Offer films to rent, buy or watch free on YouTube. TMDB lists them.
 - [x] Count channels bought inside another service, such as HBO Max through Prime Video. TMDB
       lists them, and Tellypad lets you opt in under Your services.
+- [ ] Browse on-demand catalogs by service (such as NOW, HBO Max, Paramount+, Peacock, fuboTV,
+      and YouTube TV) via TMDB `/discover` and on-device `PreviewPrograms` rows.
 - [ ] Open titles directly, instead of searching for them in the service's app:
   - [ ] Wikidata, which is free to use, and holds some services' own IDs beside TMDB's. Lazy
         lookup on open is implemented (Netflix, Disney+, Prime Video, Apple TV, Hulu, BBC iPlayer,
