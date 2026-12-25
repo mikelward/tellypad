@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -21,9 +22,9 @@ import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 class TmdbSourceTest {
-    private val asked = mutableListOf<Uri>()
-    private val authorizations = mutableListOf<String?>()
-    private var answer = """{"results": [{"id": 1, "media_type": "movie", "title": "Bears"}]}"""
+    private val asked = java.util.Collections.synchronizedList(mutableListOf<Uri>())
+    private val authorizations = java.util.Collections.synchronizedList(mutableListOf<String?>())
+    private var answer = """{"results": [{"id": 1, "title": "Bears"}]}"""
 
     private fun source(key: String) = object : TmdbSource(key) {
         override fun fetch(address: String, authorization: String?): String {
@@ -35,16 +36,19 @@ class TmdbSourceTest {
 
     @Test
     fun `asks for what was typed, with either kind of key`() = runTest {
-        assertEquals(listOf("Bears"), source("short").search("bears & co?").map { it.name })
-        assertEquals("/3/search/multi", asked.last().path)
-        assertEquals("bears & co?", asked.last().getQueryParameter("query"))
-        assertEquals("short", asked.last().getQueryParameter("api_key"))
-        assertNull(authorizations.last())
+        val found = source("short").search("bears & co?")
+        assertEquals(listOf("movie/1", "tv/1"), found.map { it.id }.sorted())
+        assertEquals(setOf("/3/search/movie", "/3/search/tv"), asked.map { it.path }.toSet())
+        assertEquals(setOf("bears & co?"), asked.map { it.getQueryParameter("query") }.toSet())
+        assertEquals(setOf("short"), asked.map { it.getQueryParameter("api_key") }.toSet())
+        assertTrue(authorizations.all { it == null })
 
+        asked.clear()
+        authorizations.clear()
         val token = "a".repeat(200)
         source(token).search("bears")
-        assertNull(asked.last().getQueryParameter("api_key"))
-        assertEquals("Bearer $token", authorizations.last())
+        assertTrue(asked.all { it.getQueryParameter("api_key") == null })
+        assertTrue(authorizations.all { it == "Bearer $token" })
     }
 
     @Test

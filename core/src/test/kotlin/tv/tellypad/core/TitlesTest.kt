@@ -30,8 +30,8 @@ class TitlesTest {
         )
         assertEquals(
             listOf(
-                Title("tv/1", "The Kitchen", "2022", "https://image.tmdb.org/t/p/w300/b.jpg", 8.2),
-                Title("movie/3", "Bears"),
+                Title("tv/1", "The Kitchen", "2022", "https://image.tmdb.org/t/p/w300/b.jpg", 8.2, votes = 900),
+                Title("movie/3", "Bears", votes = 1),
             ),
             found,
         )
@@ -258,5 +258,38 @@ class TitlesTest {
         )
         // Host app missing -> ignored even if opted in.
         assertEquals(emptyList<WatchOption>(), Titles.options(title, optedIn.copy(packages = emptyMap())))
+    }
+
+    @Test
+    fun `ranks popular prefix matches like The Grinch ahead of obscure exact matches`() {
+        val obscureExact = Title("movie/1", "Grin", year = "2019", popularity = 0.6, votes = 3)
+        val grinch2018 = Title("movie/2", "The Grinch", year = "2018", score = 6.9, popularity = 85.0, votes = 4500)
+        val grinch2000 = Title("movie/3", "How the Grinch Stole Christmas", year = "2000", score = 6.8, popularity = 70.0, votes = 7500)
+        val unrelated = Title("tv/4", "Something Else", year = "2020", popularity = 5.0, votes = 20)
+
+        val ranked = Tmdb.rank("grin", listOf(obscureExact, unrelated, grinch2018, grinch2000))
+        assertEquals(
+            listOf("How the Grinch Stole Christmas", "The Grinch", "Grin", "Something Else"),
+            ranked.map { it.name },
+        )
+
+        // A popular exact title still beats a prefix match.
+        val up = Title("movie/10", "Up", score = 8.0, popularity = 90.0, votes = 20000)
+        val upInTheAir = Title("movie/11", "Up in the Air", score = 7.0, popularity = 20.0, votes = 4000)
+        assertEquals(listOf("Up", "Up in the Air"), Tmdb.rank("up", listOf(upInTheAir, up)).map { it.name })
+    }
+
+    @Test
+    fun `searchMovies and searchShows parse results without media_type and keep up to 20 ranked results`() {
+        val movieJson = """{"results": [{"id": 1, "title": "The Grinch", "release_date": "2018-11-08", "vote_average": 6.9, "vote_count": 4500, "popularity": 85.0}]}"""
+        val tvJson = """{"results": [{"id": 2, "name": "Grimm", "first_air_date": "2011-10-28", "vote_average": 8.3, "vote_count": 3200, "popularity": 60.0}]}"""
+        val movies = Tmdb.searchMovies(movieJson)
+        val shows = Tmdb.searchShows(tvJson)
+        assertEquals("movie/1", movies.single().id)
+        assertEquals(4500, movies.single().votes)
+        assertEquals("tv/2", shows.single().id)
+
+        val many = (1..30).map { i -> Title("movie/$i", "Grin $i", votes = i * 10, popularity = i.toDouble()) }
+        assertEquals(20, Tmdb.rank("grin", many).size)
     }
 }

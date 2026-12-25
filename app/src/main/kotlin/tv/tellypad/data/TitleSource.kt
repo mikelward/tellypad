@@ -5,6 +5,8 @@ import android.util.LruCache
 import com.mikelward.androidlog.safe
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runInterruptible
 import kotlinx.serialization.SerializationException
 import tv.tellypad.core.TellypadLog
@@ -30,8 +32,23 @@ class KeyRefusedException : IOException("The key was refused")
 open class TmdbSource(private val key: String, private val dispatcher: CoroutineDispatcher = Dispatchers.IO) : TitleSource {
     private val known = LruCache<String, TitleDetails>(200)
 
-    override suspend fun search(query: String): List<Title> =
-        get("search/multi", mapOf("query" to query, "include_adult" to "false"), Tmdb::search)
+    override suspend fun search(query: String): List<Title> = coroutineScope {
+        val params = mapOf("query" to query, "include_adult" to "false")
+        suspend fun fetchPart(path: String, read: (String) -> List<Title>): Pair<List<Title>?, IOException?> = try {
+            get(path, params, read) to null
+        } catch (e: IOException) {
+            TellypadLog.failure(e, "titles: %s failed", safe(path))
+            null to e
+        }
+        val movies = async { fetchPart("search/movie", Tmdb::searchMovies) }
+        val shows = async { fetchPart("search/tv", Tmdb::searchShows) }
+        val (movieList, movieError) = movies.await()
+        val (showList, showError) = shows.await()
+        val authError = listOfNotNull(movieError, showError).firstOrNull { it is KeyRefusedException }
+        if (authError != null) throw authError
+        if (movieList == null && showList == null) throw (movieError ?: showError!!)
+        Tmdb.rank(query, movieList.orEmpty() + showList.orEmpty())
+    }
 
     override suspend fun details(id: String): TitleDetails = known.get(id) ?: get(
         id,
