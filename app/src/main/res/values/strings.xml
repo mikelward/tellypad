@@ -161,4 +161,9 @@
     <string name="youtube_unreachable">Can\'t reach YouTube right now</string>
     <string name="youtube_key_refused">YouTube didn\'t accept your key. Check YouTube key in Tellypad settings.</string>
     <string name="youtube_quota_exceeded">YouTube\'s daily search limit was reached</string>
+    <string name="bug_report">Send bug report</string>
+    <string name="bug_report_about">Has recent errors and your setup. It leaves out what you watch or search for, and your keys.</string>
+    <string name="bug_report_scan">Get it on your phone</string>
+    <string name="bug_report_qr">QR code to open the bug report</string>
+    <string name="bug_report_unavailable">Connect this TV to Wi-Fi or Ethernet, then try again.</string>
 </resources>

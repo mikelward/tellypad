@@ -31,7 +31,7 @@ TV to show the battery level of connected Bluetooth headphones. It is never kept
 server address and API token are kept in Tellypad's own storage, never logged, and sent only to
 TMDB, OMDb, Google (YouTube Data API), or your configured media server.
 
-**The debug log** stays on the TV. It has errors, app package names and the app's version, and
+**The debug log** stays on the TV unless you send a bug report. It has errors, app package names and the app's version, and
 never what you watch or search for, the names of your devices, your TMDB, OMDb, or YouTube key, or
 your media server address or token.
 
@@ -66,6 +66,12 @@ your media server address or token.
   random one-time address so you can paste from your phone. Because it uses plain HTTP, what you
   submit crosses your local network unencrypted. It stops as soon as you leave that screen, sends
   nothing off your network, and never logs what you paste.
+- If you open **Send bug report** in **About Tellypad**: Tellypad runs the same kind of temporary page
+  on your home Wi-Fi, showing the report to copy or download with your phone. The report has
+  Tellypad's version, the TV's model and Android version, which features are on, how many apps are
+  installed, and the newest part of the debug log. That can name apps on your TV. What error
+  messages said is left out, since they can quote an address. It crosses your local network
+  unencrypted, and goes nowhere else until you share it.
 - To see if there's a new version, about once a day while you use Home (unless you turn off **Check
   for updates automatically** in **About Tellypad**) or when you check yourself: a request to GitHub
   for Tellypad's list of versions. A build from GitHub also downloads the new version from there. Neither says which version

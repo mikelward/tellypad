@@ -39,6 +39,7 @@ class AboutScreenTest {
                     onUpdateAction = { clicked += "update" },
                     onOpenPlayStore = { clicked += "play" },
                     onChecksForUpdates = { clicked += "automatic" },
+                    onBugReport = { clicked += "report" },
                 )
             }
         }
@@ -53,6 +54,9 @@ class AboutScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("Google Play").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertEquals(listOf("update", "automatic", "play"), clicked)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Send bug report").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("update", "automatic", "play", "report"), clicked)
     }
 }

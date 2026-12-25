@@ -13,6 +13,12 @@ import tv.tellypad.BuildConfig
 import tv.tellypad.R
 import tv.tellypad.apps.UpdateState
 
+/** Rows of [AboutScreen] that something else selects. */
+object AboutScreenRows {
+    const val UPDATES = 1
+    const val BUG_REPORT = 4
+}
+
 /**
  * Tellypad's version, update actions, and who its film and show data comes from. TMDB's terms ask
  * for its logo and this notice, with the logo less prominent than Tellypad's own name.
@@ -27,6 +33,7 @@ fun AboutScreen(
     onOpenPlayStore: () -> Unit = {},
     checksForUpdates: Boolean = true,
     onChecksForUpdates: () -> Unit = {},
+    onBugReport: () -> Unit = {},
     start: Int = 0,
 ) {
     val updateValue = when (updateState) {
@@ -59,6 +66,7 @@ fun AboutScreen(
                 onChecksForUpdates,
             ),
             SettingItem(stringResource(R.string.google_play), null, stringResource(R.string.open), onOpenPlayStore),
+            SettingItem(stringResource(R.string.bug_report), null, "", onBugReport),
         ),
         start,
     ) {

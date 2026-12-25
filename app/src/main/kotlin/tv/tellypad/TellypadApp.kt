@@ -2,8 +2,10 @@ package tv.tellypad
 
 import android.app.Application
 import android.content.Context
+import android.os.Build
 import com.mikelward.androidlog.DebugLog
 import com.mikelward.androidlog.android.DebugFileSink
+import com.mikelward.androidlog.android.DebugReport
 import com.mikelward.androidlog.android.LogcatSink
 import com.mikelward.androidlog.android.ProcessExits
 import com.mikelward.androidlog.safe
@@ -41,7 +43,9 @@ import tv.tellypad.apps.settingsOnThisTv
 import tv.tellypad.apps.watchable
 import tv.tellypad.core.AudioDevice
 import tv.tellypad.core.AvailableUpdate
+import tv.tellypad.core.BugReport
 import tv.tellypad.core.TellypadLog
+import tv.tellypad.ui.isTv
 import tv.tellypad.core.Watchable
 import tv.tellypad.data.ArtLoader
 import tv.tellypad.data.TitleSource
@@ -199,6 +203,19 @@ open class TellypadApp : Application() {
                 TellypadLog.failure(e, "app: process exit collection failed")
             }
         }.start()
+    }
+
+    /**
+     * This run's log and earlier ones', with what's on, to send to whoever can fix a problem.
+     * Blocks on the saved log, so call it off the main thread.
+     */
+    fun bugReport(features: List<Pair<String, Boolean>>, appCount: Int): String {
+        val device = BugReport.Device(BuildConfig.VERSION_NAME, "${Build.MANUFACTURER} ${Build.MODEL}", Build.VERSION.SDK_INT, isTv)
+        val report = DebugReport.collect(TellypadLog, diagnosticSink) {
+            val rest = BugReport.section(device, features, appCount, emptyList())
+            BugReport.section(device, features, appCount, DebugReport.logLines(TellypadLog, DebugReport.APP_SECTION_CHARS - rest.length))
+        }
+        return BugReport.withoutExceptionMessages(report.text)
     }
 
     /** Only tests end an app this way: wait for its work to stop, so none runs into the next one. */
