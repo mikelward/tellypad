@@ -303,7 +303,10 @@ The TV going to sleep on Home doesn't count as leaving it.
 - **UK TV guide.** Whether BBC iPlayer, ITVX, Channel 4 and 5 open at the live channel from their
   links, which come from other people's reports. How long the listings (about 20 MB, or 3.5 MB
   compressed) take to read.
-- **Search in.** Which apps take a search, and whether they show results or just open.
+- **Search in.** Which apps take a search, and whether they show results or just open
+  (in particular Prime Video's mobile app `com.amazon.avod.thirdpartyclient` with `ACTION_SEARCH`
+  or `www.primevideo.com/search?phrase=`, and TV `com.amazon.amazonvideo.livingroom` with
+  `app.primevideo.com/search?phrase=`).
 - **Keys from a phone.** Whether a VPN on the TV keeps the phone from opening Tellypad's page.
   The entry, bug report, and transfer screens say so while a VPN carries everything. **Transfer
   settings** uses the same local-Wi-Fi QR page to download a `tellypad-settings.json` bundle (keys,

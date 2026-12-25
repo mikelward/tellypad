@@ -31,18 +31,25 @@ class SearchIn(private val context: Context) {
 
     /** What searches for [query] in [packageName], best first. */
     fun intents(packageName: String, query: String): List<Intent> {
+        val action = if (packageName == GOOGLE_TV) "android.search.action.GLOBAL_SEARCH" else Intent.ACTION_SEARCH
+        val search = Intent(action).putExtra(SearchManager.QUERY, query)
         val address = when (packageName) {
             PLAY_STORE -> "market://search?c=apps&q="
-            "com.google.android.youtube.tv" -> "https://www.youtube.com/results?search_query="
-            "com.netflix.ninja" -> "https://www.netflix.com/search?q="
-            "com.amazon.amazonvideo.livingroom", "com.amazon.avod.thirdpartyclient" -> "https://app.primevideo.com/search?phrase="
+            "com.google.android.youtube.tv", "com.google.android.youtube" -> "https://www.youtube.com/results?search_query="
+            "com.netflix.ninja", "com.netflix.mediaclient" -> "https://www.netflix.com/search?q="
+            "com.amazon.amazonvideo.livingroom" -> "https://app.primevideo.com/search?phrase="
+            "com.amazon.avod.thirdpartyclient" -> "https://www.primevideo.com/search?phrase="
             else -> null
         }
-        val action = if (packageName == GOOGLE_TV) "android.search.action.GLOBAL_SEARCH" else Intent.ACTION_SEARCH
-        return listOfNotNull(
-            address?.let { Intent(Intent.ACTION_VIEW, Uri.parse(it + Uri.encode(query))) },
-            Intent(action).putExtra(SearchManager.QUERY, query),
-        ).map { it.setPackage(packageName) }
+        val view = address?.let { Intent(Intent.ACTION_VIEW, Uri.parse(it + Uri.encode(query))) }
+        // Mobile Prime Video catches app.primevideo.com links and drops unknown paths to Home;
+        // prefer its own ACTION_SEARCH handler when it exports one, then fall back to the web search URL.
+        val ordered = if (packageName == "com.amazon.avod.thirdpartyclient") {
+            listOfNotNull(search, view)
+        } else {
+            listOfNotNull(view, search)
+        }
+        return ordered.map { it.setPackage(packageName) }
     }
 
     companion object {

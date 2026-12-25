@@ -34,12 +34,15 @@ object WikidataLinks {
     // to trailers rather than full-length rentals or purchases, so YouTube falls back to search.
     private val SUPPORTED_PACKAGES = setOf(
         "com.netflix.ninja",
+        "com.netflix.mediaclient",
         "com.disney.disneyplus",
         "com.amazon.amazonvideo.livingroom",
         "com.amazon.avod.thirdpartyclient",
         "com.apple.atve.androidtv.appletv",
         "com.hulu.livingroomplus",
+        "com.hulu.plus",
         "bbc.iplayer.android",
+        "uk.co.bbc.iplayer",
         "com.mubi",
         "com.crunchyroll.crunchyroid",
     )
@@ -82,7 +85,7 @@ object WikidataLinks {
      * Returns a direct deep-link URL for [packageName] from [claims], or null if none is known.
      */
     fun deepLinkFor(packageName: String, claims: Map<String, String>, isMovie: Boolean): String? = when (packageName) {
-        "com.netflix.ninja" -> claims[NETFLIX_ID]?.let { "https://www.netflix.com/title/${encode(it)}" }
+        "com.netflix.ninja", "com.netflix.mediaclient" -> claims[NETFLIX_ID]?.let { "https://www.netflix.com/title/${encode(it)}" }
         "com.disney.disneyplus" -> {
             val movie = claims[DISNEY_MOVIE_ID]?.let { "https://www.disneyplus.com/movies/_/${encode(it)}" }
             val series = claims[DISNEY_SERIES_ID]?.let { "https://www.disneyplus.com/series/_/${encode(it)}" }
@@ -96,12 +99,12 @@ object WikidataLinks {
             val show = claims[APPLE_SHOW_ID]?.let { "https://tv.apple.com/show/${encode(it)}" }
             if (isMovie) movie ?: show else show ?: movie
         }
-        "com.hulu.livingroomplus" -> {
+        "com.hulu.livingroomplus", "com.hulu.plus" -> {
             val movie = claims[HULU_MOVIE_ID]?.let { "https://www.hulu.com/movie/${encode(it)}" }
             val series = claims[HULU_SERIES_ID]?.let { "https://www.hulu.com/series/${encode(it)}" }
             if (isMovie) movie ?: series else series ?: movie
         }
-        "bbc.iplayer.android" -> claims[BBC_PROGRAMME_ID]?.let { "https://www.bbc.co.uk/iplayer/episodes/${encode(it)}" }
+        "bbc.iplayer.android", "uk.co.bbc.iplayer" -> claims[BBC_PROGRAMME_ID]?.let { "https://www.bbc.co.uk/iplayer/episodes/${encode(it)}" }
         "com.mubi" -> claims[MUBI_FILM_ID]?.let { "https://mubi.com/films/${encode(it)}" }
         "com.crunchyroll.crunchyroid" -> claims[CRUNCHYROLL_SERIES_ID]?.let { "https://www.crunchyroll.com/series/${encode(it)}" }
         else -> null

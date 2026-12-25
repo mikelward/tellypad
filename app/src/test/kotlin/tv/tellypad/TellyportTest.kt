@@ -169,6 +169,38 @@ class TellyportTest {
     }
 
     @Test
+    fun `search in region sends the first intent the app actually exports`() = runTest {
+        installTellyport()
+        // Mobile Prime Video with only web-search VIEW exported (no ACTION_SEARCH): skips ACTION_SEARCH.
+        val prime = ComponentName("com.amazon.avod.thirdpartyclient", "com.amazon.avod.thirdpartyclient.Main")
+        packages.addActivityIfNotPresent(prime).exported = true
+        packages.addIntentFilterForActivity(
+            prime,
+            IntentFilter(Intent.ACTION_VIEW).apply {
+                addCategory(Intent.CATEGORY_DEFAULT)
+                addDataScheme("https")
+                addDataAuthority("www.primevideo.com", null)
+            },
+        )
+        assertTrue(opener.searchIn("com.amazon.avod.thirdpartyclient", "reacher", profileId = "ny"))
+        val primeLink = Intent.parseUri(opened().getStringExtra(Tellyport.EXTRA_LINK_URI), Intent.URI_INTENT_SCHEME)
+        assertEquals(Intent.ACTION_VIEW, primeLink.action)
+        assertEquals("https://www.primevideo.com/search?phrase=reacher", primeLink.dataString)
+
+        // Netflix with only ACTION_SEARCH exported (no ACTION_VIEW): skips ACTION_VIEW.
+        val netflix = ComponentName("com.netflix.ninja", "com.netflix.ninja.Main")
+        packages.addActivityIfNotPresent(netflix).exported = true
+        packages.addIntentFilterForActivity(
+            netflix,
+            IntentFilter(Intent.ACTION_SEARCH).apply { addCategory(Intent.CATEGORY_DEFAULT) },
+        )
+        assertTrue(opener.searchIn("com.netflix.ninja", "reacher", profileId = "ny"))
+        val netflixLink = Intent.parseUri(opened().getStringExtra(Tellyport.EXTRA_LINK_URI), Intent.URI_INTENT_SCHEME)
+        assertEquals(Intent.ACTION_SEARCH, netflixLink.action)
+        assertEquals("reacher", netflixLink.getStringExtra(android.app.SearchManager.QUERY))
+    }
+
+    @Test
     fun `a live channel from an app with a region opens in that app through Tellyport`() = runTest {
         installTellyport()
         assertTrue(opener.openLiveChannel(LiveChannel(7, name = "ABC 7", packageName = "hulu", link = "https://example.com/live/7")))

@@ -75,6 +75,7 @@ class WikidataLinksTest {
         )
 
         assertEquals("https://www.netflix.com/title/80057281", WikidataLinks.deepLinkFor("com.netflix.ninja", claims, isMovie = true))
+        assertEquals("https://www.netflix.com/title/80057281", WikidataLinks.deepLinkFor("com.netflix.mediaclient", claims, isMovie = true))
         assertEquals("https://www.disneyplus.com/movies/_/movie123", WikidataLinks.deepLinkFor("com.disney.disneyplus", claims, isMovie = true))
         assertEquals("https://www.disneyplus.com/series/_/series456", WikidataLinks.deepLinkFor("com.disney.disneyplus", claims, isMovie = false))
         assertEquals("https://app.primevideo.com/detail?gti=amzn1.dv.gti.xyz", WikidataLinks.deepLinkFor("com.amazon.amazonvideo.livingroom", claims, isMovie = true))
@@ -83,7 +84,9 @@ class WikidataLinksTest {
         assertEquals("https://tv.apple.com/show/umc.cmc.show", WikidataLinks.deepLinkFor("com.apple.atve.androidtv.appletv", claims, isMovie = false))
         assertEquals("https://www.hulu.com/movie/hulu-mov", WikidataLinks.deepLinkFor("com.hulu.livingroomplus", claims, isMovie = true))
         assertEquals("https://www.hulu.com/series/hulu-ser", WikidataLinks.deepLinkFor("com.hulu.livingroomplus", claims, isMovie = false))
+        assertEquals("https://www.hulu.com/movie/hulu-mov", WikidataLinks.deepLinkFor("com.hulu.plus", claims, isMovie = true))
         assertEquals("https://www.bbc.co.uk/iplayer/episodes/b006m86d", WikidataLinks.deepLinkFor("bbc.iplayer.android", claims, isMovie = false))
+        assertEquals("https://www.bbc.co.uk/iplayer/episodes/b006m86d", WikidataLinks.deepLinkFor("uk.co.bbc.iplayer", claims, isMovie = false))
         assertNull(WikidataLinks.deepLinkFor("com.google.android.youtube.tv", claims, isMovie = true))
         assertEquals("https://mubi.com/films/in-the-mood-for-love", WikidataLinks.deepLinkFor("com.mubi", claims, isMovie = true))
         assertEquals("https://www.crunchyroll.com/series/GRMG8ZQZR", WikidataLinks.deepLinkFor("com.crunchyroll.crunchyroid", claims, isMovie = false))

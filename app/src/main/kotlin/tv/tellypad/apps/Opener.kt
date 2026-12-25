@@ -76,7 +76,10 @@ class Opener(
     /** Searches for [query] in an app (optionally in [profileId]), or opens the app if it won't take one. */
     suspend fun searchIn(packageName: String, query: String, profileId: String? = null): Boolean {
         val intents = SearchIn(context).intents(packageName, query)
-        val linkUri = intents.firstOrNull()?.toUri(Intent.URI_INTENT_SCHEME)
+        val resolved = withContext(dispatcher) {
+            intents.firstOrNull { it.resolveActivityInfo(context.packageManager, 0)?.exported == true }
+        }
+        val linkUri = (resolved ?: intents.firstOrNull())?.toUri(Intent.URI_INTENT_SCHEME)
         val inRegion = tellyport.intentFor(packageName, linkUri, profileId)
         if (inRegion != null) return start(inRegion, "a search in its region")
         return openFirst(intents, "a search") || openApp(packageName, profileId)
