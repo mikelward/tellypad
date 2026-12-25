@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -51,14 +52,14 @@ fun TitleCard(
 ) {
     val title = found.title
     var selected by remember { mutableStateOf(false) }
-    val where = found.options.firstOrNull()?.let { listOfNotNull(it.serviceName, regionName?.ifBlank { null }).joinToString(" · ") }
-        ?: title.year.orEmpty()
+    val service = found.options.firstOrNull()?.let { listOfNotNull(it.serviceName, regionName?.ifBlank { null }).joinToString(" · ") }
+    val year = title.year?.ifBlank { null }
     val art = LocalArt.current
     val picture by produceState(title.art?.let(art::cached), title.art) { value = title.art?.let { art.load(it) } }
     val locale = LocalLocale.current.platformLocale
     val score = title.score?.let { String.format(locale, "%.1f", it) }
     val extraScores = externalRatings?.takeUnless { it.isEmpty }?.format()
-    val description = listOfNotNull(title.name, where.ifEmpty { null }, found.age, score?.let { stringResource(R.string.score, it) }, extraScores).joinToString(", ")
+    val description = listOfNotNull(title.name, service, year, found.age, score?.let { stringResource(R.string.score, it) }, extraScores).joinToString(", ")
     Column(Modifier.width(ResultWidth)) {
         Box(
             modifier
@@ -88,7 +89,40 @@ fun TitleCard(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp),
         )
-        Text(where, fontSize = TextSize.Secondary, color = TellypadColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        TitleSubtitle(service, year)
+    }
+}
+
+@Composable
+private fun TitleSubtitle(service: String?, year: String?) {
+    if (service != null && year != null) {
+        // Keep the release year visible by ellipsizing the service/region prefix when both wouldn't fit.
+        Row(Modifier.fillMaxWidth()) {
+            Text(
+                service,
+                modifier = Modifier.weight(1f, fill = false),
+                fontSize = TextSize.Secondary,
+                color = TellypadColors.TextSecondary,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                " · $year",
+                fontSize = TextSize.Secondary,
+                color = TellypadColors.TextSecondary,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    } else {
+        Text(
+            service ?: year.orEmpty(),
+            fontSize = TextSize.Secondary,
+            color = TellypadColors.TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
