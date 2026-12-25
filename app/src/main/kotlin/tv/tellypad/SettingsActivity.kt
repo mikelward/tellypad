@@ -189,6 +189,7 @@ class SettingsActivity : ComponentActivity() {
                         isDebug = app.updater.isDebug,
                         onUpdateAction = { handleUpdateAction(updateState) },
                         onOpenPlayStore = { opening(getString(R.string.google_play)) { app.updater.openPlayStore() } },
+                        onGetTellyport = { opening(getString(R.string.tellyport)) { app.opener.openPlayStore("tv.tellyport") } },
                         checksForUpdates = state.checksForUpdates,
                         onChecksForUpdates = { app.home.setChecksForUpdates(!state.checksForUpdates) },
                         onBugReport = { page = Page.BUG_REPORT },

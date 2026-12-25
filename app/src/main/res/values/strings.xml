@@ -142,6 +142,8 @@
     <string name="allow_installs">Allow installs</string>
     <string name="update_check_failed">Couldn\'t check</string>
     <string name="google_play">Google Play</string>
+    <string name="get_tellyport">Get Tellyport</string>
+    <string name="get_tellyport_about">Open streaming apps in their region.</string>
     <string name="headphone_battery">Headphone battery</string>
     <string name="headphone_battery_about">Shows battery percentage next to connected Bluetooth headphones. Needs nearby devices access.</string>
     <string name="open_in_region_name">Open in %1$s</string>

@@ -250,9 +250,10 @@ TMDB: titles, artwork, ratings and which service has what in each country. It's 
 non-commercial use, and gets availability from JustWatch, which must be credited. One request
 covers every country, so searching several regions costs no more. It needs a key, which each
 person adds in Tellypad's settings. **About Tellypad**, at the end of those settings, shows
-TMDB's logo, the notice its terms ask for, the JustWatch credit, and update controls: checking
-GitHub Releases for newer `v<versionCode>` builds (installing `tellypad-debug.apk` directly on
-builds from GitHub, or opening Google Play on Play builds).
+TMDB's logo, the notice its terms ask for, the JustWatch credit, a **Get Tellyport** link to
+Tellyport on Google Play, and update controls: checking GitHub Releases for newer `v<versionCode>`
+builds (installing `tellypad-debug.apk` directly on builds from GitHub, or opening Google Play on
+Play builds).
 
 It doesn't say how to open a title, so Tellypad searches for the title inside the service's
 app. If opening titles directly becomes essential, compare Watchmode (paid plans from $349 a

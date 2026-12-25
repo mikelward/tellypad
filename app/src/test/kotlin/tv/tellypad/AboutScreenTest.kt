@@ -38,6 +38,7 @@ class AboutScreenTest {
                     isDebug = true,
                     onUpdateAction = { clicked += "update" },
                     onOpenPlayStore = { clicked += "play" },
+                    onGetTellyport = { clicked += "tellyport" },
                     onChecksForUpdates = { clicked += "automatic" },
                     onBugReport = { clicked += "report" },
                 )
@@ -55,8 +56,11 @@ class AboutScreenTest {
         compose.onNodeWithText("Google Play").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Get Tellyport").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("Send bug report").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertEquals(listOf("update", "automatic", "play", "report"), clicked)
+        assertEquals(listOf("update", "automatic", "play", "tellyport", "report"), clicked)
     }
 }
