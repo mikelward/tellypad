@@ -85,6 +85,10 @@ data class SavedState(
     val regionBadgeStyle: tv.tellypad.core.RegionBadgeStyle = tv.tellypad.core.RegionBadgeStyle.ICON,
     /** Where the user chose to get UK listings from. Without it, the UK channels aren't in Live TV. */
     val ukListings: String? = null,
+    /** Apps without a TV icon that the user chose to show on Home. */
+    val shownApps: Set<String> = emptySet(),
+    /** Apps shown by default (TV apps, YouTube, VPN-mapped apps) that the user chose to hide under More. */
+    val hiddenApps: Set<String> = emptySet(),
 ) {
     val channelChoices: ChannelChoices get() = ChannelChoices(favoriteChannels, channelOrder, hiddenChannels)
     val homeLayout: tv.tellypad.core.HomeLayout get() = tv.tellypad.core.HomeLayout(homeOrder, hiddenSections)
@@ -113,6 +117,8 @@ data class SavedState(
         checksForUpdates = checksForUpdates,
         regionBadgeStyle = regionBadgeStyle,
         ukListings = ukListings,
+        shownApps = shownApps,
+        hiddenApps = hiddenApps,
     )
 
     /**
@@ -124,6 +130,8 @@ data class SavedState(
         val clean = bundle.normalized()
         fun <T> pickNullable(key: String, incoming: T?, current: T?): T? =
             if (key in clean.presentFields) incoming else (incoming ?: current)
+        val mergedShown = (clean.shownApps ?: shownApps) - clean.hiddenApps.orEmpty()
+        val mergedHidden = ((clean.hiddenApps ?: hiddenApps) - mergedShown) - tv.tellypad.core.Home.LIVE_TV
         return copy(
             searchesTitles = clean.searchesTitles ?: searchesTitles,
             tmdbKey = pickNullable("tmdbKey", clean.tmdbKey, tmdbKey),
@@ -141,6 +149,8 @@ data class SavedState(
             checksForUpdates = clean.checksForUpdates ?: checksForUpdates,
             regionBadgeStyle = clean.regionBadgeStyle ?: regionBadgeStyle,
             ukListings = pickNullable("ukListings", clean.ukListings, ukListings),
+            shownApps = mergedShown,
+            hiddenApps = mergedHidden,
         )
     }
 }

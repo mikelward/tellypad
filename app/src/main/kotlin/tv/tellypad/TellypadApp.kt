@@ -199,7 +199,7 @@ open class TellypadApp : Application() {
     /** What to say each channel is from, by app: its region, or the app's name. */
     val channelSources: StateFlow<Map<String, String>> by lazy {
         combine(home.home, tellyport.regions) { home, regions ->
-            Services.names + home?.apps?.run { dock + others }.orEmpty().associate { it.packageName to it.label } +
+            Services.names + home?.apps?.all.orEmpty().associate { it.packageName to it.label } +
                 regions.mapValues { (_, list) -> list.map(Tellyport.Region::name).distinct().joinToString(" · ") }
         }.stateIn(appScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
     }
@@ -213,19 +213,20 @@ open class TellypadApp : Application() {
             sharedWatching = { withContext(Dispatchers.IO) { sharedWatching.load() } },
             mayRememberPlaying = { PlaybackListener.isAllowed(this) },
             builtIn = listOf(TvApp(Home.LIVE_TV, getString(R.string.live_tv))),
+            vpnMappedPackages = tellyport.regions.map { it.keys }.distinctUntilChanged(),
         )
     }
 
     /** The settings pages and searching apps this TV has, worked out again when its apps change. */
     val searchable: StateFlow<Searchable> by lazy {
-        home.home.filterNotNull().map { it.apps.dock + it.apps.others }.distinctUntilChanged().map { apps ->
+        home.home.filterNotNull().map { it.apps.all }.distinctUntilChanged().map { apps ->
             Searchable(settingsOnThisTv(this).associateWith { getString(it.label) }, SearchIn(this).targets(apps))
         }.flowOn(Dispatchers.IO).stateIn(appScope, SharingStarted.WhileSubscribed(5_000), Searchable())
     }
 
     /** Direct TV settings shortcuts available in Home's compact Settings menu, resolved off the main thread. */
     val quickTvSettings: StateFlow<List<QuickTvSetting>> by lazy {
-        home.home.filterNotNull().map { it.apps.dock + it.apps.others }.distinctUntilChanged().map {
+        home.home.filterNotNull().map { it.apps.all.mapTo(HashSet()) { a -> a.packageName } }.distinctUntilChanged().map {
             quickTvSettings(this)
         }.flowOn(io).stateIn(appScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     }
@@ -272,7 +273,7 @@ open class TellypadApp : Application() {
 
     val watchable: Flow<Watchable> by lazy {
         combine(
-            home.home.filterNotNull().map { it.apps.dock + it.apps.others },
+            home.home.filterNotNull().map { it.apps.all },
             home.state.map { Triple(it.notMyServices, it.myChannels, it.myPlans) }.distinctUntilChanged(),
             tellyport.regions,
             tellyport.activeRegion,

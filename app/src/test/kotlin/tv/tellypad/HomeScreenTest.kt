@@ -247,7 +247,7 @@ class HomeScreenTest {
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("add Plex", "info Plex"), did)
     }
@@ -475,8 +475,8 @@ class HomeScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Open in 🇺🇸 City 1").assertIsFocused()
-        // 8 region items + Move left + Move right + Remove from dock -> 11 presses reach App info.
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 11)
+        // 8 region items + Move left + Move right + Remove from dock + Hide from Home -> 12 presses reach App info.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 12)
         compose.onNodeWithText("App info").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("info Netflix"), did)
@@ -847,9 +847,9 @@ class HomeScreenTest {
     @Test
     fun `Hold OK on an app offers Play Store and opens it with OK`() {
         show()
-        // First dock app (YouTube): Move right, Remove from dock, App info, Play Store.
+        // First dock app (YouTube): Move right, Remove from dock, Hide from Home, App info, Play Store.
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 4)
         compose.onNodeWithText("Play Store").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("play YouTube"), did)
@@ -1066,5 +1066,66 @@ class HomeScreenTest {
         // Right from Tellyport reaches the Settings gear.
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertSelected("Settings")
+    }
+
+    @Test
+    fun `More expands hidden apps and Hold OK shows or hides an app on Home`() {
+        val visibleApps = listOf(TvApp("com.netflix.ninja", "Netflix"), TvApp("vlc", "VLC"))
+        val notes = TvApp("com.example.notes", "Notes", hasTvIcon = false)
+        val calc = TvApp("com.example.calc", "Calculator", hasTvIcon = false)
+        var current by mutableStateOf(HomeApps(listOf(visibleApps.first()), listOf(visibleApps.last()), hidden = listOf(calc, notes)))
+        val customActions = object : HomeActions by actions {
+            override fun setAppVisible(app: TvApp, visible: Boolean) {
+                did += "${if (visible) "show" else "hide"} ${app.label}"
+                current = if (visible) {
+                    current.copy(others = current.others + app, hidden = current.hidden - app)
+                } else {
+                    current.copy(dock = current.dock - app, others = current.others - app, hidden = current.hidden + app)
+                }
+            }
+        }
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(HomeState(emptyList(), current), null, "20:14", customActions)
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        // Hidden apps stay collapsed until More is pressed.
+        compose.onNodeWithContentDescription("Calculator").assertDoesNotExist()
+        compose.onNodeWithText("More").assertIsDisplayed()
+
+        // Down from Dock to VLC, Right to More, OK expands Other apps.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertSelected("VLC")
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.onNodeWithText("More").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Less").assertIsDisplayed()
+        compose.onNodeWithText("More apps").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Calculator").assertIsDisplayed()
+        compose.captureNow("home-more-apps")
+
+        // Down from Less (col 1) reaches Notes (col 1); Left moves to Calculator (col 0).
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertSelected("Notes")
+        compose.press(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertSelected("Calculator")
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Move to Main").assertIsFocused()
+        compose.captureNow("home-hidden-app-menu")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("show Calculator"), did)
+        assertSelected("Calculator")
+
+        // Hold OK on a visible app offers Move to More.
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Add to dock").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Move to More").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("show Calculator", "hide Calculator"), did)
     }
 }

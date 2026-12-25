@@ -124,4 +124,121 @@ class HomeTest {
         assertNull(AudioDevice.toShow(listOf(speakers, soundbar.copy(name = "example tv")), "Example TV"))
         assertNull(AudioDevice.toShow(listOf(headphones.copy(name = " ")), "Example TV"))
     }
+
+    @Test
+    fun `apps without a TV icon stay hidden by default unless media, streaming, or VPN-mapped`() {
+        val phoneUtility = TvApp("com.example.notes", "Notes", hasTvIcon = false)
+        val phoneCalculator = TvApp("com.example.calc", "Calculator", hasTvIcon = false)
+        val mediaCategory = TvApp("com.example.player", "Video Player", hasTvIcon = false, isMediaApp = true)
+        val vpnMapped = TvApp("com.example.regional", "Regional App", hasTvIcon = false)
+        val knownMedia = listOf(
+            "com.google.android.youtube",
+            "com.google.android.youtube.tv",
+            "com.google.android.youtube.tvunplugged",
+            "com.google.android.apps.youtube.unplugged",
+            "com.google.android.apps.youtube.music",
+            "com.netflix.ninja",
+            "com.netflix.mediaclient",
+            "com.justwatch.justwatch",
+            "com.bskyb.sportnews",
+            "com.ted.android",
+            "com.ted.android.tv",
+            "uk.co.uktv.dave",
+            "uk.co.freeview.uktv",
+            "com.sling",
+            "com.sling.airtvmini",
+            "com.cbs.ott",
+            "com.cbs.app",
+            "com.cbs.ca",
+            "com.bskyb.nowtv.beta",
+            "com.nowtv.ie",
+            "au.com.ninenow.ctv",
+            "au.com.mi9.jumpin.app",
+            "au.net.abc.iview",
+            "com.beinsports.andcontent",
+            "ptv.bein.ui",
+            "com.beinsports.connect.apac",
+            "com.beinsports.connect.tv.apac",
+            "com.dazn",
+            "com.amazon.imdb.tv.mobile.app",
+            "com.amazon.imdb.tv.android.app",
+            "uk.co.freeview.android",
+            "uk.co.freeview.explore",
+            "au.com.freeview.fv",
+            "com.google.android.videos",
+            "com.nousguide.android.orftvthek",
+        ).map { TvApp(it, it, hasTvIcon = false) }
+
+        val home = Home.arrange(
+            apps = listOf(phoneUtility, phoneCalculator, mediaCategory, vpnMapped) + knownMedia,
+            savedDock = emptyList(),
+            usage = emptyMap(),
+            now = 0,
+            vpnMappedPackages = setOf(vpnMapped.packageName),
+        )
+        assertEquals(listOf(phoneCalculator, phoneUtility), home.hidden)
+        assertTrue(mediaCategory in home.others)
+        assertTrue(vpnMapped in home.others)
+        knownMedia.forEach { assertTrue("${it.packageName} should show by default", it in home.others) }
+    }
+
+    @Test
+    fun `user overrides show hidden apps, hide default apps, and never hide Live TV`() {
+        val live = TvApp(Home.LIVE_TV, "Live TV")
+        val notes = TvApp("com.example.notes", "Notes", hasTvIcon = false)
+        val home = Home.arrange(
+            apps = listOf(live, netflix, vlc, notes),
+            savedDock = listOf(Home.LIVE_TV, netflix.packageName),
+            usage = emptyMap(),
+            now = 0,
+            shownApps = setOf(notes.packageName),
+            hiddenApps = setOf(Home.LIVE_TV, netflix.packageName, vlc.packageName),
+        )
+        assertEquals(listOf(live), home.dock)
+        assertEquals(listOf(notes), home.others)
+        assertEquals(listOf(netflix, vlc), home.hidden)
+    }
+
+    @Test
+    fun `media and music names show by default, while remotes and Netflix games stay hidden`() {
+        val radio = TvApp("com.example.radio", "BBC Radio", hasTvIcon = false)
+        val movies = TvApp("com.example.indie", "Indie Movies", hasTvIcon = false)
+        val localTv = TvApp("com.example.local", "Local TV", hasTvIcon = false)
+        val podcasts = TvApp("com.example.pods", "My Podcasts", hasTvIcon = false)
+        val tvRemote = TvApp("com.example.remote", "Smart TV Remote", hasTvIcon = false)
+        val netflixGame = TvApp("com.netflix.NGP.Game", "Netflix Game", hasTvIcon = false)
+
+        val home = Home.arrange(
+            apps = listOf(radio, movies, localTv, podcasts, tvRemote, netflixGame),
+            savedDock = emptyList(),
+            usage = emptyMap(),
+            now = 0,
+        )
+        assertEquals(setOf(radio, movies, localTv, podcasts), home.others.toSet())
+        assertEquals(listOf(netflixGame, tvRemote), home.hidden)
+    }
+
+    @Test
+    fun `previously docked non-media apps stay visible unless explicitly hidden`() {
+        val notes = TvApp("com.example.notes", "Notes", hasTvIcon = false)
+        val calc = TvApp("com.example.calc", "Calculator", hasTvIcon = false)
+        val upgraded = Home.arrange(
+            apps = listOf(netflix, notes, calc),
+            savedDock = listOf(netflix.packageName, notes.packageName),
+            usage = emptyMap(),
+            now = 0,
+        )
+        assertEquals(listOf(netflix, notes), upgraded.dock)
+        assertEquals(listOf(calc), upgraded.hidden)
+
+        val explicitlyHidden = Home.arrange(
+            apps = listOf(netflix, notes, calc),
+            savedDock = listOf(netflix.packageName, notes.packageName),
+            usage = emptyMap(),
+            now = 0,
+            hiddenApps = setOf(notes.packageName),
+        )
+        assertEquals(listOf(netflix), explicitlyHidden.dock)
+        assertEquals(listOf(calc, notes), explicitlyHidden.hidden)
+    }
 }

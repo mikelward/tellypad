@@ -125,6 +125,36 @@ class SearchModelTest {
     }
 
     @Test
+    fun `finds hidden apps below shown apps and lets films beat non-exact hidden apps`() = runTest {
+        val shownApp = TvApp("shown.notes", "My Notes")
+        val hiddenApp = TvApp("hidden.notes", "Notes Pro", hasTvIcon = false)
+        val hiddenExact = TvApp("hidden.calc", "Calculator", hasTvIcon = false)
+        home.value = HomeState(emptyList(), HomeApps(emptyList(), listOf(shownApp), hidden = listOf(hiddenApp, hiddenExact)))
+        source.value = object : TitleSource {
+            override suspend fun search(query: String) = listOf(Title("movie/9", "Notes on a Scandal"))
+            override suspend fun details(id: String) = TitleDetails()
+        }
+        val model = model()
+        // Non-exact query: shown app ranks before hidden app in apps row.
+        model.type("notes")
+        advanceTimeBy(400)
+        assertEquals(listOf(shownApp, hiddenApp), model.results.value.apps)
+
+        // When only a hidden app matches non-exactly, the online film wins best over it.
+        home.value = HomeState(emptyList(), HomeApps(emptyList(), emptyList(), hidden = listOf(hiddenApp, hiddenExact)))
+        runCurrent()
+        assertEquals(listOf(hiddenApp), model.results.value.apps)
+        assertEquals("movie/9", model.results.value.best)
+
+        // Exact match on a hidden app still wins best.
+        val exactModel = model()
+        exactModel.type("calculator")
+        advanceTimeBy(400)
+        assertEquals(listOf(hiddenExact), exactModel.results.value.apps)
+        assertEquals(hiddenExact.packageName, exactModel.results.value.best)
+    }
+
+    @Test
     fun `searches personal library without TMDB and puts owned titles before streaming offers`() = runTest {
         val jellyfinApp = TvApp(tv.tellypad.core.MediaServerKind.JELLYFIN.packageName, "Jellyfin")
         val libraryHome = MutableStateFlow<HomeState?>(HomeState(listOf(film), HomeApps(listOf(plex, jellyfinApp), listOf(paramount))))

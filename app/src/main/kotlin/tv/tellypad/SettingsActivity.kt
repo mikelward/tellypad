@@ -83,7 +83,7 @@ class SettingsActivity : ComponentActivity() {
         refresh(advanceSetup = granted > 0)
     }
 
-    private enum class Page { MAIN, SETUP, SERVICES, CHANNELS, KEY, OMDB_KEY, YOUTUBE_KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_LEAGUE, UK_GUIDE, TRANSFER, SYNC, ABOUT, BUG_REPORT }
+    private enum class Page { MAIN, SETUP, SERVICES, CHANNELS, OTHER_APPS, KEY, OMDB_KEY, YOUTUBE_KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_LEAGUE, UK_GUIDE, TRANSFER, SYNC, ABOUT, BUG_REPORT }
 
     /** The page Settings opened on, which Back leaves from. */
     private var rootPage = Page.MAIN
@@ -105,6 +105,7 @@ class SettingsActivity : ComponentActivity() {
 
     /** The app whose channels are showing, by service ID and name, and its row in Your services. */
     private var channelsApp by mutableStateOf("" to "")
+    private var otherAppsSnapshot by mutableStateOf<List<tv.tellypad.core.TvApp>>(emptyList())
     private var leftServices = 0
     private var leftLibrary = 0
     private var leftSports = 0
@@ -174,6 +175,11 @@ class SettingsActivity : ComponentActivity() {
                         stringResource(R.string.app_channels, channelsApp.second),
                         channels(state),
                         about = stringResource(R.string.app_channels_about),
+                    )
+                    Page.OTHER_APPS -> SettingsScreen(
+                        stringResource(R.string.other_apps),
+                        otherAppsItems(state, home),
+                        about = stringResource(R.string.other_apps_about),
                     )
                     Page.BUTTONS -> SettingsScreen(stringResource(R.string.buttons_title), consent(), about = stringResource(R.string.buttons_consent))
                     Page.LAYOUT -> LayoutPage(state.homeLayout)
@@ -492,6 +498,26 @@ class SettingsActivity : ComponentActivity() {
         ) {
             app.home.setAppSort(if (state.appSort == AppSort.NAME) AppSort.MOST_USED else AppSort.NAME)
         },
+        run {
+            val listed = otherAppsOf(state, home)
+            val hiddenCount = home?.apps?.hidden?.size
+                ?: listed.count { !tv.tellypad.core.Home.isVisible(it, state.shownApps, state.hiddenApps) }
+            val summary = when {
+                listed.isEmpty() -> stringResource(R.string.none)
+                hiddenCount > 0 -> stringResource(R.string.other_apps_hidden, hiddenCount)
+                else -> stringResource(R.string.other_apps_all_shown)
+            }
+            SettingItem(
+                stringResource(R.string.other_apps),
+                stringResource(R.string.other_apps_about),
+                summary,
+            ) {
+                if (listed.isNotEmpty()) {
+                    otherAppsSnapshot = listed
+                    go(Page.OTHER_APPS, 13)
+                }
+            }
+        },
         SettingItem(stringResource(R.string.headphone_battery), stringResource(R.string.headphone_battery_about), onOff(showsBattery)) {
             if (showsBattery) openAppInfo(R.string.app_info_bluetooth) else askForBluetooth.launch(android.Manifest.permission.BLUETOOTH_CONNECT)
         },
@@ -501,7 +527,7 @@ class SettingsActivity : ComponentActivity() {
             state.mediaServer?.kind?.label ?: stringResource(R.string.off),
         ) {
             leftLibrary = 0
-            go(Page.LIBRARY, 14)
+            go(Page.LIBRARY, 15)
         },
         SettingItem(
             stringResource(R.string.sports_and_leagues),
@@ -509,13 +535,13 @@ class SettingsActivity : ComponentActivity() {
             state.followedSports.joinToString { it.label }.ifEmpty { stringResource(R.string.none) },
         ) {
             leftSports = 0
-            go(Page.SPORTS, 15)
+            go(Page.SPORTS, 16)
         },
         SettingItem(
             stringResource(R.string.uk_guide),
             stringResource(R.string.uk_guide_about),
             onOff(state.ukListings != null),
-        ) { go(Page.UK_GUIDE, 16) },
+        ) { go(Page.UK_GUIDE, 17) },
     ) + (
         opensInRegion?.let { (install, allowed) ->
             val badgeValue = when (state.regionBadgeStyle) {
@@ -854,7 +880,29 @@ class SettingsActivity : ComponentActivity() {
         SettingItem(channel.name, null, onOff(mine)) { app.home.setChannel(channel.id, !mine) }
     }
 
-    private fun servicesOf(home: HomeState?) = installedServices(home?.apps?.run { dock + others }.orEmpty())
+    private fun servicesOf(home: HomeState?) = installedServices(home?.apps?.all.orEmpty())
+
+    private fun otherAppsOf(state: SavedState, home: HomeState?): List<tv.tellypad.core.TvApp> {
+        val all = home?.apps?.all ?: state.apps
+        return all
+            .filter { it.packageName != tv.tellypad.core.Home.LIVE_TV && (!it.hasTvIcon || it.packageName in state.hiddenApps) }
+            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, tv.tellypad.core.TvApp::label))
+    }
+
+    @Composable
+    private fun otherAppsItems(state: SavedState, home: HomeState?): List<SettingItem> {
+        val hiddenPackages = home?.apps?.hidden?.mapTo(HashSet()) { it.packageName }
+        return otherAppsSnapshot.map { tvApp ->
+            val visible = if (hiddenPackages != null) {
+                tvApp.packageName !in hiddenPackages
+            } else {
+                tv.tellypad.core.Home.isVisible(tvApp, state.shownApps, state.hiddenApps)
+            }
+            SettingItem(tvApp.label, null, onOff(visible)) {
+                app.home.setAppVisible(tvApp, !visible)
+            }
+        }
+    }
 
     private fun go(to: Page, from: Int) {
         // With no services there'd be nothing to select.

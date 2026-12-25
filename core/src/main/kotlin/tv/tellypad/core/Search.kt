@@ -118,9 +118,20 @@ object Search {
     fun <T> find(query: String, items: List<T>, text: (T) -> String): List<T> =
         items.mapNotNull { item -> rank(query, text(item))?.let { item to it } }.sortedBy { it.second }.map { it.first }.take(MAX_RESULTS)
 
-    /** The [apps] that answer [query], best first, by their own name or by the one that tells them apart. */
-    fun findApps(query: String, apps: List<TvApp>): List<TvApp> =
-        apps.mapNotNull { app -> rankApp(query, app)?.let { app to it } }.sortedBy { it.second }.map { it.first }.take(MAX_RESULTS)
+    /**
+     * The [apps] that answer [query], best first, by their own name or by the one that tells them apart.
+     * Apps in [hidden] stay searchable, but non-exact matches rank after shown apps (and shown apps win
+     * exact-match ties).
+     */
+    fun findApps(query: String, apps: List<TvApp>, hidden: Set<String> = emptySet()): List<TvApp> =
+        apps.mapNotNull { app -> rankApp(query, app)?.let { app to it } }
+            .sortedWith(
+                compareBy<Pair<TvApp, Int>> { it.first.packageName in hidden && it.second > 0 }
+                    .thenBy { it.second }
+                    .thenBy { it.first.packageName in hidden },
+            )
+            .map { it.first }
+            .take(MAX_RESULTS)
 
     /** How [app] answers [query]. */
     fun matchApp(query: String, app: TvApp): Match? = rankApp(query, app)?.let(::matchOf)
