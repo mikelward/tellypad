@@ -131,7 +131,8 @@ object SavedStateSerializer : Serializer<SavedState> {
     override suspend fun readFrom(input: InputStream): SavedState = try {
         json.decodeFromString(SavedState.serializer(), input.readBytes().decodeToString())
     } catch (e: SerializationException) {
-        throw CorruptionException("Saved state isn't readable", e)
+        // Its message quotes the file, which has keys in it, so only its type goes any further.
+        throw CorruptionException("Saved state isn't readable: ${e.javaClass.simpleName}")
     }
 
     override suspend fun writeTo(t: SavedState, output: OutputStream) {
