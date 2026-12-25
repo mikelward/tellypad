@@ -32,7 +32,7 @@ open class LiveTvGuide(
             .filter { it.browsable != 0L && it.type != LiveTv.TYPE_PREVIEW && !it.name.isNullOrBlank() }
             .map { it.id }
             .distinct()
-        val programs = readCurrentPrograms(liveChannelIds, nowMillis)
+        val programs = readPrograms(liveChannelIds, nowMillis)
         val built = LiveTv.build(channels, programs, nowMillis)
         TellypadLog.event("live: %s channels", safe(built.size))
         return built
@@ -58,38 +58,41 @@ open class LiveTvGuide(
     }
 
     /**
-     * Queries only programs overlapping [nowMillis] per live channel via
-     * [TvContract.buildProgramsUriForChannel] and an explicit column projection, avoiding
-     * materializing the full multi-day EPG.
+     * Reads what's on now per live channel or, in a gap, what's on next, via
+     * [TvContract.buildProgramsUriForChannel] and an explicit column projection. Looks only
+     * [LOOK_AHEAD_MILLIS] ahead, avoiding the full multi-day EPG.
      */
-    private fun readCurrentPrograms(channelIds: List<Long>, nowMillis: Long): List<ProgramRow> {
-        val current = ArrayList<ProgramRow>(channelIds.size)
+    private fun readPrograms(channelIds: List<Long>, nowMillis: Long): List<ProgramRow> {
+        val programs = ArrayList<ProgramRow>(channelIds.size)
         for (channelId in channelIds) {
-            val uri = TvContract.buildProgramsUriForChannel(channelId, nowMillis, nowMillis)
+            val uri = TvContract.buildProgramsUriForChannel(channelId, nowMillis, nowMillis + LOOK_AHEAD_MILLIS)
             try {
                 context.contentResolver.query(uri, PROGRAM_PROJECTION, null, null, null)?.use { rows ->
+                    var next: ProgramRow? = null
                     while (rows.moveToNext()) {
                         val start = rows.long(Programs.COLUMN_START_TIME_UTC_MILLIS) ?: continue
                         val end = rows.long(Programs.COLUMN_END_TIME_UTC_MILLIS) ?: continue
-                        if (start <= nowMillis && nowMillis < end) {
-                            val title = rows.string(Programs.COLUMN_TITLE)?.takeIf { it.isNotBlank() } ?: continue
-                            current += ProgramRow(
-                                channelId = rows.long(Programs.COLUMN_CHANNEL_ID) ?: channelId,
-                                title = title,
-                                startMillis = start,
-                                endMillis = end,
-                                poster = rows.string(Programs.COLUMN_POSTER_ART_URI),
-                                thumbnail = rows.string(Programs.COLUMN_THUMBNAIL_URI),
-                            )
-                            break
-                        }
+                        if (end <= nowMillis) continue
+                        val title = rows.string(Programs.COLUMN_TITLE)?.takeIf { it.isNotBlank() } ?: continue
+                        val program = ProgramRow(
+                            channelId = rows.long(Programs.COLUMN_CHANNEL_ID) ?: channelId,
+                            title = title,
+                            startMillis = start,
+                            endMillis = end,
+                            poster = rows.string(Programs.COLUMN_POSTER_ART_URI),
+                            thumbnail = rows.string(Programs.COLUMN_THUMBNAIL_URI),
+                        )
+                        if (next == null || start < (next.startMillis ?: Long.MAX_VALUE)) next = program
+                        // It's on now, so what follows doesn't matter yet.
+                        if (start <= nowMillis) break
                     }
+                    next?.let { programs += it }
                 }
             } catch (e: RuntimeException) {
-                TellypadLog.failure(e, "live: couldn't read current program for channel")
+                TellypadLog.failure(e, "live: couldn't read a channel's programs")
             }
         }
-        return current
+        return programs
     }
 
     private fun Cursor.string(column: String): String? = getColumnIndex(column).takeIf { it >= 0 }?.let(::getString)
@@ -97,6 +100,9 @@ open class LiveTvGuide(
     private fun Cursor.long(column: String): Long? = getColumnIndex(column).takeIf { it >= 0 && !isNull(it) }?.let(::getLong)
 
     private companion object {
+        /** How far ahead a program after a gap is looked for. */
+        const val LOOK_AHEAD_MILLIS = 6 * 60 * 60 * 1000L
+
         val CHANNEL_PROJECTION = arrayOf(
             Channels._ID,
             Channels.COLUMN_DISPLAY_NUMBER,
