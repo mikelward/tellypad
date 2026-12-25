@@ -52,7 +52,7 @@ open class TmdbSource(private val key: String, private val dispatcher: Coroutine
 
     override suspend fun details(id: String): TitleDetails = known.get(id) ?: get(
         id,
-        mapOf("append_to_response" to if (id.startsWith("movie/")) "watch/providers,release_dates" else "watch/providers,content_ratings"),
+        mapOf("append_to_response" to if (id.startsWith("movie/")) "watch/providers,release_dates,external_ids" else "watch/providers,content_ratings,external_ids"),
         Tmdb::details,
     ).also { known.put(id, it) }
 

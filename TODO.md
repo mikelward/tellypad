@@ -104,8 +104,10 @@ what it would send off the TV before using it.
 - [x] Count channels bought inside another service, such as HBO Max through Prime Video. TMDB
       lists them, and Tellypad lets you opt in under Your services.
 - [ ] Open titles directly, instead of searching for them in the service's app:
-  - [ ] Wikidata, which is free to use, and holds some services' own IDs beside TMDB's. Find out
-        how many titles have one, and which apps open from it.
+  - [ ] Wikidata, which is free to use, and holds some services' own IDs beside TMDB's. Lazy
+        lookup on open is implemented (Netflix, Disney+, Prime Video, Apple TV, Hulu, BBC iPlayer,
+        MUBI, Crunchyroll); still need to verify on a real TV how many titles have an ID and which
+        apps open their direct links cleanly.
   - [ ] Watchmode and the Streaming Availability API, which sell links to titles. Compare their
         cost, countries and free plans.
 - [ ] Use what apps already share on the TV: their rows on Google's home screen, and any search

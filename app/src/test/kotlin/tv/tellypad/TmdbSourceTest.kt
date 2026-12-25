@@ -58,7 +58,7 @@ class TmdbSourceTest {
         assertEquals(listOf("Netflix"), source.details("tv/9").offers.map { it.provider })
         source.details("tv/9")
         assertEquals("/3/tv/9", asked.single().path)
-        assertEquals("watch/providers,content_ratings", asked.single().getQueryParameter("append_to_response"))
+        assertEquals("watch/providers,content_ratings,external_ids", asked.single().getQueryParameter("append_to_response"))
     }
 
     @Test

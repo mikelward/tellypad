@@ -43,6 +43,10 @@ server address or token.
   with the key, sent to TMDB (themoviedb.org). It also gets requests for the pictures
   and details of what it finds. TMDB sees your TV's internet address, and its own privacy policy
   applies.
+- When you open a film or show from TMDB search in a supported streaming app and TMDB knows its
+  Wikidata ID: Tellypad asks Wikidata (wikidata.org) for that title's direct link using only its
+  Wikidata ID (never your search text). Wikidata sees your TV's internet address, and Wikimedia's
+  privacy policy applies.
 - If you configure a **Personal library** server (Plex, Jellyfin or Emby) in Tellypad's settings:
   what you search for, as you type or say it, with your API token in an HTTP header, sent only
   to the server address you entered.
