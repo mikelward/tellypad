@@ -32,6 +32,8 @@ data class SettingsBundle(
     val ukListings: String? = null,
     val shownApps: Set<String>? = null,
     val hiddenApps: Set<String>? = null,
+    /** Optional per-field last-modified timestamps carried inside the synced payload JSON. */
+    val fieldUpdatedAt: Map<String, Long>? = null,
     /** JSON keys explicitly present in the decoded object, so explicit nulls clear destination fields while omitted keys keep them. */
     @kotlinx.serialization.Transient
     val presentFields: Set<String> = emptySet(),
@@ -39,7 +41,7 @@ data class SettingsBundle(
     companion object {
         const val CURRENT_VERSION = 1
         const val DEFAULT_FILENAME = "tellypad-settings.json"
-        internal val KNOWN_SETTING_KEYS = setOf(
+        val KNOWN_SETTING_KEYS = setOf(
             "searchesTitles",
             "tmdbKey",
             "omdbKey",
@@ -135,6 +137,10 @@ data class SettingsBundle(
         val cleanedHiddenApps = hiddenApps?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
             ?.minus(cleanedShownApps.orEmpty())
             ?.minus(Home.LIVE_TV)
+        val cleanedFieldUpdatedAt = fieldUpdatedAt
+            ?.filterKeys { it.isNotBlank() }
+            ?.filterValues { it > 0L }
+            ?.ifEmpty { null }
         return copy(
             tmdbKey = tmdbKey?.trim()?.ifEmpty { null },
             omdbKey = omdbKey?.trim()?.ifEmpty { null },
@@ -146,6 +152,7 @@ data class SettingsBundle(
             mediaServers = cleanedServers,
             shownApps = cleanedShownApps,
             hiddenApps = cleanedHiddenApps,
+            fieldUpdatedAt = cleanedFieldUpdatedAt,
         )
     }
 }

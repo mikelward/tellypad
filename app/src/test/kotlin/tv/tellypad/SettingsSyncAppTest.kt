@@ -102,8 +102,9 @@ class SettingsSyncAppTest {
                 local: SettingsBundle,
                 localUpdatedAtMillis: Long,
                 nowMillis: Long,
+                localFieldUpdatedAt: Map<String, Long>,
             ): SyncDecision {
-                val decision = store.reconcile(uid, local, localUpdatedAtMillis, nowMillis)
+                val decision = store.reconcile(uid, local, localUpdatedAtMillis, nowMillis, localFieldUpdatedAt)
                 if (!editedMidFlight && decision is SyncDecision.Pull) {
                     editedMidFlight = true
                     // User edits a key while the cloud read was in flight, with a timestamp newer than remote.
@@ -167,6 +168,7 @@ class SettingsSyncAppTest {
                 local: SettingsBundle,
                 localUpdatedAtMillis: Long,
                 nowMillis: Long,
+                localFieldUpdatedAt: Map<String, Long>,
             ): SyncDecision {
                 sync.onAuthUserChanged(null)
                 return SyncDecision.Pull(
@@ -191,6 +193,51 @@ class SettingsSyncAppTest {
     }
 
     @Test
+    fun `FirebaseSettingsSync merges second device edits with first device cloud keys instead of overwriting them`() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<TestTellypadApp>()
+        val store = InMemoryCloudStore()
+        // First device already uploaded its keys to the cloud earlier.
+        store.docs["uid-merge"] = CloudSettings(
+            bundle = SettingsBundle.decode(
+                SettingsBundle.encode(
+                    SettingsBundle(
+                        tmdbKey = "first-tv-tmdb",
+                        omdbKey = "first-tv-omdb",
+                        youtubeKey = "first-tv-yt",
+                    ),
+                ),
+            )!!,
+            updatedAtMillis = 1_000L,
+            fieldUpdatedAt = mapOf("tmdbKey" to 1_000L, "omdbKey" to 1_000L, "youtubeKey" to 1_000L),
+        )
+        // Second device changed a different setting (appSort) AFTER the first device, before signing in.
+        app.home.setAppSort(AppSort.NAME)
+        compose.waitFor { runBlocking { app.home.state.first().appSort == AppSort.NAME } }
+
+        val sync = FirebaseSettingsSync(
+            context = app,
+            home = app.home,
+            scope = app.appScope,
+            store = store,
+            firebaseAvailable = { true },
+            webClientId = { "web-client-id" },
+        )
+        assertTrue(sync.syncForUid("uid-merge"))
+
+        val local = app.home.state.first()
+        assertEquals("first-tv-tmdb", local.tmdbKey)
+        assertEquals("first-tv-omdb", local.omdbKey)
+        assertEquals("first-tv-yt", local.youtubeKey)
+        assertEquals(AppSort.NAME, local.appSort)
+
+        val remote = store.docs["uid-merge"]!!
+        assertEquals("first-tv-tmdb", remote.bundle.tmdbKey)
+        assertEquals("first-tv-omdb", remote.bundle.omdbKey)
+        assertEquals("first-tv-yt", remote.bundle.youtubeKey)
+        assertEquals(AppSort.NAME, remote.bundle.appSort)
+    }
+
+    @Test
     fun `FirebaseSettingsSync retries a failed offline upload when the snapshot listener reconnects`() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<TestTellypadApp>()
         val backing = InMemoryCloudStore()
@@ -201,9 +248,10 @@ class SettingsSyncAppTest {
                 local: SettingsBundle,
                 localUpdatedAtMillis: Long,
                 nowMillis: Long,
+                localFieldUpdatedAt: Map<String, Long>,
             ): SyncDecision {
                 if (offline) throw java.io.IOException("offline")
-                return backing.reconcile(uid, local, localUpdatedAtMillis, nowMillis)
+                return backing.reconcile(uid, local, localUpdatedAtMillis, nowMillis, localFieldUpdatedAt)
             }
 
             override fun observe(uid: String, onRemoteChange: () -> Unit): () -> Unit =
@@ -242,6 +290,7 @@ class SettingsSyncAppTest {
                 local: SettingsBundle,
                 localUpdatedAtMillis: Long,
                 nowMillis: Long,
+                localFieldUpdatedAt: Map<String, Long>,
             ): SyncDecision = throw java.io.IOException("offline")
         }
         val sync = FirebaseSettingsSync(
@@ -321,10 +370,13 @@ class SettingsSyncAppTest {
             local: SettingsBundle,
             localUpdatedAtMillis: Long,
             nowMillis: Long,
+            localFieldUpdatedAt: Map<String, Long>,
         ): SyncDecision = synchronized(docs) {
-            val decision = SettingsSync.reconcile(local, localUpdatedAtMillis, docs[uid], nowMillis)
-            if (decision is SyncDecision.Push) {
-                docs[uid] = CloudSettings(decision.bundle, decision.updatedAtMillis)
+            val decision = SettingsSync.reconcile(local, localUpdatedAtMillis, docs[uid], nowMillis, localFieldUpdatedAt)
+            when (decision) {
+                is SyncDecision.Push -> docs[uid] = CloudSettings(decision.bundle, decision.updatedAtMillis, decision.fieldUpdatedAt)
+                is SyncDecision.Merge -> docs[uid] = CloudSettings(decision.bundle, decision.updatedAtMillis, decision.fieldUpdatedAt)
+                SyncDecision.NoChange, is SyncDecision.Pull -> Unit
             }
             decision
         }

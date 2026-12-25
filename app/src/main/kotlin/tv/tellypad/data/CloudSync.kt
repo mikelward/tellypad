@@ -75,13 +75,15 @@ interface SettingsSyncClient {
 interface CloudSettingsStore {
     /**
      * Atomically reads the remote document for [uid], runs [SettingsSync.reconcile] against [local],
-     * writes the new document when the decision is [SyncDecision.Push], and returns the decision.
+     * writes the new document when the decision is [SyncDecision.Push] or [SyncDecision.Merge],
+     * and returns the decision.
      */
     suspend fun reconcile(
         uid: String,
         local: SettingsBundle,
         localUpdatedAtMillis: Long,
         nowMillis: Long,
+        localFieldUpdatedAt: Map<String, Long> = emptyMap(),
     ): SyncDecision
 
     /** Subscribes to remote changes for [uid] and returns a handle that removes the subscription. */
@@ -101,6 +103,7 @@ class FirestoreSettingsStore(
         local: SettingsBundle,
         localUpdatedAtMillis: Long,
         nowMillis: Long,
+        localFieldUpdatedAt: Map<String, Long>,
     ): SyncDecision {
         val ref = docRef(uid)
         return firestore().runTransaction { tx ->
@@ -108,20 +111,31 @@ class FirestoreSettingsStore(
             val remote = if (snap.exists()) {
                 val payload = snap.getString(FIELD_PAYLOAD)
                 val updatedAt = snap.getLong(FIELD_UPDATED_AT) ?: 0L
-                payload?.let(SettingsBundle::decode)?.let { CloudSettings(it, updatedAt) }
+                payload?.let(SettingsBundle::decode)?.let { bundle ->
+                    CloudSettings(bundle, updatedAt, bundle.fieldUpdatedAt.orEmpty())
+                }
             } else {
                 null
             }
-            val decision = SettingsSync.reconcile(local, localUpdatedAtMillis, remote, nowMillis)
-            if (decision is SyncDecision.Push) {
-                tx.set(
+            val decision = SettingsSync.reconcile(local, localUpdatedAtMillis, remote, nowMillis, localFieldUpdatedAt)
+            when (decision) {
+                is SyncDecision.Push -> tx.set(
                     ref,
                     mapOf(
-                        FIELD_PAYLOAD to SettingsBundle.encode(decision.bundle),
+                        FIELD_PAYLOAD to SettingsBundle.encode(decision.bundle.copy(fieldUpdatedAt = decision.fieldUpdatedAt.ifEmpty { null })),
                         FIELD_UPDATED_AT to decision.updatedAtMillis,
                         FIELD_VERSION to SettingsBundle.CURRENT_VERSION,
                     ),
                 )
+                is SyncDecision.Merge -> tx.set(
+                    ref,
+                    mapOf(
+                        FIELD_PAYLOAD to SettingsBundle.encode(decision.bundle.copy(fieldUpdatedAt = decision.fieldUpdatedAt.ifEmpty { null })),
+                        FIELD_UPDATED_AT to decision.updatedAtMillis,
+                        FIELD_VERSION to SettingsBundle.CURRENT_VERSION,
+                    ),
+                )
+                SyncDecision.NoChange, is SyncDecision.Pull -> Unit
             }
             decision
         }.await()
@@ -325,16 +339,27 @@ class FirebaseSettingsSync(
                 if (authGeneration.get() != expectedGeneration) return@withContext false
                 val localState = home.state.first()
                 val localStamp = localState.settingsUpdatedAtMillis
+                val localFieldStamps = localState.settingsFieldUpdatedAt
                 val nowMillis = now()
-                val decision = store.reconcile(uid, localState.toSettingsBundle(), localStamp, nowMillis)
+                val decision = store.reconcile(
+                    uid,
+                    localState.toSettingsBundle(),
+                    localStamp,
+                    nowMillis,
+                    localFieldStamps,
+                )
                 if (authGeneration.get() != expectedGeneration) return@withContext false
                 when (decision) {
                     SyncDecision.NoChange -> {
                         return@withContext updateStatusIfCurrent(expectedGeneration, SyncStatus.Synced(nowMillis))
                     }
                     is SyncDecision.Push -> {
-                        if (localStamp != decision.updatedAtMillis) {
-                            home.markSettingsUpdatedAt(decision.updatedAtMillis, expectedUpdatedAtMillis = localStamp)
+                        if (localStamp != decision.updatedAtMillis || localFieldStamps != decision.fieldUpdatedAt) {
+                            home.markSettingsUpdatedAt(
+                                decision.updatedAtMillis,
+                                expectedUpdatedAtMillis = localStamp,
+                                fieldUpdatedAt = decision.fieldUpdatedAt,
+                            )
                         }
                         if (!updateStatusIfCurrent(expectedGeneration, SyncStatus.Synced(nowMillis))) {
                             return@withContext false
@@ -342,13 +367,17 @@ class FirebaseSettingsSync(
                         TellypadLog.event("sync: uploaded settings")
                         return@withContext true
                     }
-                    is SyncDecision.Pull -> {
-                        when (home.applyPulledSettings(decision.bundle, decision.updatedAtMillis, expectedUpdatedAtMillis = localStamp)) {
+                    is SyncDecision.Pull, is SyncDecision.Merge -> {
+                        val bundle = if (decision is SyncDecision.Pull) decision.bundle else (decision as SyncDecision.Merge).bundle
+                        val updatedAt = if (decision is SyncDecision.Pull) decision.updatedAtMillis else (decision as SyncDecision.Merge).updatedAtMillis
+                        val fieldStamps = if (decision is SyncDecision.Pull) decision.fieldUpdatedAt else (decision as SyncDecision.Merge).fieldUpdatedAt
+                        val event = if (decision is SyncDecision.Pull) "sync: downloaded settings" else "sync: merged settings"
+                        when (home.applyPulledSettings(bundle, updatedAt, expectedUpdatedAtMillis = localStamp, remoteFieldUpdatedAt = fieldStamps)) {
                             HomeModel.PullApplyResult.APPLIED -> {
                                 if (!updateStatusIfCurrent(expectedGeneration, SyncStatus.Synced(nowMillis))) {
                                     return@withContext false
                                 }
-                                TellypadLog.event("sync: downloaded settings")
+                                TellypadLog.event(event)
                                 return@withContext true
                             }
                             HomeModel.PullApplyResult.STALE -> {

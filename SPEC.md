@@ -319,7 +319,9 @@ The TV going to sleep on Home doesn't count as leaving it.
   services, layout, and personal library) from one TV and upload it to another;
   `scripts/setup-tv.sh --config <file>` pushes the same file over ADB. In builds configured with
   `app/google-services.json`, **Sync settings** also offers optional **Sign in with Google** to
-  sync that same portable bundle automatically across TVs via Firestore (`users/{uid}/settings/tellypad`).
+  sync that same portable bundle automatically across TVs via Firestore (`users/{uid}/settings/tellypad`),
+  merging per-field by last-modified timestamp (with cloud winning ties) so signing in on a second
+  device pulls existing cloud settings without overwriting untouched fields.
 - **Direct title links.** Which streaming apps on Google TV cleanly open Wikidata deep links
   (Netflix, Disney+, Prime Video, Apple TV, Hulu, BBC iPlayer, MUBI, Crunchyroll) rather than
   showing an error or landing on their home screen, and how often Wikidata has an ID for searched

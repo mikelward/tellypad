@@ -282,9 +282,19 @@ class HomeModel(
         updatedAtMillis: Long? = null,
     ): Boolean = try {
         saved.updateData { current ->
+            val before = current.toSettingsBundle()
             val next = current.applying(bundle)
+            val changed = tv.tellypad.core.SettingsSync.changedFields(before, next.toSettingsBundle())
             val stamp = updatedAtMillis ?: maxOf(now(), current.settingsUpdatedAtMillis + 1L)
-            next.copy(settingsUpdatedAtMillis = stamp)
+            val baseStamps = tv.tellypad.core.SettingsSync.effectiveTimestamps(
+                before,
+                current.settingsFieldUpdatedAt,
+                current.settingsUpdatedAtMillis,
+            )
+            next.copy(
+                settingsUpdatedAtMillis = stamp,
+                settingsFieldUpdatedAt = baseStamps + changed.associateWith { stamp },
+            )
         }
         true
     } catch (e: java.io.IOException) {
@@ -293,14 +303,15 @@ class HomeModel(
     }
 
     /**
-     * Applies a cloud pull atomically inside DataStore only if the local `settingsUpdatedAtMillis`
-     * still equals [expectedUpdatedAtMillis]. Returns `Applied`, `Stale` (a local edit happened in
-     * flight), or `Failed` on disk I/O error.
+     * Applies a cloud pull or merge atomically inside DataStore only if the local
+     * `settingsUpdatedAtMillis` still equals [expectedUpdatedAtMillis]. Returns `Applied`,
+     * `Stale` (a local edit happened in flight), or `Failed` on disk I/O error.
      */
     suspend fun applyPulledSettings(
         bundle: tv.tellypad.core.SettingsBundle,
         remoteUpdatedAtMillis: Long,
         expectedUpdatedAtMillis: Long,
+        remoteFieldUpdatedAt: Map<String, Long> = emptyMap(),
     ): PullApplyResult = try {
         var applied = false
         saved.updateData { current ->
@@ -308,7 +319,20 @@ class HomeModel(
                 current
             } else {
                 applied = true
-                current.applying(bundle).copy(settingsUpdatedAtMillis = remoteUpdatedAtMillis)
+                val next = current.applying(bundle)
+                val stamps = if (remoteFieldUpdatedAt.isNotEmpty()) {
+                    remoteFieldUpdatedAt
+                } else {
+                    tv.tellypad.core.SettingsSync.effectiveTimestamps(
+                        next.toSettingsBundle(),
+                        emptyMap(),
+                        remoteUpdatedAtMillis,
+                    )
+                }
+                next.copy(
+                    settingsUpdatedAtMillis = remoteUpdatedAtMillis,
+                    settingsFieldUpdatedAt = stamps,
+                )
             }
         }
         if (applied) PullApplyResult.APPLIED else PullApplyResult.STALE
@@ -319,11 +343,18 @@ class HomeModel(
 
     enum class PullApplyResult { APPLIED, STALE, FAILED }
 
-    /** Records [updatedAtMillis] after pushing local settings only if the local revision hasn't moved. */
-    suspend fun markSettingsUpdatedAt(updatedAtMillis: Long, expectedUpdatedAtMillis: Long) {
+    /** Records [updatedAtMillis] and [fieldUpdatedAt] after pushing local settings only if the local revision hasn't moved. */
+    suspend fun markSettingsUpdatedAt(
+        updatedAtMillis: Long,
+        expectedUpdatedAtMillis: Long,
+        fieldUpdatedAt: Map<String, Long> = emptyMap(),
+    ) {
         update("sync timestamp") { current ->
             if (current.settingsUpdatedAtMillis == expectedUpdatedAtMillis) {
-                current.copy(settingsUpdatedAtMillis = updatedAtMillis)
+                current.copy(
+                    settingsUpdatedAtMillis = updatedAtMillis,
+                    settingsFieldUpdatedAt = fieldUpdatedAt.ifEmpty { current.settingsFieldUpdatedAt },
+                )
             } else {
                 current
             }
@@ -635,8 +666,20 @@ class HomeModel(
         return try {
             saved.updateData { current ->
                 val next = change(current)
-                if (next.toSettingsBundle() != current.toSettingsBundle()) {
-                    next.copy(settingsUpdatedAtMillis = maxOf(now(), current.settingsUpdatedAtMillis + 1L))
+                val beforeBundle = current.toSettingsBundle()
+                val afterBundle = next.toSettingsBundle()
+                val changed = tv.tellypad.core.SettingsSync.changedFields(beforeBundle, afterBundle)
+                if (changed.isNotEmpty()) {
+                    val stamp = maxOf(now(), current.settingsUpdatedAtMillis + 1L)
+                    val baseStamps = tv.tellypad.core.SettingsSync.effectiveTimestamps(
+                        beforeBundle,
+                        current.settingsFieldUpdatedAt,
+                        current.settingsUpdatedAtMillis,
+                    )
+                    next.copy(
+                        settingsUpdatedAtMillis = stamp,
+                        settingsFieldUpdatedAt = baseStamps + changed.associateWith { stamp },
+                    )
                 } else {
                     next
                 }
