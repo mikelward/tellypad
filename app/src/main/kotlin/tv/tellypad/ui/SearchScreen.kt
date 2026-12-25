@@ -66,6 +66,7 @@ interface SearchActions {
     fun stopListening()
     fun open(app: TvApp)
     fun open(setting: TvSetting)
+    fun open(channel: tv.tellypad.core.LiveChannel) {}
     fun resume(item: WatchItem)
     fun watch(title: Title, option: WatchOption)
 
@@ -282,6 +283,17 @@ fun SearchScreen(
                                 ) {
                                     if (found.options.isEmpty()) choosing = found else actions.watch(found.title, found.options.first())
                                 }
+                            }
+                        }
+                    }
+                }
+                if (results.liveChannels.isNotEmpty()) {
+                    SectionHeading(stringResource(R.string.live_tv))
+                    ResultRow {
+                        results.liveChannels.forEach { channel ->
+                            key(channel.id) {
+                                val subtitle = channel.nowPlaying ?: channel.packageName?.let { appNames[it] } ?: stringResource(R.string.live_tv)
+                                SettingTile(channel.label, ResultTile.ifBest(channel), subtitle) { actions.open(channel) }
                             }
                         }
                     }

@@ -1,0 +1,113 @@
+package tv.tellypad.core
+
+/** Raw columns from Android TV's `TvContract.Channels` table for one channel. */
+data class ChannelRow(
+    val id: Long,
+    val number: String?,
+    val name: String?,
+    val browsable: Long?,
+    val type: String?,
+    val packageName: String?,
+)
+
+/** Raw columns from Android TV's `TvContract.Programs` table for one EPG entry. */
+data class ProgramRow(
+    val channelId: Long,
+    val title: String?,
+    val startMillis: Long?,
+    val endMillis: Long?,
+    val poster: String? = null,
+    val thumbnail: String? = null,
+)
+
+/** One live TV channel (from the TV's tuner or a TIF live-channel app) with what is currently airing. */
+data class LiveChannel(
+    val id: Long,
+    val number: String? = null,
+    val name: String,
+    val packageName: String? = null,
+    val nowPlaying: String? = null,
+    val art: String? = null,
+    /** UTC epoch millis when [nowPlaying] ends, used to refresh when a program rolls over. */
+    val programEndsAtMillis: Long? = null,
+) {
+    val label: String get() = if (number.isNullOrBlank()) name else "$number $name"
+}
+
+/** Pure-Kotlin builder and local search matcher for live TV channels and currently-airing programs. */
+object LiveTv {
+    const val MAX_RESULTS = 12
+
+    /** Matches `TvContract.Channels.TYPE_PREVIEW` (preview rows are not live TV channels). */
+    const val TYPE_PREVIEW = "TYPE_PREVIEW"
+
+    /**
+     * Combines [channels] with currently-airing [programs] at [nowMillis], dropping hidden
+     * (`browsable = 0`), preview (`TYPE_PREVIEW`), and unnamed channels.
+     */
+    fun build(
+        channels: List<ChannelRow>,
+        programs: List<ProgramRow>,
+        nowMillis: Long,
+    ): List<LiveChannel> {
+        val currentByChannel = HashMap<Long, ProgramRow>()
+        for (program in programs) {
+            val start = program.startMillis ?: continue
+            val end = program.endMillis ?: continue
+            if (start <= nowMillis && nowMillis < end && !program.title.isNullOrBlank()) {
+                currentByChannel.putIfAbsent(program.channelId, program)
+            }
+        }
+        val seenIds = HashSet<Long>()
+        return channels.mapNotNull { row ->
+            if (row.browsable == 0L) return@mapNotNull null
+            if (row.type == TYPE_PREVIEW) return@mapNotNull null
+            if (!seenIds.add(row.id)) return@mapNotNull null
+            val name = row.name?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val number = row.number?.trim()?.takeIf { it.isNotEmpty() }
+            val current = currentByChannel[row.id]
+            val nowPlaying = current?.title?.trim()?.takeIf { it.isNotEmpty() }
+            val art = current?.thumbnail?.trim()?.takeIf { it.isNotEmpty() }
+                ?: current?.poster?.trim()?.takeIf { it.isNotEmpty() }
+            LiveChannel(
+                id = row.id,
+                number = number,
+                name = name,
+                packageName = row.packageName?.trim()?.takeIf { it.isNotEmpty() },
+                nowPlaying = nowPlaying,
+                art = art,
+                programEndsAtMillis = if (nowPlaying != null) current.endMillis else null,
+            )
+        }
+    }
+
+    /** Earliest UTC timestamp strictly after [nowMillis] when a currently-airing program ends, or null. */
+    fun nextBoundaryMillis(channels: List<LiveChannel>, nowMillis: Long): Long? =
+        channels.mapNotNull { it.programEndsAtMillis?.takeIf { end -> end > nowMillis } }.minOrNull()
+
+    /** Best [Search.match] across a live channel's name, number, and currently-airing program. */
+    fun match(query: String, channel: LiveChannel): Match = listOfNotNull(
+        Search.match(query, channel.name),
+        channel.number?.let { Search.match(query, it) },
+        channel.nowPlaying?.let { Search.match(query, it) },
+    ).minBy { it.ordinal }
+
+    /**
+     * Matches [channels] against [query] by channel name, channel number, or currently-airing
+     * program, ranked best-first and capped at [MAX_RESULTS].
+     */
+    fun find(query: String, channels: List<LiveChannel>): List<LiveChannel> {
+        if (query.isBlank() || channels.isEmpty()) return emptyList()
+        return channels.mapNotNull { channel ->
+            val bestRank = listOfNotNull(
+                Search.rank(query, channel.name),
+                channel.number?.let { Search.rank(query, it) },
+                channel.nowPlaying?.let { Search.rank(query, it) },
+            ).minOrNull() ?: return@mapNotNull null
+            channel to bestRank
+        }
+            .sortedBy { it.second }
+            .take(MAX_RESULTS)
+            .map { it.first }
+    }
+}

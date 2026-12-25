@@ -39,8 +39,8 @@ server address or token.
 
 - Requests for the pictures in Continue watching and on-TV shared app rows, sent to the addresses
   the apps gave. Whoever runs that address can see your TV's internet address and which picture was
-  asked for. The titles and links in shared app rows are searched only on the TV and never sent
-  anywhere.
+  asked for. The titles, links, live TV channels, and guide programs on this TV are searched only
+  on the TV and never sent anywhere.
 - If you add a TMDB key, or your copy of Tellypad was built with one, and **Search films and
   shows** is on (it is unless you turn it off): what you search for, as you type or say it,
   with the key, sent to TMDB (themoviedb.org). It also gets requests for the pictures
