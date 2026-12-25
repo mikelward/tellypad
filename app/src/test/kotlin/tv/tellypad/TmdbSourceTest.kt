@@ -62,6 +62,20 @@ class TmdbSourceTest {
     }
 
     @Test
+    fun `freshDetails bypasses the details cache and updates it`() = runTest {
+        answer = """{"last_episode_to_air": {"season_number": 1, "episode_number": 2, "air_date": "2026-12-10"}}"""
+        val source = source("k")
+        assertEquals(2, source.details("tv/9").lastEpisode?.episode)
+
+        answer = """{"last_episode_to_air": {"season_number": 1, "episode_number": 3, "air_date": "2026-12-17"}}"""
+        assertEquals(3, source.freshDetails("tv/9").lastEpisode?.episode)
+        assertEquals(2, asked.size)
+        // Subsequent cached details() sees the updated entry without a third request.
+        assertEquals(3, source.details("tv/9").lastEpisode?.episode)
+        assertEquals(2, asked.size)
+    }
+
+    @Test
     fun `discovers films and shows for a service using cached watch providers`() = runTest {
         val requests = java.util.Collections.synchronizedList(mutableListOf<Uri>())
         val src = object : TmdbSource("short") {

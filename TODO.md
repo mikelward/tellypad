@@ -72,9 +72,9 @@ These are wanted, but come later.
 
 - [ ] Explore recommending what to watch: what to base it on, where it would go, and what
       would have to leave the TV.
-- [ ] Follow favorite series, teams, and leagues to surface new or upcoming episodes (via TMDB
-      or TVmaze) and live or upcoming games (via a sports schedule API with broadcaster-to-app
-      mapping through Tellyport).
+- [x] Follow favorite series to surface new or upcoming episodes (via TMDB) in a Following row on Home.
+- [ ] Follow favorite sports teams and leagues to surface live or upcoming games (via a sports
+      schedule API with broadcaster-to-app mapping through Tellyport).
 
 ## Audio device
 

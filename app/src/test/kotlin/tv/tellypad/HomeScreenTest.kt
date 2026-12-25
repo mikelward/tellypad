@@ -839,4 +839,78 @@ class HomeScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(plex, browsed)
     }
+
+    @Test
+    fun `Following row shows new and upcoming episodes, opens on OK, and unfollows from Hold OK`() {
+        val lastOfUs = tv.tellypad.core.FollowedSeries(
+            tmdbId = "tv/100088",
+            name = "The Last of Us",
+            art = "155",
+            packageName = "com.wbd.stream",
+            serviceName = "HBO Max",
+            regionName = "New York",
+            lastEpisode = tv.tellypad.core.EpisodeInfo(2, 4, "Day One", "2026-12-24"),
+        )
+        val severance = tv.tellypad.core.FollowedSeries(
+            tmdbId = "tv/95396",
+            name = "Severance",
+            art = "215",
+            packageName = "com.apple.atve.androidtv.appletv",
+            serviceName = "Apple TV",
+            nextEpisode = tv.tellypad.core.EpisodeInfo(2, 9, "The After Hours", "2026-12-29"),
+        )
+        val updates = listOf(
+            tv.tellypad.core.FollowedUpdate(lastOfUs, tv.tellypad.core.FollowedUpdate.Kind.NEW, lastOfUs.lastEpisode!!),
+            tv.tellypad.core.FollowedUpdate(severance, tv.tellypad.core.FollowedUpdate.Kind.UPCOMING, severance.nextEpisode!!),
+        )
+        var following by mutableStateOf(updates)
+        val opened = mutableListOf<String>()
+        val customActions = object : HomeActions {
+            override fun open(app: TvApp) {}
+            override fun resume(item: WatchItem) {}
+            override fun hide(item: WatchItem) {}
+            override fun openFollowed(update: tv.tellypad.core.FollowedUpdate) { opened += update.series.name }
+            override fun unfollow(series: tv.tellypad.core.FollowedSeries) {
+                following = following.filterNot { it.series.tmdbId == series.tmdbId }
+            }
+            override fun openSettings() {}
+            override fun openSearch() {}
+            override fun openVoiceSearch() {}
+            override fun openTvSettings() {}
+            override fun openAudio() {}
+            override fun openAppInfo(app: TvApp) {}
+            override fun openPlayStore(app: TvApp) {}
+            override fun addToDock(app: TvApp) {}
+            override fun removeFromDock(app: TvApp) {}
+            override fun moveInDock(app: TvApp, by: Int) {}
+        }
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        HomeState(emptyList(), home!!, following = following),
+                        AudioDevice(AudioDevice.Kind.BLUETOOTH, "WH-1000XM5"),
+                        "20:14",
+                        customActions,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.captureNow("home-following")
+
+        // Down from Dock lands on Following row.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithContentDescription("The Last of Us", substring = true).assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("The Last of Us"), opened)
+
+        // Right moves to upcoming show; Hold OK -> Unfollow removes it.
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.onNodeWithContentDescription("Severance", substring = true).assertIsFocused()
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Unfollow").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithContentDescription("Severance", substring = true).assertDoesNotExist()
+    }
 }

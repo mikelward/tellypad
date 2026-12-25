@@ -7,6 +7,7 @@ import kotlinx.serialization.Serializable
 enum class HomeSection {
     CONTINUE_WATCHING,
     DOCK,
+    FOLLOWING,
     APPS,
 }
 

@@ -73,6 +73,8 @@ data class SavedState(
     val updates: UpdateRecord = UpdateRecord(),
     /** Epoch millis when any portable setting last changed (local edit or cloud sync pull). */
     val settingsUpdatedAtMillis: Long = 0L,
+    /** TV series the user follows on this TV to surface new and upcoming episodes on Home. */
+    val followedSeries: List<tv.tellypad.core.FollowedSeries> = emptyList(),
 ) {
     val channelChoices: ChannelChoices get() = ChannelChoices(favoriteChannels, channelOrder, hiddenChannels)
     val homeLayout: tv.tellypad.core.HomeLayout get() = tv.tellypad.core.HomeLayout(homeOrder, hiddenSections)

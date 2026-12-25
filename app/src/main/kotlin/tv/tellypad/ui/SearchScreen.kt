@@ -76,6 +76,7 @@ interface SearchActions {
     fun open(video: tv.tellypad.core.YouTubeVideo) {}
     fun resume(item: WatchItem)
     fun watch(title: Title, option: WatchOption)
+    fun toggleFollow(found: FoundTitle) {}
 
     /** Searches for [title] in an app, or for what was typed. */
     fun searchIn(target: SearchTarget, title: Title? = null)
@@ -118,6 +119,7 @@ fun SearchScreen(
     actions: SearchActions,
     regionNames: Map<String, String> = emptyMap(),
     ratingsSource: tv.tellypad.data.RatingsSource? = null,
+    followedIds: Set<String> = emptySet(),
 ) {
     var typing by remember { mutableStateOf(listening == Listening.NO) }
     var hasFocus by remember { mutableStateOf(false) }
@@ -356,7 +358,7 @@ fun SearchScreen(
     choosing?.let { chosen ->
         // Where to watch it may only have been found since the menu opened.
         val found = results.titles.find { it.title.id == chosen.title.id } ?: chosen
-        SideMenu(found.title.name, choices(found, results.searchIn, regionNames, actions) { choosing = null }) { choosing = null }
+        SideMenu(found.title.name, choices(found, results.searchIn, regionNames, followedIds, actions) { choosing = null }) { choosing = null }
     }
 }
 
@@ -366,10 +368,11 @@ private fun choices(
     found: FoundTitle,
     searchIn: List<SearchTarget>,
     regionNames: Map<String, String>,
+    followedIds: Set<String>,
     actions: SearchActions,
     close: () -> Unit,
-): List<MenuItem> =
-    if (found.locating) {
+): List<MenuItem> {
+    val watchChoices = if (found.locating) {
         listOf(MenuItem(stringResource(R.string.finding_where), onClick = {}))
     } else if (found.options.isEmpty()) {
         searchIn.map { target ->
@@ -388,6 +391,13 @@ private fun choices(
             }
         }
     }
+    if (!tv.tellypad.core.Following.canFollow(found.title.id)) return watchChoices
+    val followLabel = stringResource(if (found.title.id in followedIds) R.string.unfollow else R.string.follow)
+    return watchChoices + MenuItem(followLabel) {
+        close()
+        actions.toggleFollow(found)
+    }
+}
 
 @Composable
 private fun ResultRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {

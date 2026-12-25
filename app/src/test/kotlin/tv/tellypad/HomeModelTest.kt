@@ -342,4 +342,53 @@ class HomeModelTest {
         val bytes = ByteArrayOutputStream().also { SavedStateSerializer.writeTo(state, it) }.toByteArray()
         assertEquals(state, SavedStateSerializer.readFrom(ByteArrayInputStream(bytes)))
     }
+
+    @Test
+    fun `following a series saves it, holds Home still during refresh, and unfollow removes it immediately`() = runTest {
+        val todayMillis = java.time.LocalDate.of(2026, 12, 25)
+            .atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+        val series = tv.tellypad.core.FollowedSeries(
+            tmdbId = "tv/100088",
+            name = "The Last of Us",
+            packageName = "com.wbd.stream",
+            serviceName = "HBO Max",
+        )
+        val details = tv.tellypad.core.TitleDetails(
+            lastEpisode = tv.tellypad.core.EpisodeInfo(2, 4, "Day One", "2026-12-24"),
+            wikidataId = "Q100",
+        )
+        val source = object : tv.tellypad.data.TitleSource {
+            override suspend fun search(query: String) = emptyList<tv.tellypad.core.Title>()
+            override suspend fun details(id: String) = details
+        }
+        val watchable = tv.tellypad.core.Watchable(home = "US")
+
+        installed.emit(listOf(vlc))
+        val model = HomeModel(memory, installed, backgroundScope, { emptyList() }, { true }, now = { todayMillis })
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.home.collect {} }
+        model.shown()
+        runCurrent()
+        assertEquals(emptyList<tv.tellypad.core.FollowedUpdate>(), model.home.value?.following)
+
+        // Follow the series and run refresh; Home holds still until next shown().
+        model.toggleFollow(series, source = null, watchable = null)
+        runCurrent()
+        assertEquals(listOf("tv/100088"), memory.state.value.followedSeries.map { it.tmdbId })
+
+        model.refreshFollowing(source, watchable, dispatcher = UnconfinedTestDispatcher(testScheduler))
+        runCurrent()
+        assertEquals(listOf("2026-12-24"), memory.state.value.followedSeries.map { it.lastEpisode?.airDate })
+        assertEquals(emptyList<tv.tellypad.core.FollowedUpdate>(), model.home.value?.following)
+
+        // Next visit to Home surfaces the new episode.
+        model.shown()
+        runCurrent()
+        assertEquals(listOf("The Last of Us"), model.home.value?.following?.map { it.series.name })
+
+        // Unfollowing from Home removes it immediately.
+        model.unfollowSeries("tv/100088")
+        runCurrent()
+        assertEquals(emptyList<tv.tellypad.core.FollowedUpdate>(), model.home.value?.following)
+        assertEquals(emptyList<tv.tellypad.core.FollowedSeries>(), memory.state.value.followedSeries)
+    }
 }

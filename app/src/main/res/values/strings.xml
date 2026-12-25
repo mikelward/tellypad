@@ -224,4 +224,7 @@
     <string name="catalog_needs_key">Turn on Search films and shows with a TMDB key in Tellypad settings to browse this catalog.</string>
     <string name="catalog_empty">Nothing listed for this service in this region.</string>
     <string name="open_app_name">Open %1$s</string>
+    <string name="following">Following</string>
+    <string name="follow">Follow</string>
+    <string name="unfollow">Unfollow</string>
 </resources>

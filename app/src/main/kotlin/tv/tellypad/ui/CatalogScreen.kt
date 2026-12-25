@@ -51,6 +51,7 @@ import tv.tellypad.core.CatalogSort
 interface CatalogActions {
     fun watch(entry: CatalogEntry)
     fun searchInApp(entry: CatalogEntry)
+    fun toggleFollow(entry: CatalogEntry) {}
     fun openApp(profileId: String?)
     fun setSort(sort: CatalogSort)
     fun selectRegion(region: AppRegion)
@@ -64,6 +65,7 @@ interface CatalogActions {
 fun CatalogScreen(
     state: CatalogUiState,
     actions: CatalogActions,
+    followedIds: Set<String> = emptySet(),
 ) {
     val scroll = rememberScrollState()
     val cardRequesters = remember { mutableMapOf<String, FocusRequester>() }
@@ -215,16 +217,29 @@ fun CatalogScreen(
         menuFor?.let { entry ->
             SideMenu(
                 entry.title.name,
-                listOf(
-                    MenuItem(stringResource(R.string.open_app_name, state.appLabel)) {
-                        menuFor = null
-                        actions.watch(entry)
-                    },
-                    MenuItem(stringResource(R.string.search_in_app, state.appLabel)) {
-                        menuFor = null
-                        actions.searchInApp(entry)
-                    },
-                ),
+                buildList {
+                    add(
+                        MenuItem(stringResource(R.string.open_app_name, state.appLabel)) {
+                            menuFor = null
+                            actions.watch(entry)
+                        },
+                    )
+                    add(
+                        MenuItem(stringResource(R.string.search_in_app, state.appLabel)) {
+                            menuFor = null
+                            actions.searchInApp(entry)
+                        },
+                    )
+                    if (tv.tellypad.core.Following.canFollow(entry.title.id)) {
+                        val label = stringResource(if (entry.title.id in followedIds) R.string.unfollow else R.string.follow)
+                        add(
+                            MenuItem(label) {
+                                menuFor = null
+                                actions.toggleFollow(entry)
+                            },
+                        )
+                    }
+                },
                 onDismiss = { menuFor = null },
             )
         }
