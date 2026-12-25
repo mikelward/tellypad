@@ -170,7 +170,7 @@ class MainActivity : ComponentActivity(), HomeActions {
         // Already known, so it's there from the first frame rather than once the rest is read again.
         allowed = allowed?.copy(buttonsLost = buttonsLost)
         waitingForButtons = lifecycleScope.launch {
-            val now = withContext(app.io) { ButtonService.isAllowed(app) to app.sharedWatching.isAllowed() }
+            val now = withContext(app.io) { ButtonService.isAllowed(app) to (app.sharedWatching.isAllowed() || !app.sharedWatching.isAvailable()) }
             allowed = Allowed(now.first, now.second, buttonsLost)
             buttonsLost = now.first && withTimeoutOrNull(SERVICE_START_MILLIS) { ButtonService.connected.first { it } } == null
             if (buttonsLost) TellypadLog.warning("buttons: allowed, but Android didn't start the service")

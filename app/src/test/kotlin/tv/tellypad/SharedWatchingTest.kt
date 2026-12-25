@@ -74,6 +74,15 @@ class SharedWatchingTest {
     private fun allow() = shadowOf(context).grantPermissions(SharedWatching.PERMISSION)
 
     @Test
+    fun `isAvailable reports whether PackageManager defines READ_TV_LISTINGS`() {
+        org.junit.Assert.assertFalse(shared.isAvailable())
+        shadowOf(context.packageManager).addPermissionInfo(
+            android.content.pm.PermissionInfo().apply { name = SharedWatching.PERMISSION },
+        )
+        assertTrue(shared.isAvailable())
+    }
+
+    @Test
     fun `reads what apps share, once allowed`() {
         assertEquals(emptyList<WatchItem>(), shared.load())
         allow()

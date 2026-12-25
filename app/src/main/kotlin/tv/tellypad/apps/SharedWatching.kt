@@ -16,6 +16,16 @@ import java.net.URISyntaxException
 /** The list of part-watched shows that apps share with Android TV. */
 open class SharedWatching(private val context: Context) {
 
+    /** Whether this device defines Android TV's shared listings permission (`READ_TV_LISTINGS`). */
+    open fun isAvailable(): Boolean = try {
+        context.packageManager.getPermissionInfo(PERMISSION, 0)
+        true
+    } catch (e: PackageManager.NameNotFoundException) {
+        // Expected on phones and tablets without Android TV's TvProvider.
+        TellypadLog.verbose("watching: %s not defined on this device", safe(PERMISSION))
+        false
+    }
+
     fun isAllowed(): Boolean = context.checkSelfPermission(PERMISSION) == PackageManager.PERMISSION_GRANTED
 
     /** Null when Android won't say; empty when no app shares anything. */

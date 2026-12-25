@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.os.Build
 import com.mikelward.androidlog.DebugLog
+import com.mikelward.androidlog.android.CollectedReport
 import com.mikelward.androidlog.android.DebugFileSink
 import com.mikelward.androidlog.android.DebugReport
 import com.mikelward.androidlog.android.LogcatSink
@@ -77,7 +78,7 @@ open class TellypadApp : Application() {
 
     /** The persisted debug log; null if it couldn't be set up. */
     var diagnosticSink: DebugFileSink? = null
-        private set
+        internal set
 
     val tellyport by lazy { Tellyport(this) }
     private val homeSignal by lazy {
@@ -104,7 +105,7 @@ open class TellypadApp : Application() {
 
     open val appArt by lazy { AppArtLoader(this) }
     open val art by lazy { ArtLoader(this) }
-    val sharedWatching by lazy { SharedWatching(this) }
+    open val sharedWatching by lazy { SharedWatching(this) }
     open val sharedPrograms by lazy { tv.tellypad.apps.SharedPrograms(this) }
     open val liveTvGuide by lazy { tv.tellypad.apps.LiveTvGuide(this) }
     private val _catalog = kotlinx.coroutines.flow.MutableStateFlow<List<tv.tellypad.core.SharedProgram>>(emptyList())
@@ -373,14 +374,20 @@ open class TellypadApp : Application() {
      * This run's log and earlier ones', with what's on, to send to whoever can fix a problem.
      * Blocks on the saved log, so call it off the main thread.
      */
-    fun bugReport(features: List<Pair<String, Boolean>>, appCount: Int): String {
+    fun collectBugReport(features: List<Pair<String, Boolean>>, appCount: Int): CollectedReport {
         val device = BugReport.Device(BuildConfig.VERSION_NAME, "${Build.MANUFACTURER} ${Build.MODEL}", Build.VERSION.SDK_INT, isTv)
-        val report = DebugReport.collect(TellypadLog, diagnosticSink) {
+        val raw = DebugReport.collect(TellypadLog, diagnosticSink) {
             val rest = BugReport.section(device, features, appCount, emptyList())
-            BugReport.section(device, features, appCount, DebugReport.logLines(TellypadLog, DebugReport.APP_SECTION_CHARS - rest.length))
+            val budget = maxOf(DebugReport.APP_SECTION_CHARS - rest.length, 0)
+            BugReport.section(device, features, appCount, DebugReport.logLines(TellypadLog, budget))
         }
-        return BugReport.withoutExceptionMessages(report.text)
+        val sanitized = BugReport.withoutExceptionMessages(raw.text)
+        return DebugReport.collect(TellypadLog, null) { sanitized }
     }
+
+    /** Plain text of [collectBugReport] for the TV's local QR download page. */
+    fun bugReport(features: List<Pair<String, Boolean>>, appCount: Int): String =
+        collectBugReport(features, appCount).text
 
     /** Only tests end an app this way: wait for its work to stop, so none runs into the next one. */
     override fun onTerminate() {
@@ -402,6 +409,6 @@ internal fun installDiagnosticSinks(log: DebugLog, context: Context, installCras
     log.addSink(LogcatSink(TellypadApp.TAG), DebugLog.Destination.DEVICE)
     val fileSink = DebugFileSink(log, context)
     fileSink.start(installCrashHandler)
-    log.addSink(fileSink, DebugLog.Destination.DEVICE)
+    log.addSink(fileSink, DebugLog.Destination.OFF_DEVICE)
     return fileSink
 }

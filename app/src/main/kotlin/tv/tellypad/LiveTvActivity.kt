@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
@@ -17,7 +18,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import tv.tellypad.apps.GuideState
 import tv.tellypad.apps.SearchIn
 import tv.tellypad.apps.SharedWatching
@@ -38,10 +41,12 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
 
     /** When the guide last came up. It begins there, and stays put while it's in use. */
     private var cameUpAt by mutableLongStateOf(System.currentTimeMillis())
+    private var listingsAvailable by mutableStateOf(true)
 
     private val askForListings = registerForActivityResult(RequestPermission()) { allowed ->
         // Refused for good, Android stops asking: Tellypad's own page is then the only way.
         if (!allowed && !shouldShowRequestPermissionRationale(SharedWatching.PERMISSION)) {
+            Toast.makeText(this, R.string.app_info_watching, Toast.LENGTH_LONG).show()
             opening(getString(R.string.app_info)) { app.opener.openAppInfo(packageName) }
         }
         app.refreshGuide()
@@ -49,6 +54,9 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        lifecycleScope.launch {
+            listingsAvailable = withContext(Dispatchers.IO) { app.sharedWatching.isAvailable() }
+        }
         setContent {
             TellypadTheme {
                 CompositionLocalProvider(LocalArt provides app.art) {
@@ -72,7 +80,15 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
             GuideState.NotAllowed -> GuideMessage(
                 stringResource(R.string.listings_needed),
                 stringResource(R.string.listings_needed_about),
-                listOf(MenuItem(stringResource(R.string.allow)) { askForListings.launch(SharedWatching.PERMISSION) }),
+                listOf(
+                    MenuItem(stringResource(R.string.allow)) {
+                        if (listingsAvailable) {
+                            askForListings.launch(SharedWatching.PERMISSION)
+                        } else {
+                            Toast.makeText(this@LiveTvActivity, R.string.listings_tv_only, Toast.LENGTH_LONG).show()
+                        }
+                    },
+                ),
             )
             GuideState.Unreadable -> GuideMessage(
                 stringResource(R.string.channels_unreadable),
