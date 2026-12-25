@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                     val home by app.home.home.collectAsStateWithLifecycle()
                     val state by app.home.state.collectAsStateWithLifecycle(null)
                     val audio by app.audio.collectAsStateWithLifecycle()
+                    val pairedAudio by app.pairedAudio.collectAsStateWithLifecycle()
                     val regions by app.tellyport.regions.collectAsStateWithLifecycle()
                     val activeRegion by app.tellyport.activeRegion.collectAsStateWithLifecycle()
                     val profiles by app.tellyport.profiles.collectAsStateWithLifecycle()
@@ -77,7 +78,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                         }
                     }
                     // The apps wait until it's known whether there's a banner, which would move them.
-                    HomeScreen(home.takeIf { state != null && allowed != null }, audio, currentTime(), this, homePresses, regions, activeRegion, setupPrompt, profiles, updateAvailable = newVersion != null)
+                    HomeScreen(home.takeIf { state != null && allowed != null }, audio, currentTime(), this, homePresses, regions, activeRegion, setupPrompt, profiles, updateAvailable = newVersion != null, pairedAudio = pairedAudio)
                 }
             }
         }
@@ -89,6 +90,7 @@ class MainActivity : ComponentActivity(), HomeActions {
         ButtonService.visitGoogle(false)
         lifecycleScope.launch { app.tellyport.prepare() }
         checkSetup()
+        app.refreshPairedAudio()
         app.checkForUpdate()
     }
 

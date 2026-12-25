@@ -165,3 +165,53 @@ internal fun kindOf(type: Int): AudioDevice.Kind = when (type) {
 
     else -> AudioDevice.Kind.BUILT_IN
 }
+
+/**
+ * Paired Bluetooth audio devices on this TV, with connected status and battery level when known.
+ * Returns empty when `BLUETOOTH_CONNECT` isn't granted or Bluetooth is unavailable.
+ */
+internal fun readPairedAudioDevices(
+    context: Context,
+    connectedAudio: AudioDevice? = null,
+    readOutputs: (AudioManager) -> List<RawAudioOutput> = ::readSystemOutputs,
+    readBattery: (Context, String) -> Int? = ::readBluetoothBattery,
+): List<tv.tellypad.core.PairedAudioDevice> {
+    if (!hasBluetoothPermission(context)) return emptyList()
+    val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return emptyList()
+    val audio = context.getSystemService(AudioManager::class.java)
+    val connectedAddresses = audio?.let { mgr ->
+        readOutputs(mgr).mapNotNull { info ->
+            if (info.kind == AudioDevice.Kind.BLUETOOTH) normalizeAddress(info.address) else null
+        }.toSet()
+    }.orEmpty()
+    val bonded = try {
+        adapter.bondedDevices.orEmpty()
+    } catch (e: SecurityException) {
+        TellypadLog.failure(e, "audio: paired Bluetooth device query not permitted")
+        return emptyList()
+    }
+    val paired = bonded.mapNotNull { device ->
+        try {
+            val major = device.bluetoothClass?.majorDeviceClass
+            if (major != android.bluetooth.BluetoothClass.Device.Major.AUDIO_VIDEO) return@mapNotNull null
+            val name = device.name?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val address = normalizeAddress(device.address)
+            val isConnected = (address != null && address in connectedAddresses) ||
+                (connectedAudio?.kind == AudioDevice.Kind.BLUETOOTH && connectedAudio.name.equals(name, ignoreCase = true))
+            val battery = if (isConnected) {
+                if (connectedAudio?.name.equals(name, ignoreCase = true) && connectedAudio?.batteryPercent != null) {
+                    connectedAudio.batteryPercent
+                } else {
+                    address?.let { readBattery(context, it) }
+                }
+            } else {
+                null
+            }
+            tv.tellypad.core.PairedAudioDevice(name = name, connected = isConnected, batteryPercent = battery)
+        } catch (e: SecurityException) {
+            TellypadLog.failure(e, "audio: couldn't read a paired Bluetooth device")
+            null
+        }
+    }
+    return AudioDevice.sortPaired(paired)
+}

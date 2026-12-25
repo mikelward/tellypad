@@ -94,6 +94,7 @@ fun HomeScreen(
     setupPrompt: tv.tellypad.core.SetupPrompt? = null,
     profiles: List<Tellyport.Region> = emptyList(),
     updateAvailable: Boolean = false,
+    pairedAudio: List<tv.tellypad.core.PairedAudioDevice> = emptyList(),
 ) {
     val scroll = rememberScrollState()
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
@@ -188,7 +189,7 @@ fun HomeScreen(
                             audio?.label(),
                             Modifier.weight(1f, fill = false),
                             contentDescription = stringResource(R.string.headphones),
-                            onClick = actions::openAudio,
+                            onClick = { if (pairedAudio.isNotEmpty()) menuFor = AudioMenu else actions.openAudio() },
                         )
                         if (activeRegion != null) {
                             TopBarButton(R.drawable.ic_location, activeRegion.name, Modifier.weight(1f, fill = false), onClick = actions::openTellyport)
@@ -295,6 +296,21 @@ fun HomeScreen(
             }
         }
         when (val about = menuFor) {
+            AudioMenu -> {
+                val devices = remember { pairedAudio }
+                val connectedText = stringResource(R.string.connected)
+                SideMenu(
+                    title = stringResource(R.string.headphones),
+                    items = listOf(
+                        MenuItem(stringResource(R.string.bluetooth_settings)) {
+                            menuFor = null
+                            actions.openAudio()
+                        },
+                    ),
+                    notes = devices.map { it.label(connectedText) },
+                    onDismiss = { menuFor = null },
+                )
+            }
             SettingsMenu -> {
                 // As it was when the menu opened: a choice added later would move the others.
                 val offersUpdate = remember { updateAvailable }
@@ -362,6 +378,7 @@ fun HomeScreen(
 }
 
 private class Selection(var key: String? = null, var place: Int = 0)
+private data object AudioMenu
 private data object SettingsMenu
 private data class RegionPicker(val app: TvApp)
 private const val TOP_SETTINGS_KEY = "top:settings"

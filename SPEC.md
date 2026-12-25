@@ -40,7 +40,9 @@ From top to bottom:
 - **Holding OK** on something in Continue watching removes it, until you watch it again.
 - **The audio device** button shows a headphone icon on its own when none is connected, and
   expands to show the name (and battery when allowed) of the connected headphones, speaker or
-  soundbar. It opens the TV's Bluetooth settings.
+  soundbar. When nearby devices access is allowed and paired Bluetooth audio devices exist, OK
+  opens a menu showing them (with connected status and battery) above **Bluetooth settings**;
+  otherwise OK opens the TV's Bluetooth settings directly.
 - **The dock** starts with the streaming apps you have, and holds up to seven. Hold OK on an
   app to add, move or remove it, or open its **App info** or **Play Store** page.
 - **Apps' order** counts opens from Tellypad, with older ones counting less. It changes only

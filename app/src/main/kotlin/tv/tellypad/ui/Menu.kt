@@ -31,7 +31,7 @@ data class MenuItem(val label: String, val onClick: () -> Unit)
 
 /** A list of choices down the right-hand side, holding the selection until one is picked or Back. */
 @Composable
-fun SideMenu(title: String, items: List<MenuItem>, onDismiss: () -> Unit) {
+fun SideMenu(title: String, items: List<MenuItem>, notes: List<String> = emptyList(), onDismiss: () -> Unit) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }
     BackHandler(onBack = onDismiss)
@@ -54,6 +54,15 @@ fun SideMenu(title: String, items: List<MenuItem>, onDismiss: () -> Unit) {
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            notes.forEach { note ->
+                Text(
+                    note,
+                    fontSize = TextSize.Body,
+                    color = TellypadColors.TextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             items.forEachIndexed { index, item ->
                 Text(
                     item.label,

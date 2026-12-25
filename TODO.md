@@ -73,9 +73,9 @@ These are wanted, but come later.
 ## Audio device
 
 - [x] Show the battery level, on headphones that report it.
-- [ ] List paired devices from the audio button, with a way into the TV's Bluetooth settings.
-      Apps can't connect a device themselves, so first find out whether picking one can do
-      more than open those settings.
+- [x] List paired devices from the audio button, with a way into the TV's Bluetooth settings.
+      Android restricts direct A2DP connect to system apps (`BLUETOOTH_PRIVILEGED`), so paired
+      devices show as plain status text above **Bluetooth settings**.
 
 ## Search
 

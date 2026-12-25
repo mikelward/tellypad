@@ -163,6 +163,21 @@ open class TellypadApp : Application() {
         audioDevice(this).stateIn(appScope, SharingStarted.WhileSubscribed(5_000), null)
     }
 
+    private val pairedAudioRefresh = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+    /** Paired Bluetooth audio devices on this TV; empty without BLUETOOTH_CONNECT. */
+    open val pairedAudio: StateFlow<List<tv.tellypad.core.PairedAudioDevice>> by lazy {
+        combine(audio, pairedAudioRefresh) { connected, _ -> connected }
+            .map { connected -> tv.tellypad.apps.readPairedAudioDevices(this, connected) }
+            .flowOn(io)
+            .distinctUntilChanged()
+            .stateIn(appScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }
+
+    fun refreshPairedAudio() {
+        pairedAudioRefresh.value++
+    }
+
     override fun onCreate() {
         super.onCreate()
         installDiagnosticLog()

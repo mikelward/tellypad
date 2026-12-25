@@ -106,4 +106,54 @@ class AudioOutputsTest {
         val second = flow.take(1).toList().single()
         assertEquals(40, second?.batteryPercent)
     }
+
+    @Test
+    fun `readPairedAudioDevices requires permission, skips non-audio devices, and matches connected device by address`() {
+        val app = ApplicationProvider.getApplicationContext<TellypadApp>()
+        fun btClass(deviceClass: Int): android.bluetooth.BluetoothClass {
+            val parcel = android.os.Parcel.obtain()
+            try {
+                parcel.writeInt(deviceClass)
+                parcel.setDataPosition(0)
+                return android.bluetooth.BluetoothClass.CREATOR.createFromParcel(parcel)
+            } finally {
+                parcel.recycle()
+            }
+        }
+        val adapter = app.getSystemService(BluetoothManager::class.java).adapter
+        val headphones = adapter.getRemoteDevice("AA:BB:CC:DD:EE:01")
+        shadowOf(headphones).apply {
+            setName("WH-1000XM5")
+            setBluetoothClass(btClass(android.bluetooth.BluetoothClass.Device.AUDIO_VIDEO_HEADPHONES))
+        }
+        val buds = adapter.getRemoteDevice("AA:BB:CC:DD:EE:02")
+        shadowOf(buds).apply {
+            setName("AirPods Pro")
+            setBluetoothClass(btClass(android.bluetooth.BluetoothClass.Device.AUDIO_VIDEO_HEADPHONES))
+        }
+        val remote = adapter.getRemoteDevice("AA:BB:CC:DD:EE:03")
+        shadowOf(remote).apply {
+            setName("Google TV Remote")
+            setBluetoothClass(btClass(android.bluetooth.BluetoothClass.Device.PERIPHERAL_NON_KEYBOARD_NON_POINTING))
+        }
+        shadowOf(adapter).setBondedDevices(setOf(headphones, buds, remote))
+
+        val outputs = listOf(RawAudioOutput(AudioDevice.Kind.BLUETOOTH, "WH-1000XM5", "aa:bb:cc:dd:ee:01"))
+        // Without BLUETOOTH_CONNECT, nothing is read.
+        assertEquals(
+            emptyList<tv.tellypad.core.PairedAudioDevice>(),
+            readPairedAudioDevices(app, readOutputs = { outputs }, readBattery = { _, _ -> 85 }),
+        )
+
+        // With permission, only AUDIO_VIDEO devices are returned, with connected + battery matched by address.
+        shadowOf(app).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT)
+        val paired = readPairedAudioDevices(app, readOutputs = { outputs }, readBattery = { _, addr -> if (addr == "AA:BB:CC:DD:EE:01") 85 else null })
+        assertEquals(
+            listOf(
+                tv.tellypad.core.PairedAudioDevice("WH-1000XM5", connected = true, batteryPercent = 85),
+                tv.tellypad.core.PairedAudioDevice("AirPods Pro", connected = false, batteryPercent = null),
+            ),
+            paired,
+        )
+    }
 }
