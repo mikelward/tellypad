@@ -54,6 +54,7 @@
     <string name="omdb_limit_reached">OMDb\'s daily limit was reached</string>
     <string name="score">rated %1$s out of 10</string>
     <string name="hold_for_more">Hold OK for more</string>
+    <string name="rent_or_buy_somewhere">Rent or buy</string>
     <string name="rent_or_buy">Rent or buy on %1$s</string>
     <string name="search_in_app">Search in %1$s</string>
     <string name="not_on_your_services">Not on your services</string>

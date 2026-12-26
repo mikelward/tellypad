@@ -48,7 +48,10 @@ data class FoundTitle(
     val options: List<WatchOption>,
     /** Where to watch it is still being looked up. */
     val locating: Boolean = false,
-)
+) {
+    /** More than one service has it, and all of them charge for it, so OK asks which to open. */
+    val asksWhere: Boolean get() = options.size > 1 && options.none { it.included }
+}
 
 /** Why films and shows are missing from TMDB. */
 enum class TitleProblem { UNREACHABLE, KEY_REFUSED }

@@ -61,8 +61,10 @@ fun TitleCard(
 ) {
     val title = found.title
     var selected by remember { mutableStateOf(false) }
-    val service = found.options.firstOrNull()?.let { listOfNotNull(it.serviceName, regionName?.ifBlank { null }).joinToString(" · ") }
-    val spokenService = found.options.firstOrNull()?.let { listOfNotNull(it.serviceName, regionDescription?.ifBlank { null }).joinToString(" · ") }
+    fun serviceIn(region: String?) = found.options.firstOrNull()?.let { listOfNotNull(it.serviceName, region?.ifBlank { null }).joinToString(" · ") }
+    val rentOrBuy = if (found.asksWhere) stringResource(R.string.rent_or_buy_somewhere) else null
+    val service = rentOrBuy ?: serviceIn(regionName)
+    val spokenService = rentOrBuy ?: serviceIn(regionDescription)
     val locale = LocalLocale.current.platformLocale
     val dateLabel = ReleaseDates.formatTitle(
         releaseDate = title.releaseDate,
@@ -93,7 +95,7 @@ fun TitleCard(
             if (selected) {
                 found.age?.let { Badge(it, Modifier.align(Alignment.TopStart)) }
                 score?.let { Badge(it, Modifier.align(Alignment.TopEnd), R.drawable.ic_star) }
-                if (found.options.size > 1) Badge(stringResource(R.string.hold_for_more), Modifier.align(Alignment.BottomStart))
+                if (found.options.size > 1 && !found.asksWhere) Badge(stringResource(R.string.hold_for_more), Modifier.align(Alignment.BottomStart))
             }
         }
         Text(
