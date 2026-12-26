@@ -12,11 +12,13 @@ import org.robolectric.RobolectricTestRunner
 import tv.tellypad.core.ListedGuide
 import tv.tellypad.core.UkGuide
 import tv.tellypad.data.ListingsSource
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.zip.GZIPOutputStream
 
 @RunWith(RobolectricTestRunner::class)
 class ListingsSourceTest {
@@ -50,6 +52,17 @@ class ListingsSourceTest {
         assertEquals("uk-listings", names["uk"])
         assertEquals("australian-listings", names["au"])
         assertEquals(names.size, names.values.toSet().size)
+    }
+
+    @Test
+    fun `reads a zipped file, and gives up on one cut short`() = runBlocking {
+        val zipped = ByteArrayOutputStream().also { out -> GZIPOutputStream(out).use { it.write(listings().toByteArray()) } }.toByteArray()
+        answer = { zipped.inputStream() }
+        assertEquals("Coast Road", source.read("https://example.com/a.gz").programs.getValue("5.uk").single().title)
+        for (size in listOf(0, 1, 2, zipped.size / 2)) {
+            answer = { zipped.copyOf(size).inputStream() }
+            assertThrows(IOException::class.java) { runBlocking { source.read("https://example.com/a.gz") } }
+        }
     }
 
     @Test

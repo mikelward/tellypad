@@ -49,6 +49,10 @@
     <string name="guide_uk_about">BBC, ITV, Channel 4, 5 and U</string>
     <string name="guide_australia">Australia</string>
     <string name="guide_australia_about">ABC, SBS, Seven, Nine and 10</string>
+    <string name="guide_austria">Austria</string>
+    <string name="guide_austria_about">ORF, ServusTV, ATV and PULS 4</string>
+    <string name="guide_germany">Germany</string>
+    <string name="guide_germany_about">ARD, ZDF, RTL, ProSieben and SAT.1</string>
     <string name="guide_new_zealand">New Zealand</string>
     <string name="guide_new_zealand_about">TVNZ, Three, Bravo and Whakaata Māori</string>
     <string name="guide_pbs">PBS (US)</string>

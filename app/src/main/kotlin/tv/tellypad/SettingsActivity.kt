@@ -34,6 +34,8 @@ import tv.tellypad.apps.Tellyport
 import tv.tellypad.apps.installedServices
 import tv.tellypad.core.AppSort
 import tv.tellypad.core.AustralianGuide
+import tv.tellypad.core.AustrianGuide
+import tv.tellypad.core.GermanGuide
 import tv.tellypad.core.HomeLayout
 import tv.tellypad.core.HomeSection
 import tv.tellypad.core.NewZealandGuide
@@ -1373,6 +1375,8 @@ class SettingsActivity : ComponentActivity() {
         "Personal library" to state.canSearchLibrary,
         "UK channels" to (state.listings(UkGuide) != null),
         "Australian channels" to (state.listings(AustralianGuide) != null),
+        "Austrian channels" to (state.listings(AustrianGuide) != null),
+        "German channels" to (state.listings(GermanGuide) != null),
         "New Zealand channels" to (state.listings(NewZealandGuide) != null),
         "PBS" to (state.listings(PbsGuide) != null),
         "Open in region" to (opensInRegion?.second == true),

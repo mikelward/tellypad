@@ -48,6 +48,24 @@ class ListedGuidesTest {
     }
 
     @Test
+    fun `Germany's channels open live in ZDF and RTL+, and Austria's in their own apps`() {
+        val german = GermanGuide.on(null).associate { it.channel.name to it.channel }
+        assertEquals("https://www.zdf.de/live-tv/zdfneo-live-beitrag-100", german.getValue("ZDFneo").link)
+        assertEquals("https://plus.rtl.de/rtl/live", german.getValue("RTL").link)
+        assertNull(german.getValue("Das Erste").link)
+        val austrian = AustrianGuide.on(null).associate { it.channel.name to it.channel }
+        assertEquals("com.nousguide.android.orftvthek", austrian.getValue("ORF 1").packageName)
+        assertEquals("at.zappn", austrian.getValue("PULS 4").packageName)
+    }
+
+    @Test
+    fun `line breaks written out in a description are read as such`() {
+        val file = """<tv><programme channel="ZDF.de" start="20261225180000 +0000" stop="20261225190000 +0000"><title>Coast Road</title><desc>One.\nTwo.</desc></programme></tv>"""
+        val listings = GermanGuide.read(file.byteInputStream(), "https://example.com/de.xml", now)
+        assertEquals("One.\nTwo.", listings.programs.getValue("ZDF.de").single().description)
+    }
+
+    @Test
     fun `PBS has the chosen station's programs, wherever it is in the file`() {
         val file = arrayOf("KAET" to "Coast Road", "WNET" to "The Harbour", "KQED" to "Fish")
         fun title(address: String) = PbsGuide.on(PbsGuide.read(address, *file)).single().programs?.single()?.title

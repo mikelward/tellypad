@@ -217,7 +217,7 @@ class SettingsActivityTest {
 
     @Test
     fun `adds a PBS station from its state, and Back goes up one page at a time`() {
-        val app = openMoreChannels(row = 3)
+        val app = openMoreChannels(row = 5)
         compose.onNodeWithText("PBS (US)").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
@@ -246,7 +246,7 @@ class SettingsActivityTest {
 
     @Test
     fun `takes your own listings, only from a secure address`() {
-        val app = openMoreChannels(row = 2)
+        val app = openMoreChannels(row = 4)
         val label = "Type or paste an XMLTV address"
         compose.onNodeWithText("New Zealand").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
