@@ -101,6 +101,8 @@ class Opener(
             if (inRegion != null) return start(inRegion, "a title in its region")
             val direct = linkIntent(link, packageName)
             if (direct != null && start(direct, "a title")) return true
+        } else {
+            TellypadLog.event("open: no direct link to the title, searching for it in the app")
         }
         return searchIn(packageName, titleName, profileId)
     }

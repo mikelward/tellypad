@@ -39,6 +39,8 @@ class SearchIn(private val context: Context) {
             "com.netflix.ninja", "com.netflix.mediaclient" -> "https://www.netflix.com/search?q="
             "com.amazon.amazonvideo.livingroom" -> "https://app.primevideo.com/search?phrase="
             "com.amazon.avod.thirdpartyclient" -> "https://www.primevideo.com/search?phrase="
+            // Doesn't take ACTION_SEARCH, but claims every tv.apple.com link except /redeem.
+            "com.apple.atve.androidtv.appletv" -> "https://tv.apple.com/search?term="
             else -> null
         }
         val view = address?.let { Intent(Intent.ACTION_VIEW, Uri.parse(it + Uri.encode(query))) }
