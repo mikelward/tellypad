@@ -98,7 +98,11 @@ From top to bottom:
 - **Regions.** An app that opens in another region shows that region on its tile. So does
   anything from it in Continue watching, so it's clear that resuming will switch. Hold OK on an
   app with zero or one profile (excluding Tellyport itself) to set, change, or clear its
-  **Tellyport profile** when Tellyport exposes its configured profiles. When Tellyport is installed,
+  **Tellyport profile** when Tellyport exposes its configured profiles. The profile list ends with
+  **Tellyport settings**, which opens Tellyport's Apps page at that app, or just Tellyport if it's
+  too old for that. When there's no profile to list (Tellypad isn't allowed to ask Tellyport, or
+  Tellyport has none) or the app has more than one, **Tellyport settings** is in the Hold OK menu
+  itself, so there's always a way to change what region an app opens in. When Tellyport is installed,
   the top bar shows the active profile badge between the audio device and settings, or Tellyport's
   icon on its own when no profile is active; pressing it opens Tellyport.
 - **Multiple regions per app.** An app mapped to more than one Tellyport profile (such as Netflix

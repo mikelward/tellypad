@@ -377,6 +377,31 @@ class TellyportTest {
     }
 
     @Test
+    fun `an app's Tellyport settings open at that app, even before Tellypad is allowed to ask`() = runTest {
+        val opening = mutableListOf<String?>()
+        val opener = Opener(context, tellyport, onOpening = { opening += it })
+        assertFalse(opener.openTellyportSettings("hulu"))
+        packages.installPackage(PackageInfo().apply { packageName = "tv.tellyport" })
+        install("tv.tellyport", Tellyport.ACTION_APP_SETTINGS, Intent.CATEGORY_DEFAULT)
+        assertTrue(opener.openTellyportSettings("hulu"))
+        opened().run {
+            assertEquals(Tellyport.ACTION_APP_SETTINGS, action)
+            assertEquals("tv.tellyport", `package`)
+            assertEquals("hulu", getStringExtra(Intent.EXTRA_PACKAGE_NAME))
+        }
+        // Tellyport is what's opening, not the app.
+        assertEquals(listOf<String?>("tv.tellyport"), opening)
+    }
+
+    @Test
+    fun `an older Tellyport without a page for an app just opens`() = runTest {
+        installTellyport()
+        install("tv.tellyport", Intent.ACTION_MAIN, Intent.CATEGORY_LEANBACK_LAUNCHER)
+        assertTrue(opener.openTellyportSettings("hulu"))
+        assertEquals(Intent.ACTION_MAIN, opened().action)
+    }
+
+    @Test
     fun `knows which app it's opening, and forgets one that didn't open`() = runTest {
         val opening = mutableListOf<String?>()
         val opener = Opener(context, tellyport, onOpening = { opening += it })

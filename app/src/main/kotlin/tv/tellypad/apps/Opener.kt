@@ -178,6 +178,13 @@ class Opener(
         return openHere(pkg)
     }
 
+    /** Opens where Tellyport sets [packageName]'s profile, or Tellyport itself if it's too old to have that. */
+    suspend fun openTellyportSettings(packageName: String): Boolean {
+        val pkg = withContext(dispatcher) { tellyport.installed()?.packageName } ?: return false
+        val settings = Intent(Tellyport.ACTION_APP_SETTINGS).setPackage(pkg).putExtra(Intent.EXTRA_PACKAGE_NAME, packageName)
+        return start(settings, "an app's Tellyport settings") || openHere(pkg)
+    }
+
     /** The home screen the TV came with. */
     suspend fun openGoogleHome(): Boolean {
         val home = withContext(dispatcher) { ButtonService.googleHome(context) } ?: return false
@@ -204,8 +211,8 @@ class Opener(
         val action = intent.action ?: "none"
         val target = if (logTarget) resolvedTarget(intent) else null
         try {
-            // Tellyport's intent names the app it's to open.
-            onOpening(intent.getStringExtra(Intent.EXTRA_PACKAGE_NAME) ?: intent.`package` ?: intent.component?.packageName)
+            // Tellyport's intent names the app it's to open, unless it's only to show its settings.
+            onOpening(intent.getStringExtra(Intent.EXTRA_PACKAGE_NAME)?.takeIf { action == Tellyport.ACTION } ?: intent.`package` ?: intent.component?.packageName)
             context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             if (target != null) {
                 TellypadLog.event("open: opened %s via %s -> %s", safe(what), safe(action), safe(target))

@@ -290,6 +290,9 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     override fun openTellyport() = opening(getString(R.string.tellyport)) { app.opener.openTellyport() }
 
+    override fun openTellyportSettings(app: TvApp) =
+        opening(getString(R.string.tellyport)) { this.app.opener.openTellyportSettings(app.packageName) }
+
     override fun openAppInfo(app: TvApp) = opening(getString(R.string.app_info)) { this.app.opener.openAppInfo(app.packageName) }
 
     override fun openPlayStore(app: TvApp) = opening(getString(R.string.play_store)) { this.app.opener.openPlayStore(app.packageName) }

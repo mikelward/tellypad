@@ -179,6 +179,7 @@ use. Anything online is a product decision: say what it would send off the TV, a
 - [x] Let one app open in two regions, such as Netflix in the UK and the US. Tellyport exposes
       each profile ID and Tellypad offers every mapped region in Home Hold OK and Search.
 - [x] Offer setting or changing an app's Tellyport profile from the Hold OK menu on Home.
+- [x] Offer **Tellyport settings** in the Hold OK menu, opened at the app.
 - [ ] Show the progress of a region switch, with Cancel, in Tellypad instead of Tellyport's
       screen. Tellyport would have to report each step, and still be able to open the app from
       the background.
