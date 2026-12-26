@@ -27,19 +27,22 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import tv.tellypad.R
 
-/** One setting, or a group of them. [value] is how it stands now, and [about] what it does. */
+/** One setting, or a group of them. [value] is how it stands now, and [about] what it does. One of several to choose from is [chosen] instead. */
 data class SettingItem(
     val title: String,
     val about: String?,
     val value: String,
     val onLongClick: (() -> Unit)? = null,
     @DrawableRes val icon: Int? = null,
+    val chosen: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -83,6 +86,7 @@ fun SettingsScreen(title: String, items: List<SettingItem>, start: Int = 0, abou
                     }
                     // A long list of names wraps, leaving room for the title.
                     Text(item.value, Modifier.widthIn(max = 400.dp), fontSize = TextSize.Heading, color = TellypadColors.Accent, textAlign = TextAlign.End)
+                    if (item.chosen) Icon(painterResource(R.drawable.ic_check), stringResource(R.string.chosen), Modifier.size(16.dp), tint = TellypadColors.Accent)
                 }
             }
             below()

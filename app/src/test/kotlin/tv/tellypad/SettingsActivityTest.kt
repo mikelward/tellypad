@@ -29,6 +29,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.GraphicsMode
 import tv.tellypad.apps.SharedWatching
+import tv.tellypad.core.AustralianGuide
+import tv.tellypad.core.NewZealandGuide
+import tv.tellypad.core.PbsGuide
+import tv.tellypad.core.UkGuide
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -164,44 +168,103 @@ class SettingsActivityTest {
         compose.waitFor { compose.onAllNodesWithText("Limit reached").fetchSemanticsNodes().isNotEmpty() }
     }
 
-    @Test
-    fun `adds the UK channels, only from a secure address, and turns them off again`() {
-        val app = compose.activity.application as TellypadApp
-        val label = "Type or paste an XMLTV address, such as the one at github.com/dp247/Freeview-EPG (leave blank to turn off)"
+    private val TellypadApp.saved get() = runBlocking { home.state.first() }
+
+    private fun openMoreChannels(row: Int): TellypadApp {
         compose.openGroup("Services", 2)
-        compose.onNodeWithText("UK TV guide").assertIsFocused()
+        compose.onNodeWithText("More channels").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, row)
+        return compose.activity.application as TellypadApp
+    }
+
+    @Test
+    fun `adds the UK channels, and turns them off again`() {
+        val app = openMoreChannels(row = 0)
+        compose.onNodeWithText("UK").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Off").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { app.saved.listings(UkGuide) == UkGuide.places.single().address }
+        compose.waitFor { compose.onAllNodesWithText("UK").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("UK").assertIsFocused()
+        // It opens on what's chosen, so Off is above.
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("On").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { app.saved.listings(UkGuide) == null }
+    }
+
+    @Test
+    fun `adds the Australian channels for a city`() {
+        val app = openMoreChannels(row = 1)
+        compose.onNodeWithText("Australia").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 6)
+        compose.onNodeWithText("Melbourne").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { app.saved.listings(AustralianGuide) == "https://i.mjh.nz/au/Melbourne/epg.xml" }
+        compose.waitFor { compose.onAllNodesWithText("Melbourne").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Australia").assertIsFocused()
+        compose.captureNow("settings-more-channels")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Melbourne").assertIsFocused()
+        compose.captureNow("settings-more-channels-city")
+        assertEquals(null, app.saved.listings(UkGuide))
+    }
+
+    @Test
+    fun `adds a PBS station from its state, and Back goes up one page at a time`() {
+        val app = openMoreChannels(row = 3)
+        compose.onNodeWithText("PBS (US)").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
+        compose.onNodeWithText("Arizona").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Phoenix (KAET)").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithText("Arizona").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { app.saved.listings(PbsGuide) == "https://i.mjh.nz/PBS/all.xml#KUAT" }
+        compose.waitFor { compose.onAllNodesWithText("Tucson (KUAT)").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("PBS (US)").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Arizona").assertIsFocused()
+        compose.captureNow("settings-more-channels-pbs")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Tucson (KUAT)").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithText("PBS (US)").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithText("More channels").assertIsFocused()
+    }
+
+    @Test
+    fun `takes your own listings, only from a secure address`() {
+        val app = openMoreChannels(row = 2)
+        val label = "Type or paste an XMLTV address"
+        compose.onNodeWithText("New Zealand").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.onNodeWithText("Your own listings").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithContentDescription(label).assertIsFocused().performTextInput("http://example.com/epg.xml")
         compose.onNodeWithContentDescription(label).performImeAction()
         compose.waitFor { compose.onAllNodesWithText("Enter an address that starts with https://").fetchSemanticsNodes().isNotEmpty() }
-        assertEquals(null, runBlocking { app.home.state.first().ukListings })
-        compose.captureNow("settings-uk-guide")
+        assertEquals(null, app.saved.listings(NewZealandGuide))
+        compose.captureNow("settings-more-channels-address")
         compose.onNodeWithContentDescription(label).performTextReplacement(" https://example.com/epg.xml ")
         compose.onNodeWithContentDescription(label).performImeAction()
-        compose.waitFor { runBlocking { app.home.state.first().ukListings == "https://example.com/epg.xml" } }
-        compose.waitFor { compose.onAllNodesWithText("UK TV guide").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("UK TV guide").assertIsFocused()
+        compose.waitFor { app.saved.listings(NewZealandGuide) == "https://example.com/epg.xml" }
+        compose.waitFor { compose.onAllNodesWithText("Your own listings").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("New Zealand").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithContentDescription(label).performTextReplacement("")
-        compose.onNodeWithContentDescription(label).performImeAction()
-        compose.waitFor { runBlocking { app.home.state.first().ukListings == null } }
-    }
-
-    @Test
-    fun `adds the Australian channels, from their own address`() {
-        val app = compose.activity.application as TellypadApp
-        val label = "Type or paste an XMLTV address, such as https://i.mjh.nz/au/Melbourne/epg.xml with your city (leave blank to turn off)"
-        compose.openGroup("Services", 3)
-        compose.onNodeWithText("Australian TV guide").assertIsFocused()
-        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithContentDescription(label).assertIsFocused()
-        compose.captureNow("settings-australian-guide")
-        compose.onNodeWithContentDescription(label).performTextInput("https://example.com/au.xml")
-        compose.onNodeWithContentDescription(label).performImeAction()
-        compose.waitFor { runBlocking { app.home.state.first().australianListings == "https://example.com/au.xml" } }
-        assertEquals(null, runBlocking { app.home.state.first().ukListings })
-        compose.waitFor { compose.onAllNodesWithText("Australian TV guide").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Australian TV guide").assertIsFocused()
+        compose.onNodeWithText("Your own listings").assertIsFocused()
     }
 
     @Test
@@ -221,7 +284,7 @@ class SettingsActivityTest {
 
     @Test
     fun `opens Sports and leagues, toggles a league, and returns with Back`() {
-        compose.openGroup("Services", 4)
+        compose.openGroup("Services", 3)
         compose.onNodeWithText("Sports and leagues").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Football").assertIsFocused()

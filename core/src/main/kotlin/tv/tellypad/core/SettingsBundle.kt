@@ -32,6 +32,8 @@ data class SettingsBundle(
     val regionBadgeStyle: RegionBadgeStyle? = null,
     val ukListings: String? = null,
     val australianListings: String? = null,
+    /** The other guides' listings, by [ListedGuide.id]. */
+    val moreListings: Map<String, String>? = null,
     val shownApps: Set<String>? = null,
     val hiddenApps: Set<String>? = null,
     val showAppLabels: Boolean? = null,
@@ -63,6 +65,7 @@ data class SettingsBundle(
             "regionBadgeStyle",
             "ukListings",
             "australianListings",
+            "moreListings",
             "shownApps",
             "hiddenApps",
             "showAppLabels",
@@ -127,6 +130,7 @@ data class SettingsBundle(
             regionBadgeStyle != null ||
             ukListings != null ||
             australianListings != null ||
+            moreListings != null ||
             shownApps != null ||
             hiddenApps != null ||
             showAppLabels != null
@@ -156,6 +160,7 @@ data class SettingsBundle(
             youtubeKey = youtubeKey?.trim()?.ifEmpty { null },
             ukListings = ukListings?.let(ListedGuide::address),
             australianListings = australianListings?.let(ListedGuide::address),
+            moreListings = moreListings?.mapNotNull { (id, address) -> ListedGuide.address(address)?.let { id to it } }?.toMap(),
             dock = cleanedDock,
             serviceOrder = serviceOrder?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct(),
             homeOrder = cleanedOrder,

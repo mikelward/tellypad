@@ -33,8 +33,11 @@ import tv.tellypad.apps.SharedWatching
 import tv.tellypad.apps.Tellyport
 import tv.tellypad.apps.installedServices
 import tv.tellypad.core.AppSort
+import tv.tellypad.core.AustralianGuide
 import tv.tellypad.core.HomeLayout
 import tv.tellypad.core.HomeSection
+import tv.tellypad.core.NewZealandGuide
+import tv.tellypad.core.PbsGuide
 import tv.tellypad.core.Services
 import tv.tellypad.core.Setup
 import tv.tellypad.core.SetupAccess
@@ -42,6 +45,7 @@ import tv.tellypad.core.SetupHint
 import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.TvSetting
 import tv.tellypad.core.ListedGuide
+import tv.tellypad.core.UkGuide
 import tv.tellypad.data.SavedState
 import tv.tellypad.ui.AboutScreen
 import tv.tellypad.ui.AboutScreenRows
@@ -51,7 +55,9 @@ import tv.tellypad.ui.SettingItem
 import tv.tellypad.ui.SettingsScreen
 import tv.tellypad.ui.SideMenu
 import tv.tellypad.ui.TellypadTheme
+import tv.tellypad.ui.about
 import tv.tellypad.ui.isTv
+import tv.tellypad.ui.title
 
 class SettingsActivity : ComponentActivity() {
     private val app get() = application as TellypadApp
@@ -90,7 +96,7 @@ class SettingsActivity : ComponentActivity() {
         refresh(advanceSetup = granted > 0)
     }
 
-    private enum class Page { MAIN, SETUP, HOME_GROUP, SERVICES_GROUP, SEARCH_GROUP, REMOTE_GROUP, ACCOUNT_GROUP, SERVICES, CHANNELS, OTHER_APPS, KEY, OMDB_KEY, YOUTUBE_KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_CATEGORY, SPORT_LEAGUE, UK_GUIDE, AUSTRALIAN_GUIDE, TRANSFER, SYNC, ABOUT, BUG_REPORT }
+    private enum class Page { MAIN, SETUP, HOME_GROUP, SERVICES_GROUP, SEARCH_GROUP, REMOTE_GROUP, ACCOUNT_GROUP, SERVICES, CHANNELS, OTHER_APPS, KEY, OMDB_KEY, YOUTUBE_KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_CATEGORY, SPORT_LEAGUE, MORE_CHANNELS, GUIDE, GUIDE_GROUP, GUIDE_ADDRESS, TRANSFER, SYNC, ABOUT, BUG_REPORT }
 
     /** The page Settings opened on, which Back leaves from. */
     private var rootPage = Page.MAIN
@@ -128,6 +134,10 @@ class SettingsActivity : ComponentActivity() {
     private var leftLibrary = 0
     private var leftSports = 0
     private var leftSportCategory = 0
+
+    /** The guide being set in More channels, and the state whose stations are showing. */
+    private var selectedGuide by mutableStateOf(ListedGuide.all.first())
+    private var selectedGroup by mutableStateOf<String?>(null)
     private data class CheckedKey(val key: String, val result: tv.tellypad.data.KeyCheckResult)
 
     private var selectedSportCategory by mutableStateOf<tv.tellypad.core.SportCategory?>(null)
@@ -151,8 +161,7 @@ class SettingsActivity : ComponentActivity() {
         rootPage = when {
             intent.getBooleanExtra(EXTRA_SETUP, false) -> Page.SETUP
             intent.getBooleanExtra(EXTRA_UPDATE, false) -> Page.ABOUT
-            intent.getBooleanExtra(EXTRA_UK_GUIDE, false) -> Page.UK_GUIDE
-            intent.getBooleanExtra(EXTRA_AUSTRALIAN_GUIDE, false) -> Page.AUSTRALIAN_GUIDE
+            intent.getBooleanExtra(EXTRA_MORE_CHANNELS, false) -> Page.MORE_CHANNELS
             else -> Page.MAIN
         }
         page = rootPage
@@ -170,6 +179,8 @@ class SettingsActivity : ComponentActivity() {
                     page = when (page) {
                         Page.CHANNELS -> Page.SERVICES
                         Page.LIBRARY_URL, Page.LIBRARY_TOKEN -> Page.LIBRARY
+                        Page.GUIDE -> Page.MORE_CHANNELS
+                        Page.GUIDE_GROUP, Page.GUIDE_ADDRESS -> Page.GUIDE
                         Page.SPORT_LEAGUE -> if ((selectedSportCategory?.leagues?.size ?: 0) > 1) Page.SPORT_CATEGORY else Page.SPORTS
                         Page.SPORT_CATEGORY -> Page.SPORTS
                         Page.BUG_REPORT -> {
@@ -311,13 +322,31 @@ class SettingsActivity : ComponentActivity() {
                         checkSavedKey(tv.tellypad.data.ApiKeyKind.YOUTUBE, key)
                         page = parent
                     }
-                    Page.UK_GUIDE -> ListingsAddress(Page.UK_GUIDE, R.string.uk_guide_address_enter, state.ukListings, app.home::setUkListings)
-                    Page.AUSTRALIAN_GUIDE -> ListingsAddress(
-                        Page.AUSTRALIAN_GUIDE,
-                        R.string.australian_guide_address_enter,
-                        state.australianListings,
-                        app.home::setAustralianListings,
+                    Page.MORE_CHANNELS -> SettingsScreen(
+                        stringResource(R.string.more_channels),
+                        moreChannelsItems(state),
+                        ListedGuide.all.indexOf(selectedGuide),
+                        about = stringResource(R.string.more_channels_about),
                     )
+                    Page.GUIDE -> GuidePage(state.listings(selectedGuide))
+                    Page.GUIDE_GROUP -> {
+                        val places = selectedGuide.places.filter { it.group == selectedGroup }
+                        val address = state.listings(selectedGuide)
+                        SettingsScreen(
+                            selectedGroup.orEmpty(),
+                            places.map { place -> choice(place.name, place.address == address) { chooseListings(place.address) } },
+                            places.indexOfFirst { it.address == address }.coerceAtLeast(0),
+                        )
+                    }
+                    Page.GUIDE_ADDRESS -> {
+                        val invalidAddress = stringResource(R.string.listings_address_invalid)
+                        PhoneKeyEntry(
+                            label = stringResource(R.string.listings_address_enter),
+                            initial = state.listings(selectedGuide).orEmpty(),
+                            secret = false,
+                            validate = { entered -> invalidAddress.takeIf { ListedGuide.address(entered) == null } },
+                        ) { entered -> chooseListings(ListedGuide.address(entered)) }
+                    }
                     Page.TRANSFER -> PhoneTransferSettings(
                         state = state,
                         onImported = { bundle ->
@@ -627,15 +656,13 @@ class SettingsActivity : ComponentActivity() {
             go(Page.LIBRARY)
         },
         SettingItem(
-            stringResource(R.string.uk_guide),
-            stringResource(R.string.uk_guide_about),
-            onOff(state.ukListings != null),
-        ) { go(Page.UK_GUIDE) },
-        SettingItem(
-            stringResource(R.string.australian_guide),
-            stringResource(R.string.australian_guide_about),
-            onOff(state.australianListings != null),
-        ) { go(Page.AUSTRALIAN_GUIDE) },
+            stringResource(R.string.more_channels),
+            stringResource(R.string.more_channels_about),
+            ListedGuide.all.filter { state.listings(it) != null }.map { stringResource(it.title) }.joinToString().ifEmpty { stringResource(R.string.none) },
+        ) {
+            selectedGuide = ListedGuide.all.first()
+            go(Page.MORE_CHANNELS)
+        },
         SettingItem(
             stringResource(R.string.sports_and_leagues),
             stringResource(R.string.sports_and_leagues_about),
@@ -1344,27 +1371,80 @@ class SettingsActivity : ComponentActivity() {
         "App labels" to state.showAppLabels,
         "Headphone battery" to showsBattery,
         "Personal library" to state.canSearchLibrary,
-        "UK TV guide" to (state.ukListings != null),
-        "Australian TV guide" to (state.australianListings != null),
+        "UK channels" to (state.listings(UkGuide) != null),
+        "Australian channels" to (state.listings(AustralianGuide) != null),
+        "New Zealand channels" to (state.listings(NewZealandGuide) != null),
+        "PBS" to (state.listings(PbsGuide) != null),
         "Open in region" to (opensInRegion?.second == true),
         "Check for updates automatically" to state.checksForUpdates,
     )
 
-    /** Asks where to get a guide's listings from, for [guidePage]. */
+    /** Every guide that can be added, and the place chosen for it. */
     @Composable
-    private fun ListingsAddress(guidePage: Page, label: Int, address: String?, save: suspend (String?) -> Unit) {
-        val invalidAddress = stringResource(R.string.uk_guide_address_invalid)
-        PhoneKeyEntry(
-            label = stringResource(label),
-            initial = address.orEmpty(),
-            secret = false,
-            validate = { entered -> invalidAddress.takeIf { entered.isNotEmpty() && ListedGuide.address(entered) == null } },
-        ) { entered ->
-            lifecycleScope.launch {
-                // Saved first, as Live TV reads it on coming back.
-                save(ListedGuide.address(entered))
-                if (rootPage == guidePage) finish() else page = parent
+    private fun moreChannelsItems(state: SavedState): List<SettingItem> = ListedGuide.all.map { guide ->
+        val address = state.listings(guide)
+        val place = guide.places.find { it.address == address }
+        val value = when {
+            address == null -> stringResource(R.string.off)
+            place == null -> stringResource(R.string.listings_own)
+            guide.places.size == 1 -> stringResource(R.string.on)
+            else -> place.name
+        }
+        SettingItem(stringResource(guide.title), stringResource(guide.about), value) {
+            selectedGuide = guide
+            selectedGroup = place?.group
+            page = Page.GUIDE
+        }
+    }
+
+    /** Where [selectedGuide]'s listings come from, [address] now: off, one of its places, or somewhere of the user's own. */
+    @Composable
+    private fun GuidePage(address: String?) {
+        val places = selectedGuide.places
+        val chosen = places.find { it.address == address }
+        val groups = places.mapNotNull { it.group }.distinct()
+        val rows = buildList {
+            add(choice(stringResource(R.string.off), address == null) { chooseListings(null) })
+            if (groups.isEmpty()) {
+                val on = stringResource(R.string.on).takeIf { places.size == 1 }
+                places.forEach { place -> add(choice(on ?: place.name, place == chosen) { chooseListings(place.address) }) }
+            } else {
+                groups.forEach { group ->
+                    add(
+                        SettingItem(group, null, chosen?.takeIf { it.group == group }?.name.orEmpty()) {
+                            selectedGroup = group
+                            page = Page.GUIDE_GROUP
+                        },
+                    )
+                }
             }
+            add(
+                choice(stringResource(R.string.listings_own), address != null && chosen == null, stringResource(R.string.listings_own_about)) {
+                    selectedGroup = null
+                    page = Page.GUIDE_ADDRESS
+                },
+            )
+        }
+        val start = when {
+            // Back from a state returns to it, chosen or not.
+            groups.isNotEmpty() && selectedGroup != null -> groups.indexOf(selectedGroup) + 1
+            address == null -> 0
+            chosen == null -> rows.lastIndex
+            else -> places.indexOf(chosen) + 1
+        }
+        SettingsScreen(stringResource(selectedGuide.title), rows, start)
+    }
+
+    /** One of several to choose from, with a tick if it's [chosen]. */
+    private fun choice(title: String, chosen: Boolean, about: String? = null, onClick: () -> Unit) =
+        SettingItem(title, about, "", chosen = chosen, onClick = onClick)
+
+    private fun chooseListings(address: String?) {
+        val guide = selectedGuide
+        lifecycleScope.launch {
+            // Saved first, as Live TV reads it on coming back.
+            app.home.setListings(guide, address)
+            page = Page.MORE_CHANNELS
         }
     }
 
@@ -1403,19 +1483,14 @@ class SettingsActivity : ComponentActivity() {
     companion object {
         private const val EXTRA_SETUP = "tv.tellypad.SETUP"
         private const val EXTRA_UPDATE = "tv.tellypad.UPDATE"
-        private const val EXTRA_UK_GUIDE = "tv.tellypad.UK_GUIDE"
-        private const val EXTRA_AUSTRALIAN_GUIDE = "tv.tellypad.AUSTRALIAN_GUIDE"
+        private const val EXTRA_MORE_CHANNELS = "tv.tellypad.MORE_CHANNELS"
 
         fun setupIntent(context: android.content.Context): android.content.Intent =
             android.content.Intent(context, SettingsActivity::class.java).putExtra(EXTRA_SETUP, true)
 
-        /** Opens on where to get UK listings from. */
-        fun ukGuideIntent(context: android.content.Context): android.content.Intent =
-            android.content.Intent(context, SettingsActivity::class.java).putExtra(EXTRA_UK_GUIDE, true)
-
-        /** Opens on where to get Australian listings from. */
-        fun australianGuideIntent(context: android.content.Context): android.content.Intent =
-            android.content.Intent(context, SettingsActivity::class.java).putExtra(EXTRA_AUSTRALIAN_GUIDE, true)
+        /** Opens on More channels. */
+        fun moreChannelsIntent(context: android.content.Context): android.content.Intent =
+            android.content.Intent(context, SettingsActivity::class.java).putExtra(EXTRA_MORE_CHANNELS, true)
 
         /** Opens on About Tellypad's update. */
         fun updateIntent(context: android.content.Context): android.content.Intent =

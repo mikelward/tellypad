@@ -35,6 +35,7 @@ import tv.tellypad.ui.LocalAppArt
 import tv.tellypad.ui.MenuItem
 import tv.tellypad.ui.TellypadTheme
 import java.util.Date
+import tv.tellypad.ui.title
 
 /** Live TV: what's on now and next, on the channels this TV has. */
 class LiveTvActivity : ComponentActivity(), GuideActions {
@@ -79,8 +80,13 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch { app.ukGuide.failed.collect { Toast.makeText(this@LiveTvActivity, R.string.uk_listings_failed, Toast.LENGTH_LONG).show() } }
-                launch { app.australianGuide.failed.collect { Toast.makeText(this@LiveTvActivity, R.string.australian_listings_failed, Toast.LENGTH_LONG).show() } }
+                app.addedGuides.forEach { added ->
+                    launch {
+                        added.failed.collect {
+                            Toast.makeText(this@LiveTvActivity, getString(R.string.listings_failed, getString(added.guide.title)), Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
             }
         }
     }
@@ -129,8 +135,7 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
                             MenuItem(stringResource(R.string.tv_settings)) {
                                 opening(getString(R.string.tv_settings)) { app.opener.open(TvSetting.TV) }
                             },
-                            MenuItem(stringResource(R.string.uk_guide_add)) { startActivity(SettingsActivity.ukGuideIntent(this)) },
-                            MenuItem(stringResource(R.string.australian_guide_add)) { startActivity(SettingsActivity.australianGuideIntent(this)) },
+                            MenuItem(stringResource(R.string.more_channels)) { startActivity(SettingsActivity.moreChannelsIntent(this)) },
                         ),
                     )
                     channels.size == 0 -> GuideMessage(

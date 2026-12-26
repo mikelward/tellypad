@@ -23,6 +23,7 @@ class SettingsBundleTest {
             youtubeKey = " yt-999 ",
             ukListings = " https://example.com/epg.xml ",
             australianListings = " https://example.com/au.xml ",
+            moreListings = mapOf("nz" to " https://example.com/nz.xml ", "pbs" to "http://example.com/pbs.xml"),
             notMyServices = setOf("hulu"),
             serviceOrder = listOf(" prime ", "netflix", "prime"),
             myChannels = setOf("prime-max"),
@@ -50,6 +51,7 @@ class SettingsBundleTest {
         assertEquals(listOf("prime", "netflix"), decoded.serviceOrder)
         assertEquals("https://example.com/epg.xml", decoded.ukListings)
         assertEquals("https://example.com/au.xml", decoded.australianListings)
+        assertEquals(mapOf("nz" to "https://example.com/nz.xml"), decoded.moreListings)
         assertEquals((1..8).map { "com.example.app$it" }, decoded.dock)
         assertEquals(setOf("com.example.shown", "com.example.both"), decoded.shownApps)
         assertEquals(setOf("com.example.hidden"), decoded.hiddenApps)

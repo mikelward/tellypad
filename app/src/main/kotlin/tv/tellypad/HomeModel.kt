@@ -31,6 +31,7 @@ import tv.tellypad.core.Guide
 import tv.tellypad.core.GuideChannel
 import tv.tellypad.core.Home
 import tv.tellypad.core.HomeApps
+import tv.tellypad.core.ListedGuide
 import tv.tellypad.core.SportEvent
 import tv.tellypad.core.Sports
 import tv.tellypad.core.TellypadLog
@@ -268,11 +269,8 @@ class HomeModel(
         scope.launch { update("the YouTube key") { it.copy(youtubeKey = cleaned) } }
     }
 
-    /** Saves where to get UK listings from, or null for no UK channels. */
-    suspend fun setUkListings(address: String?) = update("the UK listings") { it.copy(ukListings = address) }
-
-    /** Saves where to get Australian listings from, or null for no Australian channels. */
-    suspend fun setAustralianListings(address: String?) = update("the Australian listings") { it.copy(australianListings = address) }
+    /** Saves where to get [guide]'s listings from, or null for none of its channels. */
+    suspend fun setListings(guide: ListedGuide, address: String?) = update("where listings come from") { it.withListings(guide, address) }
 
     /** Applies a portable [tv.tellypad.core.SettingsBundle] onto the saved settings. */
     fun importSettings(bundle: tv.tellypad.core.SettingsBundle) {

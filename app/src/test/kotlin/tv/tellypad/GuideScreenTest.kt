@@ -238,7 +238,7 @@ class GuideScreenTest {
                 GuideMessage(
                     app.getString(R.string.no_channels),
                     app.getString(R.string.no_channels_about),
-                    listOf(MenuItem(app.getString(R.string.play_store)) { did += "play" }, MenuItem(app.getString(R.string.tv_settings)) { did += "settings" }, MenuItem(app.getString(R.string.uk_guide_add)) { did += "uk" }, MenuItem(app.getString(R.string.australian_guide_add)) { did += "australia" }),
+                    listOf(MenuItem(app.getString(R.string.play_store)) { did += "play" }, MenuItem(app.getString(R.string.tv_settings)) { did += "settings" }, MenuItem(app.getString(R.string.more_channels)) { did += "more" }),
                 )
             }
         }
@@ -248,9 +248,7 @@ class GuideScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertEquals(listOf("play", "settings", "uk", "australia"), did)
+        assertEquals(listOf("play", "settings", "more"), did)
     }
 
     @Test

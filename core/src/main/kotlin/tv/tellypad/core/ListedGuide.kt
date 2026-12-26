@@ -30,7 +30,17 @@ data class Listings(val address: String, val readAtMillis: Long, val programs: M
  * The channels are Tellypad's, as a file doesn't say which app has each one. They get IDs from
  * [firstId] down, below zero so none is ever one of the TV's own. A channel's place is its ID.
  */
-abstract class ListedGuide internal constructor(private val firstId: Long, private val channels: List<Channel>) {
+abstract class ListedGuide internal constructor(
+    /** What the setting for it is saved under, so it never changes. */
+    val id: String,
+    private val firstId: Long,
+    private val channels: List<Channel>,
+    /** Where its listings can come from, without the user finding an address. */
+    val places: List<Place>,
+) {
+    /** Somewhere with listings of its own, at [address], in the [group] it's found under, if there are too many for one list. */
+    data class Place(val name: String, val address: String, val group: String? = null)
+
     /**
      * A channel in the app of [service]. [listings] has each name a file can have for it, one for each
      * place it differs in, with the link that opens it live there, if it's known.
@@ -67,11 +77,12 @@ abstract class ListedGuide internal constructor(private val firstId: Long, priva
     }
 
     /**
-     * Reads an XMLTV file from [input], keeping only these channels' programs, from [now] on.
+     * Reads an XMLTV file from [input], keeping only these channels' programs, from [now] on. Where a file has
+     * a channel for several places, [address] can end in "#" and the one wanted. That part is never sent.
      * @throws IOException if it isn't one, or has none of these channels.
      */
     fun read(input: InputStream, address: String, now: Long): Listings {
-        val reader = Reader(from = Guide.startAt(now), until = now + KEPT)
+        val reader = Reader(from = Guide.startAt(now), until = now + KEPT, address.substringAfter('#', ""))
         try {
             SAXParserFactory.newInstance().newSAXParser().parse(input, reader)
         } catch (e: SAXException) {
@@ -84,9 +95,9 @@ abstract class ListedGuide internal constructor(private val firstId: Long, priva
         return Listings(address, now, reader.programs.mapValues { (_, programs) -> programs.sortedBy { it.startMillis } })
     }
 
-    private inner class Reader(private val from: Long, private val until: Long) : DefaultHandler() {
+    private inner class Reader(private val from: Long, private val until: Long, wanted: String) : DefaultHandler() {
         val programs = HashMap<String, MutableList<GuideProgram>>()
-        private val kept = HashMap<Channel, String>()
+        private val kept = HashMap<Channel, String>().apply { known[wanted]?.let { put(it, wanted) } }
         private var channel: String? = null
         private var start = 0L
         private var end = 0L
@@ -138,6 +149,9 @@ abstract class ListedGuide internal constructor(private val firstId: Long, priva
     }
 
     companion object {
+        /** Every guide the user can add, in the order Live TV has them. */
+        val all: List<ListedGuide> get() = listOf(UkGuide, AustralianGuide, NewZealandGuide, PbsGuide)
+
         /** [raw] as an address to read listings from, or null if it isn't one. Only https, so nobody on the way can change them. */
         fun address(raw: String): String? {
             val trimmed = raw.trim()
