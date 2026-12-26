@@ -8,9 +8,11 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import tv.tellypad.core.AustralianGuide
 import tv.tellypad.core.ListedGuide
 import tv.tellypad.core.Listings
 import tv.tellypad.core.TellypadLog
+import tv.tellypad.core.UkGuide
 import java.io.File
 import java.io.FilterInputStream
 import java.io.IOException
@@ -94,10 +96,17 @@ open class ListingsSource(private val context: Context, private val guide: Liste
         }
     }
 
-    private companion object {
-        const val TIMEOUT_MILLIS = 15_000
+    companion object {
+        /** What [guide]'s saved listings are kept under. The first two are as they were before there were more. */
+        fun nameFor(guide: ListedGuide): String = when (guide) {
+            UkGuide -> "uk-listings"
+            AustralianGuide -> "australian-listings"
+            else -> "listings-${guide.id}"
+        }
+
+        private const val TIMEOUT_MILLIS = 15_000
 
         /** Nearly three times the size of a week of UK listings. */
-        const val MAX_BYTES = 60L * 1024 * 1024
+        private const val MAX_BYTES = 60L * 1024 * 1024
     }
 }

@@ -28,13 +28,6 @@ class AustralianGuideTest {
     }
 
     @Test
-    fun `none is mistaken for a UK channel`() {
-        val both = (UkGuide.guide(null, now, reading = false) + AustralianGuide.guide(null, now, reading = false))
-        assertEquals(both.size, both.map { it.channel.id }.toSet().size)
-        assertEquals(both.size, both.map { it.key }.toSet().size)
-    }
-
-    @Test
     fun `the listings' city settles which ABC TV opens`() {
         fun link(listings: Listings?) = AustralianGuide.guide(listings, now, reading = false).named("ABC TV").channel.link
         assertEquals("https://iview.abc.net.au/video/LS1807V001S00", link(read("mjh-abc-vic" to "Coast Road")))

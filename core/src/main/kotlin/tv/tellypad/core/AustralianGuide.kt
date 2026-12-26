@@ -60,8 +60,13 @@ private val australianChannels = listOf(
 )
 
 /**
- * The Australian free-to-air channels, with listings such as i.mjh.nz's. Each of its files is for a
- * city, so the address the user chose settles which ABC TV opens. Only ABC iview has known links to
+ * The Australian free-to-air channels, with i.mjh.nz's listings unless the user has others. Each of its
+ * files is for a city, so the one the user chose settles which ABC TV opens. Only ABC iview has known links to
  * its channels; the other apps just open.
  */
-object AustralianGuide : ListedGuide(firstId = -1001, australianChannels)
+object AustralianGuide : ListedGuide(
+    id = "au",
+    firstId = -1001,
+    australianChannels,
+    listOf("Adelaide", "Brisbane", "Canberra", "Darwin", "Hobart", "Melbourne", "Perth", "Sydney").map { Place(it, "https://i.mjh.nz/au/$it/epg.xml") },
+)

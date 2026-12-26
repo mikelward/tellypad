@@ -259,6 +259,7 @@ object SettingsSync {
             regionBadgeStyle = mergeField("regionBadgeStyle", cleanLocal.regionBadgeStyle, cleanRemote.regionBadgeStyle, "regionBadgeStyle" in cleanLocal.presentFields, "regionBadgeStyle" in cleanRemote.presentFields),
             ukListings = mergeField("ukListings", cleanLocal.ukListings, cleanRemote.ukListings, "ukListings" in cleanLocal.presentFields, "ukListings" in cleanRemote.presentFields),
             australianListings = mergeField("australianListings", cleanLocal.australianListings, cleanRemote.australianListings, "australianListings" in cleanLocal.presentFields, "australianListings" in cleanRemote.presentFields),
+            moreListings = mergeField("moreListings", cleanLocal.moreListings, cleanRemote.moreListings, "moreListings" in cleanLocal.presentFields, "moreListings" in cleanRemote.presentFields),
             shownApps = mergedShownApps,
             hiddenApps = mergedHiddenApps,
             showAppLabels = mergeField("showAppLabels", cleanLocal.showAppLabels, cleanRemote.showAppLabels, "showAppLabels" in cleanLocal.presentFields, "showAppLabels" in cleanRemote.presentFields),
@@ -311,6 +312,7 @@ object SettingsSync {
             if (a.regionBadgeStyle != b.regionBadgeStyle) add("regionBadgeStyle")
             if (a.ukListings != b.ukListings) add("ukListings")
             if (a.australianListings != b.australianListings) add("australianListings")
+            if (a.moreListings != b.moreListings) add("moreListings")
             if (a.shownApps != b.shownApps) add("shownApps")
             if (a.hiddenApps != b.hiddenApps) add("hiddenApps")
             if (a.showAppLabels != b.showAppLabels) add("showAppLabels")
@@ -339,6 +341,7 @@ object SettingsSync {
             if (clean.regionBadgeStyle != null && clean.regionBadgeStyle != defaultBundle.regionBadgeStyle) add("regionBadgeStyle")
             if (!clean.ukListings.isNullOrBlank()) add("ukListings")
             if (!clean.australianListings.isNullOrBlank()) add("australianListings")
+            if (!clean.moreListings.isNullOrEmpty()) add("moreListings")
             if (!clean.shownApps.isNullOrEmpty()) add("shownApps")
             if (!clean.hiddenApps.isNullOrEmpty()) add("hiddenApps")
             if (clean.showAppLabels != null && clean.showAppLabels != defaultBundle.showAppLabels) add("showAppLabels")

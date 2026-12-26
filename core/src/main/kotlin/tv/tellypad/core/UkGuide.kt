@@ -44,8 +44,13 @@ private val ukChannels = listOf(
     bbc("BBC ALBA", "BBCAlba.uk", "bbc_alba"),
 )
 
-/** The UK channels, with listings such as Freeview-EPG's. */
-object UkGuide : ListedGuide(firstId = -1, ukChannels) {
+/** The UK channels, with Freeview-EPG's listings unless the user has others. */
+object UkGuide : ListedGuide(
+    id = "uk",
+    firstId = -1,
+    ukChannels,
+    listOf(Place("UK", "https://raw.githubusercontent.com/dp247/Freeview-EPG/master/epg.xml")),
+) {
     /**
      * What opens [channel] in its app: the channel live or, as U's apps no longer have theirs live, U's page
      * for the show called [title]. Null if neither is known.

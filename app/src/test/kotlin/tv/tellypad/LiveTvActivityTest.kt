@@ -38,6 +38,8 @@ import org.robolectric.shadows.ShadowToast
 import tv.tellypad.apps.GuideState
 import tv.tellypad.apps.LiveTvGuide
 import tv.tellypad.apps.SharedWatching
+import tv.tellypad.core.AustralianGuide
+import tv.tellypad.core.UkGuide
 
 @RunWith(RobolectricTestRunner::class)
 class LiveTvActivityTest {
@@ -237,10 +239,12 @@ class LiveTvActivityTest {
         allowed(channels = 0)
         waitForText("No channels yet")
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 2)
-        compose.onNodeWithText("Add UK channels").assertIsFocused()
+        compose.onNodeWithText("More channels").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertEquals(SettingsActivity::class.java.name, shadowOf(app).nextStartedActivity.component?.className)
-        runBlocking { app.home.setUkListings("https://example.com/epg.xml") }
+        val settings = shadowOf(app).nextStartedActivity
+        assertEquals(SettingsActivity::class.java.name, settings.component?.className)
+        assertTrue(settings.getBooleanExtra("tv.tellypad.MORE_CHANNELS", false))
+        runBlocking { app.home.setListings(UkGuide, "https://example.com/epg.xml") }
         comeBack()
         waitForText("BBC One")
         compose.waitFor { compose.onAllNodes(hasContentDescription("BBC One, The Harbour", substring = true)).fetchSemanticsNodes().isNotEmpty() }
@@ -256,18 +260,18 @@ class LiveTvActivityTest {
         // The TV's own first, so that's what is selected, and stays so.
         allowed(channels = 1)
         waitForText("Show 1")
-        runBlocking { app.home.setUkListings("https://example.com/epg.xml") }
+        runBlocking { app.home.setListings(UkGuide, "https://example.com/epg.xml") }
         comeBack()
         waitForText("The Harbour")
         assertEquals(listOf("Channel 1", "BBC One", "BBC Two"), app.lineup.value?.channels?.toList()?.take(3)?.map { it.channel.name })
         // Somewhere else, that can't be reached.
         testApp.listings = null
-        runBlocking { app.home.setUkListings("https://example.com/other.xml") }
+        runBlocking { app.home.setListings(UkGuide, "https://example.com/other.xml") }
         comeBack()
-        compose.waitFor { ShadowToast.getTextOfLatestToast() == "Couldn't get the UK listings. Check UK TV guide in Tellypad settings." }
+        compose.waitFor { ShadowToast.getTextOfLatestToast() == "Couldn't get listings for UK. Check More channels in Tellypad settings." }
         compose.onNodeWithText("BBC One").assertIsDisplayed()
         // Off, they go.
-        runBlocking { app.home.setUkListings(null) }
+        runBlocking { app.home.setListings(UkGuide, null) }
         comeBack()
         compose.waitFor { app.lineup.value?.channels?.size == 1 }
     }
@@ -277,26 +281,16 @@ class LiveTvActivityTest {
         allowed(channels = 1)
         waitForText("Show 1")
         testApp.listings = ukListings("The Harbour")
-        runBlocking { app.home.setUkListings("https://example.com/epg.xml") }
+        runBlocking { app.home.setListings(UkGuide, "https://example.com/epg.xml") }
         comeBack()
         waitForText("The Harbour")
         // These aren't Australian listings.
-        runBlocking { app.home.setAustralianListings("https://example.com/au.xml") }
+        runBlocking { app.home.setListings(AustralianGuide, "https://example.com/au.xml") }
         comeBack()
-        compose.waitFor { ShadowToast.getTextOfLatestToast() == "Couldn't get the Australian listings. Check Australian TV guide in Tellypad settings." }
+        compose.waitFor { ShadowToast.getTextOfLatestToast() == "Couldn't get listings for Australia. Check More channels in Tellypad settings." }
         val names = app.lineup.value?.channels?.toList()?.map { it.channel.name }.orEmpty()
         assertEquals(listOf("Channel 1", "BBC One"), names.take(2))
         assertEquals("BBC ALBA", names[names.indexOf("ABC TV") - 1])
-    }
-
-    @Test
-    fun `Add Australian channels asks for their listings' address`() {
-        allowed(channels = 0)
-        waitForText("No channels yet")
-        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 3)
-        compose.onNodeWithText("Add Australian channels").assertIsFocused()
-        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertTrue(shadowOf(app).nextStartedActivity.getBooleanExtra("tv.tellypad.AUSTRALIAN_GUIDE", false))
     }
 
     @Test
@@ -304,12 +298,12 @@ class LiveTvActivityTest {
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         testApp.listings = null
         runBlocking {
-            app.home.setUkListings("https://example.com/other.xml")
+            app.home.setListings(UkGuide, "https://example.com/other.xml")
             app.refreshGuide()
             withTimeout(10_000) {
-                app.ukGuide.reading?.join()
+                app.addedGuides.first().reading?.join()
                 // Nothing was listening when it failed.
-                app.ukGuide.failed.first()
+                app.addedGuides.first().failed.first()
             }
         }
     }

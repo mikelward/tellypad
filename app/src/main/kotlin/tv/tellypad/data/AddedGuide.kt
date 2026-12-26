@@ -22,7 +22,7 @@ import tv.tellypad.core.TellypadLog
 import java.io.IOException
 
 /** The channels of [guide], for Live TV, with listings from [address]; none while that's null. */
-class AddedGuide(private val guide: ListedGuide, private val source: ListingsSource, private val address: Flow<String?>, private val scope: CoroutineScope) {
+class AddedGuide(val guide: ListedGuide, private val source: ListingsSource, private val address: Flow<String?>, private val scope: CoroutineScope) {
     private val _channels = MutableStateFlow<List<GuideChannel>?>(null)
 
     /** Null until it's known whether the user added them. */

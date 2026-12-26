@@ -9,6 +9,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import tv.tellypad.core.ListedGuide
 import tv.tellypad.core.UkGuide
 import tv.tellypad.data.ListingsSource
 import java.io.File
@@ -41,6 +42,14 @@ class ListingsSourceTest {
         assertThrows(IOException::class.java) { runBlocking { source.read("https://example.com/a") } }
         assertEquals(read, source.saved("https://example.com/a"))
         assertNull(source.saved("https://example.com/b"))
+    }
+
+    @Test
+    fun `each guide has its own copy, and those from before More channels are still found`() {
+        val names = ListedGuide.all.associate { it.id to ListingsSource.nameFor(it) }
+        assertEquals("uk-listings", names["uk"])
+        assertEquals("australian-listings", names["au"])
+        assertEquals(names.size, names.values.toSet().size)
     }
 
     @Test

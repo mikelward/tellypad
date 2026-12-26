@@ -44,11 +44,7 @@ class TestTellypadApp : TellypadApp() {
     /** What the listings' address answers, so no test asks a real one; null when it can't be reached. */
     @Volatile var listings: String? = null
 
-    override val ukListings by lazy { testListings(tv.tellypad.core.UkGuide, "uk-listings") }
-
-    override val australianListings by lazy { testListings(tv.tellypad.core.AustralianGuide, "australian-listings") }
-
-    private fun testListings(guide: tv.tellypad.core.ListedGuide, name: String) = object : tv.tellypad.data.ListingsSource(this@TestTellypadApp, guide, name) {
+    override fun listingsSource(guide: tv.tellypad.core.ListedGuide) = object : tv.tellypad.data.ListingsSource(this@TestTellypadApp, guide, tv.tellypad.data.ListingsSource.nameFor(guide)) {
         override fun open(address: String) = (listings ?: throw java.io.IOException("Can't be reached")).byteInputStream()
     }
 

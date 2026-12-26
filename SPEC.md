@@ -238,29 +238,36 @@ Live TV is in Apps.
   that apps such as Pluto TV share with it. All that leaves the TV for those is requests for
   programs' pictures, to the addresses those apps gave. Other sources are each a separate decision
   (`TODO.md`, *More live channels*).
-- **UK TV guide** (maintainer, 2026-12-25) adds the BBC, ITV, Channel 4, 5 and U channels, which
-  those apps don't share with the TV. It's off until the user gives an XMLTV address, such as
-  [Freeview-EPG](https://github.com/dp247/Freeview-EPG)'s. That one is unofficial, for personal use
-  and could stop at any time, so Tellypad names it but doesn't come with it. The address must be
-  https.
+- **More channels** (maintainer, 2026-12-26) adds channels that aren't shared with the TV, each in its
+  own app: the UK's, Australia's, New Zealand's and the user's local PBS station. All are off until the
+  user turns them on in Tellypad's settings, by country and then by city or station if that matters.
+  - **Tellypad knows where the listings are.** It used to only name them and leave the user to type an
+    address, because they're unofficial. That got clumsy with more countries, and nobody wants to type
+    an address on a TV. The risk stands: they could stop at any time.
+    [Freeview-EPG](https://github.com/dp247/Freeview-EPG) is for personal use, and
+    [i.mjh.nz](https://i.mjh.nz/) states no license. **Your own listings** takes any other XMLTV
+    address, which must be https.
+  - Services with hundreds of streamed channels, such as Pluto TV, Plex and Samsung TV Plus, are left
+    out, as are pay TV and listings that are no longer updated.
   - The listings are kept on the TV for three days ahead and read again when Live TV opens and
     they're over twelve hours old. If that fails, it says so and the old ones stay.
   - Their pictures aren't fetched, as asking for one would say what was being looked at.
-  - The channels go after the TV's own, and show even if the TV's can't be read. Regional ones are
-    London's for now.
+  - The channels go after the TV's own, and show even if the TV's can't be read.
   - OK opens the channel live in its app, through Tellyport if the app has a region. If the app
-    doesn't take the link it just opens, and if it isn't installed its Google Play page does.
-    U [took live channels out of its apps](https://u.co.uk/help/faqs), so OK on one of its channels
+    doesn't take the link, or none is known, it just opens, and if it isn't installed its Google Play
+    page does.
+  - Search and Home's games find them too, from the listings already on the TV.
+  - **UK**: BBC, ITV, Channel 4, 5 and U. Regional ones are London's for now. U
+    [took live channels out of its apps](https://u.co.uk/help/faqs), so OK on one of its channels
     opens the selected show in U instead, on demand. The link is made from the show's title, which
     matched U's own page for about 80% of what was listed (2026-12-26).
-  - Search and Home's games find them too, from the listings already on the TV.
-- **Australian TV guide** (maintainer, 2026-12-26) does the same for the ABC, SBS, Seven, Nine and 10
-  channels, with an address of its own, and they go after the UK's. [i.mjh.nz](https://i.mjh.nz/au/)
-  has listings for each capital city, also unofficial and with no license stated, so Tellypad names it
-  but doesn't come with it.
-  - The address says which city, so there's no other setting for it.
-  - OK opens ABC's channels live in iview: ABC TV is the one for the listings' state or territory. No
-    links are known to the other apps' channels, so those apps just open.
+  - **Australia**: ABC, SBS, Seven, Nine and 10, by capital city. Only ABC iview has known links to its
+    channels, and ABC TV is the one for the city's state or territory.
+  - **New Zealand**: TVNZ, Three, Bravo, eden, RUSH, Whakaata Māori and Te Reo. No links are known to
+    ThreeNow's channels.
+  - **PBS**: one channel, for the station chosen by state and city. All stations are in one file, so the
+    station is kept as the part of the address after "#", which is never sent. The PBS app has its own
+    setting for the station, and no link to it live is known.
 - **An app's channels show even if the TV marks them as not for browsing.** Every app's channels
   start with that mark, and the app can't remove it. For channels the TV receives, it means they
   were turned off, so those stay out. Google Play Movies' are left out too: they're rows of films,
@@ -341,12 +348,11 @@ The TV going to sleep on Home doesn't count as leaving it.
   which apps, such as YouTube TV or Freely, share theirs. Whether OK tunes to each kind, how long a
   long channel list takes to read, and whether the guide keeps up with a held arrow key. How many channels have a logo, and whether dark
   ones show up on the dark background.
-- **UK TV guide.** Whether BBC iPlayer, ITVX, Channel 4 and 5 open at the live channel from their
-  links, which come from other people's reports. Whether U's TV app takes a link to a show, and what it
-  does with one it doesn't have. How long the listings (about 20 MB, or 3.5 MB
-  compressed) take to read.
-- **Australian TV guide.** Whether iview's TV app opens at the live channel from its links. Whether
-  SBS On Demand, 7plus, 9Now and 10 take a link to a live channel, and what it is.
+- **More channels.** Whether BBC iPlayer, ITVX, Channel 4 and 5 open at the live channel from their
+  links, which come from other people's reports. Whether iview, TVNZ+ and MĀORI+ do from theirs, which
+  are their websites' own. Whether SBS On Demand, 7plus, 9Now, 10, ThreeNow and PBS take a link to a
+  live channel, and what it is. Whether U's TV app takes a link to a show, and what it does with one it
+  doesn't have. How long the listings (about 20 MB for the UK, or 3.5 MB compressed) take to read.
 - **Search in.** Which apps take a search, and whether they show results or just open
   (in particular Prime Video's mobile app `com.amazon.avod.thirdpartyclient` with `ACTION_SEARCH`
   or `www.primevideo.com/search?phrase=`, and TV `com.amazon.amazonvideo.livingroom` with

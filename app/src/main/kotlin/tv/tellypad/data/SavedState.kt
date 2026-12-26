@@ -14,9 +14,12 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import tv.tellypad.BuildConfig
 import tv.tellypad.core.AppSort
+import tv.tellypad.core.AustralianGuide
 import tv.tellypad.core.ChannelChoices
+import tv.tellypad.core.ListedGuide
 import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.TvApp
+import tv.tellypad.core.UkGuide
 import tv.tellypad.core.UpdateRecord
 import tv.tellypad.core.Usage
 import tv.tellypad.core.WatchItem
@@ -91,6 +94,8 @@ data class SavedState(
     val ukListings: String? = null,
     /** The same for Australian ones. */
     val australianListings: String? = null,
+    /** The same for the guides added since, by [tv.tellypad.core.ListedGuide.id]. */
+    val moreListings: Map<String, String> = emptyMap(),
     /** Apps without a TV icon that the user chose to show on Home. */
     val shownApps: Set<String> = emptySet(),
     /** Apps shown by default (TV apps, YouTube, VPN-mapped apps) that the user chose to hide under More. */
@@ -106,6 +111,19 @@ data class SavedState(
     val mediaServer: tv.tellypad.core.MediaServerConfig?
         get() = activeMediaServer?.let { kind -> mediaServers[kind] ?: tv.tellypad.core.MediaServerConfig(kind, "") }
     val canSearchLibrary: Boolean get() = mediaServer?.isReady == true
+
+    /** Where [guide]'s listings come from, or null if the user hasn't added it. */
+    fun listings(guide: ListedGuide): String? = when (guide) {
+        UkGuide -> ukListings
+        AustralianGuide -> australianListings
+        else -> moreListings[guide.id]
+    }
+
+    fun withListings(guide: ListedGuide, address: String?): SavedState = when (guide) {
+        UkGuide -> copy(ukListings = address)
+        AustralianGuide -> copy(australianListings = address)
+        else -> copy(moreListings = if (address == null) moreListings - guide.id else moreListings + (guide.id to address))
+    }
 
     /** Portable settings snapshot for QR transfer, ADB bootstrap, or cloud sync. */
     fun toSettingsBundle(): tv.tellypad.core.SettingsBundle = tv.tellypad.core.SettingsBundle(
@@ -127,6 +145,7 @@ data class SavedState(
         regionBadgeStyle = regionBadgeStyle,
         ukListings = ukListings,
         australianListings = australianListings,
+        moreListings = moreListings,
         shownApps = shownApps,
         hiddenApps = hiddenApps,
         showAppLabels = showAppLabels,
@@ -163,6 +182,7 @@ data class SavedState(
             regionBadgeStyle = clean.regionBadgeStyle ?: regionBadgeStyle,
             ukListings = pickNullable("ukListings", clean.ukListings, ukListings),
             australianListings = pickNullable("australianListings", clean.australianListings, australianListings),
+            moreListings = clean.moreListings ?: moreListings,
             shownApps = mergedShown,
             hiddenApps = mergedHidden,
             showAppLabels = clean.showAppLabels ?: showAppLabels,
