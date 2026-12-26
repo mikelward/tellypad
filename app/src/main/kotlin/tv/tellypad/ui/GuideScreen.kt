@@ -250,7 +250,7 @@ private fun GuideRows(
                                     if (index != row || it != cell) select(index, Guide.timeIn(it, now))
                                     menuFor = channel
                                 },
-                            ) { if (moving != null) onMoving(moving.copy(placed = true)) else actions.watch(channel.channel, cell.program?.title) }
+                            ) { if (moving != null) onMoving(moving.copy(placed = true)) else actions.watch(channel.channel, it.program?.title) }
                         }
                     }
                 }
@@ -382,7 +382,7 @@ private fun GuideRow(
     isFavorite: Boolean,
     isMoving: Boolean,
     onHold: (GuideCell) -> Unit,
-    onWatch: () -> Unit,
+    onWatch: (GuideCell) -> Unit,
 ) {
     // Over its neighbors, which would cut into the ring around what's selected.
     Row(Modifier.zIndex(if (selected != null) 1f else 0f).height(RowHeight), verticalAlignment = Alignment.CenterVertically) {
@@ -440,7 +440,7 @@ private fun GuideRow(
                             .width((widthOf(right - left) - Gap).coerceAtLeast(2.dp))
                             .then(if (cell == selected) Modifier.zIndex(1f).focusRequester(target) else Modifier),
                         onHold = { hold(cell) },
-                        onWatch = onWatch,
+                        onWatch = { onWatch(cell) },
                     )
                 }
             }

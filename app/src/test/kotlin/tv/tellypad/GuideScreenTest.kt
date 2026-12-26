@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
@@ -187,6 +188,14 @@ class GuideScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals("Kitchen Rivals", watched)
+    }
+
+    @Test
+    fun `a tap watches what's tapped, not what was selected`() {
+        show()
+        compose.onNodeWithText("Quiz Hour").performClick()
+        assertEquals(listOf("watch BBC Two"), did)
+        assertEquals("Quiz Hour", watched)
     }
 
     @Test
