@@ -111,7 +111,7 @@ class WikidataLinksAppTest {
     @Test
     fun `WikidataSource enforces total deadline on a stalled HTTP response without waiting for socket timeout`() = runBlocking {
         val netflix = ComponentName("com.netflix.ninja", "com.netflix.ninja.Main")
-        packages.addActivityIfNotPresent(netflix)
+        packages.addActivityIfNotPresent(netflix).exported = true
         packages.addIntentFilterForActivity(
             netflix,
             IntentFilter(Intent.ACTION_VIEW).apply {
@@ -160,7 +160,7 @@ class WikidataLinksAppTest {
     @Test
     fun `Opener openTitle opens direct deep-link when handled and falls back to searchIn otherwise`() = runTest {
         val netflix = ComponentName("com.netflix.ninja", "com.netflix.ninja.Main")
-        packages.addActivityIfNotPresent(netflix)
+        packages.addActivityIfNotPresent(netflix).exported = true
         packages.addIntentFilterForActivity(
             netflix,
             IntentFilter(Intent.ACTION_VIEW).apply {
@@ -179,9 +179,37 @@ class WikidataLinksAppTest {
     }
 
     @Test
+    fun `a link the app doesn't take isn't counted as one, or sent to it`() = runTest {
+        // As BBC iPlayer's TV app is, with links of its own and not the website's.
+        val iplayer = ComponentName("bbc.iplayer.android", "bbc.iplayer.android.Main")
+        packages.addActivityIfNotPresent(iplayer).exported = true
+        packages.addIntentFilterForActivity(
+            iplayer,
+            IntentFilter(Intent.ACTION_VIEW).apply {
+                addCategory(Intent.CATEGORY_DEFAULT)
+                addDataScheme("bbc")
+            },
+        )
+        packages.addIntentFilterForActivity(iplayer, IntentFilter(Intent.ACTION_SEARCH).apply { addCategory(Intent.CATEGORY_DEFAULT) })
+        val website = "https://www.bbc.co.uk/iplayer/episodes/b006m86d"
+
+        val opener = Opener(context)
+        assertEquals(false, opener.takesLink(iplayer.packageName, website))
+        assertEquals(true, opener.takesLink(iplayer.packageName, "bbc://iplayer/browse"))
+        assertTrue(opener.openTitle(iplayer.packageName, "EastEnders", website))
+        assertEquals(Intent.ACTION_SEARCH, shadowOf(context).nextStartedActivity.action)
+
+        // The film's menu agrees, also about links the app shared itself.
+        val activity = Robolectric.buildActivity(SearchActivity::class.java).setup().get()
+        fun option(link: String) = WatchOption("BBC iPlayer", iplayer.packageName, "GB", included = true, directLink = link)
+        val works = option("bbc://iplayer/browse")
+        assertEquals(setOf(works), activity.opensDirectly(Title("tv/1", "EastEnders"), listOf(option(website), works)))
+    }
+
+    @Test
     fun `a film with no direct link is searched for in Apple TV, which only takes links`() = runTest {
         val apple = ComponentName("com.apple.atve.androidtv.appletv", "com.apple.atve.androidtv.appletv.Main")
-        packages.addActivityIfNotPresent(apple)
+        packages.addActivityIfNotPresent(apple).exported = true
         packages.addIntentFilterForActivity(
             apple,
             IntentFilter(Intent.ACTION_VIEW).apply {
@@ -201,7 +229,7 @@ class WikidataLinksAppTest {
     @Test
     fun `repeated OK remote presses on a title while its direct link is loading only open the app once`() {
         val netflix = ComponentName("com.netflix.ninja", "com.netflix.ninja.Main")
-        packages.addActivityIfNotPresent(netflix)
+        packages.addActivityIfNotPresent(netflix).exported = true
         packages.addIntentFilterForActivity(
             netflix,
             IntentFilter(Intent.ACTION_VIEW).apply {

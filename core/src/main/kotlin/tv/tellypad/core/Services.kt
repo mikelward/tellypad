@@ -105,9 +105,10 @@ object Services {
      * Services Tellypad can take you furthest into, best first, by [Service.id]: those whose own page
      * for a film or show it can usually link to, then those it can only search. Going by how many of each
      * service's 80 or so most popular titles had a link in Wikidata in December 2026: Apple TV, Disney+,
-     * Netflix and BBC iPlayer 80% or more, MUBI 70%, Hulu and Crunchyroll about half, Prime Video 20%.
+     * and Netflix 80% or more, MUBI 70%, Hulu and Crunchyroll about half, Prime Video 20%. BBC iPlayer
+     * had 80% too, but its TV app isn't known to take those links, or a search.
      */
-    private val easiestToOpen = listOf("appletv", "disney", "netflix", "iplayer", "mubi", "hulu", "crunchyroll", "prime", "youtube")
+    private val easiestToOpen = listOf("appletv", "disney", "netflix", "mubi", "hulu", "crunchyroll", "prime", "youtube")
 
     /** Every service's [Service.id]: those in [chosen], in that order, then the [easiestToOpen], then the rest. */
     fun order(chosen: List<String>): List<String> {

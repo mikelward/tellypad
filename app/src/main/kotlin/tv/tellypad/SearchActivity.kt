@@ -254,9 +254,12 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
         val linked = if (qid == null || unknown.isEmpty()) {
             emptySet()
         } else {
-            app.directLinks.deepLinks(qid, unknown, isMovie = title.id.startsWith("movie/")).keys
+            app.directLinks.deepLinks(qid, unknown, isMovie = title.id.startsWith("movie/"))
+                .filter { (packageName, link) -> app.opener.takesLink(packageName, link) }.keys
         }
-        return options.filterTo(HashSet()) { it.directLink != null || it.packageName in linked }
+        return options.filterTo(HashSet()) { option ->
+            option.directLink?.let { app.opener.takesLink(option.packageName, it) } ?: (option.packageName in linked)
+        }
     }
 
     override fun toggleFollow(found: FoundTitle) {

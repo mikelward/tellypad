@@ -90,13 +90,21 @@ class Opener(
         return openFirst(intents, "a search") || openApp(packageName, profileId)
     }
 
+    /** Whether [packageName] says it opens [link]. Its TV and phone versions can take different ones. */
+    suspend fun takesLink(packageName: String, link: String): Boolean = withContext(dispatcher) {
+        linkIntent(link, packageName)?.resolveActivityInfo(context.packageManager, 0)?.exported == true
+    }
+
     /**
      * Opens a title directly at [deepLinkUri] in [packageName] (through Tellyport when mapped to a
      * region), falling back to [searchIn] when no direct link is available or the app won't open it.
      */
     suspend fun openTitle(packageName: String, titleName: String, deepLinkUri: String? = null, profileId: String? = null): Boolean {
         val link = deepLinkUri?.trim()?.ifEmpty { null }
-        if (link != null) {
+        if (link != null && !takesLink(packageName, link)) {
+            // Tellyport would open the app's home screen instead, without saying so.
+            TellypadLog.event("open: the app doesn't take this link to the title, searching for it in the app")
+        } else if (link != null) {
             val inRegion = tellyport.intentFor(packageName, link, profileId)
             if (inRegion != null) return start(inRegion, "a title in its region")
             val direct = linkIntent(link, packageName)
