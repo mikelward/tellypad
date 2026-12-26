@@ -328,9 +328,9 @@ The TV going to sleep on Home doesn't count as leaving it.
   merging per-field by last-modified timestamp (with cloud winning ties) so signing in on a second
   device pulls existing cloud settings without overwriting untouched fields.
 - **Direct title links.** Which streaming apps on Google TV cleanly open Wikidata deep links
-  (Netflix, Disney+, Prime Video, Apple TV, Hulu, BBC iPlayer, MUBI, Crunchyroll) rather than
-  showing an error or landing on their home screen, and how often Wikidata has an ID for searched
-  titles.
+  (Netflix, Disney+ `/browse/entity-...` from `P13902` vs legacy `P7595`/`P7596` fallback, Prime
+  Video, Apple TV, Hulu, BBC iPlayer, MUBI, Crunchyroll) rather than showing an error or landing on
+  their home screen, and how often Wikidata has an ID for searched titles.
 - **Voice.** Whether the TV lets apps use its speech service and the remote's microphone.
 - **Audio device.** Whether Tellypad can always tell which device sound is going to, and its
   battery level. Which Bluetooth settings intent opens **Remotes & Accessories** on each TV

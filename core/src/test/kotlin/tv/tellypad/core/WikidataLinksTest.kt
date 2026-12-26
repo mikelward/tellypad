@@ -76,8 +76,17 @@ class WikidataLinksTest {
 
         assertEquals("https://www.netflix.com/title/80057281", WikidataLinks.deepLinkFor("com.netflix.ninja", claims, isMovie = true))
         assertEquals("https://www.netflix.com/title/80057281", WikidataLinks.deepLinkFor("com.netflix.mediaclient", claims, isMovie = true))
-        assertEquals("https://www.disneyplus.com/movies/_/movie123", WikidataLinks.deepLinkFor("com.disney.disneyplus", claims, isMovie = true))
-        assertEquals("https://www.disneyplus.com/series/_/series456", WikidataLinks.deepLinkFor("com.disney.disneyplus", claims, isMovie = false))
+        assertEquals("https://www.disneyplus.com/movies/wd/movie123", WikidataLinks.deepLinkFor("com.disney.disneyplus", claims, isMovie = true))
+        assertEquals("https://www.disneyplus.com/series/wd/series456", WikidataLinks.deepLinkFor("com.disney.disneyplus", claims, isMovie = false))
+        val disneyWithBrowse = claims + ("P13902" to "entity-f6174ebf-cb92-453c-a52b-62bb3576e402")
+        assertEquals(
+            "https://www.disneyplus.com/browse/entity-f6174ebf-cb92-453c-a52b-62bb3576e402",
+            WikidataLinks.deepLinkFor("com.disney.disneyplus", disneyWithBrowse, isMovie = true),
+        )
+        assertEquals(
+            "https://www.disneyplus.com/browse/entity-f6174ebf-cb92-453c-a52b-62bb3576e402",
+            WikidataLinks.deepLinkFor("com.disney.disneyplus", disneyWithBrowse, isMovie = false),
+        )
         assertEquals("https://app.primevideo.com/detail?gti=amzn1.dv.gti.xyz", WikidataLinks.deepLinkFor("com.amazon.amazonvideo.livingroom", claims, isMovie = true))
         assertEquals("https://www.primevideo.com/dp/B07ZPDN57Q", WikidataLinks.deepLinkFor("com.amazon.amazonvideo.livingroom", mapOf("P8055" to "B07ZPDN57Q"), isMovie = true))
         assertEquals("https://tv.apple.com/movie/umc.cmc.mov", WikidataLinks.deepLinkFor("com.apple.atve.androidtv.appletv", claims, isMovie = true))
