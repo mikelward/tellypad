@@ -63,6 +63,11 @@ data class SportEvent(
     val statusDetail: String = "",
     val scoreText: String? = null,
     val broadcasts: List<String> = emptyList(),
+    /**
+     * The date of the ESPN schedule this came from (`2026-12-28`), where each day is a request of its
+     * own. It can differ from the start's date in UTC.
+     */
+    val scheduleDate: String? = null,
 ) {
     @Serializable
     enum class State { LIVE, UPCOMING, FINAL }
@@ -251,6 +256,12 @@ object Sports {
             .filter { it.isAfter(after) && !it.isAfter(through) }
             .distinct()
             .sorted()
+
+    /** The upcoming games in [saved] that came from the schedules of [dates], which couldn't be loaded. */
+    fun savedGamesFor(saved: List<SportEvent>, dates: Collection<LocalDate>): List<SportEvent> {
+        val days = dates.mapTo(HashSet()) { it.toString() }
+        return saved.filter { it.state == SportEvent.State.UPCOMING && it.scheduleDate in days }
+    }
 
     /** Parses ESPN `site.api.espn.com/apis/site/v2/sports/{sport}/{slug}/teams` JSON. */
     fun parseTeams(league: SportLeague, body: String): List<SportTeam> {

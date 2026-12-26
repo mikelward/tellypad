@@ -15,8 +15,11 @@ import java.net.URL
 
 /** Fetches live/upcoming sports schedules and team lists. */
 interface SportsSource {
-    /** @throws IOException if the source can't be reached. */
-    suspend fun scoreboard(league: SportLeague): List<SportEvent>
+    /**
+     * @param saved this league's games from last time, to keep for a later day that can't be loaded
+     * @throws IOException if today's games can't be loaded.
+     */
+    suspend fun scoreboard(league: SportLeague, saved: List<SportEvent> = emptyList()): List<SportEvent>
 
     /** @throws IOException if the source can't be reached. */
     suspend fun teams(league: SportLeague): List<SportTeam>
@@ -33,9 +36,9 @@ open class EspnSportsSource(
 ) : SportsSource {
     private val scorepanelCache = HashMap<String, Pair<Long, String>>()
 
-    override suspend fun scoreboard(league: SportLeague): List<SportEvent> {
+    override suspend fun scoreboard(league: SportLeague, saved: List<SportEvent>): List<SportEvent> {
         if (league.sport == "cricket") {
-            return runInterruptible(dispatcher) { cricketScoreboard(league) }
+            return runInterruptible(dispatcher) { cricketScoreboard(league, saved) }
         }
         val now = today()
         val start = now.minusDays(1)
@@ -71,24 +74,48 @@ open class EspnSportsSource(
         return Sports.parseTeams(league, body)
     }
 
-    private fun cricketScoreboard(league: SportLeague): List<SportEvent> {
+    private fun cricketScoreboard(league: SportLeague, saved: List<SportEvent>): List<SportEvent> {
         val now = today()
         val end = now.plusDays(7)
         val byId = LinkedHashMap<String, SportEvent>()
         val internationalFormat = Sports.internationalCricketFormat(league.id)
         if (internationalFormat != null) {
-            for (offset in 0L..7L) {
-                val date = now.plusDays(offset)
-                val dateKey = if (offset == 0L) "" else DATE_FORMAT.format(date)
-                val body = fetchScorepanel(dateKey)
-                for (event in Sports.parseScorepanel(league, body, internationalFormat)) {
-                    byId.putIfAbsent(event.id, event)
-                }
+            for (event in Sports.parseScorepanel(league, fetchScorepanel(""), internationalFormat)) {
+                byId.putIfAbsent(event.id, event)
+            }
+            addLaterDays(league, (1L..7L).map(now::plusDays), saved, byId) { dateKey ->
+                Sports.parseScorepanel(league, fetchScorepanel(dateKey), internationalFormat)
             }
             return byId.values.toList()
         }
-        fetchCricketSlugWithCalendar(league, league.slug, now, end, byId)
+        fetchCricketSlugWithCalendar(league, league.slug, now, end, saved, byId)
         return byId.values.toList()
+    }
+
+    /**
+     * Adds the games of each of [dates], all after today. A day that can't be loaded keeps its [saved]
+     * games, so it neither holds back today's scores nor drops games that were already showing.
+     */
+    private fun addLaterDays(
+        league: SportLeague,
+        dates: List<java.time.LocalDate>,
+        saved: List<SportEvent>,
+        out: MutableMap<String, SportEvent>,
+        load: (dateKey: String) -> List<SportEvent>,
+    ) {
+        val failed = mutableListOf<java.time.LocalDate>()
+        for (date in dates) {
+            try {
+                for (event in load(DATE_FORMAT.format(date))) {
+                    out.putIfAbsent(event.id, event.copy(scheduleDate = date.toString()))
+                }
+            } catch (e: IOException) {
+                TellypadLog.failure(e, "sports: couldn't load a later day for %s, keeping its saved games", safe(league.id))
+                failed += date
+            }
+        }
+        // Last, so a saved game never replaces one that another day just loaded.
+        for (event in Sports.savedGamesFor(saved, failed)) out.putIfAbsent(event.id, event)
     }
 
     private fun fetchScorepanel(dateKey: String): String {
@@ -111,6 +138,7 @@ open class EspnSportsSource(
         slug: String,
         now: java.time.LocalDate,
         end: java.time.LocalDate,
+        saved: List<SportEvent>,
         out: MutableMap<String, SportEvent>,
     ) {
         val baseUrl = "$BASE/cricket/$slug/scoreboard"
@@ -118,12 +146,9 @@ open class EspnSportsSource(
         for (event in Sports.parseScoreboard(league, initialBody)) {
             out.putIfAbsent(event.id, event)
         }
-        for (date in Sports.upcomingCalendarDates(initialBody, after = now, through = end)) {
-            val datedUrl = "$baseUrl?dates=${DATE_FORMAT.format(date)}"
-            val body = fetch(datedUrl)
-            for (event in Sports.parseScoreboard(league, body)) {
-                out.putIfAbsent(event.id, event)
-            }
+        val dates = Sports.upcomingCalendarDates(initialBody, after = now, through = end)
+        addLaterDays(league, dates, saved, out) { dateKey ->
+            Sports.parseScoreboard(league, fetch("$baseUrl?dates=$dateKey"))
         }
     }
 
