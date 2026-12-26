@@ -157,4 +157,60 @@ class EspnSportsSourceTest {
         }
         source.scoreboard(Sports.league(Sports.INTERNATIONAL_TESTS_LEAGUE_ID)!!)
     }
+
+    private fun game(id: String, date: String, state: String = "pre") =
+        """{"id":"$id","name":"Australia v New Zealand","date":"$date","status":{"type":{"state":"$state"}},"competitions":[{"class":{"internationalClassId":"1","eventType":"Test"},"competitors":[]}]}"""
+
+    @Test
+    fun `a later scorepanel day that fails keeps its saved games and still updates today's`() = runTest {
+        val tests = Sports.league(Sports.INTERNATIONAL_TESTS_LEAGUE_ID)!!
+        var failing = false
+        var clock = 0L
+        val source = object : EspnSportsSource(
+            today = { java.time.LocalDate.of(2026, 12, 26) },
+            nowMillis = { clock },
+        ) {
+            override fun fetch(address: String): String = when {
+                address.endsWith("/scorepanel") ->
+                    """{"scores":[{"events":[${game("today", "2026-12-26T10:00Z", if (failing) "in" else "pre")}]}]}"""
+                failing && address.endsWith("dates=20261228") -> throw java.io.IOException("ESPN returned 404")
+                address.endsWith("dates=20261228") ->
+                    // ESPN's 28 December runs into the 29th in UTC.
+                    """{"scores":[{"events":[${game("evening", "2026-12-28T10:00Z")},${game("night", "2026-12-29T01:00Z")}]}]}"""
+                address.endsWith("dates=20261229") && !failing ->
+                    """{"scores":[{"events":[${game("called off", "2026-12-29T10:00Z")}]}]}"""
+                else -> """{"scores":[]}"""
+            }
+        }
+        val saved = source.scoreboard(tests)
+        assertEquals(listOf("today", "evening", "night", "called off"), saved.map { it.id })
+
+        failing = true
+        clock = 60_001L
+        val events = source.scoreboard(tests, saved)
+
+        // The 29th did load, without its game, so that one goes.
+        assertEquals(listOf("today", "evening", "night"), events.map { it.id })
+        assertEquals(tv.tellypad.core.SportEvent.State.LIVE, events.first().state)
+    }
+
+    @Test
+    fun `a later calendar day that fails keeps its saved games and still updates today's`() = runTest {
+        val bigBash = Sports.league("cricket/8044")!!
+        var failing = false
+        val source = object : EspnSportsSource(today = { java.time.LocalDate.of(2026, 12, 26) }) {
+            override fun fetch(address: String): String = when {
+                address.endsWith("/scoreboard") ->
+                    """{"leagues":[{"calendar":["2026-12-28T00:00Z"]}],"events":[${game("today", "2026-12-26T10:00Z", if (failing) "in" else "pre")}]}"""
+                failing -> throw java.io.IOException("ESPN returned 500")
+                else -> """{"events":[${game("next", "2026-12-28T10:00Z")}]}"""
+            }
+        }
+        val saved = source.scoreboard(bigBash)
+        failing = true
+        val events = source.scoreboard(bigBash, saved)
+
+        assertEquals(listOf("today", "next"), events.map { it.id })
+        assertEquals(tv.tellypad.core.SportEvent.State.LIVE, events.first().state)
+    }
 }

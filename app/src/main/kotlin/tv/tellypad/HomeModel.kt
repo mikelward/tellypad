@@ -625,7 +625,8 @@ class HomeModel(
             for (leagueId in due) {
                 val league = Sports.league(leagueId) ?: continue
                 try {
-                    fetchedByLeague[leagueId] = source.scoreboard(league)
+                    val saved = savedState.cachedSportEvents.filter { it.leagueId == leagueId }
+                    fetchedByLeague[leagueId] = source.scoreboard(league, saved)
                 } catch (e: IOException) {
                     TellypadLog.failure(e, "sports: couldn't refresh league %s", safe(leagueId))
                 }

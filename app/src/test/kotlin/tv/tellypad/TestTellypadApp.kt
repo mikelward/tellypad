@@ -31,7 +31,7 @@ class TestTellypadApp : TellypadApp() {
 
     /** In-memory sports source so tests never call ESPN over the network. */
     @Volatile var sportsSource: tv.tellypad.data.SportsSource = object : tv.tellypad.data.SportsSource {
-        override suspend fun scoreboard(league: tv.tellypad.core.SportLeague) = emptyList<tv.tellypad.core.SportEvent>()
+        override suspend fun scoreboard(league: tv.tellypad.core.SportLeague, saved: List<tv.tellypad.core.SportEvent>) = emptyList<tv.tellypad.core.SportEvent>()
         override suspend fun teams(league: tv.tellypad.core.SportLeague) = listOf(
             tv.tellypad.core.SportTeam("359", league.id, "Arsenal", "ARS"),
             tv.tellypad.core.SportTeam("363", league.id, "Chelsea", "CHE"),

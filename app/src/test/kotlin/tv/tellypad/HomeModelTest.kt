@@ -411,8 +411,15 @@ class HomeModelTest {
             statusDetail = "67'",
             scoreText = "1 - 2",
         )
+        val savedGiven = mutableListOf<List<String>>()
         val source = object : tv.tellypad.data.SportsSource {
-            override suspend fun scoreboard(league: tv.tellypad.core.SportLeague) = listOf(liveEvent)
+            override suspend fun scoreboard(
+                league: tv.tellypad.core.SportLeague,
+                saved: List<tv.tellypad.core.SportEvent>,
+            ): List<tv.tellypad.core.SportEvent> {
+                savedGiven += saved.map { it.id }
+                return listOf(liveEvent)
+            }
             override suspend fun teams(league: tv.tellypad.core.SportLeague) = emptyList<tv.tellypad.core.SportTeam>()
         }
 
@@ -431,6 +438,11 @@ class HomeModelTest {
         assertEquals(listOf("701"), memory.state.value.cachedSportEvents.map { it.id })
         // Home holds still until the next shown().
         assertEquals(emptyList<tv.tellypad.core.SportEvent>(), model.home.value?.sportEvents)
+
+        // The next refresh hands over the saved games, for the source to keep where a day fails.
+        model.refreshSports(source, force = true, dispatcher = UnconfinedTestDispatcher(testScheduler))
+        runCurrent()
+        assertEquals(listOf(emptyList(), listOf("701")), savedGiven)
 
         model.shown()
         runCurrent()
