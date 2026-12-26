@@ -809,6 +809,89 @@ class HomeScreenTest {
         assertEquals(listOf("YouTube" to "ny"), chosen)
     }
 
+    /** Home with YouTube first in the dock, then Tellyport itself; returns the apps whose Tellyport settings opened. */
+    private fun showWithTellyport(
+        regions: List<tv.tellypad.apps.Tellyport.Region> = emptyList(),
+        profiles: List<tv.tellypad.apps.Tellyport.Region> = emptyList(),
+        installed: Boolean = true,
+    ): List<String> {
+        val opened = mutableListOf<String>()
+        val apps = HomeApps(dock = listOf(TvApp("YouTube", "YouTube"), TvApp("tv.tellyport", "Tellyport")), others = emptyList())
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        HomeState(emptyList(), apps),
+                        null,
+                        "20:14",
+                        object : HomeActions by actions {
+                            override fun openTellyportSettings(app: TvApp) { opened += app.packageName }
+                        },
+                        regions = mapOf("YouTube" to regions).filterValues { it.isNotEmpty() },
+                        profiles = profiles,
+                        tellyportInstalled = installed,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        return opened
+    }
+
+    private val london = tv.tellypad.apps.Tellyport.Region("GB", "London", "ldn")
+    private val newYork = tv.tellypad.apps.Tellyport.Region("US", "New York", "ny")
+
+    @Test
+    fun `Hold OK offers Tellyport settings when Tellyport hasn't said what profiles it has`() {
+        val opened = showWithTellyport()
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        // After Move right and Remove from dock.
+        repeat(2) { compose.press(KeyEvent.KEYCODE_DPAD_DOWN) }
+        compose.onNodeWithText("Tellyport settings").assertIsFocused()
+        compose.captureNow("home-tellyport-settings")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("YouTube"), opened)
+
+        // Not for Tellyport itself.
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Move left").assertIsFocused()
+        compose.onNodeWithText("Tellyport settings").assertDoesNotExist()
+    }
+
+    @Test
+    fun `Hold OK offers Tellyport settings for an app with several profiles`() {
+        val opened = showWithTellyport(regions = listOf(london, newYork), profiles = listOf(london, newYork))
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        // After Open in for each profile, Move right and Remove from dock.
+        repeat(4) { compose.press(KeyEvent.KEYCODE_DPAD_DOWN) }
+        compose.onNodeWithText("Tellyport settings").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("YouTube"), opened)
+    }
+
+    @Test
+    fun `the list of Tellyport profiles ends with Tellyport settings`() {
+        val opened = showWithTellyport(regions = listOf(london), profiles = listOf(london, newYork))
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        repeat(2) { compose.press(KeyEvent.KEYCODE_DPAD_DOWN) }
+        compose.onNodeWithText("Tellyport settings").assertDoesNotExist()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        // After London, New York and None.
+        repeat(3) { compose.press(KeyEvent.KEYCODE_DPAD_DOWN) }
+        compose.onNodeWithText("Tellyport settings").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("YouTube"), opened)
+    }
+
+    @Test
+    fun `Hold OK doesn't mention Tellyport without it`() {
+        showWithTellyport(installed = false)
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("App info").assertIsDisplayed()
+        compose.onNodeWithText("Tellyport", substring = true).assertDoesNotExist()
+    }
+
     @Test
     fun `Hold OK hides Tellyport profile for multi-region apps and for Tellyport itself`() {
         val profiles = listOf(

@@ -79,6 +79,9 @@ interface HomeActions {
     fun openTvSetting(setting: TvSetting) = openTvSettings()
     fun openAudio()
     fun openTellyport() {}
+
+    /** Tellyport's own page for choosing [app]'s profile. */
+    fun openTellyportSettings(app: TvApp) {}
     fun openAppInfo(app: TvApp)
     fun openPlayStore(app: TvApp)
     fun openCatalog(app: TvApp) {}
@@ -512,6 +515,7 @@ fun HomeScreen(
                 home.apps,
                 regions[about.packageName].orEmpty(),
                 profiles,
+                tellyportInstalled,
                 sharedCatalogPackages,
                 actions,
                 onPickRegion = { menuFor = RegionPicker(about) },
@@ -607,6 +611,7 @@ private fun AppMenu(
     home: HomeApps,
     appRegions: List<Tellyport.Region>,
     profiles: List<Tellyport.Region>,
+    tellyportInstalled: Boolean,
     sharedCatalogPackages: Set<String>,
     actions: HomeActions,
     onPickRegion: () -> Unit,
@@ -638,7 +643,8 @@ private fun AppMenu(
                 if (place < home.dock.lastIndex) add(item(stringResource(R.string.move_right)) { actions.moveInDock(app, 1) })
                 add(item(stringResource(R.string.remove_from_dock)) { actions.removeFromDock(app) })
             }
-            if (!isOwn && profiles.isNotEmpty() && appRegions.size <= 1 && app.packageName !in Tellyport.PACKAGES) {
+            val takesProfile = !isOwn && app.packageName !in Tellyport.PACKAGES
+            if (takesProfile && profiles.isNotEmpty() && appRegions.size <= 1) {
                 val current = appRegions.firstOrNull()?.menuLabel()
                 val label = if (current == null) {
                     stringResource(R.string.set_region)
@@ -646,6 +652,9 @@ private fun AppMenu(
                     "${stringResource(R.string.set_region)} ($current)"
                 }
                 add(MenuItem(label, onPickRegion))
+            } else if (takesProfile && tellyportInstalled) {
+                // Tellyport hasn't said what profiles it has, or the app has several to choose between.
+                add(item(stringResource(R.string.tellyport_settings)) { actions.openTellyportSettings(app) })
             }
             if (!isOwn) {
                 if (tv.tellypad.core.ServiceCatalog.canBrowse(app.packageName, sharedCatalogPackages)) {
@@ -691,6 +700,12 @@ private fun RegionPickerMenu(
                 MenuItem(noneLabel) {
                     close()
                     actions.setRegion(app, null)
+                },
+            )
+            add(
+                MenuItem(stringResource(R.string.tellyport_settings)) {
+                    close()
+                    actions.openTellyportSettings(app)
                 },
             )
         },

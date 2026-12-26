@@ -25,7 +25,8 @@ assistant**, Tellypad disables screen text and screenshot sharing (`SHOW_WITH_AS
 profiles exist, and which region is on now. When you open one of those apps, Tellypad tells
 Tellyport which one, with the link to what you were watching or what you asked the app to search
 for. When you pick a different profile for an app from Home's Hold OK menu, Tellypad asks
-Tellyport to update that app's profile. Tellypad also tells Tellyport when its screens come up and
+Tellyport to update that app's profile. **Tellyport settings** in that menu tells Tellyport which
+app to show. Tellypad also tells Tellyport when its screens come up and
 go away, and which app it opened then, so Tellyport can turn a region off. All of this stays on your TV.
 
 **Nearby devices**, if you turn on Headphone battery in Tellypad's settings, is used only on the

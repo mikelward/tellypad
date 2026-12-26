@@ -304,6 +304,7 @@ open class Tellyport(private val context: Context, private val dispatcher: Corou
     companion object {
         val PACKAGES = listOf("tv.tellyport", "tv.tellyport.debug")
         const val ACTION = "tv.tellyport.action.OPEN_APP_IN_REGION"
+        const val ACTION_APP_SETTINGS = "tv.tellyport.action.APP_SETTINGS"
         const val EXTRA_PROFILE_ID = "tv.tellyport.extra.PROFILE_ID"
         const val EXTRA_LINK_URI = "tv.tellyport.extra.LINK_URI"
         const val COLUMN_SHOWING = "showing"
