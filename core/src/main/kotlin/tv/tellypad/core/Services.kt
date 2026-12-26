@@ -138,6 +138,15 @@ object Services {
 
     fun forPackage(packageName: String): Service? = byPackage[packageName]
 
+    /** Which of the [installed] apps stands for each app: itself, or for one that isn't here, the same service's other one. */
+    fun installedFor(installed: Set<String>): Map<String, String> = buildMap {
+        for (service in all) {
+            val here = service.packages.firstOrNull { it in installed } ?: continue
+            service.packages.forEach { put(it, here) }
+        }
+        installed.forEach { put(it, it) }
+    }
+
     /**
      * The services TMDB's [providerName] could mean in [country]. Channels sold inside another
      * service ("… Amazon Channel") are matched separately by [channelsForProvider].

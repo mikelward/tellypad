@@ -37,9 +37,12 @@ import tv.tellypad.core.UkGuide
 import tv.tellypad.core.UkListings
 import tv.tellypad.data.ArtLoader
 import tv.tellypad.data.LocalArt
+import tv.tellypad.ui.AppArt
+import tv.tellypad.ui.AppArtLoader
 import tv.tellypad.ui.GuideActions
 import tv.tellypad.ui.GuideMessage
 import tv.tellypad.ui.GuideScreen
+import tv.tellypad.ui.LocalAppArt
 import tv.tellypad.ui.MenuItem
 import tv.tellypad.ui.TellypadTheme
 
@@ -118,9 +121,19 @@ class GuideScreenTest {
 
     private fun show() {
         compose.setContent {
+    private var installed by mutableStateOf(setOf<String>())
+    private val asked = mutableListOf<String>()
+
+    private val appPictures = object : AppArtLoader(ApplicationProvider.getApplicationContext()) {
+        override suspend fun load(packageName: String): AppArt {
+            asked += packageName
+            return AppArt(createBitmap(320, 180).apply { eraseColor(Color.HSVToColor(floatArrayOf((packageName.hashCode() and 0xffff) % 360f, 0.7f, 0.6f))) }.asImageBitmap(), isBanner = true)
+        }
+    }
+
             TellypadTheme {
-                CompositionLocalProvider(LocalArt provides pictures) {
-                    GuideScreen(remember(channels) { OrderedChannels(channels) }, cameUpAt, now, ::time, actions, Services.names + mapOf("pluto" to "Pluto TV", "newyork" to "New York"), remember(choices) { ChannelArrangement(choices) }, channels.size < lineup.size)
+                CompositionLocalProvider(LocalArt provides pictures, LocalAppArt provides appPictures) {
+                    GuideScreen(remember(channels) { OrderedChannels(channels) }, cameUpAt, now, ::time, actions, Services.names + mapOf("pluto" to "Pluto TV", "newyork" to "New York"), Services.installedFor(installed), remember(choices) { ChannelArrangement(choices) }, channels.size < lineup.size)
                 }
             }
         }
@@ -150,6 +163,7 @@ class GuideScreenTest {
         compose.captureNow("live-tv-guide-uk")
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        installed = setOf("bbc.iplayer.android", "com.itv.itvplayer", "com.channel4.ondemand")
         assertEquals(listOf("watch ITV1"), did)
     }
 
@@ -157,8 +171,12 @@ class GuideScreenTest {
     fun `later screenshot`() {
         show()
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 2)
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 4)
-        compose.captureNow("live-tv-guide-later")
+    @Test
+    fun `a channel with no logo has its app's picture, if that app is here`() {
+        installed = setOf("pluto")
+        show()
+        // Of Pluto TV's two in sight, one has a logo of its own. The tuner and New York aren't apps that are here.
+        assertEquals(listOf("pluto"), asked)
     }
 
     @Test

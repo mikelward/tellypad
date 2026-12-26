@@ -207,6 +207,13 @@ open class TellypadApp : Application() {
         }.stateIn(appScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
     }
 
+    /** Whose picture stands in for a channel's logo, by the app the channel is from. Only apps on this TV have one. */
+    val channelApps: StateFlow<Map<String, String>> by lazy {
+        home.home.filterNotNull().map { it.apps.all.mapTo(HashSet()) { app -> app.packageName } }.distinctUntilChanged()
+            .map(Services::installedFor).flowOn(Dispatchers.Default)
+            .stateIn(appScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+    }
+
     private val installedApps by lazy { InstalledApps(this) }
     open val home: HomeModel by lazy {
         HomeModel(

@@ -60,6 +60,14 @@ class GuideTest {
     }
 
     @Test
+    fun `an app that isn't here is stood for by its service's other one`() {
+        val apps = Services.installedFor(setOf("uk.co.freeview.uktv", "pluto"))
+        assertEquals("uk.co.freeview.uktv", apps["uk.co.uktv.dave"])
+        assertEquals("pluto", apps["pluto"])
+        assertNull(apps["bbc.iplayer.android"])
+    }
+
+    @Test
     fun `an app's channels are shown though it can't say they're to be browsed`() {
         val rows = listOf(
             row(1, "1", "Films", "TYPE_OTHER", "pluto", browsable = 0),
