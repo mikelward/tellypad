@@ -192,6 +192,9 @@ the app when no direct link is available. A title on none of your services shows
 offers to look for it in other apps. One that several of your services have, but only to rent or buy,
 says "Rent or buy", and OK lists those services, so you choose before paying. Otherwise holding OK lets
 you pick another service, and the selected film or show says "Hold OK for more" when there is one.
+That menu lists the services with a direct link to the title first, under **Opens it directly**, then
+the rest under **Searches for it**, each in the order above (maintainer, 2026-12-26). With only one kind
+there are no headings. The links are looked up once, when the menu opens, for up to a second.
 Tellypad can't tell what you've already bought: Android's shared rows only say whether something is
 free, in a subscription or paid for.
 

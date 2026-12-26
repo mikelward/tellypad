@@ -248,6 +248,17 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
         }
     }
 
+    override suspend fun opensDirectly(title: Title, options: List<WatchOption>): Set<WatchOption> {
+        val unknown = options.filter { it.directLink == null }.mapTo(HashSet()) { it.packageName }
+        val qid = title.details?.wikidataId
+        val linked = if (qid == null || unknown.isEmpty()) {
+            emptySet()
+        } else {
+            app.directLinks.deepLinks(qid, unknown, isMovie = title.id.startsWith("movie/")).keys
+        }
+        return options.filterTo(HashSet()) { it.directLink != null || it.packageName in linked }
+    }
+
     override fun toggleFollow(found: FoundTitle) {
         val title = found.title
         if (!tv.tellypad.core.Following.canFollow(title.id)) return
