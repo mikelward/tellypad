@@ -96,6 +96,10 @@ class SettingsActivity : ComponentActivity() {
     private var rootPage = Page.MAIN
     private var page by mutableStateOf(Page.MAIN)
     private var editingSection by mutableStateOf<HomeSection?>(null)
+
+    /** The service whose menu is showing, by ID, and the last one whose menu was. */
+    private var movingService by mutableStateOf<String?>(null)
+    private var lastMovedService: String? = null
     private var lastEditedSection by mutableStateOf<HomeSection?>(null)
 
     private var usesButtons by mutableStateOf(false)
@@ -155,6 +159,7 @@ class SettingsActivity : ComponentActivity() {
                 val newVersion by app.newVersion.collectAsStateWithLifecycle()
                 BackHandler(page != rootPage) {
                     editingSection = null
+                    movingService = null
                     page = when (page) {
                         Page.CHANNELS -> Page.SERVICES
                         Page.LIBRARY_URL, Page.LIBRARY_TOKEN -> Page.LIBRARY
@@ -181,10 +186,7 @@ class SettingsActivity : ComponentActivity() {
                             )
                         }
                     }
-                    Page.SERVICES -> {
-                        val rows = services(state, home)
-                        SettingsScreen(stringResource(R.string.your_services), rows, leftServices.coerceIn(0, rows.lastIndex.coerceAtLeast(0)))
-                    }
+                    Page.SERVICES -> ServicesPage(state, home)
                     Page.CHANNELS -> SettingsScreen(
                         stringResource(R.string.app_channels, channelsApp.second),
                         channels(state),
@@ -505,7 +507,7 @@ class SettingsActivity : ComponentActivity() {
         SettingItem(
             stringResource(R.string.your_services),
             stringResource(R.string.your_services_about),
-            servicesOf(home).filter { (service, _) -> service.id !in state.notMyServices }.joinToString { (_, app) -> app.label }.ifEmpty { stringResource(R.string.none) },
+            servicesOf(state, home).filter { (service, _) -> service.id !in state.notMyServices }.joinToString { (_, app) -> app.label }.ifEmpty { stringResource(R.string.none) },
         ) { go(Page.SERVICES, 3) },
         SettingItem(
             stringResource(R.string.tmdb_key),
@@ -737,6 +739,43 @@ class SettingsActivity : ComponentActivity() {
     }
 
     @Composable
+    private fun ServicesPage(state: SavedState, home: HomeState?) {
+        val services = servicesOf(state, home)
+        Box(Modifier.fillMaxSize()) {
+            val (rows, rowOf) = services(state, home)
+            val start = lastMovedService?.let(rowOf::get) ?: leftServices
+            // Starts again after a move, to select the service in its new place.
+            key(movingService == null, state.serviceOrder) {
+                SettingsScreen(
+                    stringResource(R.string.your_services),
+                    rows,
+                    start.coerceIn(0, rows.lastIndex.coerceAtLeast(0)),
+                    about = if (services.size > 1) stringResource(R.string.your_services_order) else null,
+                )
+            }
+            val index = services.indexOfFirst { (service, _) -> service.id == movingService }
+            if (index < 0) return@Box
+            val (service, tvApp) = services[index]
+            fun move(label: String, by: Int) = MenuItem(label) {
+                lastMovedService = service.id
+                movingService = null
+                app.home.moveService(service.id, services.mapTo(HashSet()) { it.first.id }, by)
+            }
+            SideMenu(
+                tvApp.label,
+                buildList {
+                    if (index > 0) add(move(stringResource(R.string.move_up), -1))
+                    if (index < services.lastIndex) add(move(stringResource(R.string.move_down), 1))
+                },
+                onDismiss = {
+                    lastMovedService = service.id
+                    movingService = null
+                },
+            )
+        }
+    }
+
+    @Composable
     private fun LayoutPage(layout: HomeLayout) {
         val start = lastEditedSection?.let { layout.order.indexOf(it).takeIf { i -> i >= 0 } } ?: 0
         Box(Modifier.fillMaxSize()) {
@@ -929,12 +968,17 @@ class SettingsActivity : ComponentActivity() {
         SetupHint.NOTIFICATION_STILL_OFF_SIDELOAD -> R.string.notification_still_off_sideload
     }
 
+    /** The rows of Your services, and which is each service's, by its ID. */
     @Composable
-    private fun services(state: SavedState, home: HomeState?): List<SettingItem> {
+    private fun services(state: SavedState, home: HomeState?): Pair<List<SettingItem>, Map<String, Int>> {
         val rows = mutableListOf<SettingItem>()
-        for ((service, tvApp) in servicesOf(home)) {
+        val rowOf = mutableMapOf<String, Int>()
+        val services = servicesOf(state, home)
+        for ((service, tvApp) in services) {
             val mine = service.id !in state.notMyServices
-            rows += SettingItem(tvApp.label, null, onOff(mine)) { app.home.setMine(service.id, !mine) }
+            rowOf[service.id] = rows.size
+            val move = { movingService = service.id }.takeIf { services.size > 1 }
+            rows += SettingItem(tvApp.label, null, onOff(mine), onLongClick = move) { app.home.setMine(service.id, !mine) }
             // An app that's off offers nothing, so neither do its plan and channels.
             if (!mine) continue
             service.plan?.let { plan ->
@@ -947,12 +991,13 @@ class SettingsActivity : ComponentActivity() {
                 val chosen = channels.filter { it.id in state.myChannels }.joinToString { it.name }.ifEmpty { stringResource(R.string.none) }
                 rows += SettingItem(stringResource(R.string.app_channels, tvApp.label), null, chosen) {
                     channelsApp = service.id to tvApp.label
+                    lastMovedService = null
                     leftServices = row
                     page = Page.CHANNELS
                 }
             }
         }
-        return rows
+        return rows to rowOf
     }
 
     @Composable
@@ -961,7 +1006,7 @@ class SettingsActivity : ComponentActivity() {
         SettingItem(channel.name, null, onOff(mine)) { app.home.setChannel(channel.id, !mine) }
     }
 
-    private fun servicesOf(home: HomeState?) = installedServices(home?.apps?.all.orEmpty())
+    private fun servicesOf(state: SavedState, home: HomeState?) = installedServices(home?.apps?.all.orEmpty(), state.serviceOrder)
 
     private fun otherAppsOf(state: SavedState, home: HomeState?): List<tv.tellypad.core.TvApp> {
         val all = home?.apps?.all ?: state.apps
@@ -987,9 +1032,10 @@ class SettingsActivity : ComponentActivity() {
 
     private fun go(to: Page, from: Int) {
         // With no services there'd be nothing to select.
-        if (to == Page.SERVICES && servicesOf(app.home.home.value).isEmpty()) return
+        if (to == Page.SERVICES && installedServices(app.home.home.value?.apps?.all.orEmpty()).isEmpty()) return
         left = from
         leftServices = 0
+        lastMovedService = null
         page = to
     }
 

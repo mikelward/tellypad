@@ -44,6 +44,7 @@ class SettingsTransferTest {
             tmdbKey = "new-tmdb",
             youtubeKey = "new-yt",
             notMyServices = setOf("hulu"),
+            serviceOrder = listOf("prime"),
             checksForUpdates = false,
         )
         val merged = local.applying(bundle)
@@ -51,6 +52,7 @@ class SettingsTransferTest {
         assertEquals("keep-omdb", merged.omdbKey)
         assertEquals("new-yt", merged.youtubeKey)
         assertEquals(setOf("hulu"), merged.notMyServices)
+        assertEquals(listOf("prime"), merged.serviceOrder)
         assertEquals(false, merged.checksForUpdates)
         assertEquals(local.usage, merged.usage)
         assertEquals(local.apps, merged.apps)

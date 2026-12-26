@@ -30,7 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 /** One setting. [value] is how it stands now, and [about] what it does. */
-data class SettingItem(val title: String, val about: String?, val value: String, val onClick: () -> Unit)
+data class SettingItem(val title: String, val about: String?, val value: String, val onLongClick: (() -> Unit)? = null, val onClick: () -> Unit)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -59,7 +59,7 @@ fun SettingsScreen(title: String, items: List<SettingItem>, start: Int = 0, abou
                     Modifier
                         .fillMaxWidth()
                         .then(if (index == start) Modifier.focusRequester(first) else Modifier)
-                        .selectable(TileCorner, onClick = item.onClick)
+                        .selectable(TileCorner, item.onLongClick, onClick = item.onClick)
                         .background(TellypadColors.Surface, RoundedCornerShape(TileCorner))
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
