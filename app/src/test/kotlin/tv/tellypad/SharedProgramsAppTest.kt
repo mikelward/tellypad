@@ -192,7 +192,7 @@ class SharedProgramsAppTest {
     fun `Opener opens a shared program directLink pinned to its app`() = runTest {
         val packages = shadowOf(context.packageManager)
         val iplayer = ComponentName("bbc.iplayer.android", "bbc.iplayer.android.Main")
-        packages.addActivityIfNotPresent(iplayer)
+        packages.addActivityIfNotPresent(iplayer).exported = true
         packages.addIntentFilterForActivity(
             iplayer,
             IntentFilter(Intent.ACTION_VIEW).apply {

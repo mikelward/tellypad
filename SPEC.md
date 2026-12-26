@@ -194,7 +194,8 @@ says "Rent or buy", and OK lists those services, so you choose before paying. Ot
 you pick another service, and the selected film or show says "Hold OK for more" when there is one.
 That menu lists the services with a direct link to the title first, under **Opens it directly**, then
 the rest under **Searches for it**, each in the order above (maintainer, 2026-12-26). With only one kind
-there are no headings. The links are looked up once, when the menu opens, for up to a second.
+there are no headings. A link counts only if the installed app says it takes it, as an app's TV and
+phone versions can differ. The links are looked up once, when the menu opens, for up to a second.
 Tellypad can't tell what you've already bought: Android's shared rows only say whether something is
 free, in a subscription or paid for.
 
@@ -345,7 +346,9 @@ The TV going to sleep on Home doesn't count as leaving it.
 - **Direct title links.** Which streaming apps on Google TV cleanly open Wikidata deep links
   (Netflix, Disney+ `/browse/entity-...` from `P13902` vs legacy `P7595`/`P7596` fallback, Prime
   Video, Apple TV, Hulu, BBC iPlayer, MUBI, Crunchyroll) rather than showing an error or landing on
-  their home screen, and how often Wikidata has an ID for searched titles.
+  their home screen, and how often Wikidata has an ID for searched titles. BBC iPlayer's TV app is
+  reported to take `bbc://iplayer/browse/…` and `bbc://iplayer/playback/…`, not the website links its
+  phone app does, and what goes after those isn't known.
 - **Voice.** Whether the TV lets apps use its speech service and the remote's microphone.
 - **Audio device.** Whether Tellypad can always tell which device sound is going to, and its
   battery level. Which Bluetooth settings intent opens **Remotes & Accessories** on each TV
