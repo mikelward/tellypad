@@ -169,8 +169,10 @@ class SettingsActivityTest {
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 17)
         compose.onNodeWithText("Sports and leagues").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("Premier League").assertIsFocused()
+        compose.onNodeWithText("Football").assertIsFocused()
         compose.captureNow("settings-sports")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Premier League").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Follow entire league").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -178,6 +180,8 @@ class SettingsActivityTest {
         compose.waitFor { runBlocking { app.home.state.first().followedSports.any { it.leagueId == "soccer/eng.1" && it.teamId == null } } }
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithText("Premier League").assertIsFocused()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("Football").assertIsFocused()
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithText("Sports and leagues").assertIsFocused()
     }

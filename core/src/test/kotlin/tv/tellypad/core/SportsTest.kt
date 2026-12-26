@@ -526,4 +526,130 @@ class SportsTest {
         val epgChannel = LiveChannel(1L, "501", "Fox Cricket", nowPlaying = "BBL Live: Perth Scorchers v Melbourne Stars")
         assertEquals(epgChannel, Sports.matchLiveChannel(match, listOf(epgChannel)))
     }
+
+    @Test
+    fun `parses tennis tournaments, set scores, and Grand Slam filtering`() {
+        val slams = Sports.league(Sports.TENNIS_GRAND_SLAMS_LEAGUE_ID)!!
+        val atp = Sports.league("tennis/atp")!!
+        val body = """
+            {
+              "events": [
+                {
+                  "id": "wimb-2026",
+                  "name": "Wimbledon",
+                  "date": "2026-07-12T13:00Z",
+                  "groupings": [{
+                    "grouping": {"slug": "mens-singles", "displayName": "Men's Singles"},
+                    "competitions": [{
+                      "id": "9001",
+                      "date": "2026-07-12T13:00Z",
+                      "round": {"displayName": "Final"},
+                      "status": {"type": {"state": "in", "shortDetail": "Live"}},
+                      "competitors": [
+                        {"id": "101", "homeAway": "home", "athlete": {"id": "101", "displayName": "Carlos Alcaraz"}, "linescores": [{"value": 6.0}, {"value": 4.0}, {"value": 3.0}]},
+                        {"id": "102", "homeAway": "away", "athlete": {"id": "102", "displayName": "Jannik Sinner"}, "linescores": [{"value": 4.0}, {"value": 6.0}, {"value": 2.0}]}
+                      ]
+                    }]
+                  }]
+                },
+                {
+                  "id": "nextgen-2026",
+                  "name": "Next Gen ATP Finals",
+                  "date": "2026-12-09T13:10Z",
+                  "groupings": [{
+                    "competitions": [{
+                      "id": "9002",
+                      "date": "2026-12-09T13:10Z",
+                      "status": {"type": {"state": "pre", "shortDetail": "Scheduled"}},
+                      "competitors": [
+                        {"id": "201", "homeAway": "home", "athlete": {"displayName": "Player One"}},
+                        {"id": "202", "homeAway": "away", "athlete": {"displayName": "Player Two"}}
+                      ]
+                    }]
+                  }]
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val slamEvents = Sports.parseScoreboard(slams, body)
+        assertEquals(1, slamEvents.size)
+        val final = slamEvents.single()
+        assertEquals("9001", final.id)
+        assertEquals("Wimbledon", final.leagueName)
+        assertEquals("Carlos Alcaraz vs Jannik Sinner", final.name)
+        assertEquals("Alcaraz v Sinner", final.shortName)
+        assertEquals("Final", final.statusDetail)
+        assertEquals("6-4, 4-6, 3-2", final.scoreText)
+
+        // Full ATP includes both Wimbledon and Next Gen ATP Finals.
+        assertEquals(listOf("9001", "9002"), Sports.parseScoreboard(atp, body).map { it.id })
+
+        // Categories cover every league cleanly.
+        assertEquals(Sports.leagues.size, Sports.categories.sumOf { it.leagues.size })
+        assertTrue(Sports.categories.any { it.name == "Tennis" && it.leagues.any { l -> l.id == Sports.TENNIS_GRAND_SLAMS_LEAGUE_ID } })
+
+        // Word boundary: "Cyprus Open" must not match "US Open".
+        val cyprusBody = """
+            {"events":[{"id":"cyp","name":"Cyprus Open","date":"2026-07-12T13:00Z","groupings":[{"competitions":[{"id":"9999","date":"2026-07-12T13:00Z","status":{"type":{"state":"pre"}},"competitors":[]}]}]}]}
+        """.trimIndent()
+        assertTrue(Sports.parseScoreboard(slams, cyprusBody).isEmpty())
+    }
+
+    @Test
+    fun `deduplicates overlapping tennis follows, caps cards per tournament, keeps long matches live, and matches tournament EPG`() {
+        val slams = Sports.league(Sports.TENNIS_GRAND_SLAMS_LEAGUE_ID)!!
+        val atp = Sports.league("tennis/atp")!!
+        val start = Instant.parse("2026-01-20T00:00:00Z").toEpochMilli()
+        val fiveHoursLater = start + 5L * 60 * 60 * 1000L
+
+        // Same match emitted under both Grand Slams and ATP -> deduplicated to 1 card.
+        val slamMatch = SportEvent(
+            id = "m1",
+            leagueId = slams.id,
+            leagueName = "Australian Open",
+            name = "Carlos Alcaraz vs Jannik Sinner",
+            homeTeamName = "Carlos Alcaraz",
+            awayTeamName = "Jannik Sinner",
+            startMillis = start,
+            state = SportEvent.State.LIVE,
+        )
+        val atpMatch = slamMatch.copy(leagueId = atp.id)
+        val extraMatches = (2..6).map { i ->
+            slamMatch.copy(id = "m$i", name = "Player A$i vs Player B$i", startMillis = fiveHoursLater + i * 60_000L, state = SportEvent.State.UPCOMING)
+        }
+        val followed = listOf(FollowedSport(slams.id, slams.name), FollowedSport(atp.id, atp.name))
+        val aoChannel = LiveChannel(1L, "9", "9Now", nowPlaying = "Live: Australian Open Tennis - Day 1")
+        val games = Sports.games(
+            followed = followed,
+            events = listOf(slamMatch, atpMatch) + extraMatches,
+            watchable = Watchable(home = "AU"),
+            liveChannels = listOf(aoChannel),
+            nowMillis = fiveHoursLater,
+            checkedAtByLeague = mapOf(slams.id to fiveHoursLater, atp.id to fiveHoursLater),
+        )
+        // Capped to 4 per tournament, m1 appears once (not twice), stays LIVE at 5h, and matches tournament EPG.
+        assertEquals(Sports.MAX_TENNIS_MATCHES_PER_TOURNAMENT, games.size)
+        assertEquals(listOf("m1", "m2", "m3", "m4"), games.map { it.event.id })
+        assertEquals(aoChannel, games.first().liveChannel)
+
+        // Unfollowing Grand Slams retains m1 because ATP still covers it, updating its Unfollow target to ATP.
+        val atpFollow = FollowedSport(atp.id, atp.name)
+        val retained = Sports.retainFollowed(listOf(games.first()), remaining = listOf(atpFollow))
+        assertEquals(1, retained.size)
+        assertEquals(atpFollow, retained.single().followed)
+
+        // Past 8h without endDate -> suppressed.
+        val nineHoursLater = start + Sports.MAX_LONG_EVENT_LIVE_AGE_MILLIS + 1L
+        assertTrue(
+            Sports.games(
+                followed = listOf(FollowedSport(slams.id, slams.name)),
+                events = listOf(slamMatch),
+                watchable = Watchable(home = "AU"),
+                liveChannels = emptyList(),
+                nowMillis = nineHoursLater,
+                checkedAtByLeague = mapOf(slams.id to nineHoursLater),
+            ).isEmpty(),
+        )
+    }
 }

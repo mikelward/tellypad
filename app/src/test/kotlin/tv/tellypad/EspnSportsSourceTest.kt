@@ -213,4 +213,32 @@ class EspnSportsSourceTest {
         assertEquals(listOf("today", "next"), events.map { it.id })
         assertEquals(tv.tellypad.core.SportEvent.State.LIVE, events.first().state)
     }
+
+    @Test
+    fun `combines ATP and WTA scoreboards for Grand Slams and returns no teams`() = runTest {
+        val urls = mutableListOf<String>()
+        val fixedToday = java.time.LocalDate.of(2026, 7, 12)
+        val source = object : EspnSportsSource(today = { fixedToday }) {
+            override fun fetch(address: String): String {
+                urls += address
+                return if (address.contains("/tennis/atp/")) {
+                    """{"events":[{"id":"wimb","name":"Wimbledon","groupings":[{"competitions":[{"id":"m1","date":"2026-07-12T13:00Z","status":{"type":{"state":"in","shortDetail":"Live"}},"competitors":[{"homeAway":"home","athlete":{"displayName":"Carlos Alcaraz"}},{"homeAway":"away","athlete":{"displayName":"Jannik Sinner"}}]}]}]}]}"""
+                } else {
+                    """{"events":[{"id":"wimb","name":"Wimbledon","groupings":[{"competitions":[{"id":"w1","date":"2026-07-12T15:00Z","status":{"type":{"state":"pre","shortDetail":"Scheduled"}},"competitors":[{"homeAway":"home","athlete":{"displayName":"Iga Swiatek"}},{"homeAway":"away","athlete":{"displayName":"Coco Gauff"}}]}]}]}]}"""
+                }
+            }
+        }
+
+        val slams = Sports.league(Sports.TENNIS_GRAND_SLAMS_LEAGUE_ID)!!
+        val events = source.scoreboard(slams)
+        assertEquals(
+            listOf(
+                "https://site.api.espn.com/apis/site/v2/sports/tennis/atp/scoreboard?dates=20260711-20260719&limit=100",
+                "https://site.api.espn.com/apis/site/v2/sports/tennis/wta/scoreboard?dates=20260711-20260719&limit=100",
+            ),
+            urls,
+        )
+        assertEquals(listOf("m1", "w1"), events.map { it.id })
+        assertEquals(emptyList<tv.tellypad.core.SportTeam>(), source.teams(slams))
+    }
 }

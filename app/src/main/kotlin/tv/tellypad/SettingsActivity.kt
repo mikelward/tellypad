@@ -90,7 +90,7 @@ class SettingsActivity : ComponentActivity() {
         refresh(advanceSetup = granted > 0)
     }
 
-    private enum class Page { MAIN, SETUP, SERVICES, CHANNELS, OTHER_APPS, KEY, OMDB_KEY, YOUTUBE_KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_LEAGUE, UK_GUIDE, TRANSFER, SYNC, ABOUT, BUG_REPORT }
+    private enum class Page { MAIN, SETUP, SERVICES, CHANNELS, OTHER_APPS, KEY, OMDB_KEY, YOUTUBE_KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_CATEGORY, SPORT_LEAGUE, UK_GUIDE, TRANSFER, SYNC, ABOUT, BUG_REPORT }
 
     /** The page Settings opened on, which Back leaves from. */
     private var rootPage = Page.MAIN
@@ -117,8 +117,10 @@ class SettingsActivity : ComponentActivity() {
     private var leftServices = 0
     private var leftLibrary = 0
     private var leftSports = 0
+    private var leftSportCategory = 0
     private data class CheckedKey(val key: String, val result: tv.tellypad.data.KeyCheckResult)
 
+    private var selectedSportCategory by mutableStateOf<tv.tellypad.core.SportCategory?>(null)
     private var selectedLeague by mutableStateOf<tv.tellypad.core.SportLeague?>(null)
     private var leftAbout = 0
     private var keyStatus by mutableStateOf<Map<tv.tellypad.data.ApiKeyKind, CheckedKey>>(emptyMap())
@@ -156,7 +158,8 @@ class SettingsActivity : ComponentActivity() {
                     page = when (page) {
                         Page.CHANNELS -> Page.SERVICES
                         Page.LIBRARY_URL, Page.LIBRARY_TOKEN -> Page.LIBRARY
-                        Page.SPORT_LEAGUE -> Page.SPORTS
+                        Page.SPORT_LEAGUE -> if ((selectedSportCategory?.leagues?.size ?: 0) > 1) Page.SPORT_CATEGORY else Page.SPORTS
+                        Page.SPORT_CATEGORY -> Page.SPORTS
                         Page.BUG_REPORT -> {
                             leftAbout = AboutScreenRows.BUG_REPORT
                             Page.ABOUT
@@ -210,6 +213,14 @@ class SettingsActivity : ComponentActivity() {
                             rows,
                             leftSports.coerceIn(0, rows.lastIndex.coerceAtLeast(0)),
                             about = stringResource(R.string.sports_and_leagues_about),
+                        )
+                    }
+                    Page.SPORT_CATEGORY -> selectedSportCategory?.let { category ->
+                        val rows = sportCategoryItems(category, state)
+                        SettingsScreen(
+                            category.name,
+                            rows,
+                            leftSportCategory.coerceIn(0, rows.lastIndex.coerceAtLeast(0)),
                         )
                     }
                     Page.SPORT_LEAGUE -> selectedLeague?.let { league -> SportLeaguePage(league, state) }
@@ -608,7 +619,31 @@ class SettingsActivity : ComponentActivity() {
 
     @Composable
     private fun sportsItems(state: SavedState): List<SettingItem> =
-        tv.tellypad.core.Sports.leagues.mapIndexed { index, league ->
+        tv.tellypad.core.Sports.categories.mapIndexed { index, category ->
+            val leagueIds = category.leagues.mapTo(HashSet()) { it.id }
+            val followedInCategory = state.followedSports.filter { it.leagueId in leagueIds }
+            val summary = when {
+                followedInCategory.isEmpty() -> stringResource(R.string.off)
+                category.leagues.size == 1 && followedInCategory.any { it.teamId == null } -> stringResource(R.string.on)
+                followedInCategory.size <= 2 -> followedInCategory.joinToString { it.label }
+                else -> "${followedInCategory.size}"
+            }
+            SettingItem(category.name, null, summary) {
+                leftSports = index
+                selectedSportCategory = category
+                if (category.leagues.size == 1) {
+                    selectedLeague = category.leagues.single()
+                    page = Page.SPORT_LEAGUE
+                } else {
+                    leftSportCategory = 0
+                    page = Page.SPORT_CATEGORY
+                }
+            }
+        }
+
+    @Composable
+    private fun sportCategoryItems(category: tv.tellypad.core.SportCategory, state: SavedState): List<SettingItem> =
+        category.leagues.mapIndexed { index, league ->
             val inLeague = state.followedSports.filter { it.leagueId == league.id }
             val summary = when {
                 inLeague.any { it.teamId == null } -> stringResource(R.string.on)
@@ -616,7 +651,7 @@ class SettingsActivity : ComponentActivity() {
                 else -> stringResource(R.string.off)
             }
             SettingItem(league.name, null, summary) {
-                leftSports = index
+                leftSportCategory = index
                 selectedLeague = league
                 page = Page.SPORT_LEAGUE
             }
