@@ -57,8 +57,8 @@ From top to bottom:
     once every six hours (never shuffling Home while you're looking at it). Pressing OK opens the
     show in its best service (trying Wikidata direct links first, or via Tellyport if in another
     region); Hold OK offers **Unfollow**.
-  - **Sports teams and leagues** followed in Tellypad settings → **Sports and leagues**, grouped by
-    sport (Football, Cricket, Tennis including Grand Slams, ATP and WTA, Motorsport including Formula 1,
+  - **Sports teams and leagues** followed in Tellypad settings → **Services** → **Sports and
+    leagues**, grouped by sport (Football, Cricket, Tennis including Grand Slams, ATP and WTA, Motorsport including Formula 1,
     IndyCar and NASCAR, Rugby including NRL, Six Nations, International Test Rugby, Premiership Rugby
     and Super Rugby Pacific, Australian rules, Golf, Basketball, American football, Baseball, Ice
     hockey, and MMA). When Home opens, Tellypad refreshes ESPN's public scoreboard endpoints at most
@@ -109,6 +109,11 @@ From top to bottom:
   moves its apps into Apps).
 - **Two kinds of settings.** "Tellypad settings" and "TV settings" are separate and named in
   full.
+- **Settings are in groups** (maintainer, 2026-12-26). Tellypad settings opens on six rows, each
+  showing what's set in it: **Home screen**, **Services**, **Search**, **Remote and accessories**,
+  **Account and backup** and **About Tellypad**. Each opens a page of its settings, short enough
+  for a TV screen without scrolling. Subpages rather than headings in one long list, which had 24
+  rows, or two panes, which a phone has no room for. Back returns to the row that led there.
 - **New version.** Settings in the top bar has a dot when there's a new version, and its menu then
   offers **Update available**, which opens the update in About Tellypad. Tellypad checks GitHub at
   most once a day, when Home comes up; About Tellypad can turn that off. A dot rather than a banner,

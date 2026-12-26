@@ -1,5 +1,6 @@
 package tv.tellypad.ui
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -9,10 +10,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -23,14 +26,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
-/** One setting. [value] is how it stands now, and [about] what it does. */
-data class SettingItem(val title: String, val about: String?, val value: String, val onLongClick: (() -> Unit)? = null, val onClick: () -> Unit)
+/** One setting, or a group of them. [value] is how it stands now, and [about] what it does. */
+data class SettingItem(
+    val title: String,
+    val about: String?,
+    val value: String,
+    val onLongClick: (() -> Unit)? = null,
+    @DrawableRes val icon: Int? = null,
+    val onClick: () -> Unit,
+)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -65,6 +76,7 @@ fun SettingsScreen(title: String, items: List<SettingItem>, start: Int = 0, abou
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
+                    if (item.icon != null) Icon(painterResource(item.icon), contentDescription = null, Modifier.size(20.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(item.title, fontSize = TextSize.Heading, fontWeight = FontWeight.Medium)
                         if (item.about != null) Text(item.about, fontSize = TextSize.Secondary, color = TellypadColors.TextSecondary)
