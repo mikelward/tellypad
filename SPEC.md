@@ -320,7 +320,9 @@ The TV going to sleep on Home doesn't count as leaving it.
 - **Search in.** Which apps take a search, and whether they show results or just open
   (in particular Prime Video's mobile app `com.amazon.avod.thirdpartyclient` with `ACTION_SEARCH`
   or `www.primevideo.com/search?phrase=`, and TV `com.amazon.amazonvideo.livingroom` with
-  `app.primevideo.com/search?phrase=`).
+  `app.primevideo.com/search?phrase=`). Whether Apple TV shows results for
+  `tv.apple.com/search?term=`: it takes no `ACTION_SEARCH`, and Wikidata has its ID for only
+  about a third of films from 2015 and a seventh of those from 2025.
 - **Keys from a phone.** Whether a VPN on the TV keeps the phone from opening Tellypad's page.
   The entry, bug report, and transfer screens say so while a VPN carries everything. **Transfer
   settings** uses the same local-Wi-Fi QR page to download a `tellypad-settings.json` bundle (keys,

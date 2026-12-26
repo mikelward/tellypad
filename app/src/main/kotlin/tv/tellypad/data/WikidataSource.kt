@@ -39,7 +39,9 @@ open class WikidataSource(
         val qid = wikidataId.trim()
         if (!WikidataLinks.isValidQid(qid) || !WikidataLinks.supportsPackage(packageName)) return null
         val claims = cache.get(qid) ?: fetchClaims(qid)?.also { cache.put(qid, it) } ?: return null
-        return WikidataLinks.deepLinkFor(packageName, claims, isMovie)
+        return WikidataLinks.deepLinkFor(packageName, claims, isMovie).also {
+            if (it == null) TellypadLog.event("links: Wikidata has no link to the title in this app")
+        }
     }
 
     protected open fun endpointFor(qid: String): String = WikidataLinks.entityUrl(qid)

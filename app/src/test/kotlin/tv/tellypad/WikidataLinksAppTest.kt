@@ -172,6 +172,26 @@ class WikidataLinksAppTest {
     }
 
     @Test
+    fun `a film with no direct link is searched for in Apple TV, which only takes links`() = runTest {
+        val apple = ComponentName("com.apple.atve.androidtv.appletv", "com.apple.atve.androidtv.appletv.Main")
+        packages.addActivityIfNotPresent(apple)
+        packages.addIntentFilterForActivity(
+            apple,
+            IntentFilter(Intent.ACTION_VIEW).apply {
+                addCategory(Intent.CATEGORY_DEFAULT)
+                addDataScheme("https")
+                addDataAuthority("tv.apple.com", null)
+            },
+        )
+
+        assertTrue(Opener(context).openTitle(apple.packageName, "Paddington & Co", deepLinkUri = null))
+        shadowOf(context).nextStartedActivity.run {
+            assertEquals("https://tv.apple.com/search?term=Paddington%20%26%20Co", dataString)
+            assertEquals(apple.packageName, `package`)
+        }
+    }
+
+    @Test
     fun `repeated OK remote presses on a title while its direct link is loading only open the app once`() {
         val netflix = ComponentName("com.netflix.ninja", "com.netflix.ninja.Main")
         packages.addActivityIfNotPresent(netflix)
