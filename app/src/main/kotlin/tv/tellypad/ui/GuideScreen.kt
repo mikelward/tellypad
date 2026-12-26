@@ -66,7 +66,9 @@ import tv.tellypad.core.OrderedChannels
 import tv.tellypad.data.LocalArt
 
 interface GuideActions {
-    fun watch(channel: LiveChannel)
+
+    /** Opens [channel]. [title] is what's selected on it, now or later, if that's known. */
+    fun watch(channel: LiveChannel, title: String?)
     fun setFavorite(channel: GuideChannel, favorite: Boolean)
 
     /** Puts [channel] just before [beside], or [after] it. False if that couldn't be saved. */
@@ -102,10 +104,10 @@ fun GuideScreen(
     actions: GuideActions,
     /** What's under a channel's name besides its number: its region, or the app it's from. */
     sources: Map<String, String> = emptyMap(),
-    arrangement: ChannelArrangement,
-    hasHidden: Boolean = false,
     /** The app on this TV whose picture stands in for a missing logo, by the app a channel is from. */
     channelApps: Map<String, String> = emptyMap(),
+    arrangement: ChannelArrangement,
+    hasHidden: Boolean = false,
 ) {
     if (channels.size == 0) return
     // Over once the new order is saved and comes back in [channels].
@@ -145,9 +147,9 @@ private fun GuideRows(
     formatTime: (Long) -> String,
     actions: GuideActions,
     sources: Map<String, String>,
+    channelApps: Map<String, String>,
     arrangement: ChannelArrangement,
     hasHidden: Boolean,
-    channelApps: Map<String, String>,
     /** What's being moved, if anything is. The arrows and OK are then about that. */
     moving: Moving?,
     onMoving: (Moving?) -> Unit,
@@ -232,9 +234,9 @@ private fun GuideRows(
                             GuideRow(
                                 channel = channel,
                                 source = sources[channel.channel.packageName],
+                                app = channelApps[channel.channel.packageName],
                                 cells = if (index == row) cells else remember(channel, start) { Guide.cells(channel.programs, start, end) },
                                 from = shown.startMillis,
-                                app = channelApps[channel.channel.packageName],
                                 now = now,
                                 formatTime = formatTime,
                                 selected = cell.takeIf { index == row },
@@ -248,7 +250,7 @@ private fun GuideRows(
                                     if (index != row || it != cell) select(index, Guide.timeIn(it, now))
                                     menuFor = channel
                                 },
-                            ) { if (moving != null) onMoving(moving.copy(placed = true)) else actions.watch(channel.channel) }
+                            ) { if (moving != null) onMoving(moving.copy(placed = true)) else actions.watch(channel.channel, cell.program?.title) }
                         }
                     }
                 }
@@ -262,7 +264,7 @@ private fun GuideRows(
             SideMenu(
                 about.channel.name,
                 buildList {
-                    add(item(stringResource(R.string.watch)) { actions.watch(about.channel) })
+                    add(item(stringResource(R.string.watch)) { actions.watch(about.channel, cell.program?.title) })
                     val favorite = arrangement.isFavorite(about)
                     add(
                         item(stringResource(if (favorite) R.string.remove_from_favorites else R.string.add_to_favorites)) {
@@ -369,9 +371,9 @@ private fun NowLine(now: Long, from: Long, visibleRows: Int = Guide.ROWS) {
 private fun GuideRow(
     channel: GuideChannel,
     source: String?,
+    app: String?,
     cells: List<GuideCell>,
     from: Long,
-    app: String?,
     now: Long,
     formatTime: (Long) -> String,
     selected: GuideCell?,
@@ -446,7 +448,7 @@ private fun GuideRow(
     }
 }
 
-/** After the name, which is then in the same place whether or not there's a logo. One that was missing is looked for again on coming back. */
+/** After the name, which is then in the same place whether or not there's a logo. Without one it's [app]'s picture. A logo that was missing is looked for again on coming back. */
 @Composable
 private fun Logo(channelId: Long, app: String?, cameUpAt: Long) {
     val pictures = LocalArt.current
