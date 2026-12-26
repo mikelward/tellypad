@@ -75,7 +75,7 @@ class AssistantService : VoiceInteractionService() {
                 val flags = context.packageManager.getApplicationInfo(component.packageName, 0).flags
                 (flags and ApplicationInfo.FLAG_SYSTEM) != 0
             } catch (e: PackageManager.NameNotFoundException) {
-                TellypadLog.verbose("assistant: configured package not found")
+                TellypadLog.failure(e, "assistant: configured package not found")
                 false
             }
             return if (isSystem) component.flattenToShortString() else "other"

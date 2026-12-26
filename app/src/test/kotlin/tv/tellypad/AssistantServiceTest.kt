@@ -139,4 +139,16 @@ class AssistantServiceTest {
         val selfSummary = AssistantService.describeState(context)
         assertTrue(selfSummary, "secure=tellypad" in selfSummary)
     }
+
+    @Test
+    fun `AssistantService describeState logs failure without package name when configured assistant is hidden`() {
+        val context = ApplicationProvider.getApplicationContext<TellypadApp>()
+        Settings.Secure.putString(context.contentResolver, "assistant", "com.example.hiddenassistant/.Voice")
+        val summary = AssistantService.describeState(context)
+        assertTrue(summary, "secure=other" in summary)
+        val report = context.bugReport(emptyList(), 0)
+        assertTrue(report, "assistant: configured package not found" in report)
+        assertTrue(report, "NameNotFoundException" in report)
+        assertFalse(report, "hiddenassistant" in report)
+    }
 }
