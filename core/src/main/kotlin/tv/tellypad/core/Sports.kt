@@ -5,11 +5,13 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import java.time.Instant
+import java.time.LocalDate
+import java.time.OffsetDateTime
 import java.time.format.DateTimeParseException
 
 /** A supported sports league backed by ESPN's public scoreboard and teams endpoints. */
@@ -55,6 +57,8 @@ data class SportEvent(
     val awayTeamId: String? = null,
     val awayTeamName: String? = null,
     val startMillis: Long,
+    /** Scheduled end timestamp when provided by ESPN (e.g. multi-day Test matches). */
+    val endMillis: Long? = null,
     val state: State,
     val statusDetail: String = "",
     val scoreText: String? = null,
@@ -91,6 +95,24 @@ object Sports {
     /** Cached LIVE events fetched longer ago than this are suppressed if refreshes have failed. */
     const val MAX_LIVE_STALE_MILLIS = 60L * 60 * 1000L
 
+    /** Virtual league key aggregating international Test matches (men's and women's). */
+    const val INTERNATIONAL_TESTS_LEAGUE_ID = "cricket/test"
+
+    /** Virtual league key aggregating One-Day Internationals (men's and women's). */
+    const val INTERNATIONAL_ODIS_LEAGUE_ID = "cricket/odi"
+
+    /** Virtual league key aggregating Twenty20 Internationals (men's and women's). */
+    const val INTERNATIONAL_T20IS_LEAGUE_ID = "cricket/t20i"
+
+    enum class InternationalCricketFormat { TEST, ODI, T20I }
+
+    fun internationalCricketFormat(leagueId: String): InternationalCricketFormat? = when (leagueId) {
+        INTERNATIONAL_TESTS_LEAGUE_ID -> InternationalCricketFormat.TEST
+        INTERNATIONAL_ODIS_LEAGUE_ID -> InternationalCricketFormat.ODI
+        INTERNATIONAL_T20IS_LEAGUE_ID -> InternationalCricketFormat.T20I
+        else -> null
+    }
+
     private val json = Json { ignoreUnknownKeys = true }
 
     /** Curated leagues covering UK, AU, and US viewers. */
@@ -107,7 +129,37 @@ object Sports {
         SportLeague("football/nfl", "football", "nfl", "NFL"),
         SportLeague("baseball/mlb", "baseball", "mlb", "MLB"),
         SportLeague("hockey/nhl", "hockey", "nhl", "NHL"),
+        SportLeague(INTERNATIONAL_TESTS_LEAGUE_ID, "cricket", "test", "International Test matches"),
+        SportLeague(INTERNATIONAL_ODIS_LEAGUE_ID, "cricket", "odi", "International ODIs"),
+        SportLeague(INTERNATIONAL_T20IS_LEAGUE_ID, "cricket", "t20i", "International T20s"),
+        SportLeague("cricket/8048", "cricket", "8048", "IPL"),
+        SportLeague("cricket/8044", "cricket", "8044", "Big Bash League"),
+        SportLeague("cricket/19601", "cricket", "19601", "The Hundred"),
+        SportLeague("cricket/8053", "cricket", "8053", "Vitality Blast"),
+        SportLeague("cricket/8052", "cricket", "8052", "County Championship"),
+        SportLeague("cricket/8679", "cricket", "8679", "PSL"),
+        SportLeague("cricket/8623", "cricket", "8623", "CPL"),
+        SportLeague("cricket/8654", "cricket", "8654", "Super Smash"),
     )
+
+    private val iccFullMembers: List<Triple<String, String, String>> = listOf(
+        Triple("40", "Afghanistan", "AFG"),
+        Triple("2", "Australia", "AUS"),
+        Triple("25", "Bangladesh", "BAN"),
+        Triple("1", "England", "ENG"),
+        Triple("6", "India", "IND"),
+        Triple("29", "Ireland", "IRE"),
+        Triple("5", "New Zealand", "NZ"),
+        Triple("7", "Pakistan", "PAK"),
+        Triple("3", "South Africa", "SA"),
+        Triple("8", "Sri Lanka", "SL"),
+        Triple("4", "West Indies", "WI"),
+        Triple("9", "Zimbabwe", "ZIM"),
+    )
+
+    /** ICC Full Member nations with their ESPN team IDs for an international cricket league. */
+    fun internationalCricketTeams(leagueId: String): List<SportTeam> =
+        iccFullMembers.map { (id, name, abbr) -> SportTeam(id, leagueId, name, abbr) }
 
     private val leagueById = leagues.associateBy { it.id }
 
@@ -139,6 +191,67 @@ object Sports {
         }
     }
 
+    /**
+     * Parses ESPN `site.api.espn.com/apis/site/v2/sports/cricket/scorepanel` JSON.
+     * When [internationalFormat] is non-null, only international matches (men's and women's) of
+     * that format are kept, excluding domestic competitions.
+     */
+    fun parseScorepanel(
+        league: SportLeague,
+        body: String,
+        internationalFormat: InternationalCricketFormat? = null,
+    ): List<SportEvent> {
+        val root = parseObject(body, "sports: couldn't parse scorepanel") ?: return emptyList()
+        val scores = (root["scores"] as? JsonArray) ?: return emptyList()
+        val result = mutableListOf<SportEvent>()
+        val seen = HashSet<String>()
+        for (score in scores) {
+            val events = (score as? JsonObject)?.get("events") as? JsonArray ?: continue
+            for (element in events) {
+                val obj = element as? JsonObject ?: continue
+                if (internationalFormat != null && !matchesInternationalFormat(obj, internationalFormat)) continue
+                val parsed = parseEvent(league, obj) ?: continue
+                if (seen.add(parsed.id)) result += parsed
+            }
+        }
+        return result
+    }
+
+    /** Extracts distinct `YYYY-MM-DD` dates from `leagues[].calendar` in an ESPN scoreboard response. */
+    fun parseCalendarDates(body: String): List<String> {
+        val root = parseObject(body, "sports: couldn't parse calendar") ?: return emptyList()
+        val leaguesArr = (root["leagues"] as? JsonArray) ?: return emptyList()
+        val dates = linkedSetOf<String>()
+        for (entry in leaguesArr) {
+            val calendar = (entry as? JsonObject)?.get("calendar") as? JsonArray ?: continue
+            for (item in calendar) {
+                val raw = (item as? JsonPrimitive)?.contentOrNull ?: continue
+                if (raw.length >= 10 && raw[4] == '-' && raw[7] == '-') {
+                    dates += raw.substring(0, 10)
+                }
+            }
+        }
+        return dates.toList()
+    }
+
+    /**
+     * Parses `leagues[].calendar` from an ESPN scoreboard response and returns sorted distinct
+     * valid dates strictly after [after] and on or before [through].
+     */
+    fun upcomingCalendarDates(body: String, after: LocalDate, through: LocalDate): List<LocalDate> =
+        parseCalendarDates(body)
+            .mapNotNull { raw ->
+                try {
+                    LocalDate.parse(raw)
+                } catch (e: DateTimeParseException) {
+                    TellypadLog.failure(e, "sports: ignoring invalid cricket calendar date")
+                    null
+                }
+            }
+            .filter { it.isAfter(after) && !it.isAfter(through) }
+            .distinct()
+            .sorted()
+
     /** Parses ESPN `site.api.espn.com/apis/site/v2/sports/{sport}/{slug}/teams` JSON. */
     fun parseTeams(league: SportLeague, body: String): List<SportTeam> {
         val root = parseObject(body, "sports: couldn't parse teams") ?: return emptyList()
@@ -163,6 +276,32 @@ object Sports {
     }
 
     /**
+     * Parses teams from ESPN `site.api.espn.com/apis/v2/sports/cricket/{slug}/standings` JSON,
+     * used for cricket leagues where ESPN's `/teams` route is unavailable.
+     */
+    fun parseStandingsTeams(league: SportLeague, body: String): List<SportTeam> {
+        val root = parseObject(body, "sports: couldn't parse standings") ?: return emptyList()
+        val byId = LinkedHashMap<String, SportTeam>()
+        fun collect(node: JsonObject) {
+            val entries = (node["standings"] as? JsonObject)?.get("entries") as? JsonArray
+            entries?.forEach { entry ->
+                val teamObj = (entry as? JsonObject)?.get("team") as? JsonObject ?: return@forEach
+                val id = (teamObj["id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@forEach
+                val name = (teamObj["displayName"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: (teamObj["name"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: return@forEach
+                val abbr = (teamObj["abbreviation"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                byId.putIfAbsent(id, SportTeam(id, league.id, name, abbr))
+            }
+            (node["children"] as? JsonArray)?.forEach { child ->
+                (child as? JsonObject)?.let(::collect)
+            }
+        }
+        collect(root)
+        return byId.values.sortedBy { it.name.lowercase() }
+    }
+
+    /**
      * Returns surfaced live and upcoming games for [followed] sports, resolving on-TV EPG channels
      * first and broadcaster / per-country league apps second. Sorted LIVE first, then soonest kickoff.
      */
@@ -180,10 +319,11 @@ object Sports {
         for (event in events) {
             if (event.state == SportEvent.State.FINAL) continue
             if (event.state == SportEvent.State.LIVE) {
-                val sinceStart = nowMillis - event.startMillis
+                val anchorMillis = event.endMillis ?: event.startMillis
+                val pastAnchor = nowMillis - anchorMillis
                 val leagueChecked = checkedAtByLeague[event.leagueId] ?: 0L
                 val sinceChecked = if (leagueChecked > 0L) nowMillis - leagueChecked else 0L
-                if (sinceStart > MAX_LIVE_AGE_MILLIS || sinceChecked > MAX_LIVE_STALE_MILLIS) continue
+                if (pastAnchor > MAX_LIVE_AGE_MILLIS || sinceChecked > MAX_LIVE_STALE_MILLIS) continue
             }
             if (event.state == SportEvent.State.UPCOMING) {
                 val until = event.startMillis - nowMillis
@@ -310,7 +450,7 @@ object Sports {
             "bbc" in name -> listOf("iplayer")
             "itv" in name -> listOf("itvx")
             "channel 4" in name -> listOf("channel4")
-            "kayo" in name || "fox footy" in name || "fox league" in name || "fox sports" in name -> listOf("kayo", "foxtel")
+            "kayo" in name || "fox footy" in name || "fox league" in name || "fox cricket" in name || "fox sports" in name -> listOf("kayo", "foxtel")
             "stan" in name -> listOf("stan")
             "seven" in name || name == "7" || "7plus" in name || "7mate" in name -> listOf("7plus")
             "nine" in name || name == "9" || "9now" in name -> listOf("9now")
@@ -355,6 +495,33 @@ object Sports {
         ("baseball/mlb" to "AU") to listOf("kayo", "espn", "disney"),
         ("hockey/nhl" to "US") to listOf("espn", "hbomax", "youtubetv", "fubo"),
         ("hockey/nhl" to "AU") to listOf("kayo", "espn", "disney"),
+        (INTERNATIONAL_TESTS_LEAGUE_ID to "GB") to listOf("now", "skygo", "discovery"),
+        (INTERNATIONAL_TESTS_LEAGUE_ID to "AU") to listOf("kayo", "7plus", "foxtel"),
+        (INTERNATIONAL_TESTS_LEAGUE_ID to "US") to listOf("espn", "youtubetv", "fubo"),
+        (INTERNATIONAL_ODIS_LEAGUE_ID to "GB") to listOf("now", "skygo", "discovery"),
+        (INTERNATIONAL_ODIS_LEAGUE_ID to "AU") to listOf("kayo", "7plus", "foxtel"),
+        (INTERNATIONAL_ODIS_LEAGUE_ID to "US") to listOf("espn", "youtubetv", "fubo"),
+        (INTERNATIONAL_T20IS_LEAGUE_ID to "GB") to listOf("now", "skygo", "discovery"),
+        (INTERNATIONAL_T20IS_LEAGUE_ID to "AU") to listOf("kayo", "7plus", "foxtel"),
+        (INTERNATIONAL_T20IS_LEAGUE_ID to "US") to listOf("espn", "youtubetv", "fubo"),
+        ("cricket/8048" to "GB") to listOf("now", "skygo"),
+        ("cricket/8048" to "AU") to listOf("kayo", "foxtel"),
+        ("cricket/8048" to "US") to listOf("espn", "youtubetv", "fubo"),
+        ("cricket/8044" to "AU") to listOf("kayo", "7plus", "foxtel"),
+        ("cricket/8044" to "GB") to listOf("now", "skygo"),
+        ("cricket/8044" to "US") to listOf("espn", "youtubetv", "fubo"),
+        ("cricket/19601" to "GB") to listOf("now", "skygo", "iplayer"),
+        ("cricket/19601" to "AU") to listOf("kayo", "foxtel"),
+        ("cricket/19601" to "US") to listOf("espn", "youtubetv", "fubo"),
+        ("cricket/8053" to "GB") to listOf("now", "skygo", "youtube"),
+        ("cricket/8053" to "AU") to listOf("kayo", "foxtel"),
+        ("cricket/8052" to "GB") to listOf("youtube", "now", "skygo"),
+        ("cricket/8679" to "GB") to listOf("now", "skygo"),
+        ("cricket/8679" to "AU") to listOf("kayo", "foxtel"),
+        ("cricket/8623" to "GB") to listOf("discovery"),
+        ("cricket/8623" to "AU") to listOf("kayo", "foxtel"),
+        ("cricket/8654" to "GB") to listOf("discovery"),
+        ("cricket/8654" to "AU") to listOf("kayo", "foxtel"),
     )
 
     private fun matchFollowed(followed: List<FollowedSport>, event: SportEvent): FollowedSport? {
@@ -371,19 +538,22 @@ object Sports {
         val name = obj["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
         val shortName = obj["shortName"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: name
         val dateStr = obj["date"]?.jsonPrimitive?.contentOrNull ?: return null
-        val startMillis = try {
-            Instant.parse(dateStr).toEpochMilli()
-        } catch (e: DateTimeParseException) {
-            TellypadLog.failure(e, "sports: ignoring event with invalid timestamp")
-            return null
-        }
-        val statusType = (obj["status"] as? JsonObject)?.get("type") as? JsonObject
+        val startMillis = parseTimestamp(dateStr, "sports: ignoring event with invalid timestamp") ?: return null
+        val endMillis = obj["endDate"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?.let { parseTimestamp(it, "sports: ignoring invalid event end timestamp") }
+            ?.takeIf { it > startMillis }
+        val status = obj["status"] as? JsonObject
+        val statusType = status?.get("type") as? JsonObject
         val state = when (statusType?.get("state")?.jsonPrimitive?.contentOrNull) {
             "in" -> SportEvent.State.LIVE
             "post" -> SportEvent.State.FINAL
             else -> SportEvent.State.UPCOMING
         }
-        val detail = statusType?.get("shortDetail")?.jsonPrimitive?.contentOrNull.orEmpty()
+        val detail = if (league.sport == "cricket") {
+            cricketStatusDetail(status, statusType)
+        } else {
+            statusType?.get("shortDetail")?.jsonPrimitive?.contentOrNull.orEmpty()
+        }
 
         val competition = (obj["competitions"] as? JsonArray)?.firstOrNull() as? JsonObject
         val competitors = (competition?.get("competitors") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
@@ -393,11 +563,15 @@ object Sports {
         val awayTeam = away?.get("team") as? JsonObject
         val homeScore = home?.get("score")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
         val awayScore = away?.get("score")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-        val awayFirst = " at " in name.lowercase() || " @ " in shortName
-        val scoreText = if (state != SportEvent.State.UPCOMING && homeScore != null && awayScore != null) {
-            if (awayFirst) "$awayScore - $homeScore" else "$homeScore - $awayScore"
+        val scoreText = if (league.sport == "cricket") {
+            cricketScoreText(state, homeTeam, homeScore, awayTeam, awayScore)
         } else {
-            null
+            val awayFirst = " at " in name.lowercase() || " @ " in shortName
+            if (state != SportEvent.State.UPCOMING && homeScore != null && awayScore != null) {
+                if (awayFirst) "$awayScore - $homeScore" else "$homeScore - $awayScore"
+            } else {
+                null
+            }
         }
         val broadcasts = parseBroadcasts(competition)
 
@@ -407,18 +581,94 @@ object Sports {
             leagueName = league.name,
             name = name,
             shortName = shortName,
-            homeTeamId = homeTeam?.get("id")?.jsonPrimitive?.contentOrNull,
-            homeTeamName = homeTeam?.get("shortDisplayName")?.jsonPrimitive?.contentOrNull
-                ?: homeTeam?.get("displayName")?.jsonPrimitive?.contentOrNull,
-            awayTeamId = awayTeam?.get("id")?.jsonPrimitive?.contentOrNull,
-            awayTeamName = awayTeam?.get("shortDisplayName")?.jsonPrimitive?.contentOrNull
-                ?: awayTeam?.get("displayName")?.jsonPrimitive?.contentOrNull,
+            homeTeamId = (homeTeam?.get("id") as? JsonPrimitive)?.contentOrNull,
+            homeTeamName = teamDisplayName(homeTeam, league.sport),
+            awayTeamId = (awayTeam?.get("id") as? JsonPrimitive)?.contentOrNull,
+            awayTeamName = teamDisplayName(awayTeam, league.sport),
             startMillis = startMillis,
+            endMillis = endMillis,
             state = state,
             statusDetail = detail,
             scoreText = scoreText,
             broadcasts = broadcasts,
         )
+    }
+
+    private fun parseTimestamp(raw: String, errorMessage: String): Long? = try {
+        OffsetDateTime.parse(raw).toInstant().toEpochMilli()
+    } catch (e: DateTimeParseException) {
+        TellypadLog.failure(e, errorMessage)
+        null
+    }
+
+    private fun matchesInternationalFormat(obj: JsonObject, format: InternationalCricketFormat): Boolean {
+        val competition = (obj["competitions"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return false
+        val cls = competition["class"] as? JsonObject ?: return false
+        val internationalId = (cls["internationalClassId"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+        if (internationalId.isEmpty() || internationalId == "0") return false
+        val eventType = (cls["eventType"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+        val className = (cls["name"] as? JsonPrimitive)?.contentOrNull.orEmpty().lowercase()
+        return when (format) {
+            InternationalCricketFormat.TEST ->
+                internationalId in setOf("1", "8") || eventType.equals("Test", ignoreCase = true) || "test" in className
+            InternationalCricketFormat.ODI ->
+                internationalId in setOf("2", "9") || eventType.equals("ODI", ignoreCase = true) || "one-day" in className
+            InternationalCricketFormat.T20I ->
+                internationalId in setOf("3", "10") || eventType.equals("T20", ignoreCase = true) || "twenty20" in className
+        }
+    }
+
+    private fun cricketStatusDetail(status: JsonObject?, statusType: JsonObject?): String {
+        val session = (status?.get("session") as? JsonPrimitive)?.contentOrNull
+            ?.trim()?.replace(Regex("\\s+"), " ")?.takeIf { it.isNotEmpty() }
+        val desc = (statusType?.get("description") as? JsonPrimitive)?.contentOrNull
+            ?.trim()?.takeIf { it.isNotEmpty() && it.lowercase() !in setOf("live", "scheduled", "result") }
+        val parts = listOfNotNull(session, desc)
+        if (parts.isNotEmpty()) return parts.joinToString(" · ")
+        val shortDetail = (statusType?.get("shortDetail") as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+        return if (shortDetail.equals("live", ignoreCase = true)) "" else shortDetail
+    }
+
+    private fun cricketScoreText(
+        state: SportEvent.State,
+        homeTeam: JsonObject?,
+        homeScore: String?,
+        awayTeam: JsonObject?,
+        awayScore: String?,
+    ): String? {
+        if (state == SportEvent.State.UPCOMING) return null
+        val compactHome = homeScore?.let(::compactCricketScore)
+        val compactAway = awayScore?.let(::compactCricketScore)
+        val homePart = compactHome?.let { score ->
+            val label = teamShortCode(homeTeam)
+            if (label != null) "$label $score" else score
+        }
+        val awayPart = compactAway?.let { score ->
+            val label = teamShortCode(awayTeam)
+            if (label != null) "$label $score" else score
+        }
+        return listOfNotNull(homePart, awayPart).takeIf { it.isNotEmpty() }?.joinToString(" · ")
+    }
+
+    /** Keeps cricket scores compact enough that the watch service remains visible on GameCard. */
+    private fun compactCricketScore(raw: String): String {
+        val withoutOvers = raw.substringBefore('(').trim()
+        val latestInnings = withoutOvers.substringAfterLast('&').trim()
+        return latestInnings.ifEmpty { withoutOvers.ifEmpty { raw.trim() } }
+    }
+
+    private fun teamShortCode(team: JsonObject?): String? =
+        (team?.get("abbreviation") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: (team?.get("shortDisplayName") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+
+    private fun teamDisplayName(team: JsonObject?, sport: String): String? {
+        val display = (team?.get("displayName") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        val short = (team?.get("shortDisplayName") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        if (sport != "cricket") return short ?: display
+        val abbr = (team?.get("abbreviation") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        // Cricket often sets shortDisplayName to the 2-3 letter abbreviation ("AUS", "SS"); prefer
+        // displayName so EPG program matching sees "Australia" or "Sydney Sixers".
+        return if (short != null && !short.equals(abbr, ignoreCase = true)) short else display ?: short
     }
 
     private fun parseBroadcasts(competition: JsonObject?): List<String> {
