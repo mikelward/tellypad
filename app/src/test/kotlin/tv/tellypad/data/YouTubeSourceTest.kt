@@ -76,6 +76,40 @@ class YouTubeSourceTest {
     }
 
     @Test
+    fun `asks again for view counts that couldn't be fetched, without searching again`() = runTest {
+        val searches = AtomicInteger(0)
+        val statsCalls = AtomicInteger(0)
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/search") { exchange ->
+            searches.incrementAndGet()
+            val body = """{"items":[{"id":{"videoId":"vid1"},"snippet":{"title":"First","channelTitle":"Ch"}}]}""".encodeToByteArray()
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.createContext("/videos") { exchange ->
+            if (statsCalls.incrementAndGet() == 1) {
+                exchange.sendResponseHeaders(503, -1)
+                exchange.close()
+            } else {
+                val body = """{"items":[{"id":"vid1","statistics":{"viewCount":"12000"}}]}""".encodeToByteArray()
+                exchange.sendResponseHeaders(200, body.size.toLong())
+                exchange.responseBody.use { it.write(body) }
+            }
+        }
+        server.start()
+        try {
+            val source = HttpYouTubeSource("test-key", baseUrl = "http://127.0.0.1:${server.address.port}/search")
+            assertEquals(null, source.search("first").single().viewCount)
+            assertEquals(12_000L, source.search("first").single().viewCount)
+            assertEquals(12_000L, source.search("first").single().viewCount)
+            assertEquals(1, searches.get())
+            assertEquals(2, statsCalls.get())
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
     fun `search does not follow redirects so the API key is never leaked`() = runTest {
         val redirectTargetCalls = AtomicInteger(0)
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)

@@ -36,7 +36,10 @@ open class HttpYouTubeSource(
     private val verifyUrl: String = "https://www.googleapis.com/youtube/v3/i18nRegions",
     private val videosUrl: String = baseUrl.substringBeforeLast("/") + "/videos",
 ) : YouTubeSource {
-    private val cache = LruCache<String, List<YouTubeVideo>>(CACHE_SIZE)
+    private val cache = LruCache<String, Found>(CACHE_SIZE)
+
+    /** [hasStatistics] is false if the view counts couldn't be fetched, so they're asked for again next time. */
+    private class Found(val videos: List<YouTubeVideo>, val hasStatistics: Boolean)
 
     /**
      * Checks whether [key] is accepted by YouTube Data API v3 using `i18nRegions.list`
@@ -67,7 +70,9 @@ open class HttpYouTubeSource(
         val cleaned = query.trim()
         if (cleaned.isEmpty()) return emptyList()
         val cacheKey = cleaned.lowercase()
-        cache.get(cacheKey)?.let { return it }
+        cache.get(cacheKey)?.let { found ->
+            return if (found.hasStatistics) found.videos else withStatistics(cacheKey, found.videos)
+        }
         val address = Uri.parse(baseUrl).buildUpon()
             .appendQueryParameter("part", "snippet")
             .appendQueryParameter("type", "video")
@@ -84,13 +89,21 @@ open class HttpYouTubeSource(
             // Its message quotes the answer, so neither it nor the answer goes any further.
             throw IOException("YouTube response wasn't readable: ${e.javaClass.simpleName}")
         }
-        val enriched = if (videos.isEmpty()) videos else enrichWithStatistics(videos)
-        cache.put(cacheKey, enriched)
-        return enriched
+        return withStatistics(cacheKey, videos)
     }
 
-    /** Fetches view/like counts for all returned videos in one 1-unit `videos.list` call; falls back on error. */
-    private suspend fun enrichWithStatistics(videos: List<YouTubeVideo>): List<YouTubeVideo> {
+    /**
+     * [videos] with their view counts, saved under [cacheKey]. If those can't be fetched the videos are
+     * saved without them, so that trying again costs 1 unit rather than another 100-unit search.
+     */
+    private suspend fun withStatistics(cacheKey: String, videos: List<YouTubeVideo>): List<YouTubeVideo> {
+        val enriched = if (videos.isEmpty()) videos else enrichWithStatistics(videos)
+        cache.put(cacheKey, Found(enriched ?: videos, hasStatistics = enriched != null))
+        return enriched ?: videos
+    }
+
+    /** Fetches view/like counts for all returned videos in one 1-unit `videos.list` call; null on error. */
+    private suspend fun enrichWithStatistics(videos: List<YouTubeVideo>): List<YouTubeVideo>? {
         val statsAddress = Uri.parse(videosUrl).buildUpon()
             .appendQueryParameter("part", "statistics")
             .appendQueryParameter("id", videos.joinToString(",") { it.id })
@@ -104,10 +117,10 @@ open class HttpYouTubeSource(
         } catch (e: SerializationException) {
             // Its message quotes the answer, so pass a sanitized exception to failure().
             TellypadLog.failure(IOException("YouTube statistics weren't readable: ${e.javaClass.simpleName}"), "youtube: unreadable statistics")
-            return videos
+            return null
         } catch (e: IOException) {
             TellypadLog.failure(e, "youtube: statistics lookup failed")
-            return videos
+            return null
         }
         return videos.map { video ->
             val s = stats[video.id]
