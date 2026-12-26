@@ -50,7 +50,7 @@ data class FoundTitle(
     val locating: Boolean = false,
 ) {
     /** More than one service has it, and all of them charge for it, so OK asks which to open. */
-    val asksWhere: Boolean get() = options.size > 1 && options.none { it.included }
+    val asksWhere: Boolean get() = options.none { it.included } && options.distinctBy { it.packageName }.size > 1
 }
 
 /** Why films and shows are missing from TMDB. */
