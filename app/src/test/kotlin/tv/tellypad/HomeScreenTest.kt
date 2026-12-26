@@ -1237,4 +1237,48 @@ class HomeScreenTest {
         )
         compose.captureNow("home-app-labels")
     }
+
+    @Test
+    fun `apps with the same name keep their labels when App labels is off`() {
+        val sameArt = object : AppArtLoader(ApplicationProvider.getApplicationContext()) {
+            override suspend fun load(packageName: String) =
+                AppArt(createBitmap(128, 128).apply { eraseColor(Color.rgb(0x16, 0xA3, 0x4A)) }.asImageBitmap(), isBanner = false, fillsTile = packageName == "com.cbs.ca")
+        }
+        val apps = tv.tellypad.core.disambiguateApps(
+            listOf(TvApp("com.cbs.ott", "Paramount+"), TvApp("com.cbs.ca", "Paramount+"), TvApp("legacy", "Legacy App")),
+        )
+        val moreApps = tv.tellypad.core.disambiguateApps(
+            listOf(TvApp("com.netflix.ninja", "Netflix"), TvApp("com.netflix.mediaclient", "Netflix")),
+            phoneApps = setOf("com.netflix.mediaclient"),
+        )
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides sameArt, LocalArt provides pictures) {
+                    HomeScreen(
+                        HomeState(emptyList(), HomeApps(dock = apps, others = moreApps)),
+                        null,
+                        "20:14",
+                        actions,
+                        regions = mapOf("com.cbs.ca" to listOf(tv.tellypad.apps.Tellyport.Region("CA", "Canada", "ca", "🇨🇦"))),
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.captureNow("home-same-name-apps")
+        compose.onNodeWithText("Paramount+ (International)", useUnmergedTree = true).assertIsDisplayed()
+        for (label in listOf("Paramount+ (US)", "Netflix (phone)")) {
+            val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            val node = compose.onNodeWithText(label, useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode()
+            node.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(layouts)
+            org.junit.Assert.assertFalse("$label is cut off", layouts.single().hasVisualOverflow)
+        }
+        compose.onNodeWithText("Legacy App").assertDoesNotExist()
+
+        // Each opens its own app from the remote.
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("open Paramount+ (US)", "open Paramount+ (International)"), did)
+    }
 }

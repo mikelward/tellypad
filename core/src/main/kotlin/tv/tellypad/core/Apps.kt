@@ -13,7 +13,10 @@ data class TvApp(
     val hasTvIcon: Boolean = true,
     /** True when the app declares Android's video or audio app category (`CATEGORY_VIDEO` / `CATEGORY_AUDIO`). */
     val isMediaApp: Boolean = false,
-)
+) {
+    /** True when [label] says which of several apps with the same name this is, such as "Netflix (phone)". */
+    val isToldApart: Boolean get() = label != name
+}
 
 /** How much an app has been opened from Tellypad: [score] as it stood at [at], fading since. */
 @Serializable
