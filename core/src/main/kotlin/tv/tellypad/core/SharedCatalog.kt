@@ -128,6 +128,7 @@ object SharedCatalog {
         allowedServicePackages: Set<String>? = null,
         currentCountry: String? = null,
         currentProfileId: String? = null,
+        rank: (packageName: String) -> Int = { 0 },
     ): List<PersonalLibrary.MergedTitle> {
         if (shared.isEmpty()) return existing
         val result = existing.toMutableList()
@@ -191,6 +192,7 @@ object SharedCatalog {
                             { !it.included },
                             { currentCountry != null && it.country.isNotEmpty() && it.country != currentCountry },
                             { currentProfileId != null && it.profileId != currentProfileId },
+                            { rank(it.packageName) },
                         ),
                     )
                 }

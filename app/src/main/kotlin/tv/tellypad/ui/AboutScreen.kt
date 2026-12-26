@@ -53,27 +53,27 @@ fun AboutScreen(
     SettingsScreen(
         stringResource(R.string.about),
         listOf(
-            SettingItem(stringResource(R.string.version), null, version, onVersion),
+            SettingItem(stringResource(R.string.version), null, version, onClick = onVersion),
             SettingItem(
                 stringResource(R.string.updates),
                 stringResource(if (isDebug) R.string.updates_about_debug else R.string.updates_about_play),
                 updateValue,
-                onUpdateAction,
+                onClick = onUpdateAction,
             ),
             SettingItem(
                 stringResource(R.string.check_automatically),
                 stringResource(R.string.check_automatically_about),
                 stringResource(if (checksForUpdates) R.string.on else R.string.off),
-                onChecksForUpdates,
+                onClick = onChecksForUpdates,
             ),
-            SettingItem(stringResource(R.string.google_play), null, stringResource(R.string.open), onOpenPlayStore),
+            SettingItem(stringResource(R.string.google_play), null, stringResource(R.string.open), onClick = onOpenPlayStore),
             SettingItem(
                 stringResource(R.string.get_tellyport),
                 stringResource(R.string.get_tellyport_about),
                 stringResource(R.string.open),
-                onGetTellyport,
+                onClick = onGetTellyport,
             ),
-            SettingItem(stringResource(R.string.bug_report), null, "", onBugReport),
+            SettingItem(stringResource(R.string.bug_report), null, "", onClick = onBugReport),
         ),
         start,
     ) {

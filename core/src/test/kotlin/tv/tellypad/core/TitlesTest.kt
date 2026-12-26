@@ -295,4 +295,45 @@ class TitlesTest {
         val many = (1..30).map { i -> Title("movie/$i", "Grin $i", votes = i * 10, popularity = i.toDouble()) }
         assertEquals(20, Tmdb.rank("grin", many).size)
     }
+
+    @Test
+    fun `services the user put higher come first, after included ones and those without a region switch`() {
+        val title = Title(
+            "movie/1",
+            "x",
+            details = TitleDetails(
+                listOf(
+                    Offer("Apple TV Store", "GB", false),
+                    Offer("Amazon Video", "GB", false),
+                    Offer("Netflix", "US", true),
+                    Offer("Disney Plus", "GB", true),
+                    Offer("MUBI", "GB", true),
+                ),
+            ),
+        )
+        val watchable = Watchable(
+            "GB",
+            listOf("appletv", "prime", "netflix", "disney", "mubi").associateWith { it },
+            appRegions = mapOf("netflix" to listOf(AppRegion("US"))),
+        )
+        fun order(vararg apps: String) = Titles.options(title, watchable.copy(appOrder = apps.toList())).map { it.packageName }
+
+        assertEquals(listOf("disney", "mubi", "netflix", "appletv", "prime"), order())
+        assertEquals(listOf("mubi", "disney", "netflix", "prime", "appletv"), order("prime", "netflix", "mubi", "disney", "appletv"))
+    }
+
+    @Test
+    fun `moving a service passes the next one shown, and the rest keep the usual order`() {
+        val shown = setOf("netflix", "prime", "appletv")
+        fun shownOrder(chosen: List<String>) = Services.order(chosen).filter { it in shown }
+        // Until it's changed, the ones with the most direct links come first.
+        assertEquals(listOf("appletv", "netflix", "prime"), shownOrder(emptyList()))
+
+        val up = Services.move(emptyList(), shown, "prime", -1)
+        assertEquals(listOf("appletv", "prime", "netflix"), shownOrder(up))
+        assertEquals(listOf("appletv", "netflix", "prime"), shownOrder(Services.move(up, shown, "prime", 1)))
+        assertEquals(up, Services.move(up, shown, "appletv", -1))
+        assertEquals(Services.all.map { it.id }.toSet(), up.toSet())
+        assertEquals("netflix", Services.order(listOf("gone", "netflix")).first())
+    }
 }

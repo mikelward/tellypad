@@ -101,6 +101,35 @@ object Services {
         AddonChannel("appletv-shudder", "Shudder", "appletv", listOf("shudder apple tv channel")),
     )
 
+    /**
+     * Services Tellypad can take you furthest into, best first, by [Service.id]: those whose own page
+     * for a film or show it can usually link to, then those it can only search. Going by how many of each
+     * service's 80 or so most popular titles had a link in Wikidata in December 2026: Apple TV, Disney+,
+     * Netflix and BBC iPlayer 80% or more, MUBI 70%, Hulu and Crunchyroll about half, Prime Video 20%.
+     */
+    private val easiestToOpen = listOf("appletv", "disney", "netflix", "iplayer", "mubi", "hulu", "crunchyroll", "prime", "youtube")
+
+    /** Every service's [Service.id]: those in [chosen], in that order, then the [easiestToOpen], then the rest. */
+    fun order(chosen: List<String>): List<String> {
+        val ids = all.map { it.id }
+        return (chosen.filter { it in ids } + easiestToOpen + ids).distinct()
+    }
+
+    /**
+     * [chosen] with [serviceId] moved past the next of [shown] above it ([by] = -1) or below it
+     * ([by] = 1). Services that aren't shown, such as ones not installed, keep their places.
+     */
+    fun move(chosen: List<String>, shown: Set<String>, serviceId: String, by: Int): List<String> {
+        val order = order(chosen)
+        val visible = order.filter { it in shown }
+        val index = visible.indexOf(serviceId)
+        val beside = visible.getOrNull(index + by)
+        if (index < 0 || beside == null || beside == serviceId) return chosen
+        val moved = (order - serviceId).toMutableList()
+        moved.add(moved.indexOf(beside) + if (by > 0) 1 else 0, serviceId)
+        return moved
+    }
+
     /** What to call each app before it's installed. */
     val names: Map<String, String> = all.flatMap { service -> service.packages.map { it to service.name } }.toMap()
 

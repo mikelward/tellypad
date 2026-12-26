@@ -46,6 +46,8 @@ data class SavedState(
     val youtubeKey: String? = null,
     /** Installed services the user doesn't watch, by [tv.tellypad.core.Service.id]. */
     val notMyServices: Set<String> = emptySet(),
+    /** The order of Your services, by service ID. Empty until the user moves one. */
+    val serviceOrder: List<String> = emptyList(),
     /** Add-on channels subscribed to inside another service, by [tv.tellypad.core.AddonChannel.id]. */
     val myChannels: Set<String> = emptySet(),
     /** Plans the user says they have, by [tv.tellypad.core.Plan.id]. */
@@ -110,6 +112,7 @@ data class SavedState(
         omdbKey = omdbKey,
         youtubeKey = youtubeKey,
         notMyServices = notMyServices,
+        serviceOrder = serviceOrder,
         myChannels = myChannels,
         myPlans = myPlans,
         dock = dock,
@@ -144,6 +147,7 @@ data class SavedState(
             omdbKey = pickNullable("omdbKey", clean.omdbKey, omdbKey),
             youtubeKey = pickNullable("youtubeKey", clean.youtubeKey, youtubeKey),
             notMyServices = clean.notMyServices ?: notMyServices,
+            serviceOrder = clean.serviceOrder ?: serviceOrder,
             myChannels = clean.myChannels ?: myChannels,
             myPlans = clean.myPlans ?: myPlans,
             dock = pickNullable("dock", clean.dock, dock),

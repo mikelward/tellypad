@@ -170,6 +170,10 @@ OK opens the best service, chosen in this order:
 1. The one you were last watching it on.
 2. One of your services that includes it, before any that only rent or sell it.
 3. Among those, one that doesn't need a region switch.
+4. Among those, the one highest under **Your services**. Holding OK on a service there moves it up or
+   down. The order is separate from the dock's, so moving an app in the dock doesn't change where
+   films open (maintainer, 2026-12-26). It starts with the services Tellypad can most often link
+   straight to a title in, going by Wikidata, then those it can search, then the rest.
 
 Your services are a checklist in Tellypad's settings of the ones you have installed, all on
 to begin with. Tellypad can't tell what you subscribe to, so where a free app also has a paid
