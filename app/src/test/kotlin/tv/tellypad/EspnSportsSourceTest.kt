@@ -63,4 +63,98 @@ class EspnSportsSourceTest {
         )
         assertEquals(emptyList<SportEvent>(), events)
     }
+
+    @Test
+    fun `fetches cricket league scoreboard with calendar lookahead and standings teams`() = runTest {
+        val urls = mutableListOf<String>()
+        val fixedToday = java.time.LocalDate.of(2026, 12, 26)
+        val source = object : EspnSportsSource(today = { fixedToday }) {
+            override fun fetch(address: String): String {
+                urls += address
+                return when {
+                    address.endsWith("/standings") ->
+                        """{"children":[{"standings":{"entries":[{"team":{"id":"509670","displayName":"Perth Scorchers","abbreviation":"PS"}}]}}]}"""
+                    address.endsWith("dates=20261228") ->
+                        """{"events":[{"id":"202","name":"Brisbane Heat v Adelaide Strikers","date":"2026-12-28T08:15Z","status":{"type":{"state":"pre","shortDetail":"Scheduled"}},"competitions":[{"competitors":[{"homeAway":"home","team":{"id":"509668","displayName":"Brisbane Heat","abbreviation":"BH"}},{"homeAway":"away","team":{"id":"509667","displayName":"Adelaide Strikers","abbreviation":"AS"}}]}]}]}"""
+                    else ->
+                        """{"leagues":[{"calendar":["2026-12-26T00:00:00Z","2026-12-28T00:00:00Z","2027-01-10T00:00:00Z"]}],"events":[{"id":"201","name":"Perth Scorchers v Melbourne Stars","date":"2026-12-26T10:15Z","status":{"type":{"state":"in","description":"Live","shortDetail":"Live"}},"competitions":[{"competitors":[{"homeAway":"home","score":"","team":{"id":"509670","displayName":"Perth Scorchers","abbreviation":"PS"}},{"homeAway":"away","score":"116/2 (13.3/20 ov)","team":{"id":"509672","displayName":"Melbourne Stars","abbreviation":"MS"}}]}]}]}"""
+                }
+            }
+        }
+
+        val bbl = Sports.league("cricket/8044")!!
+        val events = source.scoreboard(bbl)
+        val teams = source.teams(bbl)
+
+        assertEquals(
+            listOf(
+                "https://site.api.espn.com/apis/site/v2/sports/cricket/8044/scoreboard",
+                "https://site.api.espn.com/apis/site/v2/sports/cricket/8044/scoreboard?dates=20261228",
+                "https://site.api.espn.com/apis/v2/sports/cricket/8044/standings",
+            ),
+            urls,
+        )
+        assertEquals(listOf("201", "202"), events.map { it.id })
+        assertEquals("MS 116/2", events[0].scoreText)
+        assertEquals("", events[0].statusDetail)
+        assertEquals(listOf("Perth Scorchers"), teams.map { it.name })
+    }
+
+    @Test
+    fun `fetches 7-day scorepanel once across International Tests, ODIs, and T20s and expires cache`() = runTest {
+        val urls = mutableListOf<String>()
+        val fixedToday = java.time.LocalDate.of(2026, 12, 26)
+        var clock = 10_000L
+        val source = object : EspnSportsSource(today = { fixedToday }, nowMillis = { clock }) {
+            override fun fetch(address: String): String {
+                urls += address
+                return when {
+                    address.endsWith("/scorepanel") ->
+                        """{"scores":[{"events":[{"id":"1528713","name":"Australia v New Zealand","date":"2026-12-25T23:30Z","endDate":"2026-12-30T23:59Z","status":{"session":"Day 1","type":{"state":"in","description":"Stumps","shortDetail":"Live"}},"competitions":[{"class":{"internationalClassId":"1","eventType":"Test","name":"Test matches"},"competitors":[{"homeAway":"home","score":"81/3 (29 ov)","team":{"id":"2","displayName":"Australia","abbreviation":"AUS"}},{"homeAway":"away","score":"","team":{"id":"5","displayName":"New Zealand","abbreviation":"NZ"}}]}]}]}]}"""
+                    address.endsWith("dates=20261227") ->
+                        """{"scores":[{"events":[{"id":"1529100","name":"India v Sri Lanka","date":"2026-12-27T13:30Z","status":{"type":{"state":"pre","shortDetail":"Scheduled"}},"competitions":[{"class":{"internationalClassId":"3","eventType":"T20","name":"Twenty20 Internationals"},"competitors":[{"homeAway":"home","team":{"id":"6","displayName":"India","abbreviation":"IND"}},{"homeAway":"away","team":{"id":"8","displayName":"Sri Lanka","abbreviation":"SL"}}]}]}]}]}"""
+                    address.endsWith("dates=20261229") ->
+                        """{"scores":[{"events":[{"id":"1529001","name":"India v England","date":"2026-12-29T08:00Z","status":{"type":{"state":"pre","shortDetail":"Scheduled"}},"competitions":[{"class":{"internationalClassId":"2","eventType":"ODI","name":"One-Day Internationals"},"competitors":[{"homeAway":"home","team":{"id":"6","displayName":"India","abbreviation":"IND"}},{"homeAway":"away","team":{"id":"1","displayName":"England","abbreviation":"ENG"}}]}]}]}]}"""
+                    else -> """{"scores":[]}"""
+                }
+            }
+        }
+
+        val tests = Sports.league(Sports.INTERNATIONAL_TESTS_LEAGUE_ID)!!
+        val odis = Sports.league(Sports.INTERNATIONAL_ODIS_LEAGUE_ID)!!
+        val t20is = Sports.league(Sports.INTERNATIONAL_T20IS_LEAGUE_ID)!!
+
+        val testEvents = source.scoreboard(tests)
+        val odiEvents = source.scoreboard(odis)
+        val t20iEvents = source.scoreboard(t20is)
+
+        // All three formats share the same 8 scorepanel requests (today + 7 days) without refetching.
+        assertEquals(8, urls.size)
+        assertEquals("https://site.api.espn.com/apis/site/v2/sports/cricket/scorepanel", urls.first())
+        assertEquals("https://site.api.espn.com/apis/site/v2/sports/cricket/scorepanel?dates=20270102", urls.last())
+        assertEquals(listOf("1528713"), testEvents.map { it.id })
+        assertEquals(listOf("1529001"), odiEvents.map { it.id })
+        assertEquals(listOf("1529100"), t20iEvents.map { it.id })
+
+        // After TTL expires, scorepanel entries are evicted and refetched.
+        clock += 60_001L
+        source.scoreboard(tests)
+        assertEquals(16, urls.size)
+
+        val odiTeams = source.teams(odis)
+        assertEquals(12, odiTeams.size)
+        assertEquals(Sports.INTERNATIONAL_ODIS_LEAGUE_ID, odiTeams.first { it.id == "1" }.leagueId)
+    }
+
+    @Test(expected = java.io.IOException::class)
+    fun `propagates IOException when a scorepanel day fails so cached live matches are preserved`() = runTest {
+        val fixedToday = java.time.LocalDate.of(2026, 12, 26)
+        val source = object : EspnSportsSource(today = { fixedToday }) {
+            override fun fetch(address: String): String {
+                if (address.endsWith("/scorepanel")) throw java.io.IOException("ESPN returned 503")
+                return """{"scores":[]}"""
+            }
+        }
+        source.scoreboard(Sports.league(Sports.INTERNATIONAL_TESTS_LEAGUE_ID)!!)
+    }
 }

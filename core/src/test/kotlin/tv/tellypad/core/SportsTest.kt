@@ -263,4 +263,267 @@ class SportsTest {
         assertEquals("com.cbs.ca", option?.packageName)
         assertEquals("GB", option?.country)
     }
+
+    @Test
+    fun `parses cricket scorepanel by international format with single-innings score and session detail`() {
+        val tests = Sports.league(Sports.INTERNATIONAL_TESTS_LEAGUE_ID)!!
+        val odis = Sports.league(Sports.INTERNATIONAL_ODIS_LEAGUE_ID)!!
+        val t20is = Sports.league(Sports.INTERNATIONAL_T20IS_LEAGUE_ID)!!
+        val body = """
+            {
+              "scores": [
+                {
+                  "leagues": [{"id": "24270", "name": "New Zealand tour of Australia 2026/27"}],
+                  "events": [{
+                    "id": "1528713",
+                    "name": "Australia v New Zealand",
+                    "shortName": "AUS v NZ",
+                    "date": "2026-12-25T23:30Z",
+                    "endDate": "2026-12-30T23:59Z",
+                    "status": {"session": "Day 1", "type": {"state": "in", "description": "Stumps", "shortDetail": "Live"}},
+                    "competitions": [{
+                      "class": {"internationalClassId": "1", "eventType": "Test", "name": "Test matches"},
+                      "competitors": [
+                        {"homeAway": "home", "score": "81/3 (29 ov)", "team": {"id": "2", "displayName": "Australia", "shortDisplayName": "AUS", "abbreviation": "AUS"}},
+                        {"homeAway": "away", "score": "", "team": {"id": "5", "displayName": "New Zealand", "shortDisplayName": "NZ", "abbreviation": "NZ"}}
+                      ]
+                    }]
+                  }]
+                },
+                {
+                  "leagues": [{"id": "24300", "name": "England tour of India 2026/27"}],
+                  "events": [{
+                    "id": "1529001",
+                    "name": "India v England",
+                    "shortName": "IND v ENG",
+                    "date": "2026-12-26T08:00Z",
+                    "status": {"type": {"state": "in", "description": "Live", "shortDetail": "Live"}},
+                    "competitions": [{
+                      "class": {"internationalClassId": "2", "eventType": "ODI", "name": "One-Day Internationals"},
+                      "competitors": [
+                        {"homeAway": "home", "score": "210/4 (38.2 ov)", "team": {"id": "6", "displayName": "India", "shortDisplayName": "IND", "abbreviation": "IND"}},
+                        {"homeAway": "away", "score": "", "team": {"id": "1", "displayName": "England", "shortDisplayName": "ENG", "abbreviation": "ENG"}}
+                      ]
+                    }]
+                  }]
+                },
+                {
+                  "leagues": [{"id": "24286", "name": "Sri Lanka tour of India 2026/27"}],
+                  "events": [{
+                    "id": "1529100",
+                    "name": "India v Sri Lanka",
+                    "shortName": "IND v SL",
+                    "date": "2026-12-27T13:30Z",
+                    "status": {"type": {"state": "pre", "shortDetail": "Scheduled"}},
+                    "competitions": [{
+                      "class": {"internationalClassId": "3", "eventType": "T20", "name": "Twenty20 Internationals"},
+                      "competitors": [
+                        {"homeAway": "home", "team": {"id": "6", "displayName": "India", "shortDisplayName": "IND", "abbreviation": "IND"}},
+                        {"homeAway": "away", "team": {"id": "8", "displayName": "Sri Lanka", "shortDisplayName": "SL", "abbreviation": "SL"}}
+                      ]
+                    }]
+                  }]
+                },
+                {
+                  "leagues": [{"id": "21185", "name": "CSA 4-Day Series Division 1"}],
+                  "events": [{
+                    "id": "1560001",
+                    "name": "Boland v Western Province",
+                    "date": "2026-12-26T08:00Z",
+                    "endDate": "2026-12-29T23:59Z",
+                    "status": {"type": {"state": "in", "description": "Live", "shortDetail": "Live"}},
+                    "competitions": [{
+                      "class": {"internationalClassId": "0", "eventType": "Test", "name": "First-class matches"},
+                      "competitors": [
+                        {"homeAway": "home", "score": "120/2", "team": {"id": "101", "displayName": "Boland", "abbreviation": "BOL"}},
+                        {"homeAway": "away", "score": "", "team": {"id": "102", "displayName": "Western Province", "abbreviation": "WP"}}
+                      ]
+                    }]
+                  }]
+                },
+                {
+                  "leagues": [{"id": "8044", "name": "Big Bash League"}],
+                  "events": [{
+                    "id": "1545510",
+                    "name": "Perth Scorchers v Melbourne Stars",
+                    "date": "2026-12-26T10:15Z",
+                    "status": {"type": {"state": "in", "description": "Live", "shortDetail": "Live"}},
+                    "competitions": [{
+                      "class": {"internationalClassId": "0", "eventType": "T20", "name": "Twenty20 matches"},
+                      "competitors": [
+                        {"homeAway": "home", "score": "", "team": {"id": "509670", "displayName": "Perth Scorchers", "shortDisplayName": "PS", "abbreviation": "PS"}},
+                        {"homeAway": "away", "score": "116/2 (13.3/20 ov)", "team": {"id": "509672", "displayName": "Melbourne Stars", "shortDisplayName": "MS", "abbreviation": "MS"}}
+                      ]
+                    }]
+                  }]
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val testEvents = Sports.parseScorepanel(tests, body, Sports.InternationalCricketFormat.TEST)
+        assertEquals(1, testEvents.size)
+        val match = testEvents.single()
+        assertEquals("1528713", match.id)
+        assertEquals(Sports.INTERNATIONAL_TESTS_LEAGUE_ID, match.leagueId)
+        assertEquals("Australia", match.homeTeamName)
+        assertEquals("New Zealand", match.awayTeamName)
+        assertEquals("Day 1 · Stumps", match.statusDetail)
+        assertEquals("AUS 81/3", match.scoreText)
+        assertEquals(Instant.parse("2026-12-30T23:59:00Z").toEpochMilli(), match.endMillis)
+
+        val odiEvents = Sports.parseScorepanel(odis, body, Sports.InternationalCricketFormat.ODI)
+        assertEquals(listOf("1529001"), odiEvents.map { it.id })
+        assertEquals("IND 210/4", odiEvents.single().scoreText)
+
+        val t20iEvents = Sports.parseScorepanel(t20is, body, Sports.InternationalCricketFormat.T20I)
+        assertEquals(listOf("1529100"), t20iEvents.map { it.id })
+        assertEquals(Sports.INTERNATIONAL_T20IS_LEAGUE_ID, t20iEvents.single().leagueId)
+    }
+
+    @Test
+    fun `compacts multi-innings Test scores and keeps non-cricket initialisms like PSG`() {
+        val tests = Sports.league(Sports.INTERNATIONAL_TESTS_LEAGUE_ID)!!
+        val testBody = """
+            {
+              "events": [{
+                "id": "1528715",
+                "name": "Australia v New Zealand",
+                "date": "2026-12-25T23:30Z",
+                "status": {"session": "Day 4", "type": {"state": "in", "description": "Live", "shortDetail": "Live"}},
+                "competitions": [{
+                  "competitors": [
+                    {"homeAway": "home", "score": "310 & 245/6d (72 ov)", "team": {"id": "2", "displayName": "Australia", "abbreviation": "AUS"}},
+                    {"homeAway": "away", "score": "142 & 88/3 (24 ov, target 414)", "team": {"id": "5", "displayName": "New Zealand", "abbreviation": "NZ"}}
+                  ]
+                }]
+              }]
+            }
+        """.trimIndent()
+        val testMatch = Sports.parseScoreboard(tests, testBody).single()
+        assertEquals("AUS 245/6d · NZ 88/3", testMatch.scoreText)
+
+        val ucl = Sports.league("soccer/uefa.champions")!!
+        val soccerBody = """
+            {
+              "events": [{
+                "id": "801",
+                "name": "PSG vs Arsenal",
+                "date": "2026-12-26T20:00:00Z",
+                "status": {"type": {"state": "in", "shortDetail": "12'"}},
+                "competitions": [{
+                  "competitors": [
+                    {"homeAway": "home", "score": "1", "team": {"id": "160", "displayName": "Paris Saint-Germain", "shortDisplayName": "PSG", "abbreviation": "PSG"}},
+                    {"homeAway": "away", "score": "0", "team": {"id": "359", "displayName": "Arsenal", "shortDisplayName": "Arsenal", "abbreviation": "ARS"}}
+                  ]
+                }]
+              }]
+            }
+        """.trimIndent()
+        val soccerMatch = Sports.parseScoreboard(ucl, soccerBody).single()
+        assertEquals("PSG", soccerMatch.homeTeamName)
+    }
+
+    @Test
+    fun `keeps multi-day Test match LIVE through its endDate and suppresses once stale or past endDate`() {
+        val tests = Sports.league(Sports.INTERNATIONAL_TESTS_LEAGUE_ID)!!
+        val start = Instant.parse("2026-12-25T23:30:00Z").toEpochMilli()
+        val end = Instant.parse("2026-12-30T23:59:00Z").toEpochMilli()
+        val testMatch = SportEvent(
+            id = "1528713",
+            leagueId = tests.id,
+            leagueName = tests.name,
+            name = "Australia v New Zealand",
+            homeTeamId = "2",
+            homeTeamName = "Australia",
+            awayTeamId = "5",
+            awayTeamName = "New Zealand",
+            startMillis = start,
+            endMillis = end,
+            state = SportEvent.State.LIVE,
+            statusDetail = "Day 3 · Session 2",
+            scoreText = "AUS 310 · NZ 142/4",
+        )
+        val followed = listOf(FollowedSport(tests.id, tests.name, teamId = "2", teamName = "Australia"))
+        val watchable = Watchable(
+            home = "GB",
+            packages = mapOf("now" to "com.bskyb.nowtv.beta"),
+            names = mapOf("com.bskyb.nowtv.beta" to "NOW"),
+        )
+
+        // Day 3 (well past 4h from kickoff, before endDate) -> still surfaced LIVE and maps to NOW in GB.
+        val day3 = Instant.parse("2026-12-28T03:00:00Z").toEpochMilli()
+        val games = Sports.games(followed, listOf(testMatch), watchable, emptyList(), day3, checkedAtByLeague = mapOf(tests.id to day3))
+        assertEquals(1, games.size)
+        assertEquals("NOW", games.single().watchOption?.serviceName)
+
+        // More than 4h past endDate -> suppressed.
+        val afterEnd = end + Sports.MAX_LIVE_AGE_MILLIS + 1L
+        assertTrue(Sports.games(followed, listOf(testMatch), watchable, emptyList(), afterEnd, checkedAtByLeague = mapOf(tests.id to afterEnd)).isEmpty())
+    }
+
+    @Test
+    fun `parses cricket standings teams and scoreboard calendar dates ignoring non-primitive entries`() {
+        val bbl = Sports.league("cricket/8044")!!
+        val standingsBody = """
+            {
+              "children": [{
+                "standings": {
+                  "entries": [
+                    {"team": {"id": "509673", "displayName": "Sydney Sixers", "abbreviation": "SS"}},
+                    {"team": {"id": "509667", "displayName": "Adelaide Strikers", "abbreviation": "AS"}}
+                  ]
+                }
+              }]
+            }
+        """.trimIndent()
+        val teams = Sports.parseStandingsTeams(bbl, standingsBody)
+        assertEquals(listOf("Adelaide Strikers", "Sydney Sixers"), teams.map { it.name })
+        assertEquals(listOf("509667", "509673"), teams.map { it.id })
+
+        val scoreboardBody = """
+            {
+              "leagues": [{
+                "calendar": [{"label": "Season", "entries": []}, "2026-12-26T00:00:00Z", "2026-99-99T00:00:00Z", "2026-12-27T00:00:00Z", "2026-12-27T12:00:00Z", "2027-01-10T00:00:00Z"]
+              }],
+              "events": []
+            }
+        """.trimIndent()
+        assertEquals(listOf("2026-12-26", "2026-99-99", "2026-12-27", "2027-01-10"), Sports.parseCalendarDates(scoreboardBody))
+        assertEquals(
+            listOf(java.time.LocalDate.of(2026, 12, 27)),
+            Sports.upcomingCalendarDates(
+                scoreboardBody,
+                after = java.time.LocalDate.of(2026, 12, 26),
+                through = java.time.LocalDate.of(2027, 1, 2),
+            ),
+        )
+    }
+
+    @Test
+    fun `resolves cricket league defaults and Fox Cricket broadcast across AU and GB`() {
+        val bbl = Sports.league("cricket/8044")!!
+        val match = SportEvent(
+            id = "1545510",
+            leagueId = bbl.id,
+            leagueName = bbl.name,
+            name = "Perth Scorchers v Melbourne Stars",
+            homeTeamId = "509670",
+            homeTeamName = "Perth Scorchers",
+            awayTeamId = "509672",
+            awayTeamName = "Melbourne Stars",
+            startMillis = Instant.parse("2026-12-26T10:15:00Z").toEpochMilli(),
+            state = SportEvent.State.LIVE,
+            broadcasts = listOf("Fox Cricket"),
+        )
+        val watchable = Watchable(
+            home = "AU",
+            packages = mapOf("kayo" to "au.com.kayosports.tv"),
+            names = mapOf("au.com.kayosports.tv" to "Kayo Sports"),
+        )
+        assertEquals("Kayo Sports", Sports.resolveWatchOption(match, watchable)?.serviceName)
+
+        val epgChannel = LiveChannel(1L, "501", "Fox Cricket", nowPlaying = "BBL Live: Perth Scorchers v Melbourne Stars")
+        assertEquals(epgChannel, Sports.matchLiveChannel(match, listOf(epgChannel)))
+    }
 }
