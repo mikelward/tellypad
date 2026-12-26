@@ -254,7 +254,8 @@ Live TV is in Apps.
   - Search and Home's games find them too, from the listings already on the TV.
 - **An app's channels show even if the TV marks them as not for browsing.** Every app's channels
   start with that mark, and the app can't remove it. For channels the TV receives, it means they
-  were turned off, so those stay out.
+  were turned off, so those stay out. Google Play Movies' are left out too: they're rows of films,
+  though it doesn't always say so, and were two empty channels at the top (2026-12-26).
 - **Channels down, time across**, for twelve hours from the current half hour. What's selected is
   described at the top. Up and down stay at the same time, and the guide doesn't move by itself
   while you're using it.

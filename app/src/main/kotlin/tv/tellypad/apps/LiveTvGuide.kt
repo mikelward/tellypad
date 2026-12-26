@@ -113,7 +113,7 @@ open class LiveTvGuide(
                 // Why there are none to show, when there aren't.
                 TellypadLog.event(
                     "live: read %s channels: %s to show, %s hidden by the TV, %s rows of films",
-                    safe(read.size), safe(read.count { it.isShown }), safe(read.count { it.isHiddenByTv }), safe(read.count { it.type == Channels.TYPE_PREVIEW }),
+                    safe(read.size), safe(read.count { it.isShown }), safe(read.count { it.isHiddenByTv }), safe(read.count { it.isRowOfFilms }),
                 )
             }
         } ?: emptyList()
