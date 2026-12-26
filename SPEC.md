@@ -57,16 +57,15 @@ From top to bottom:
     once every six hours (never shuffling Home while you're looking at it). Pressing OK opens the
     show in its best service (trying Wikidata direct links first, or via Tellyport if in another
     region); Hold OK offers **Unfollow**.
-  - **Sports teams and leagues** followed in Tellypad settings → **Sports and leagues** (covering
-    UK, AU, and US leagues including Premier League, Champions League, FA Cup, EFL Championship, AFL,
-    NRL, A-League, Formula 1, NBA, NFL, MLB, NHL, International Test matches, International ODIs,
-    International T20s, IPL, Big Bash League, The Hundred, Vitality Blast, County Championship, PSL,
-    CPL, and Super Smash). When Home opens,
-    Tellypad refreshes ESPN's public scoreboard endpoints at most once every 15 minutes for followed
-    leagues, matches live games against your TV's Live TV EPG first, and otherwise maps ESPN
-    broadcasters and per-country league defaults to your installed streaming apps (including through
-    Tellyport). Pressing OK tunes the matched live channel or opens the streaming app; Hold OK
-    offers **Unfollow**.
+  - **Sports teams and leagues** followed in Tellypad settings → **Sports and leagues**, grouped by
+    sport (Football, Cricket, Tennis including Grand Slams, ATP and WTA, Motorsport including Formula 1,
+    IndyCar and NASCAR, Rugby including NRL, Six Nations, International Test Rugby, Premiership Rugby
+    and Super Rugby Pacific, Australian rules, Golf, Basketball, American football, Baseball, Ice
+    hockey, and MMA). When Home opens, Tellypad refreshes ESPN's public scoreboard endpoints at most
+    once every 15 minutes for followed leagues, matches live games against your TV's Live TV EPG
+    first, and otherwise maps ESPN broadcasters and per-country league defaults to your installed
+    streaming apps (including through Tellyport). Pressing OK tunes the matched live channel or opens
+    the streaming app; Hold OK offers **Unfollow**.
 - **The audio device** button shows a headphone icon on its own when none is connected, and
   expands to show the name (and battery when allowed) of the connected headphones, speaker or
   soundbar. It opens the TV's Bluetooth settings.

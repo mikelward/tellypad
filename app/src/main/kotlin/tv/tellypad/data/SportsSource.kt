@@ -44,25 +44,44 @@ open class EspnSportsSource(
         val start = now.minusDays(1)
         val end = now.plusDays(7)
         val range = "${DATE_FORMAT.format(start)}-${DATE_FORMAT.format(end)}"
-        val rangedUrl = "$BASE/${league.sport}/${league.slug}/scoreboard?dates=$range&limit=100"
-        val body = runInterruptible(dispatcher) {
-            try {
-                fetch(rangedUrl)
-            } catch (e: IOException) {
-                if (e.message == "ESPN returned 400") {
-                    TellypadLog.failure(e, "sports: ESPN rejected date range for %s, falling back", safe(league.id))
-                    fetch("$BASE/${league.sport}/${league.slug}/scoreboard")
-                } else {
-                    throw e
+        if (league.id == Sports.TENNIS_GRAND_SLAMS_LEAGUE_ID) {
+            return runInterruptible(dispatcher) {
+                val byId = LinkedHashMap<String, SportEvent>()
+                for (tourSlug in listOf("atp", "wta")) {
+                    val body = fetchRangedScoreboard("tennis", tourSlug, range, league.id)
+                    for (event in Sports.parseScoreboard(league, body)) {
+                        byId.putIfAbsent(event.id, event)
+                    }
                 }
+                byId.values.toList()
             }
         }
+        val body = runInterruptible(dispatcher) {
+            fetchRangedScoreboard(league.sport, league.slug, range, league.id)
+        }
         return Sports.parseScoreboard(league, body)
+    }
+
+    private fun fetchRangedScoreboard(sport: String, slug: String, range: String, leagueId: String): String {
+        val rangedUrl = "$BASE/$sport/$slug/scoreboard?dates=$range&limit=100"
+        return try {
+            fetch(rangedUrl)
+        } catch (e: IOException) {
+            if (e.message == "ESPN returned 400") {
+                TellypadLog.failure(e, "sports: ESPN rejected date range for %s, falling back", safe(leagueId))
+                fetch("$BASE/$sport/$slug/scoreboard")
+            } else {
+                throw e
+            }
+        }
     }
 
     override suspend fun teams(league: SportLeague): List<SportTeam> {
         if (Sports.internationalCricketFormat(league.id) != null) {
             return Sports.internationalCricketTeams(league.id)
+        }
+        if (league.id == Sports.TENNIS_GRAND_SLAMS_LEAGUE_ID) {
+            return emptyList()
         }
         if (league.sport == "cricket") {
             val url = "$STANDINGS_BASE/cricket/${league.slug}/standings"

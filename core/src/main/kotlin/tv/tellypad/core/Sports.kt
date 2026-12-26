@@ -21,6 +21,14 @@ data class SportLeague(
     val sport: String,
     val slug: String,
     val name: String,
+    /** Display group in Tellypad settings (e.g. "Football", "Cricket", "Tennis"). */
+    val category: String = "",
+)
+
+/** A sport category grouping related [SportLeague] entries in Settings. */
+data class SportCategory(
+    val name: String,
+    val leagues: List<SportLeague>,
 )
 
 /** A team within a [SportLeague], fetched from ESPN's teams endpoint. */
@@ -82,6 +90,8 @@ data class FollowedGame(
     val liveChannel: LiveChannel? = null,
     /** Best streaming app (and optional Tellyport region) when not matched on a live channel. */
     val watchOption: WatchOption? = null,
+    /** All league IDs that produced this deduplicated card (e.g. Grand Slams + ATP). */
+    val coveredLeagueIds: Set<String> = setOf(event.leagueId),
 ) {
     val key: String get() = "game:${event.leagueId}:${event.id}"
 }
@@ -97,6 +107,12 @@ object Sports {
     /** Cached LIVE events older than this past kickoff are suppressed so finished games aren't shown live. */
     const val MAX_LIVE_AGE_MILLIS = 4L * 60 * 60 * 1000L
 
+    /** Longer live window for five-set tennis matches, UFC fight cards, and motorsport races without an endDate. */
+    const val MAX_LONG_EVENT_LIVE_AGE_MILLIS = 8L * 60 * 60 * 1000L
+
+    /** Maximum tennis matches surfaced per tournament so early rounds don't flood Home's Following row. */
+    const val MAX_TENNIS_MATCHES_PER_TOURNAMENT = 4
+
     /** Cached LIVE events fetched longer ago than this are suppressed if refreshes have failed. */
     const val MAX_LIVE_STALE_MILLIS = 60L * 60 * 1000L
 
@@ -109,6 +125,9 @@ object Sports {
     /** Virtual league key aggregating Twenty20 Internationals (men's and women's). */
     const val INTERNATIONAL_T20IS_LEAGUE_ID = "cricket/t20i"
 
+    /** Virtual league key aggregating the four tennis Grand Slams across ATP and WTA. */
+    const val TENNIS_GRAND_SLAMS_LEAGUE_ID = "tennis/grand-slams"
+
     enum class InternationalCricketFormat { TEST, ODI, T20I }
 
     fun internationalCricketFormat(leagueId: String): InternationalCricketFormat? = when (leagueId) {
@@ -120,32 +139,72 @@ object Sports {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    /** Curated leagues covering UK, AU, and US viewers. */
+    /** Curated leagues covering UK, AU, and US viewers, grouped by sport category. */
     val leagues: List<SportLeague> = listOf(
-        SportLeague("soccer/eng.1", "soccer", "eng.1", "Premier League"),
-        SportLeague("soccer/uefa.champions", "soccer", "uefa.champions", "Champions League"),
-        SportLeague("soccer/eng.fa", "soccer", "eng.fa", "FA Cup"),
-        SportLeague("soccer/eng.2", "soccer", "eng.2", "EFL Championship"),
-        SportLeague("australian-football/afl", "australian-football", "afl", "AFL"),
-        SportLeague("rugby-league/3", "rugby-league", "3", "NRL"),
-        SportLeague("soccer/aus.1", "soccer", "aus.1", "A-League"),
-        SportLeague("racing/f1", "racing", "f1", "Formula 1"),
-        SportLeague("basketball/nba", "basketball", "nba", "NBA"),
-        SportLeague("football/nfl", "football", "nfl", "NFL"),
-        SportLeague("baseball/mlb", "baseball", "mlb", "MLB"),
-        SportLeague("hockey/nhl", "hockey", "nhl", "NHL"),
-        SportLeague(INTERNATIONAL_TESTS_LEAGUE_ID, "cricket", "test", "International Test matches"),
-        SportLeague(INTERNATIONAL_ODIS_LEAGUE_ID, "cricket", "odi", "International ODIs"),
-        SportLeague(INTERNATIONAL_T20IS_LEAGUE_ID, "cricket", "t20i", "International T20s"),
-        SportLeague("cricket/8048", "cricket", "8048", "IPL"),
-        SportLeague("cricket/8044", "cricket", "8044", "Big Bash League"),
-        SportLeague("cricket/19601", "cricket", "19601", "The Hundred"),
-        SportLeague("cricket/8053", "cricket", "8053", "Vitality Blast"),
-        SportLeague("cricket/8052", "cricket", "8052", "County Championship"),
-        SportLeague("cricket/8679", "cricket", "8679", "PSL"),
-        SportLeague("cricket/8623", "cricket", "8623", "CPL"),
-        SportLeague("cricket/8654", "cricket", "8654", "Super Smash"),
+        // Football
+        SportLeague("soccer/eng.1", "soccer", "eng.1", "Premier League", "Football"),
+        SportLeague("soccer/uefa.champions", "soccer", "uefa.champions", "Champions League", "Football"),
+        SportLeague("soccer/uefa.europa", "soccer", "uefa.europa", "Europa League", "Football"),
+        SportLeague("soccer/eng.fa", "soccer", "eng.fa", "FA Cup", "Football"),
+        SportLeague("soccer/eng.2", "soccer", "eng.2", "EFL Championship", "Football"),
+        SportLeague("soccer/eng.w.1", "soccer", "eng.w.1", "WSL", "Football"),
+        SportLeague("soccer/sco.1", "soccer", "sco.1", "Scottish Premiership", "Football"),
+        SportLeague("soccer/aus.1", "soccer", "aus.1", "A-League", "Football"),
+        SportLeague("soccer/fifa.world", "soccer", "fifa.world", "FIFA World Cup", "Football"),
+        SportLeague("soccer/esp.1", "soccer", "esp.1", "La Liga", "Football"),
+        SportLeague("soccer/ita.1", "soccer", "ita.1", "Serie A", "Football"),
+        SportLeague("soccer/ger.1", "soccer", "ger.1", "Bundesliga", "Football"),
+        SportLeague("soccer/fra.1", "soccer", "fra.1", "Ligue 1", "Football"),
+        SportLeague("soccer/usa.1", "soccer", "usa.1", "MLS", "Football"),
+        // Cricket
+        SportLeague(INTERNATIONAL_TESTS_LEAGUE_ID, "cricket", "test", "International Test matches", "Cricket"),
+        SportLeague(INTERNATIONAL_ODIS_LEAGUE_ID, "cricket", "odi", "International ODIs", "Cricket"),
+        SportLeague(INTERNATIONAL_T20IS_LEAGUE_ID, "cricket", "t20i", "International T20s", "Cricket"),
+        SportLeague("cricket/8048", "cricket", "8048", "IPL", "Cricket"),
+        SportLeague("cricket/8044", "cricket", "8044", "Big Bash League", "Cricket"),
+        SportLeague("cricket/19601", "cricket", "19601", "The Hundred", "Cricket"),
+        SportLeague("cricket/8053", "cricket", "8053", "Vitality Blast", "Cricket"),
+        SportLeague("cricket/8052", "cricket", "8052", "County Championship", "Cricket"),
+        SportLeague("cricket/8679", "cricket", "8679", "PSL", "Cricket"),
+        SportLeague("cricket/8623", "cricket", "8623", "CPL", "Cricket"),
+        SportLeague("cricket/8654", "cricket", "8654", "Super Smash", "Cricket"),
+        // Tennis
+        SportLeague(TENNIS_GRAND_SLAMS_LEAGUE_ID, "tennis", "grand-slams", "Grand Slams", "Tennis"),
+        SportLeague("tennis/atp", "tennis", "atp", "ATP", "Tennis"),
+        SportLeague("tennis/wta", "tennis", "wta", "WTA", "Tennis"),
+        // Motorsport
+        SportLeague("racing/f1", "racing", "f1", "Formula 1", "Motorsport"),
+        SportLeague("racing/irl", "racing", "irl", "IndyCar Series", "Motorsport"),
+        SportLeague("racing/nascar-premier", "racing", "nascar-premier", "NASCAR Cup Series", "Motorsport"),
+        // Rugby
+        SportLeague("rugby-league/3", "rugby-league", "3", "NRL", "Rugby"),
+        SportLeague("rugby/180659", "rugby", "180659", "Six Nations", "Rugby"),
+        SportLeague("rugby/289234", "rugby", "289234", "International Test Rugby", "Rugby"),
+        SportLeague("rugby/267979", "rugby", "267979", "Premiership Rugby", "Rugby"),
+        SportLeague("rugby/242041", "rugby", "242041", "Super Rugby Pacific", "Rugby"),
+        // Australian rules
+        SportLeague("australian-football/afl", "australian-football", "afl", "AFL", "Australian rules"),
+        // Golf
+        SportLeague("golf/pga", "golf", "pga", "PGA Tour", "Golf"),
+        SportLeague("golf/eur", "golf", "eur", "DP World Tour", "Golf"),
+        SportLeague("golf/lpga", "golf", "lpga", "LPGA", "Golf"),
+        // Basketball
+        SportLeague("basketball/nba", "basketball", "nba", "NBA", "Basketball"),
+        SportLeague("basketball/wnba", "basketball", "wnba", "WNBA", "Basketball"),
+        // American football
+        SportLeague("football/nfl", "football", "nfl", "NFL", "American football"),
+        // Baseball
+        SportLeague("baseball/mlb", "baseball", "mlb", "MLB", "Baseball"),
+        // Ice hockey
+        SportLeague("hockey/nhl", "hockey", "nhl", "NHL", "Ice hockey"),
+        // MMA
+        SportLeague("mma/ufc", "mma", "ufc", "UFC", "MMA"),
     )
+
+    /** Leagues grouped by sport in display order for Settings. */
+    val categories: List<SportCategory> = leagues
+        .groupBy { it.category }
+        .map { (name, items) -> SportCategory(name, items) }
 
     private val iccFullMembers: List<Triple<String, String, String>> = listOf(
         Triple("40", "Afghanistan", "AFG"),
@@ -190,6 +249,12 @@ object Sports {
     fun parseScoreboard(league: SportLeague, body: String): List<SportEvent> {
         val root = parseObject(body, "sports: couldn't parse scoreboard") ?: return emptyList()
         val events = (root["events"] as? JsonArray) ?: return emptyList()
+        if (league.sport == "tennis") {
+            return events.flatMap { element ->
+                val obj = element as? JsonObject ?: return@flatMap emptyList()
+                parseTennisTournament(league, obj)
+            }
+        }
         return events.mapNotNull { element ->
             val obj = element as? JsonObject ?: return@mapNotNull null
             parseEvent(league, obj)
@@ -325,34 +390,61 @@ object Sports {
         checkedAtByLeague: Map<String, Long> = emptyMap(),
     ): List<FollowedGame> {
         if (followed.isEmpty() || events.isEmpty()) return emptyList()
-        val surfaced = mutableListOf<FollowedGame>()
-        val seen = HashSet<String>()
+        val byDedupKey = LinkedHashMap<String, FollowedGame>()
         for (event in events) {
             if (event.state == SportEvent.State.FINAL) continue
             if (event.state == SportEvent.State.LIVE) {
                 val anchorMillis = event.endMillis ?: event.startMillis
                 val pastAnchor = nowMillis - anchorMillis
+                val maxLiveAge = if (event.endMillis == null && isLongRunningEvent(event.leagueId)) {
+                    MAX_LONG_EVENT_LIVE_AGE_MILLIS
+                } else {
+                    MAX_LIVE_AGE_MILLIS
+                }
                 val leagueChecked = checkedAtByLeague[event.leagueId] ?: 0L
                 val sinceChecked = if (leagueChecked > 0L) nowMillis - leagueChecked else 0L
-                if (pastAnchor > MAX_LIVE_AGE_MILLIS || sinceChecked > MAX_LIVE_STALE_MILLIS) continue
+                if (pastAnchor > maxLiveAge || sinceChecked > MAX_LIVE_STALE_MILLIS) continue
             }
             if (event.state == SportEvent.State.UPCOMING) {
                 val until = event.startMillis - nowMillis
                 if (until < -4L * 60 * 60 * 1000L || until > UPCOMING_WINDOW_MILLIS) continue
             }
             val match = matchFollowed(followed, event) ?: continue
-            val dedupKey = "${event.leagueId}:${event.id}"
-            if (!seen.add(dedupKey)) continue
+            val dedupKey = if (event.leagueId.startsWith("tennis/")) {
+                "tennis:${event.id}"
+            } else {
+                "${event.leagueId}:${event.id}"
+            }
+            val existing = byDedupKey[dedupKey]
+            if (existing != null) {
+                if (event.leagueId !in existing.coveredLeagueIds) {
+                    byDedupKey[dedupKey] = existing.copy(coveredLeagueIds = existing.coveredLeagueIds + event.leagueId)
+                }
+                continue
+            }
             val channel = if (event.state == SportEvent.State.LIVE) matchLiveChannel(event, liveChannels) else null
             val option = if (channel == null) resolveWatchOption(event, watchable) else null
-            surfaced += FollowedGame(event, match, liveChannel = channel, watchOption = option)
+            byDedupKey[dedupKey] = FollowedGame(event, match, liveChannel = channel, watchOption = option)
         }
-        return surfaced.sortedWith(
+        val sorted = byDedupKey.values.sortedWith(
             compareBy<FollowedGame> { it.event.state != SportEvent.State.LIVE }
                 .thenBy { it.event.startMillis }
                 .thenBy(String.CASE_INSENSITIVE_ORDER) { it.event.name },
         )
+        // Limit tennis cards per tournament so early Grand Slam / tour rounds don't flood Home's Following row.
+        val tennisCounts = HashMap<String, Int>()
+        return sorted.filter { game ->
+            if (!game.event.leagueId.startsWith("tennis/")) return@filter true
+            val tournamentKey = game.event.leagueName.lowercase()
+            val count = tennisCounts[tournamentKey] ?: 0
+            if (count >= MAX_TENNIS_MATCHES_PER_TOURNAMENT) return@filter false
+            tennisCounts[tournamentKey] = count + 1
+            true
+        }
     }
+
+    private fun isLongRunningEvent(leagueId: String): Boolean =
+        leagueId.startsWith("tennis/") || leagueId.startsWith("mma/") || leagueId.startsWith("racing/")
 
     /**
      * Filters previously resolved [games] against [remaining] follows without changing each game's
@@ -360,7 +452,10 @@ object Sports {
      */
     fun retainFollowed(games: List<FollowedGame>, remaining: List<FollowedSport>): List<FollowedGame> =
         games.mapNotNull { game ->
-            val match = matchFollowed(remaining, game.event) ?: return@mapNotNull null
+            val match = game.coveredLeagueIds.firstNotNullOfOrNull { leagueId ->
+                val candidate = if (leagueId == game.event.leagueId) game.event else game.event.copy(leagueId = leagueId)
+                matchFollowed(remaining, candidate)
+            } ?: return@mapNotNull null
             if (match == game.followed) game else game.copy(followed = match)
         }
 
@@ -371,14 +466,22 @@ object Sports {
         val away = event.awayTeamName?.let(::normalize)
         val fullName = normalize(event.name)
         val leagueNorm = normalize(event.leagueName)
-        return channels.firstOrNull { ch ->
+        channels.firstOrNull { ch ->
             val program = ch.nowPlaying?.let(::normalize) ?: return@firstOrNull false
             val bothTeams = !home.isNullOrBlank() && !away.isNullOrBlank() &&
                 containsTeam(program, home) && containsTeam(program, away)
             val eventMatch = fullName.length >= 6 && program.contains(fullName)
             val raceMatch = home == null && away == null && leagueNorm.length >= 6 && program.contains(leagueNorm)
             bothTeams || eventMatch || raceMatch
+        }?.let { return it }
+        // TV guides usually name a tennis tournament ("Live: Australian Open") rather than both players.
+        if (event.leagueId.startsWith("tennis/") && leagueNorm.length >= 6) {
+            return channels.firstOrNull { ch ->
+                val program = ch.nowPlaying?.let(::normalize) ?: return@firstOrNull false
+                program.contains(leagueNorm)
+            }
         }
+        return null
     }
 
     /**
@@ -533,6 +636,69 @@ object Sports {
         ("cricket/8623" to "AU") to listOf("kayo", "foxtel"),
         ("cricket/8654" to "GB") to listOf("discovery"),
         ("cricket/8654" to "AU") to listOf("kayo", "foxtel"),
+        (TENNIS_GRAND_SLAMS_LEAGUE_ID to "GB") to listOf("now", "skygo", "iplayer", "discovery"),
+        (TENNIS_GRAND_SLAMS_LEAGUE_ID to "AU") to listOf("stan", "9now", "kayo"),
+        (TENNIS_GRAND_SLAMS_LEAGUE_ID to "US") to listOf("espn", "peacock", "youtubetv", "fubo"),
+        ("tennis/atp" to "GB") to listOf("now", "skygo", "iplayer", "discovery"),
+        ("tennis/atp" to "AU") to listOf("stan", "kayo", "9now"),
+        ("tennis/atp" to "US") to listOf("espn", "youtubetv", "fubo"),
+        ("tennis/wta" to "GB") to listOf("now", "skygo", "iplayer", "discovery"),
+        ("tennis/wta" to "AU") to listOf("stan", "kayo", "9now"),
+        ("tennis/wta" to "US") to listOf("espn", "youtubetv", "fubo"),
+        ("racing/irl" to "GB") to listOf("now", "skygo"),
+        ("racing/irl" to "AU") to listOf("stan"),
+        ("racing/irl" to "US") to listOf("youtubetv", "fubo", "peacock"),
+        ("racing/nascar-premier" to "GB") to listOf("now", "skygo"),
+        ("racing/nascar-premier" to "AU") to listOf("kayo", "foxtel"),
+        ("racing/nascar-premier" to "US") to listOf("youtubetv", "fubo", "prime", "peacock"),
+        ("rugby/180659" to "GB") to listOf("iplayer", "itvx"),
+        ("rugby/180659" to "AU") to listOf("stan"),
+        ("rugby/180659" to "US") to listOf("peacock"),
+        ("rugby/289234" to "GB") to listOf("discovery", "now", "skygo"),
+        ("rugby/289234" to "AU") to listOf("stan", "9now"),
+        ("rugby/289234" to "US") to listOf("espn", "peacock"),
+        ("rugby/267979" to "GB") to listOf("discovery"),
+        ("rugby/267979" to "AU") to listOf("stan"),
+        ("rugby/267979" to "US") to listOf("espn"),
+        ("rugby/242041" to "AU") to listOf("stan", "9now"),
+        ("rugby/242041" to "GB") to listOf("now", "skygo"),
+        ("rugby/242041" to "US") to listOf("espn"),
+        ("golf/pga" to "GB") to listOf("now", "skygo"),
+        ("golf/pga" to "AU") to listOf("kayo", "foxtel"),
+        ("golf/pga" to "US") to listOf("espn", "peacock", "paramount-us", "youtubetv", "fubo"),
+        ("golf/eur" to "GB") to listOf("now", "skygo"),
+        ("golf/eur" to "AU") to listOf("kayo", "foxtel"),
+        ("golf/eur" to "US") to listOf("espn", "peacock", "youtubetv", "fubo"),
+        ("golf/lpga" to "GB") to listOf("now", "skygo"),
+        ("golf/lpga" to "AU") to listOf("kayo", "foxtel"),
+        ("golf/lpga" to "US") to listOf("peacock", "youtubetv", "fubo"),
+        ("basketball/wnba" to "US") to listOf("espn", "prime", "paramount-us", "youtubetv", "fubo"),
+        ("basketball/wnba" to "GB") to listOf("now", "skygo", "discovery"),
+        ("basketball/wnba" to "AU") to listOf("kayo", "espn", "disney"),
+        ("mma/ufc" to "GB") to listOf("discovery"),
+        ("mma/ufc" to "AU") to listOf("kayo", "foxtel"),
+        ("mma/ufc" to "US") to listOf("espn", "paramount-us"),
+        ("soccer/uefa.europa" to "GB") to listOf("discovery"),
+        ("soccer/uefa.europa" to "AU") to listOf("stan"),
+        ("soccer/uefa.europa" to "US") to listOf("paramount-us"),
+        ("soccer/eng.w.1" to "GB") to listOf("now", "skygo", "iplayer"),
+        ("soccer/eng.w.1" to "AU") to listOf("stan"),
+        ("soccer/eng.w.1" to "US") to listOf("espn", "youtubetv"),
+        ("soccer/sco.1" to "GB") to listOf("now", "skygo"),
+        ("soccer/sco.1" to "US") to listOf("paramount-us"),
+        ("soccer/fifa.world" to "GB") to listOf("iplayer", "itvx"),
+        ("soccer/fifa.world" to "AU") to listOf("sbs"),
+        ("soccer/fifa.world" to "US") to listOf("peacock", "youtubetv", "fubo"),
+        ("soccer/esp.1" to "GB") to listOf("itvx", "now", "skygo"),
+        ("soccer/esp.1" to "US") to listOf("espn"),
+        ("soccer/ita.1" to "GB") to listOf("discovery"),
+        ("soccer/ita.1" to "US") to listOf("paramount-us"),
+        ("soccer/ger.1" to "GB") to listOf("now", "skygo"),
+        ("soccer/ger.1" to "US") to listOf("espn"),
+        ("soccer/fra.1" to "US") to listOf("youtubetv", "fubo"),
+        ("soccer/usa.1" to "US") to listOf("appletv"),
+        ("soccer/usa.1" to "GB") to listOf("appletv"),
+        ("soccer/usa.1" to "AU") to listOf("appletv"),
     )
 
     private fun matchFollowed(followed: List<FollowedSport>, event: SportEvent): FollowedSport? {
@@ -682,17 +848,126 @@ object Sports {
         return if (short != null && !short.equals(abbr, ignoreCase = true)) short else display ?: short
     }
 
+    private fun parseTennisTournament(league: SportLeague, obj: JsonObject): List<SportEvent> {
+        val tournamentName = (obj["name"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: return emptyList()
+        if (league.id == TENNIS_GRAND_SLAMS_LEAGUE_ID && !isGrandSlam(tournamentName)) return emptyList()
+        val fallbackDate = (obj["date"] as? JsonPrimitive)?.contentOrNull
+        val fallbackStatus = obj["status"] as? JsonObject
+        val groupings = obj["groupings"] as? JsonArray
+        val competitions = if (!groupings.isNullOrEmpty()) {
+            groupings.flatMap { group ->
+                ((group as? JsonObject)?.get("competitions") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+            }
+        } else {
+            (obj["competitions"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+        }
+        return competitions.mapNotNull { comp ->
+            parseTennisMatch(league, tournamentName, comp, fallbackDate, fallbackStatus)
+        }
+    }
+
+    private fun parseTennisMatch(
+        league: SportLeague,
+        tournamentName: String,
+        comp: JsonObject,
+        fallbackDate: String?,
+        fallbackStatus: JsonObject?,
+    ): SportEvent? {
+        val id = (comp["id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
+        val dateStr = (comp["date"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: fallbackDate ?: return null
+        val startMillis = parseTimestamp(dateStr, "sports: ignoring tennis match with invalid timestamp") ?: return null
+        val status = (comp["status"] as? JsonObject) ?: fallbackStatus
+        val statusType = status?.get("type") as? JsonObject
+        val state = when ((statusType?.get("state") as? JsonPrimitive)?.contentOrNull) {
+            "in" -> SportEvent.State.LIVE
+            "post" -> SportEvent.State.FINAL
+            else -> SportEvent.State.UPCOMING
+        }
+        val roundName = ((comp["round"] as? JsonObject)?.get("displayName") as? JsonPrimitive)?.contentOrNull
+            ?.trim()?.takeIf { it.isNotEmpty() }
+        val shortDetail = (statusType?.get("shortDetail") as? JsonPrimitive)?.contentOrNull
+            ?.trim()?.takeIf { it.isNotEmpty() && !it.equals("live", ignoreCase = true) }
+        val detail = roundName ?: shortDetail.orEmpty()
+
+        val competitors = (comp["competitors"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+        val first = competitors.firstOrNull { (it["homeAway"] as? JsonPrimitive)?.contentOrNull == "home" }
+            ?: competitors.getOrNull(0)
+        val second = competitors.firstOrNull { (it["homeAway"] as? JsonPrimitive)?.contentOrNull == "away" }
+            ?: competitors.getOrNull(1)
+        val (firstId, firstName) = tennisCompetitor(first)
+        val (secondId, secondName) = tennisCompetitor(second)
+        val name = if (firstName != null && secondName != null) "$firstName vs $secondName" else tournamentName
+        val shortName = if (firstName != null && secondName != null) {
+            "${lastName(firstName)} v ${lastName(secondName)}"
+        } else {
+            tournamentName
+        }
+        val scoreText = if (state != SportEvent.State.UPCOMING) tennisSetScores(first, second) else null
+        return SportEvent(
+            id = id,
+            leagueId = league.id,
+            leagueName = tournamentName,
+            name = name,
+            shortName = shortName,
+            homeTeamId = firstId,
+            homeTeamName = firstName,
+            awayTeamId = secondId,
+            awayTeamName = secondName,
+            startMillis = startMillis,
+            state = state,
+            statusDetail = detail,
+            scoreText = scoreText,
+            broadcasts = parseBroadcasts(comp),
+        )
+    }
+
+    private val grandSlamRegex = Regex(
+        """\b(australian open|french open|roland[\s-]garros|wimbledon|u\.?s\.?\s+open)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private fun isGrandSlam(tournamentName: String): Boolean = grandSlamRegex.containsMatchIn(tournamentName)
+
+    private fun tennisCompetitor(comp: JsonObject?): Pair<String?, String?> {
+        if (comp == null) return null to null
+        val entity = (comp["athlete"] as? JsonObject)
+            ?: (comp["roster"] as? JsonObject)
+            ?: (comp["team"] as? JsonObject)
+        val id = (comp["id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: (entity?.get("id") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        val name = (entity?.get("displayName") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: (entity?.get("shortDisplayName") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: (entity?.get("shortName") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        return id to name
+    }
+
+    private fun tennisSetScores(first: JsonObject?, second: JsonObject?): String? {
+        val aSets = (first?.get("linescores") as? JsonArray).orEmpty().mapNotNull(::linescoreInt)
+        val bSets = (second?.get("linescores") as? JsonArray).orEmpty().mapNotNull(::linescoreInt)
+        val count = minOf(aSets.size, bSets.size)
+        if (count == 0) return null
+        return (0 until count).joinToString(", ") { i -> "${aSets[i]}-${bSets[i]}" }
+    }
+
+    private fun linescoreInt(element: kotlinx.serialization.json.JsonElement): Int? {
+        val raw = ((element as? JsonObject)?.get("value") as? JsonPrimitive)?.contentOrNull ?: return null
+        return raw.toDoubleOrNull()?.toInt()
+    }
+
+    private fun lastName(fullName: String): String =
+        fullName.trim().substringAfterLast(' ').ifEmpty { fullName.trim() }
+
     private fun parseBroadcasts(competition: JsonObject?): List<String> {
         if (competition == null) return emptyList()
         val names = linkedSetOf<String>()
         (competition["broadcasts"] as? JsonArray)?.forEach { b ->
             ((b as? JsonObject)?.get("names") as? JsonArray)?.forEach { n ->
-                n.jsonPrimitive.contentOrNull?.takeIf { it.isNotBlank() }?.let(names::add)
+                (n as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }?.let(names::add)
             }
         }
         (competition["geoBroadcasts"] as? JsonArray)?.forEach { b ->
             val media = (b as? JsonObject)?.get("media") as? JsonObject
-            media?.get("shortName")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let(names::add)
+            (media?.get("shortName") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }?.let(names::add)
         }
         return names.toList()
     }
