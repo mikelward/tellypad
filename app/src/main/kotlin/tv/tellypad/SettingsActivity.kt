@@ -65,21 +65,28 @@ class SettingsActivity : ComponentActivity() {
     private var opensInRegion by mutableStateOf<Pair<Tellyport.Install, Boolean>?>(null)
 
     private val askForTellyport = registerForActivityResult(RequestPermission()) { allowed ->
-        val permission = opensInRegion?.first?.permission
-        if (!allowed && permission != null && !shouldShowRequestPermissionRationale(permission)) openAppInfo(R.string.app_info_tellyport)
-        refresh(advanceSetup = allowed)
+        handlePermissionResult(opensInRegion?.first?.permission, allowed, R.string.app_info_tellyport)
     }
 
     private val askForBluetooth = registerForActivityResult(RequestPermission()) { allowed ->
-        if (!allowed && !shouldShowRequestPermissionRationale(android.Manifest.permission.BLUETOOTH_CONNECT)) openAppInfo(R.string.app_info_bluetooth)
-        refresh(advanceSetup = allowed)
+        handlePermissionResult(android.Manifest.permission.BLUETOOTH_CONNECT, allowed, R.string.app_info_bluetooth)
     }
 
     private val askForPermissions = registerForActivityResult(RequestMultiplePermissions()) { results ->
         val granted = results.values.count { it }
-        TellypadLog.event("setup: %s of %s runtime permissions allowed", safe(granted), safe(results.size))
         val denied = results.filterValues { !it }.keys
-        if (granted == 0 && denied.isNotEmpty() && denied.none { shouldShowRequestPermissionRationale(it) }) openAppInfo(R.string.app_info_permissions)
+        val fallback = granted == 0 && denied.isNotEmpty() && denied.none { shouldShowRequestPermissionRationale(it) }
+        val detail = results.entries.joinToString { (perm, ok) ->
+            if (ok) "$perm=granted" else "$perm=denied(rationale=${shouldShowRequestPermissionRationale(perm)})"
+        }
+        TellypadLog.event(
+            "setup: %s of %s runtime permissions allowed [%s] (fallbackAppInfo=%s)",
+            safe(granted),
+            safe(results.size),
+            safe(detail),
+            safe(fallback),
+        )
+        if (fallback) openAppInfo(R.string.app_info_permissions)
         refresh(advanceSetup = granted > 0)
     }
 
@@ -94,6 +101,7 @@ class SettingsActivity : ComponentActivity() {
     private var usesButtons by mutableStateOf(false)
     private var isDefaultAssistant by mutableStateOf(false)
     private var pendingAccess: SetupAccess? = null
+    private var lastLoggedAccessSnapshot: String? = null
     private var setupHint by mutableStateOf<SetupHint?>(null)
     private var setupFocusVersion by mutableIntStateOf(0)
 
@@ -118,8 +126,7 @@ class SettingsActivity : ComponentActivity() {
 
     private val askForWatching = registerForActivityResult(RequestPermission()) { allowed ->
         // Refused for good, Android stops asking: its own page is then the only way.
-        if (!allowed && !shouldShowRequestPermissionRationale(SharedWatching.PERMISSION)) openAppInfo(R.string.app_info_watching)
-        refresh(advanceSetup = allowed)
+        handlePermissionResult(SharedWatching.PERMISSION, allowed, R.string.app_info_watching)
     }
 
     override fun onStart() {
@@ -326,12 +333,23 @@ class SettingsActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        TellypadLog.event("settings: resumed (page=%s, focus=%s)", safe(page.name), safe(hasWindowFocus()))
         refresh()
+    }
+
+    override fun onPause() {
+        TellypadLog.event("settings: paused (page=%s, focus=%s)", safe(page.name), safe(hasWindowFocus()))
+        super.onPause()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        TellypadLog.event("settings: window focus=%s (page=%s)", safe(hasFocus), safe(page.name))
     }
 
     private fun refresh(advanceSetup: Boolean = false) {
         lifecycleScope.launch {
-            withContext(Dispatchers.IO) {
+            val assistantState = withContext(Dispatchers.IO) {
                 watchingAvailable = app.sharedWatching.isAvailable()
                 sharesWatching = watchingAvailable && app.sharedWatching.isAllowed()
                 remembersPlaying = PlaybackListener.isAllowed(app)
@@ -340,6 +358,18 @@ class SettingsActivity : ComponentActivity() {
                 usesButtons = ButtonService.isAllowed(app)
                 isDefaultAssistant = tv.tellypad.apps.AssistantService.isDefault(app)
                 opensInRegion = app.tellyport.installed()?.let { it to app.tellyport.isAllowed(it) }
+                tv.tellypad.apps.AssistantService.describeState(app)
+            }
+            val tellyportState = when (val region = opensInRegion) {
+                null -> "absent"
+                else -> if (region.second) "allowed" else "denied"
+            }
+            val snapshot = "watching=$watchingAvailable/$sharesWatching playing=$remembersPlaying " +
+                "bt=$showsBattery voice=$usesVoice buttons=$usesButtons " +
+                "assistant=$isDefaultAssistant($assistantState) tellyport=$tellyportState"
+            if (snapshot != lastLoggedAccessSnapshot) {
+                lastLoggedAccessSnapshot = snapshot
+                TellypadLog.event("permissions: state %s", safe(snapshot))
             }
             var grantedAccess = false
             val pending = pendingAccess
@@ -355,6 +385,7 @@ class SettingsActivity : ComponentActivity() {
                     TellypadLog.warning("setup: %s still off after returning from TV settings", safe(pending.name))
                     Toast.makeText(this@SettingsActivity, hintString(hint), Toast.LENGTH_LONG).show()
                 } else {
+                    TellypadLog.event("setup: %s now on after returning from TV settings", safe(pending.name))
                     grantedAccess = true
                 }
             } else if (setupHint != null) {
@@ -487,7 +518,7 @@ class SettingsActivity : ComponentActivity() {
             button(usesButtons && state.micButton, 8, app.home::setMicButton)
         },
         SettingItem(stringResource(R.string.setting_assistant), stringResource(R.string.default_assistant_about), onOff(isDefaultAssistant)) {
-            opening(getString(R.string.setting_assistant)) { app.opener.open(TvSetting.ASSISTANT) }
+            openDefaultAssistant()
         },
         SettingItem(stringResource(R.string.google_home), stringResource(R.string.google_home_about), stringResource(R.string.open)) {
             ButtonService.visitGoogle(true)
@@ -532,7 +563,7 @@ class SettingsActivity : ComponentActivity() {
             app.home.setShowAppLabels(!state.showAppLabels)
         },
         SettingItem(stringResource(R.string.headphone_battery), stringResource(R.string.headphone_battery_about), onOff(showsBattery)) {
-            if (showsBattery) openAppInfo(R.string.app_info_bluetooth) else askForBluetooth.launch(android.Manifest.permission.BLUETOOTH_CONNECT)
+            if (showsBattery) openAppInfo(R.string.app_info_bluetooth) else requestRuntimePermission(android.Manifest.permission.BLUETOOTH_CONNECT, askForBluetooth)
         },
         SettingItem(
             stringResource(R.string.personal_library),
@@ -564,7 +595,7 @@ class SettingsActivity : ComponentActivity() {
             }
             listOf(
                 SettingItem(stringResource(R.string.open_in_region), stringResource(R.string.open_in_region_about), onOff(allowed)) {
-                    if (allowed) openAppInfo(R.string.app_info_tellyport) else askForTellyport.launch(install.permission)
+                    if (allowed) openAppInfo(R.string.app_info_tellyport) else requestRuntimePermission(install.permission, askForTellyport)
                 },
                 SettingItem(stringResource(R.string.region_badges), stringResource(R.string.region_badges_about), badgeValue) {
                     val styles = tv.tellypad.core.RegionBadgeStyle.entries
@@ -762,6 +793,8 @@ class SettingsActivity : ComponentActivity() {
                 }
                 add(
                     SettingItem(stringResource(R.string.allow_permissions), stringResource(aboutId), stringResource(R.string.allow)) {
+                        val summary = missing.joinToString { "$it(rationale=${shouldShowRequestPermissionRationale(it)})" }
+                        TellypadLog.event("permissions: requesting batch [%s]", safe(summary))
                         askForPermissions.launch(missing.toTypedArray())
                     },
                 )
@@ -780,7 +813,7 @@ class SettingsActivity : ComponentActivity() {
             )
             add(
                 SettingItem(stringResource(R.string.setting_assistant), stringResource(R.string.default_assistant_about), onOff(isDefaultAssistant)) {
-                    opening(getString(R.string.setting_assistant)) { app.opener.open(TvSetting.ASSISTANT) }
+                    openDefaultAssistant()
                 },
             )
             add(
@@ -798,13 +831,13 @@ class SettingsActivity : ComponentActivity() {
             )
             add(
                 SettingItem(stringResource(R.string.headphone_battery), stringResource(R.string.headphone_battery_about), onOff(showsBattery)) {
-                    if (showsBattery) openAppInfo(R.string.app_info_bluetooth) else askForBluetooth.launch(android.Manifest.permission.BLUETOOTH_CONNECT)
+                    if (showsBattery) openAppInfo(R.string.app_info_bluetooth) else requestRuntimePermission(android.Manifest.permission.BLUETOOTH_CONNECT, askForBluetooth)
                 },
             )
             opensInRegion?.let { (install, allowed) ->
                 add(
                     SettingItem(stringResource(R.string.open_in_region), stringResource(R.string.open_in_region_about), onOff(allowed)) {
-                        if (allowed) openAppInfo(R.string.app_info_tellyport) else askForTellyport.launch(install.permission)
+                        if (allowed) openAppInfo(R.string.app_info_tellyport) else requestRuntimePermission(install.permission, askForTellyport)
                     },
                 )
             }
@@ -930,14 +963,57 @@ class SettingsActivity : ComponentActivity() {
 
     private fun toggleWatching() {
         when {
-            !watchingAvailable -> Toast.makeText(this, R.string.shared_watching_tv_only, Toast.LENGTH_LONG).show()
+            !watchingAvailable -> {
+                TellypadLog.warning("permissions: %s unavailable on this device", safe(SharedWatching.PERMISSION))
+                Toast.makeText(this, R.string.shared_watching_tv_only, Toast.LENGTH_LONG).show()
+            }
             // Android only lets the user take a permission back on the app's own page.
-            sharesWatching -> openAppInfo(R.string.app_info_watching)
-            else -> askForWatching.launch(SharedWatching.PERMISSION)
+            sharesWatching -> {
+                TellypadLog.event("permissions: %s already granted, opening app info", safe(SharedWatching.PERMISSION))
+                openAppInfo(R.string.app_info_watching)
+            }
+            else -> requestRuntimePermission(SharedWatching.PERMISSION, askForWatching)
         }
     }
 
+    private fun openDefaultAssistant() {
+        TellypadLog.event("settings: opening default assistant (current=%s)", safe(isDefaultAssistant))
+        opening(getString(R.string.setting_assistant)) { app.opener.open(TvSetting.ASSISTANT) }
+    }
+
+    private fun requestRuntimePermission(
+        permission: String,
+        launcher: androidx.activity.result.ActivityResultLauncher<String>,
+    ) {
+        val rationale = shouldShowRequestPermissionRationale(permission)
+        TellypadLog.event("permissions: requesting %s (rationale=%s)", safe(permission), safe(rationale))
+        launcher.launch(permission)
+    }
+
+    private fun handlePermissionResult(permission: String?, allowed: Boolean, fallbackHintRes: Int) {
+        val rationale = permission != null && shouldShowRequestPermissionRationale(permission)
+        val fallback = !allowed && permission != null && !rationale
+        TellypadLog.event(
+            "permissions: %s allowed=%s (rationale=%s, fallbackAppInfo=%s)",
+            safe(permission ?: "unknown"),
+            safe(allowed),
+            safe(rationale),
+            safe(fallback),
+        )
+        if (fallback) openAppInfo(fallbackHintRes)
+        refresh(advanceSetup = allowed)
+    }
+
     private fun openAppInfo(hintRes: Int? = null) {
+        val reason = hintRes?.let {
+            try {
+                resources.getResourceEntryName(it)
+            } catch (e: android.content.res.Resources.NotFoundException) {
+                TellypadLog.failure(e, "permissions: unknown app info hint resource")
+                null
+            }
+        } ?: "about"
+        TellypadLog.event("permissions: opening app info (reason=%s)", safe(reason))
         if (hintRes != null) Toast.makeText(this, hintRes, Toast.LENGTH_LONG).show()
         opening(getString(R.string.app_info)) { app.opener.openAppInfo(packageName) }
     }

@@ -45,7 +45,16 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
 
     private val askForListings = registerForActivityResult(RequestPermission()) { allowed ->
         // Refused for good, Android stops asking: Tellypad's own page is then the only way.
-        if (!allowed && !shouldShowRequestPermissionRationale(SharedWatching.PERMISSION)) {
+        val rationale = shouldShowRequestPermissionRationale(SharedWatching.PERMISSION)
+        val fallback = !allowed && !rationale
+        tv.tellypad.core.TellypadLog.event(
+            "permissions: %s allowed=%s (rationale=%s, fallbackAppInfo=%s)",
+            com.mikelward.androidlog.safe(SharedWatching.PERMISSION),
+            com.mikelward.androidlog.safe(allowed),
+            com.mikelward.androidlog.safe(rationale),
+            com.mikelward.androidlog.safe(fallback),
+        )
+        if (fallback) {
             Toast.makeText(this, R.string.app_info_watching, Toast.LENGTH_LONG).show()
             opening(getString(R.string.app_info)) { app.opener.openAppInfo(packageName) }
         }
@@ -83,8 +92,17 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
                 listOf(
                     MenuItem(stringResource(R.string.allow)) {
                         if (listingsAvailable) {
+                            tv.tellypad.core.TellypadLog.event(
+                                "permissions: requesting %s (rationale=%s)",
+                                com.mikelward.androidlog.safe(SharedWatching.PERMISSION),
+                                com.mikelward.androidlog.safe(shouldShowRequestPermissionRationale(SharedWatching.PERMISSION)),
+                            )
                             askForListings.launch(SharedWatching.PERMISSION)
                         } else {
+                            tv.tellypad.core.TellypadLog.warning(
+                                "permissions: %s unavailable on this device",
+                                com.mikelward.androidlog.safe(SharedWatching.PERMISSION),
+                            )
                             Toast.makeText(this@LiveTvActivity, R.string.listings_tv_only, Toast.LENGTH_LONG).show()
                         }
                     },

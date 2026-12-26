@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.media.tv.TvContract
 import android.net.Uri
 import android.provider.Settings
@@ -59,7 +60,11 @@ class Opener(
     }
 
     suspend fun openAppInfo(packageName: String): Boolean =
-        start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)), "app info")
+        start(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)),
+            "app info",
+            logTarget = true,
+        )
 
     /** Opens [packageName]'s Google Play listing, falling back to the web URL if Play Store isn't present. */
     suspend fun openPlayStore(packageName: String): Boolean {
@@ -70,7 +75,7 @@ class Opener(
 
     /** Opens [setting]'s page, or the TV's settings if it won't open. */
     suspend fun open(setting: TvSetting): Boolean = withContext(dispatcher) {
-        openFirst(setting.intents(context) + TvSetting.TV.intents(context), "a setting")
+        openFirst(setting.intents(context) + TvSetting.TV.intents(context), "setting ${setting.name}", logTarget = true)
     }
 
     /** Searches for [query] in an app (optionally in [profileId]), or opens the app if it won't take one. */
@@ -158,8 +163,8 @@ class Opener(
         return start(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setComponent(home), "Google's home screen")
     }
 
-    private suspend fun openFirst(intents: List<Intent>, what: String): Boolean {
-        for (intent in intents) if (start(intent, what)) return true
+    private suspend fun openFirst(intents: List<Intent>, what: String, logTarget: Boolean = false): Boolean {
+        for (intent in intents) if (start(intent, what, logTarget)) return true
         return false
     }
 
@@ -171,24 +176,54 @@ class Opener(
                 ComponentName(context, PlaybackListener::class.java).flattenToString(),
             ),
             "notification access",
-        ) || start(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), "notification access list")
+            logTarget = true,
+        ) || start(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), "notification access list", logTarget = true)
 
-    private suspend fun start(intent: Intent, what: String): Boolean = withContext(dispatcher) {
+    private suspend fun start(intent: Intent, what: String, logTarget: Boolean = false): Boolean = withContext(dispatcher) {
+        val action = intent.action ?: "none"
+        val target = if (logTarget) resolvedTarget(intent) else null
         try {
             // Tellyport's intent names the app it's to open.
             onOpening(intent.getStringExtra(Intent.EXTRA_PACKAGE_NAME) ?: intent.`package` ?: intent.component?.packageName)
             context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            TellypadLog.event("open: opened %s", safe(what))
+            if (target != null) {
+                TellypadLog.event("open: opened %s via %s -> %s", safe(what), safe(action), safe(target))
+            } else {
+                TellypadLog.event("open: opened %s", safe(what))
+            }
             true
         } catch (e: ActivityNotFoundException) {
             onOpening(null)
-            TellypadLog.failure(e, "open: nothing opens %s", safe(what))
+            if (target != null) {
+                TellypadLog.failure(e, "open: nothing opens %s via %s", safe(what), safe(action))
+            } else {
+                TellypadLog.failure(e, "open: nothing opens %s", safe(what))
+            }
             false
         } catch (e: SecurityException) {
             onOpening(null)
-            TellypadLog.failure(e, "open: not allowed to open %s", safe(what))
+            if (target != null) {
+                TellypadLog.failure(e, "open: not allowed to open %s via %s -> %s", safe(what), safe(action), safe(target))
+            } else {
+                TellypadLog.failure(e, "open: not allowed to open %s", safe(what))
+            }
             false
         }
+    }
+
+    /**
+     * Safe description of the activity [intent] resolves to, for system settings diagnostics.
+     * Non-system third-party components are withheld so installed user apps never enter off-device logs.
+     */
+    private fun resolvedTarget(intent: Intent): String {
+        val info = intent.resolveActivityInfo(context.packageManager, 0) ?: return "unresolved"
+        val isSystem = ((info.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM) != 0
+        val component = if (isSystem || info.packageName == context.packageName) {
+            "${info.packageName}/${info.name}"
+        } else {
+            "non-system"
+        }
+        return "$component(exported=${info.exported},launchMode=${info.launchMode})"
     }
 
     private companion object {
