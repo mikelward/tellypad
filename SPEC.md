@@ -91,7 +91,7 @@ From top to bottom:
   **App labels** in Tellypad's settings turns text labels back on for apps without a TV banner
   (synced via `SettingsBundle`).
 - **Apps with the same name** say which is which, such as "Paramount+ (US)" or "Netflix (phone)".
-  Search still finds each by its own name.
+  Their labels show even with **App labels** off. Search still finds each by its own name.
 - **Regions.** An app that opens in another region shows that region on its tile. So does
   anything from it in Continue watching, so it's clear that resuming will switch. Hold OK on an
   app with zero or one profile (excluding Tellyport itself) to set, change, or clear its

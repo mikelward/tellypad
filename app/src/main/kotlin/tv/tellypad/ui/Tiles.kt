@@ -54,22 +54,26 @@ fun AppTile(
     onClick: () -> Unit,
 ) {
     if (app.packageName == Home.LIVE_TV) return LiveTvTile(app.label, modifier, onLongClick, onFocus, onClick)
+    // Without its label, an app with the same name and icon as another looks just like it.
+    val labelShown = showLabel || app.isToldApart
+    // What tells it apart comes last, so it mustn't be cut off.
+    val labelLines = if (app.isToldApart) 2 else 1
     val loader = LocalAppArt.current
     val art by produceState(loader.cached(app.packageName), app.packageName, loader) { value = loader.load(app.packageName) }
     val description = if (regionDescription.isNullOrBlank()) app.label else "${app.label}, $regionDescription"
     Tile(description, modifier, TellypadColors.Surface, onLongClick, onFocus, onClick) {
         Box(Modifier.fillMaxSize()) {
             val shown = art
-            val regionInLabelRow = shown != null && shown.fillsTile && !shown.isBanner && showLabel
+            val regionInLabelRow = shown != null && shown.fillsTile && !shown.isBanner && labelShown
             when {
                 shown == null -> {
                     Box(Modifier.fillMaxSize().padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
-                        TileLabel(app.label, maxLines = if (regionName.isNullOrBlank()) 2 else 1)
+                        TileLabel(app.label, maxLines = if (regionName.isNullOrBlank()) 2 else labelLines)
                     }
                 }
                 shown.fillsTile -> {
                     Image(shown.image, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    if (!shown.isBanner && showLabel) {
+                    if (!shown.isBanner && labelShown) {
                         Row(
                             Modifier
                                 .align(Alignment.BottomCenter)
@@ -81,21 +85,21 @@ fun AppTile(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            TileLabel(app.label, maxLines = 1, modifier = Modifier.weight(1f))
+                            TileLabel(app.label, maxLines = labelLines, modifier = Modifier.weight(1f))
                             if (!regionName.isNullOrBlank()) {
                                 RegionTileBadge(regionName)
                             }
                         }
                     }
                 }
-                showLabel -> {
+                labelShown -> {
                     Column(
                         Modifier.fillMaxSize().padding(horizontal = 4.dp),
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Image(shown.image, contentDescription = null, Modifier.size(24.dp))
-                        TileLabel(app.label, maxLines = 1)
+                        Image(shown.image, contentDescription = null, Modifier.size(if (app.isToldApart) 16.dp else 24.dp))
+                        TileLabel(app.label, maxLines = labelLines)
                     }
                 }
                 else -> {
