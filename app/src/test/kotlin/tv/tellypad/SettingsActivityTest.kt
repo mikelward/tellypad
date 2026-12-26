@@ -188,6 +188,23 @@ class SettingsActivityTest {
     }
 
     @Test
+    fun `adds the Australian channels, from their own address`() {
+        val app = compose.activity.application as TellypadApp
+        val label = "Type or paste an XMLTV address, such as https://i.mjh.nz/au/Melbourne/epg.xml with your city (leave blank to turn off)"
+        compose.openGroup("Services", 3)
+        compose.onNodeWithText("Australian TV guide").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithContentDescription(label).assertIsFocused()
+        compose.captureNow("settings-australian-guide")
+        compose.onNodeWithContentDescription(label).performTextInput("https://example.com/au.xml")
+        compose.onNodeWithContentDescription(label).performImeAction()
+        compose.waitFor { runBlocking { app.home.state.first().australianListings == "https://example.com/au.xml" } }
+        assertEquals(null, runBlocking { app.home.state.first().ukListings })
+        compose.waitFor { compose.onAllNodesWithText("Australian TV guide").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Australian TV guide").assertIsFocused()
+    }
+
+    @Test
     fun `Send bug report opens from About, and Back returns to it`() {
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 5)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -204,7 +221,7 @@ class SettingsActivityTest {
 
     @Test
     fun `opens Sports and leagues, toggles a league, and returns with Back`() {
-        compose.openGroup("Services", 3)
+        compose.openGroup("Services", 4)
         compose.onNodeWithText("Sports and leagues").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Football").assertIsFocused()
@@ -541,7 +558,7 @@ class SettingsActivityTest {
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
         compose.waitFor { compose.onAllNodesWithText("Region badges").fetchSemanticsNodes().isNotEmpty() }
 
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 5)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 6)
         compose.onNodeWithText("Region badges").assertIsFocused()
         compose.onNodeWithText("Icon").assertIsDisplayed()
 

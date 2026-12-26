@@ -9,6 +9,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import tv.tellypad.core.UkGuide
 import tv.tellypad.data.ListingsSource
 import java.io.File
 import java.io.IOException
@@ -20,7 +21,7 @@ import java.util.Locale
 class ListingsSourceTest {
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private var answer: () -> InputStream = { throw IOException("Can't be reached") }
-    private val source = object : ListingsSource(context) {
+    private val source = object : ListingsSource(context, UkGuide, "uk-listings") {
         override fun open(address: String) = answer()
     }
 

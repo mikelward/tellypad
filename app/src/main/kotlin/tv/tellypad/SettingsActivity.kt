@@ -41,7 +41,7 @@ import tv.tellypad.core.SetupAccess
 import tv.tellypad.core.SetupHint
 import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.TvSetting
-import tv.tellypad.core.UkGuide
+import tv.tellypad.core.ListedGuide
 import tv.tellypad.data.SavedState
 import tv.tellypad.ui.AboutScreen
 import tv.tellypad.ui.AboutScreenRows
@@ -90,7 +90,7 @@ class SettingsActivity : ComponentActivity() {
         refresh(advanceSetup = granted > 0)
     }
 
-    private enum class Page { MAIN, SETUP, HOME_GROUP, SERVICES_GROUP, SEARCH_GROUP, REMOTE_GROUP, ACCOUNT_GROUP, SERVICES, CHANNELS, OTHER_APPS, KEY, OMDB_KEY, YOUTUBE_KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_CATEGORY, SPORT_LEAGUE, UK_GUIDE, TRANSFER, SYNC, ABOUT, BUG_REPORT }
+    private enum class Page { MAIN, SETUP, HOME_GROUP, SERVICES_GROUP, SEARCH_GROUP, REMOTE_GROUP, ACCOUNT_GROUP, SERVICES, CHANNELS, OTHER_APPS, KEY, OMDB_KEY, YOUTUBE_KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_CATEGORY, SPORT_LEAGUE, UK_GUIDE, AUSTRALIAN_GUIDE, TRANSFER, SYNC, ABOUT, BUG_REPORT }
 
     /** The page Settings opened on, which Back leaves from. */
     private var rootPage = Page.MAIN
@@ -152,6 +152,7 @@ class SettingsActivity : ComponentActivity() {
             intent.getBooleanExtra(EXTRA_SETUP, false) -> Page.SETUP
             intent.getBooleanExtra(EXTRA_UPDATE, false) -> Page.ABOUT
             intent.getBooleanExtra(EXTRA_UK_GUIDE, false) -> Page.UK_GUIDE
+            intent.getBooleanExtra(EXTRA_AUSTRALIAN_GUIDE, false) -> Page.AUSTRALIAN_GUIDE
             else -> Page.MAIN
         }
         page = rootPage
@@ -310,21 +311,13 @@ class SettingsActivity : ComponentActivity() {
                         checkSavedKey(tv.tellypad.data.ApiKeyKind.YOUTUBE, key)
                         page = parent
                     }
-                    Page.UK_GUIDE -> {
-                        val invalidAddress = stringResource(R.string.uk_guide_address_invalid)
-                        PhoneKeyEntry(
-                            label = stringResource(R.string.uk_guide_address_enter),
-                            initial = state.ukListings.orEmpty(),
-                            secret = false,
-                            validate = { entered -> invalidAddress.takeIf { entered.isNotEmpty() && UkGuide.address(entered) == null } },
-                        ) { entered ->
-                            lifecycleScope.launch {
-                                // Saved first, as Live TV reads it on coming back.
-                                app.home.setUkListings(UkGuide.address(entered))
-                                if (rootPage == Page.UK_GUIDE) finish() else page = parent
-                            }
-                        }
-                    }
+                    Page.UK_GUIDE -> ListingsAddress(Page.UK_GUIDE, R.string.uk_guide_address_enter, state.ukListings, app.home::setUkListings)
+                    Page.AUSTRALIAN_GUIDE -> ListingsAddress(
+                        Page.AUSTRALIAN_GUIDE,
+                        R.string.australian_guide_address_enter,
+                        state.australianListings,
+                        app.home::setAustralianListings,
+                    )
                     Page.TRANSFER -> PhoneTransferSettings(
                         state = state,
                         onImported = { bundle ->
@@ -638,6 +631,11 @@ class SettingsActivity : ComponentActivity() {
             stringResource(R.string.uk_guide_about),
             onOff(state.ukListings != null),
         ) { go(Page.UK_GUIDE) },
+        SettingItem(
+            stringResource(R.string.australian_guide),
+            stringResource(R.string.australian_guide_about),
+            onOff(state.australianListings != null),
+        ) { go(Page.AUSTRALIAN_GUIDE) },
         SettingItem(
             stringResource(R.string.sports_and_leagues),
             stringResource(R.string.sports_and_leagues_about),
@@ -1347,9 +1345,28 @@ class SettingsActivity : ComponentActivity() {
         "Headphone battery" to showsBattery,
         "Personal library" to state.canSearchLibrary,
         "UK TV guide" to (state.ukListings != null),
+        "Australian TV guide" to (state.australianListings != null),
         "Open in region" to (opensInRegion?.second == true),
         "Check for updates automatically" to state.checksForUpdates,
     )
+
+    /** Asks where to get a guide's listings from, for [guidePage]. */
+    @Composable
+    private fun ListingsAddress(guidePage: Page, label: Int, address: String?, save: suspend (String?) -> Unit) {
+        val invalidAddress = stringResource(R.string.uk_guide_address_invalid)
+        PhoneKeyEntry(
+            label = stringResource(label),
+            initial = address.orEmpty(),
+            secret = false,
+            validate = { entered -> invalidAddress.takeIf { entered.isNotEmpty() && ListedGuide.address(entered) == null } },
+        ) { entered ->
+            lifecycleScope.launch {
+                // Saved first, as Live TV reads it on coming back.
+                save(ListedGuide.address(entered))
+                if (rootPage == guidePage) finish() else page = parent
+            }
+        }
+    }
 
     /** Runs a temporary local-Wi-Fi server for exporting or importing a JSON settings bundle from a phone. */
     @Composable
@@ -1387,6 +1404,7 @@ class SettingsActivity : ComponentActivity() {
         private const val EXTRA_SETUP = "tv.tellypad.SETUP"
         private const val EXTRA_UPDATE = "tv.tellypad.UPDATE"
         private const val EXTRA_UK_GUIDE = "tv.tellypad.UK_GUIDE"
+        private const val EXTRA_AUSTRALIAN_GUIDE = "tv.tellypad.AUSTRALIAN_GUIDE"
 
         fun setupIntent(context: android.content.Context): android.content.Intent =
             android.content.Intent(context, SettingsActivity::class.java).putExtra(EXTRA_SETUP, true)
@@ -1394,6 +1412,10 @@ class SettingsActivity : ComponentActivity() {
         /** Opens on where to get UK listings from. */
         fun ukGuideIntent(context: android.content.Context): android.content.Intent =
             android.content.Intent(context, SettingsActivity::class.java).putExtra(EXTRA_UK_GUIDE, true)
+
+        /** Opens on where to get Australian listings from. */
+        fun australianGuideIntent(context: android.content.Context): android.content.Intent =
+            android.content.Intent(context, SettingsActivity::class.java).putExtra(EXTRA_AUSTRALIAN_GUIDE, true)
 
         /** Opens on About Tellypad's update. */
         fun updateIntent(context: android.content.Context): android.content.Intent =

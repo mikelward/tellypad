@@ -31,6 +31,7 @@ data class SettingsBundle(
     val checksForUpdates: Boolean? = null,
     val regionBadgeStyle: RegionBadgeStyle? = null,
     val ukListings: String? = null,
+    val australianListings: String? = null,
     val shownApps: Set<String>? = null,
     val hiddenApps: Set<String>? = null,
     val showAppLabels: Boolean? = null,
@@ -61,6 +62,7 @@ data class SettingsBundle(
             "checksForUpdates",
             "regionBadgeStyle",
             "ukListings",
+            "australianListings",
             "shownApps",
             "hiddenApps",
             "showAppLabels",
@@ -124,6 +126,7 @@ data class SettingsBundle(
             checksForUpdates != null ||
             regionBadgeStyle != null ||
             ukListings != null ||
+            australianListings != null ||
             shownApps != null ||
             hiddenApps != null ||
             showAppLabels != null
@@ -151,7 +154,8 @@ data class SettingsBundle(
             tmdbKey = tmdbKey?.trim()?.ifEmpty { null },
             omdbKey = omdbKey?.trim()?.ifEmpty { null },
             youtubeKey = youtubeKey?.trim()?.ifEmpty { null },
-            ukListings = ukListings?.let(UkGuide::address),
+            ukListings = ukListings?.let(ListedGuide::address),
+            australianListings = australianListings?.let(ListedGuide::address),
             dock = cleanedDock,
             serviceOrder = serviceOrder?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct(),
             homeOrder = cleanedOrder,

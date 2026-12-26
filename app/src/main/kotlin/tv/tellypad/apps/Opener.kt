@@ -122,7 +122,7 @@ class Opener(
      * live in its app opens the show called [title] there.
      */
     suspend fun openLiveChannel(channel: LiveChannel, title: String? = channel.nowPlaying): Boolean {
-        if (channel.isFromUkGuide) return openInItsApp(channel, title)
+        if (channel.isFromListings) return openInItsApp(channel, title)
         val tune = Intent(Intent.ACTION_VIEW, TvContract.buildChannelUri(channel.id))
         val app = channel.packageName ?: return start(tune, "a live channel")
         val inRegion = tellyport.intentFor(app, channel.link ?: tune.toUri(Intent.URI_INTENT_SCHEME))
@@ -138,7 +138,7 @@ class Opener(
         val app = installed(Services.forPackage(listed)?.packages ?: listOf(listed)) ?: return openPlayStore(listed)
         if (channel.link == null) {
             val show = UkGuide.link(channel, title)?.takeIf { takesLink(app, it) }
-            TellypadLog.event("open: the channel isn't live in its app, link to the show=%s", safe(show != null))
+            TellypadLog.event("open: no link to the channel live, link to the show=%s", safe(show != null))
             return openLinkOrApp(app, show, "a channel's show")
         }
         return openLinkOrApp(app, channel.link, "a live channel")

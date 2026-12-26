@@ -1,0 +1,69 @@
+package tv.tellypad.data
+
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
+import tv.tellypad.core.GuideChannel
+import tv.tellypad.core.ListedGuide
+import tv.tellypad.core.LiveChannel
+import tv.tellypad.core.TellypadLog
+import java.io.IOException
+
+/** The channels of [guide], for Live TV, with listings from [address]; none while that's null. */
+class AddedGuide(private val guide: ListedGuide, private val source: ListingsSource, private val address: Flow<String?>, private val scope: CoroutineScope) {
+    private val _channels = MutableStateFlow<List<GuideChannel>?>(null)
+
+    /** Null until it's known whether the user added them. */
+    val channels: StateFlow<List<GuideChannel>?> get() = _channels
+    internal var reading: Job? = null
+    private val _failed = Channel<Unit>(Channel.CONFLATED)
+
+    /** Says each time new listings couldn't be read, once. One that fails before the page listens is kept for it. */
+    val failed: Flow<Unit> = _failed.receiveAsFlow()
+
+    /** Shows the listings kept from last time, and reads new ones if those are old. Call on the main thread. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun refresh(dispatcher: CoroutineDispatcher) {
+        if (reading?.isActive == true) return
+        // Starts again if the address changes before it's done.
+        reading = scope.launch(dispatcher) { address.distinctUntilChanged().mapLatest(::read).first() }
+    }
+
+    /** What's on [now], from the listings kept. */
+    suspend fun live(now: Long): List<LiveChannel> = address.first()?.let { guide.live(source.saved(it), now) }.orEmpty()
+
+    private suspend fun read(address: String?) {
+        // An earlier failure nobody was told of is out of date now.
+        _failed.tryReceive()
+        if (address == null) {
+            _channels.value = emptyList()
+            return
+        }
+        val saved = source.saved(address)
+        val isFresh = saved?.isFresh(System.currentTimeMillis()) == true
+        _channels.value = guide.guide(saved, System.currentTimeMillis(), reading = !isFresh)
+        if (isFresh) return
+        val read = try {
+            source.read(address)
+        } catch (e: IOException) {
+            // Stopping for another address isn't a failure.
+            currentCoroutineContext().ensureActive()
+            TellypadLog.failure(e, "listings: couldn't read new ones")
+            null
+        }
+        _channels.value = guide.guide(read ?: saved, System.currentTimeMillis(), reading = false)
+        if (read == null) _failed.trySend(Unit)
+    }
+}

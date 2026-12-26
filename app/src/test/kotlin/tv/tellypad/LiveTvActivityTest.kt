@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -272,6 +273,33 @@ class LiveTvActivityTest {
     }
 
     @Test
+    fun `the Australian channels go after the UK ones, and say when their listings can't be read`() {
+        allowed(channels = 1)
+        waitForText("Show 1")
+        testApp.listings = ukListings("The Harbour")
+        runBlocking { app.home.setUkListings("https://example.com/epg.xml") }
+        comeBack()
+        waitForText("The Harbour")
+        // These aren't Australian listings.
+        runBlocking { app.home.setAustralianListings("https://example.com/au.xml") }
+        comeBack()
+        compose.waitFor { ShadowToast.getTextOfLatestToast() == "Couldn't get the Australian listings. Check Australian TV guide in Tellypad settings." }
+        val names = app.lineup.value?.channels?.toList()?.map { it.channel.name }.orEmpty()
+        assertEquals(listOf("Channel 1", "BBC One"), names.take(2))
+        assertEquals("BBC ALBA", names[names.indexOf("ABC TV") - 1])
+    }
+
+    @Test
+    fun `Add Australian channels asks for their listings' address`() {
+        allowed(channels = 0)
+        waitForText("No channels yet")
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 3)
+        compose.onNodeWithText("Add Australian channels").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertTrue(shadowOf(app).nextStartedActivity.getBooleanExtra("tv.tellypad.AUSTRALIAN_GUIDE", false))
+    }
+
+    @Test
     fun `listings that fail before the page is up are still reported`() {
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         testApp.listings = null
@@ -279,9 +307,9 @@ class LiveTvActivityTest {
             app.home.setUkListings("https://example.com/other.xml")
             app.refreshGuide()
             withTimeout(10_000) {
-                app.readingUkGuide?.join()
+                app.ukGuide.reading?.join()
                 // Nothing was listening when it failed.
-                app.ukListingsFailed.first()
+                app.ukGuide.failed.first()
             }
         }
     }

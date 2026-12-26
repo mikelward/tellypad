@@ -8,9 +8,9 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import tv.tellypad.core.ListedGuide
+import tv.tellypad.core.Listings
 import tv.tellypad.core.TellypadLog
-import tv.tellypad.core.UkGuide
-import tv.tellypad.core.UkListings
 import java.io.File
 import java.io.FilterInputStream
 import java.io.IOException
@@ -19,15 +19,15 @@ import java.io.InterruptedIOException
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** Reads UK listings from the address the user chose, and keeps the last ones read in the app's cache folder. */
-open class ListingsSource(private val context: Context, private val dispatcher: CoroutineDispatcher = Dispatchers.IO) {
-    private val file get() = File(context.cacheDir, "uk-listings.json")
+/** Reads [guide]'s listings from the address the user chose, and keeps the last ones read in the app's cache folder, as [name]. */
+open class ListingsSource(private val context: Context, private val guide: ListedGuide, private val name: String, private val dispatcher: CoroutineDispatcher = Dispatchers.IO) {
+    private val file get() = File(context.cacheDir, "$name.json")
 
     /** What was last read from [address], or null if that was somewhere else or nothing's kept. */
-    suspend fun saved(address: String): UkListings? = withContext(dispatcher) {
+    suspend fun saved(address: String): Listings? = withContext(dispatcher) {
         if (!file.exists()) return@withContext null
         try {
-            Json.decodeFromString(UkListings.serializer(), file.readText()).takeIf { it.address == address }
+            Json.decodeFromString(Listings.serializer(), file.readText()).takeIf { it.address == address }
         } catch (e: IOException) {
             TellypadLog.failure(e, "listings: couldn't open the saved ones")
             null
@@ -38,9 +38,9 @@ open class ListingsSource(private val context: Context, private val dispatcher: 
         }
     }
 
-    /** @throws IOException if they can't be reached or aren't UK listings. */
-    suspend fun read(address: String): UkListings = runInterruptible(dispatcher) {
-        val listings = open(address).use { UkGuide.read(Limited(it, MAX_BYTES), address, System.currentTimeMillis()) }
+    /** @throws IOException if they can't be reached or don't have [guide]'s channels. */
+    suspend fun read(address: String): Listings = runInterruptible(dispatcher) {
+        val listings = open(address).use { guide.read(Limited(it, MAX_BYTES), address, System.currentTimeMillis()) }
         TellypadLog.event("listings: read %s channels", safe(listings.programs.size))
         save(listings)
         listings
@@ -67,11 +67,11 @@ open class ListingsSource(private val context: Context, private val dispatcher: 
         }
     }
 
-    private fun save(listings: UkListings) {
+    private fun save(listings: Listings) {
         try {
-            val partial = File.createTempFile("uk-listings", null, context.cacheDir)
+            val partial = File.createTempFile(name, null, context.cacheDir)
             try {
-                partial.writeText(Json.encodeToString(UkListings.serializer(), listings))
+                partial.writeText(Json.encodeToString(Listings.serializer(), listings))
                 if (!partial.renameTo(file)) TellypadLog.warning("listings: couldn't replace the saved ones")
             } finally {
                 partial.delete()
