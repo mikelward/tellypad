@@ -10,11 +10,13 @@ import java.io.InputStream
 import java.io.StringReader
 import java.net.URI
 import java.net.URISyntaxException
+import java.text.Normalizer
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
+import java.util.Locale
 import javax.xml.parsers.ParserConfigurationException
 import javax.xml.parsers.SAXParserFactory
 
@@ -106,6 +108,20 @@ object UkGuide {
             val programs = listings?.programs?.get(channel.listing).orEmpty().filter { it.endMillis > start && it.startMillis < start + Guide.LENGTH }
             Guide.channel(row, null).copy(programs = programs.takeUnless { it.isEmpty() && reading })
         }
+    }
+
+    /**
+     * What opens [channel] in its app: the channel live or, as U's apps no longer have theirs live, U's page
+     * for the show called [title]. Null if neither is known.
+     */
+    fun link(channel: LiveChannel, title: String?): String? = channel.link
+        ?: title?.takeIf { channel.isFromUkGuide && channel.packageName?.let(Services::forPackage)?.id == "u" }?.let(::showOnU)
+
+    /** U names a show's page after it. Of what its channels had listed in December 2026, about 80% was there under this name. */
+    private fun showOnU(title: String): String? {
+        val plain = Normalizer.normalize(title.trim().removePrefix("New: "), Normalizer.Form.NFKD).filter { it.code < 128 }
+        val name = plain.lowercase(Locale.ROOT).replace("&", " and ").replace("'", "").replace(Regex("[^a-z0-9]+"), "-").trim('-')
+        return if (name.isEmpty()) null else "https://u.co.uk/shows/$name/watch-online"
     }
 
     /** The channels with what's on [now], as search has them. */

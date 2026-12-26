@@ -154,8 +154,9 @@ use. Anything online is a product decision: say what it would send off the TV, a
 
 - [ ] Check on a real TV which apps share channels (`TvContract`), such as YouTube TV, Pluto TV,
       Plex, Freely and Samsung TV Plus, and list the channels that are missing.
-- [ ] Find out how to open a live channel in U, STV, ABC iview, SBS On Demand, 7plus, 9Now and 10,
+- [ ] Find out how to open a live channel in STV, ABC iview, SBS On Demand, 7plus, 9Now and 10,
       and check on a real TV that the links for BBC iPlayer, ITVX, Channel 4 and 5 work.
+- [x] U's channels open the selected show in U, as its apps no longer have live channels.
 - [ ] UK TV guide: choose a region for BBC One, ITV1 and Channel 4, with STV, UTV and S4C.
 - [ ] Your own server or tuner, which keeps it in your home: live TV from Plex, Jellyfin or Emby
       (already set up under Personal library), HDHomeRun or Tvheadend.

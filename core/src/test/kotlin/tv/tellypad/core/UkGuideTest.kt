@@ -67,6 +67,22 @@ class UkGuideTest {
     }
 
     @Test
+    fun `a U channel links to its show's page, and the others to the channel`() {
+        val channels = UkGuide.guide(null, now, reading = false).map { it.channel }
+        val dave = channels.first { it.name == "U&Dave" }
+        fun page(title: String) = UkGuide.link(dave, title)?.removePrefix("https://u.co.uk/shows/")?.removeSuffix("/watch-online")
+        assertEquals("would-i-lie-to-you", page("Would I Lie To You?"))
+        assertEquals("bangers-and-cash", page("Bangers & Cash"))
+        assertEquals("pete-wicks-for-dogs-sake", page("Pete Wicks: For Dogs' Sake"))
+        assertEquals("whitstable-pearl", page("New: Whitstable Pearl"))
+        assertNull(page("?"))
+        assertNull(UkGuide.link(dave, null))
+        assertEquals(channels[0].link, UkGuide.link(channels[0], "Fish & Chips"))
+        // One the TV has itself isn't one of these.
+        assertNull(UkGuide.link(dave.copy(id = 5), "QI"))
+    }
+
+    @Test
     fun `search finds what's on now`() {
         val listings = read(
             program("ITV1London.uk", "20261225180000 +0000", "20261225190000 +0000", "<title>Coast Road</title>"),

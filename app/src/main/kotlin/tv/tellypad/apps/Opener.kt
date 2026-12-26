@@ -18,6 +18,7 @@ import tv.tellypad.core.LiveChannel
 import tv.tellypad.core.Services
 import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.TvSetting
+import tv.tellypad.core.UkGuide
 import tv.tellypad.core.WatchItem
 
 /** Opens apps and the TV's settings, off the main thread. Each call says whether something opened. */
@@ -117,10 +118,11 @@ class Opener(
 
     /**
      * Tunes the TV to [channel]. One from an app with a region opens in that app, through Tellyport.
-     * If the TV has nothing that tunes to it, the app's own link is tried, then the app.
+     * If the TV has nothing that tunes to it, the app's own link is tried, then the app. A channel that isn't
+     * live in its app opens the show called [title] there.
      */
-    suspend fun openLiveChannel(channel: LiveChannel): Boolean {
-        if (channel.isFromUkGuide) return openInItsApp(channel)
+    suspend fun openLiveChannel(channel: LiveChannel, title: String? = channel.nowPlaying): Boolean {
+        if (channel.isFromUkGuide) return openInItsApp(channel, title)
         val tune = Intent(Intent.ACTION_VIEW, TvContract.buildChannelUri(channel.id))
         val app = channel.packageName ?: return start(tune, "a live channel")
         val inRegion = tellyport.intentFor(app, channel.link ?: tune.toUri(Intent.URI_INTENT_SCHEME))
@@ -130,14 +132,23 @@ class Opener(
         return (link != null && start(link, "a live channel in its app")) || openHere(app)
     }
 
-    /** Opens [channel] live in the app that has it, or else that app, or its Google Play page if it isn't installed. */
-    private suspend fun openInItsApp(channel: LiveChannel): Boolean {
+    /** Opens [channel] live in the app that has it, or the show called [title], or else that app, or its Google Play page if it isn't installed. */
+    private suspend fun openInItsApp(channel: LiveChannel, title: String?): Boolean {
         val listed = channel.packageName ?: return false
         val app = installed(Services.forPackage(listed)?.packages ?: listOf(listed)) ?: return openPlayStore(listed)
-        val inRegion = tellyport.intentFor(app, channel.link)
-        if (inRegion != null) return start(inRegion, "a live channel in its region")
-        val link = channel.link?.let { linkIntent(it, app) }
-        return (link != null && start(link, "a live channel in its app")) || openHere(app)
+        if (channel.link == null) {
+            val show = UkGuide.link(channel, title)?.takeIf { takesLink(app, it) }
+            TellypadLog.event("open: the channel isn't live in its app, link to the show=%s", safe(show != null))
+            return openLinkOrApp(app, show, "a channel's show")
+        }
+        return openLinkOrApp(app, channel.link, "a live channel")
+    }
+
+    private suspend fun openLinkOrApp(app: String, link: String?, what: String): Boolean {
+        val inRegion = tellyport.intentFor(app, link)
+        if (inRegion != null) return start(inRegion, "$what in its region")
+        val direct = link?.let { linkIntent(it, app) }
+        return (direct != null && start(direct, "$what in its app")) || openHere(app)
     }
 
     /** The first of [packages] that's on this TV. */

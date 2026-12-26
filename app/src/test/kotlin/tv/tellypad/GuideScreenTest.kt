@@ -85,9 +85,13 @@ class GuideScreenTest {
     private var choices by mutableStateOf(ChannelChoices())
     private var full = false
     private val did = mutableListOf<String>()
+    private var watched: String? = null
 
     private val actions = object : GuideActions {
-        override fun watch(channel: LiveChannel) { did += "watch ${channel.name}" }
+        override fun watch(channel: LiveChannel, title: String?) {
+            did += "watch ${channel.name}"
+            watched = title
+        }
         override fun setFavorite(channel: GuideChannel, favorite: Boolean) {
             choices = choices.copy(favorites = (choices.favorites - channel.key) + listOf(channel.key).filter { favorite })
             channels = Guide.arrange(lineup, choices)
@@ -117,10 +121,6 @@ class GuideScreenTest {
             createBitmap(width, height).apply { eraseColor(Color.HSVToColor(floatArrayOf(hue * 50f, 0.5f, 0.8f))) }.asImageBitmap()
     }
 
-    private fun time(at: Long) = "%02d:%02d".format(java.util.Locale.ROOT, at / (60 * min) % 24, at / min % 60)
-
-    private fun show() {
-        compose.setContent {
     private var installed by mutableStateOf(setOf<String>())
     private val asked = mutableListOf<String>()
 
@@ -131,6 +131,10 @@ class GuideScreenTest {
         }
     }
 
+    private fun time(at: Long) = "%02d:%02d".format(java.util.Locale.ROOT, at / (60 * min) % 24, at / min % 60)
+
+    private fun show() {
+        compose.setContent {
             TellypadTheme {
                 CompositionLocalProvider(LocalArt provides pictures, LocalAppArt provides appPictures) {
                     GuideScreen(remember(channels) { OrderedChannels(channels) }, cameUpAt, now, ::time, actions, Services.names + mapOf("pluto" to "Pluto TV", "newyork" to "New York"), Services.installedFor(installed), remember(choices) { ChannelArrangement(choices) }, channels.size < lineup.size)
@@ -159,24 +163,38 @@ class GuideScreenTest {
             "ITV2.uk" to listOf(program("Two Trains", -60, 60)),
         )
         channels = UkGuide.guide(UkListings("", now, listed), now, reading = false)
+        installed = setOf("bbc.iplayer.android", "com.itv.itvplayer", "com.channel4.ondemand")
         show()
         compose.captureNow("live-tv-guide-uk")
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        installed = setOf("bbc.iplayer.android", "com.itv.itvplayer", "com.channel4.ondemand")
         assertEquals(listOf("watch ITV1"), did)
     }
 
-    @Test
-    fun `later screenshot`() {
-        show()
-        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 2)
     @Test
     fun `a channel with no logo has its app's picture, if that app is here`() {
         installed = setOf("pluto")
         show()
         // Of Pluto TV's two in sight, one has a logo of its own. The tuner and New York aren't apps that are here.
         assertEquals(listOf("pluto"), asked)
+    }
+
+    @Test
+    fun `OK says which program was selected, now or later`() {
+        show()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals("The Harbour", watched)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals("Kitchen Rivals", watched)
+    }
+
+    @Test
+    fun `later screenshot`() {
+        show()
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 2)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 4)
+        compose.captureNow("live-tv-guide-later")
     }
 
     @Test

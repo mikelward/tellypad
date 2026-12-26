@@ -279,6 +279,28 @@ class LiveTvAppTest {
         assertEquals("tv/playback/bbc_one_london", launched.data?.getQueryParameter("deeplink"))
     }
 
+    @Test
+    fun `a U channel opens its show in U, or just U if it won't take that`() = runTest {
+        val packages = shadowOf(context.packageManager)
+        val dave = UkGuide.guide(null, 0, reading = false).first { it.channel.name == "U&Dave" }.channel
+        val opener = Opener(context, Tellyport(context))
+        shadowOf(context).checkActivities(true)
+        val app = ComponentName("uk.co.uktv.dave", "Main")
+        packages.addActivityIfNotPresent(app).exported = true
+        packages.addIntentFilterForActivity(app, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER); addCategory(Intent.CATEGORY_DEFAULT) })
+        assertTrue(opener.openLiveChannel(dave, "QI XL"))
+        assertEquals(Intent.ACTION_MAIN, shadowOf(context).nextStartedActivity.action)
+
+        packages.addIntentFilterForActivity(app, IntentFilter(Intent.ACTION_VIEW).apply { addCategory(Intent.CATEGORY_DEFAULT); addDataScheme("https") })
+        assertTrue(opener.openLiveChannel(dave, "QI XL"))
+        val launched = shadowOf(context).nextStartedActivity
+        assertEquals("uk.co.uktv.dave", launched.`package`)
+        assertEquals("https://u.co.uk/shows/qi-xl/watch-online", launched.dataString)
+        // With nothing listed there's no show to open.
+        assertTrue(opener.openLiveChannel(dave))
+        assertEquals(Intent.ACTION_MAIN, shadowOf(context).nextStartedActivity.action)
+    }
+
     class FakeLiveTvProvider : ContentProvider() {
         var channelsCursor: Cursor? = null
         var programsCursor: Cursor? = null

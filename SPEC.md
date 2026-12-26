@@ -250,7 +250,9 @@ Live TV is in Apps.
     London's for now.
   - OK opens the channel live in its app, through Tellyport if the app has a region. If the app
     doesn't take the link it just opens, and if it isn't installed its Google Play page does.
-    Nothing is known of a live link for U, so it always just opens.
+    U [took live channels out of its apps](https://u.co.uk/help/faqs), so OK on one of its channels
+    opens the selected show in U instead, on demand. The link is made from the show's title, which
+    matched U's own page for about 80% of what was listed (2026-12-26).
   - Search and Home's games find them too, from the listings already on the TV.
 - **An app's channels show even if the TV marks them as not for browsing.** Every app's channels
   start with that mark, and the app can't remove it. For channels the TV receives, it means they
@@ -333,7 +335,8 @@ The TV going to sleep on Home doesn't count as leaving it.
   long channel list takes to read, and whether the guide keeps up with a held arrow key. How many channels have a logo, and whether dark
   ones show up on the dark background.
 - **UK TV guide.** Whether BBC iPlayer, ITVX, Channel 4 and 5 open at the live channel from their
-  links, which come from other people's reports. How long the listings (about 20 MB, or 3.5 MB
+  links, which come from other people's reports. Whether U's TV app takes a link to a show, and what it
+  does with one it doesn't have. How long the listings (about 20 MB, or 3.5 MB
   compressed) take to read.
 - **Search in.** Which apps take a search, and whether they show results or just open
   (in particular Prime Video's mobile app `com.amazon.avod.thirdpartyclient` with `ACTION_SEARCH`

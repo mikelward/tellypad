@@ -165,7 +165,7 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
         lifecycleScope.launch { app.tellyport.prepare() }
     }
 
-    override fun watch(channel: LiveChannel) = opening(channel.label) { app.opener.openLiveChannel(channel) }
+    override fun watch(channel: LiveChannel, title: String?) = opening(channel.label) { app.opener.openLiveChannel(channel, title) }
 
     override fun setFavorite(channel: GuideChannel, favorite: Boolean) = app.home.setFavoriteChannel(channel.key, favorite)
 
