@@ -8,11 +8,13 @@ import tv.tellypad.core.TvApp
 import tv.tellypad.core.Watchable
 import java.util.Locale
 
-/** The services among [apps], in the usual order, each with the app that opens it. */
-fun installedServices(apps: List<TvApp>): List<Pair<Service, TvApp>> {
+/** The services among [apps], in the user's [order] and then easiest to open first, each with the app that opens it. */
+fun installedServices(apps: List<TvApp>, order: List<String> = emptyList()): List<Pair<Service, TvApp>> {
     val byPackage = apps.associateBy { it.packageName }
+    val places = Services.order(order).withIndex().associate { (place, id) -> id to place }
     return Services.all.filter { it.providerNames.isNotEmpty() || it.sportsOnly }
         .mapNotNull { service -> service.packages.firstNotNullOfOrNull(byPackage::get)?.let { service to it } }
+        .sortedBy { (service, _) -> places[service.id] }
 }
 
 fun watchable(
@@ -24,8 +26,9 @@ fun watchable(
     activeProfileId: String? = null,
     myChannels: Set<String> = emptySet(),
     plans: Set<String> = emptySet(),
+    serviceOrder: List<String> = emptyList(),
 ): Watchable {
-    val mine = installedServices(apps).filter { (service, _) -> service.id !in notMine }
+    val mine = installedServices(apps, serviceOrder).filter { (service, _) -> service.id !in notMine }
     return Watchable(
         home,
         mine.associate { (service, app) -> service.id to app.packageName },
@@ -35,6 +38,7 @@ fun watchable(
         activeProfileId,
         myChannels,
         plans,
+        mine.map { (_, app) -> app.packageName },
     )
 }
 

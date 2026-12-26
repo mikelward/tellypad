@@ -84,14 +84,19 @@ data class Watchable(
     val channels: Set<String> = emptySet(),
     /** The plans the user says they have, by [Plan.id]. */
     val plans: Set<String> = emptySet(),
-)
+    /** The apps of the user's services, the ones they put higher first. */
+    val appOrder: List<String> = emptyList(),
+) {
+    /** Where [packageName] comes in the user's order. Lower is better, and apps not in it are last. */
+    fun rank(packageName: String): Int = appOrder.indexOf(packageName).let { if (it < 0) appOrder.size else it }
+}
 
 object Titles {
     const val MAX_RESULTS = 20
 
     /**
-     * Where to watch [title], best first: included before renting or buying, and without a region
-     * switch before with one, one entry per app and region.
+     * Where to watch [title], best first: included before renting or buying, then without a region
+     * switch before with one, then in the user's order. One entry per app and region.
      */
     fun options(title: Title, watchable: Watchable): List<WatchOption> {
         val currentCountry = watchable.activeCountry?.takeIf { it.isNotBlank() } ?: watchable.home
@@ -139,6 +144,7 @@ object Titles {
                     { !it.included },
                     { it.country != currentCountry },
                     { currentProfile != null && it.profileId != currentProfile },
+                    { watchable.rank(it.packageName) },
                 ),
             )
             .distinctBy { Triple(it.packageName, it.country, it.profileId) }

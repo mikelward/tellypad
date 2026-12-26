@@ -174,7 +174,7 @@ class TmdbSourceTest {
     fun `services are the installed ones the user kept`() {
         val apps = listOf(TvApp("com.netflix.ninja", "Netflix"), TvApp("com.disney.disneyplus", "Disney+"), TvApp("com.plexapp.android", "Plex"))
         assertEquals(
-            Watchable("GB", mapOf("netflix" to "com.netflix.ninja"), mapOf("com.netflix.ninja" to "Netflix")),
+            Watchable("GB", mapOf("netflix" to "com.netflix.ninja"), mapOf("com.netflix.ninja" to "Netflix"), appOrder = listOf("com.netflix.ninja")),
             watchable(apps, setOf("disney"), "GB"),
         )
     }

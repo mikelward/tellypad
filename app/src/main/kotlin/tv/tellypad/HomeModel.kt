@@ -376,6 +376,11 @@ class HomeModel(
         scope.launch { update("your services") { it.copy(notMyServices = if (mine) it.notMyServices - serviceId else it.notMyServices + serviceId) } }
     }
 
+    /** Moves a service up (-1) or down (1) past the next of [shown], the services in the list. */
+    fun moveService(serviceId: String, shown: Set<String>, by: Int) {
+        scope.launch { update("the order of services") { it.copy(serviceOrder = tv.tellypad.core.Services.move(it.serviceOrder, shown, serviceId, by)) } }
+    }
+
     fun setChannel(channelId: String, mine: Boolean) {
         scope.launch { update("your channels") { it.copy(myChannels = if (mine) it.myChannels + channelId else it.myChannels - channelId) } }
     }

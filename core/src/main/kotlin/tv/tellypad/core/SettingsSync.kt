@@ -54,6 +54,7 @@ object SettingsSync {
     private val defaultBundle = SettingsBundle(
         searchesTitles = true,
         notMyServices = emptySet(),
+        serviceOrder = emptyList(),
         myChannels = emptySet(),
         myPlans = emptySet(),
         homeOrder = HomeSection.entries,
@@ -245,6 +246,7 @@ object SettingsSync {
             omdbKey = mergeField("omdbKey", cleanLocal.omdbKey, cleanRemote.omdbKey, "omdbKey" in cleanLocal.presentFields, "omdbKey" in cleanRemote.presentFields),
             youtubeKey = mergeField("youtubeKey", cleanLocal.youtubeKey, cleanRemote.youtubeKey, "youtubeKey" in cleanLocal.presentFields, "youtubeKey" in cleanRemote.presentFields),
             notMyServices = mergeField("notMyServices", cleanLocal.notMyServices, cleanRemote.notMyServices, "notMyServices" in cleanLocal.presentFields, "notMyServices" in cleanRemote.presentFields),
+            serviceOrder = mergeField("serviceOrder", cleanLocal.serviceOrder, cleanRemote.serviceOrder, "serviceOrder" in cleanLocal.presentFields, "serviceOrder" in cleanRemote.presentFields),
             myChannels = mergeField("myChannels", cleanLocal.myChannels, cleanRemote.myChannels, "myChannels" in cleanLocal.presentFields, "myChannels" in cleanRemote.presentFields),
             myPlans = mergeField("myPlans", cleanLocal.myPlans, cleanRemote.myPlans, "myPlans" in cleanLocal.presentFields, "myPlans" in cleanRemote.presentFields),
             dock = mergeField("dock", cleanLocal.dock, cleanRemote.dock, "dock" in cleanLocal.presentFields, "dock" in cleanRemote.presentFields),
@@ -293,6 +295,7 @@ object SettingsSync {
             if (a.omdbKey != b.omdbKey) add("omdbKey")
             if (a.youtubeKey != b.youtubeKey) add("youtubeKey")
             if (a.notMyServices != b.notMyServices) add("notMyServices")
+            if (a.serviceOrder != b.serviceOrder) add("serviceOrder")
             if (a.myChannels != b.myChannels) add("myChannels")
             if (a.myPlans != b.myPlans) add("myPlans")
             if (a.dock != b.dock) add("dock")
@@ -321,6 +324,7 @@ object SettingsSync {
             if (!clean.omdbKey.isNullOrBlank()) add("omdbKey")
             if (!clean.youtubeKey.isNullOrBlank()) add("youtubeKey")
             if (!clean.notMyServices.isNullOrEmpty()) add("notMyServices")
+            if (!clean.serviceOrder.isNullOrEmpty()) add("serviceOrder")
             if (!clean.myChannels.isNullOrEmpty()) add("myChannels")
             if (!clean.myPlans.isNullOrEmpty()) add("myPlans")
             if (clean.dock != null) add("dock")

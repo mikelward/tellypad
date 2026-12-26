@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -73,7 +74,9 @@ class SearchScreenTest {
         override fun watch(title: Title, option: WatchOption) { did += "${title.name} on ${option.serviceName}" }
         override fun searchIn(target: SearchTarget, title: Title?) { did += "in ${target.label}" + title?.let { " for ${it.name}" }.orEmpty() }
         override fun close() { did += "close" }
+        override suspend fun opensDirectly(title: Title, options: List<WatchOption>) = directly(options)
     }
+    private var directly: suspend (List<WatchOption>) -> Set<WatchOption> = { emptySet() }
 
     private fun show() {
         val art = object : AppArtLoader(ApplicationProvider.getApplicationContext()) {
@@ -385,6 +388,32 @@ class SearchScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("The Kitchen on Hulu", "The Kitchen on Prime Video"), did)
         assertResult("The Kitchen, Hulu, 2019, 15, rated 8.2 out of 10")
+    }
+
+    @Test
+    fun `the menu puts services that open the film itself before ones that search for it`() {
+        val links = CompletableDeferred<Set<WatchOption>>()
+        directly = { links.await() }
+        val mubi = WatchOption("MUBI", "mubi", "GB", true)
+        results = films.copy(titles = listOf(title(1, "The Kitchen").copy(locating = true)))
+        listening = Listening.HEARD
+        show()
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitForIdle()
+        results = films.copy(titles = listOf(title(1, "The Kitchen", hulu, mubi, prime)))
+        compose.waitForIdle()
+        // Nothing to pick until each is in its place.
+        compose.onNodeWithText("Finding where to watch…").assertIsFocused()
+        compose.onNodeWithText("MUBI").assertDoesNotExist()
+        links.complete(setOf(mubi))
+        compose.waitForIdle()
+        compose.onNodeWithText("Opens it directly").assertIsDisplayed()
+        compose.onNodeWithText("Searches for it").assertIsDisplayed()
+        compose.onNodeWithText("MUBI").assertIsFocused()
+        compose.captureNow("search-film-menu-links")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("The Kitchen on Hulu"), did)
     }
 
     private val rentals = films.copy(titles = listOf(title(1, "The Kitchen", prime, WatchOption("Apple TV", "apple", "GB", false)), title(2, "Kitchen Bears", prime)))
