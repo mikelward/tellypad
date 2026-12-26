@@ -51,6 +51,19 @@ class LibrarySourceTest {
     }
 
     @Test
+    fun `a token with a character that can't be sent counts as refused`() = runTest {
+        val source = object : HttpLibrarySource(MediaServerConfig(MediaServerKind.PLEX, "http://127.0.0.1:1", "secret…token")) {
+            override fun fetch(request: tv.tellypad.core.PersonalLibrary.Request): String = error("Nothing should be sent")
+        }
+        try {
+            source.search("matrix")
+            fail("Expected the token to be refused")
+        } catch (e: LibraryTokenRefusedException) {
+            assertFalse(e.message.orEmpty().contains("secret"))
+        }
+    }
+
+    @Test
     fun `sends token only in header and maps 401 to LibraryTokenRefusedException`() = runTest {
         var seenQuery = ""
         var seenToken = ""

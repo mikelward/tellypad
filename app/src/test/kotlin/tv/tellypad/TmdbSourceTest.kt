@@ -14,6 +14,8 @@ import tv.tellypad.apps.homeCountry
 import tv.tellypad.apps.watchable
 import tv.tellypad.core.TvApp
 import tv.tellypad.core.Watchable
+import tv.tellypad.data.KeyCheckResult
+import tv.tellypad.data.KeyRefusedException
 import tv.tellypad.data.TmdbSource
 import tv.tellypad.data.readUpTo
 import java.io.IOException
@@ -49,6 +51,16 @@ class TmdbSourceTest {
         source(token).search("bears")
         assertTrue(asked.all { it.getQueryParameter("api_key") == null })
         assertTrue(authorizations.all { it == "Bearer $token" })
+    }
+
+    @Test
+    fun `a token with a character that can't be sent counts as refused`() = runTest {
+        for (bad in listOf("…", "\u200B", "\n")) {
+            val source = source("a".repeat(100) + bad + "a".repeat(100))
+            assertEquals(KeyCheckResult.REFUSED, source.verify())
+            assertThrows(KeyRefusedException::class.java) { kotlinx.coroutines.runBlocking { source.search("bears") } }
+        }
+        assertTrue(asked.isEmpty())
     }
 
     @Test

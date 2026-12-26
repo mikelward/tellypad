@@ -52,6 +52,12 @@ interface TitleSource {
 
 class KeyRefusedException : IOException("The key was refused")
 
+/**
+ * Whether [value] can go in an HTTP header: printable ASCII only. Android throws an
+ * [IllegalArgumentException] for anything else, such as the "…" of a shortened token.
+ */
+internal fun isHeaderSafe(value: String): Boolean = value.all { it in ' '..'~' }
+
 /** TMDB, with the user's own [key]: either the short API key or the long read access token. */
 open class TmdbSource(
     private val key: String,
@@ -149,6 +155,10 @@ open class TmdbSource(
 
     private suspend fun <T> get(path: String, parameters: Map<String, String>, read: (String) -> T): T {
         val isToken = key.length > SHORT_KEY_LENGTH
+        if (isToken && !isHeaderSafe(key)) {
+            TellypadLog.warning("titles: the TMDB token has a character that can't be sent")
+            throw KeyRefusedException()
+        }
         val address = Uri.parse(baseUrl).buildUpon().appendEncodedPath(path).apply {
             parameters.forEach { (name, value) -> appendQueryParameter(name, value) }
             if (!isToken) appendQueryParameter("api_key", key)

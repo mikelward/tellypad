@@ -28,6 +28,10 @@ open class HttpLibrarySource(
 ) : LibrarySource {
     override suspend fun search(query: String): List<LibraryItem> {
         val request = PersonalLibrary.searchRequest(config, query) ?: return emptyList()
+        if (!request.headers.values.all(::isHeaderSafe)) {
+            TellypadLog.warning("library: the %s token has a character that can't be sent", safe(config.kind.name))
+            throw LibraryTokenRefusedException()
+        }
         val body = runInterruptible(dispatcher) { fetch(request) }
         return try {
             PersonalLibrary.parse(config.kind, body)
