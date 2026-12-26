@@ -252,8 +252,11 @@ class LiveTvActivityTest {
     @Test
     fun `the UK channels go after the TV's own, and stay when new listings can't be read`() {
         testApp.listings = ukListings("The Harbour")
-        runBlocking { app.home.setUkListings("https://example.com/epg.xml") }
+        // The TV's own first, so that's what is selected, and stays so.
         allowed(channels = 1)
+        waitForText("Show 1")
+        runBlocking { app.home.setUkListings("https://example.com/epg.xml") }
+        comeBack()
         waitForText("The Harbour")
         assertEquals(listOf("Channel 1", "BBC One", "BBC Two"), app.lineup.value?.channels?.toList()?.take(3)?.map { it.channel.name })
         // Somewhere else, that can't be reached.
@@ -266,6 +269,21 @@ class LiveTvActivityTest {
         runBlocking { app.home.setUkListings(null) }
         comeBack()
         compose.waitFor { app.lineup.value?.channels?.size == 1 }
+    }
+
+    @Test
+    fun `listings that fail before the page is up are still reported`() {
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        testApp.listings = null
+        runBlocking {
+            app.home.setUkListings("https://example.com/other.xml")
+            app.refreshGuide()
+            withTimeout(10_000) {
+                app.readingUkGuide?.join()
+                // Nothing was listening when it failed.
+                app.ukListingsFailed.first()
+            }
+        }
     }
 
     @Test

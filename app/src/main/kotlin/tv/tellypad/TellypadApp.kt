@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.job
 import kotlinx.coroutines.currentCoroutineContext
@@ -134,14 +135,16 @@ open class TellypadApp : Application() {
 
     /** The UK channels, none unless the user added them. Null until that's known. */
     private val _ukGuide = kotlinx.coroutines.flow.MutableStateFlow<List<GuideChannel>?>(null)
-    private var readingUkGuide: kotlinx.coroutines.Job? = null
-    private val _ukListingsFailed = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    internal var readingUkGuide: kotlinx.coroutines.Job? = null
+    private val _ukListingsFailed = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
 
-    /** Says each time new UK listings couldn't be read. */
-    val ukListingsFailed: Flow<Unit> get() = _ukListingsFailed
+    /** Says each time new UK listings couldn't be read, once. One that fails before the page listens is kept for it. */
+    val ukListingsFailed: Flow<Unit> = _ukListingsFailed.receiveAsFlow()
 
     /** Shows the UK listings kept from last time, and reads new ones if those are old. */
     private suspend fun readUkGuide(address: String?) {
+        // An earlier failure nobody was told of is out of date now.
+        _ukListingsFailed.tryReceive()
         if (address == null) {
             _ukGuide.value = emptyList()
             return
@@ -159,7 +162,7 @@ open class TellypadApp : Application() {
             null
         }
         _ukGuide.value = UkGuide.guide(read ?: saved, System.currentTimeMillis(), reading = false)
-        if (read == null) _ukListingsFailed.tryEmit(Unit)
+        if (read == null) _ukListingsFailed.trySend(Unit)
     }
 
     private val _guide = kotlinx.coroutines.flow.MutableStateFlow<GuideState>(GuideState.Loading)
