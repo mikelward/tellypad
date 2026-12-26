@@ -20,8 +20,11 @@ data class ChannelRow(
      */
     val isHiddenByTv: Boolean get() = browsable == 0L && !isFromApp
 
+    /** A row of films, which isn't a channel. [LiveTv.FILM_APPS] don't always say that theirs are. */
+    val isRowOfFilms: Boolean get() = type == LiveTv.TYPE_PREVIEW || packageName in LiveTv.FILM_APPS
+
     /** False for what the TV hides, rows of films that aren't channels, and channels with no name. */
-    val isShown: Boolean get() = !isHiddenByTv && type != LiveTv.TYPE_PREVIEW && !name.isNullOrBlank()
+    val isShown: Boolean get() = !isHiddenByTv && !isRowOfFilms && !name.isNullOrBlank()
 }
 
 /** Raw columns from Android TV's `TvContract.Programs` table for one EPG entry. */
@@ -67,6 +70,9 @@ object LiveTv {
 
     /** `TvContract.Channels.TYPE_OTHER`: a channel an app shares, rather than one the TV receives. */
     const val TYPE_OTHER = "TYPE_OTHER"
+
+    /** Apps with nothing live, whatever they share: Google Play Movies & TV. */
+    internal val FILM_APPS = setOf("com.google.android.videos")
 
     /**
      * Combines [channels] with currently-airing [programs] at [nowMillis], dropping those

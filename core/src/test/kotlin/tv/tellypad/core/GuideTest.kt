@@ -49,6 +49,17 @@ class GuideTest {
     }
 
     @Test
+    fun `Play Movies' rows aren't channels, whatever it calls them`() {
+        val rows = listOf(
+            row(1, null, "Play Movies", "TYPE_OTHER", "com.google.android.videos"),
+            row(2, null, "Play Movies", type = null, app = "com.google.android.videos"),
+            row(3, "1", "Films", "TYPE_OTHER", "pluto"),
+        )
+        assertEquals(listOf(3L), Guide.order(rows).map { it.id })
+        assertEquals(listOf(3L), LiveTv.build(rows, emptyList(), start).map { it.id })
+    }
+
+    @Test
     fun `an app's channels are shown though it can't say they're to be browsed`() {
         val rows = listOf(
             row(1, "1", "Films", "TYPE_OTHER", "pluto", browsable = 0),
