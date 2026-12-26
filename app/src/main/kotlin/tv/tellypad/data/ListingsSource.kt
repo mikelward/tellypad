@@ -18,8 +18,10 @@ import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.InterruptedIOException
+import java.io.PushbackInputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.zip.GZIPInputStream
 
 /** Reads [guide]'s listings from the address the user chose, and keeps the last ones read in the app's cache folder, as [name]. */
 open class ListingsSource(private val context: Context, private val guide: ListedGuide, private val name: String, private val dispatcher: CoroutineDispatcher = Dispatchers.IO) {
@@ -42,7 +44,7 @@ open class ListingsSource(private val context: Context, private val guide: Liste
 
     /** @throws IOException if they can't be reached or don't have [guide]'s channels. */
     suspend fun read(address: String): Listings = runInterruptible(dispatcher) {
-        val listings = open(address).use { guide.read(Limited(it, MAX_BYTES), address, System.currentTimeMillis()) }
+        val listings = unzipped(open(address)).use { guide.read(Limited(it, MAX_BYTES), address, System.currentTimeMillis()) }
         TellypadLog.event("listings: read %s channels", safe(listings.programs.size))
         save(listings)
         listings
@@ -64,7 +66,24 @@ open class ListingsSource(private val context: Context, private val guide: Liste
                 }
             }
         } catch (e: IOException) {
+            TellypadLog.failure(e, "listings: couldn't get the file")
             connection.disconnect()
+            throw e
+        }
+    }
+
+    /** [input] unzipped, if it's a .gz file, which it says itself by how it starts. */
+    private fun unzipped(input: InputStream): InputStream {
+        try {
+            val start = PushbackInputStream(input, 2)
+            val first = start.read()
+            val second = if (first < 0) -1 else start.read()
+            if (second >= 0) start.unread(second)
+            if (first >= 0) start.unread(first)
+            return if (first == 0x1f && second == 0x8b) GZIPInputStream(start) else start
+        } catch (e: IOException) {
+            TellypadLog.failure(e, "listings: couldn't read how the file starts")
+            input.close()
             throw e
         }
     }

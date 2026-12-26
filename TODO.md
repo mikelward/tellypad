@@ -155,8 +155,8 @@ use. Anything online is a product decision: say what it would send off the TV, a
 - [ ] Check on a real TV which apps share channels (`TvContract`), such as YouTube TV, Pluto TV,
       Plex, Freely and Samsung TV Plus, and list the channels that are missing.
 - [ ] Find out how to open a live channel in STV, SBS On Demand, 7plus, 9Now and 10, and check on a
-      real TV that the links for BBC iPlayer, ITVX, Channel 4, 5, ABC iview, TVNZ+ and MĀORI+ work.
-      The same for ThreeNow and PBS.
+      real TV that the links for BBC iPlayer, ITVX, Channel 4, 5, ABC iview, TVNZ+, MĀORI+,
+      ZDF and RTL+ work. Find out too for ThreeNow, PBS, ARD, Joyn, ORF ON and ServusTV On.
 - [x] U's channels open the selected show in U, as its apps no longer have live channels.
 - [ ] UK channels: choose a region for BBC One, ITV1 and Channel 4, with STV, UTV and S4C.
 - [ ] Your own server or tuner, which keeps it in your home: live TV from Plex, Jellyfin or Emby
@@ -165,9 +165,8 @@ use. Anything online is a product decision: say what it would send off the TV, a
       (<https://github.com/dp247/Freeview-EPG>) or from an XMLTV address the user adds.
 - [x] Australia, New Zealand and PBS, with i.mjh.nz's listings (<https://github.com/matthuisman/i.mjh.nz>).
       Unofficial, and states no license.
-- [ ] Germany and Austria: ARD, ZDF, RTL, ProSieben, SAT.1, ORF, ServusTV, ATV and PULS 4. ZDF's and
-      RTL+'s websites have a page for each live channel. Find Joyn's channel IDs, whether ARD has live
-      links, and which listings to use, after checking their terms: iptv-epg.org has a week of both.
+- [x] Germany and Austria, with EPGSHARE01's listings (<https://epgshare01.online/>). Unofficial, and
+      states no license.
 - [ ] Most countries: iptv-org/epg (<https://github.com/iptv-org/epg>), a tool that builds XMLTV
       from public guide sites. Someone has to run it, and each site has its own terms.
 - [ ] Schedules Direct (<https://schedulesdirect.org>), a paid membership with an API, best known for

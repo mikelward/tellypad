@@ -75,12 +75,13 @@ your media server address or token.
   batched `www.googleapis.com/youtube/v3/videos` call for the returned video IDs' view and like
   counts, with redirects disabled). Video thumbnails are fetched from YouTube's image hosts (`i.ytimg.com`).
   Google sees your TV's internet address, and Google's privacy policy applies.
-- If you turn on a country, or PBS, under **More channels** in Tellypad's settings: a request for its
-  listings when you open Live TV, at most once every twelve hours unless it fails. It goes to GitHub for
-  the UK (the Freeview-EPG project), to i.mjh.nz and GitHub for the others, or to your own address if you
-  gave one. Whoever runs it sees your TV's internet address and, for Australia, the city you chose, and
-  its own privacy policy applies. It's never told which PBS station you chose, or which channels or
-  programs you look at, and programs' pictures aren't fetched. Choosing a channel opens it in its own app.
+- If you turn on a country, or PBS, under **More channels** in Tellypad's settings: a request for
+  its listings when you open Live TV, at most once every twelve hours unless it fails. It goes to
+  GitHub for the UK (the Freeview-EPG project), to EPGSHARE01 for Austria and Germany, to i.mjh.nz
+  and GitHub for the others, or to your own address if you gave one. Whoever runs it sees your TV's
+  internet address and, for Australia, the city you chose, and its own privacy policy applies. It's
+  never told which PBS station you chose, or which channels or programs you look at, and programs'
+  pictures aren't fetched. Choosing a channel opens it in its own app.
 - When you open a film or show from TMDB search in a supported streaming app, or open its menu of
   where to watch it, and TMDB knows its Wikidata ID: Tellypad asks Wikidata (wikidata.org) for that
   title's direct links using only its Wikidata ID (never your search text). Wikidata sees your TV's

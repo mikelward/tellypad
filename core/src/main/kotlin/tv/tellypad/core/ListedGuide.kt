@@ -136,7 +136,7 @@ abstract class ListedGuide internal constructor(
         override fun endElement(uri: String?, localName: String?, qName: String) {
             when (qName) {
                 "title" -> text?.let { title = it.toString().orNull() }
-                "desc" -> text?.let { description = it.toString().orNull() }
+                "desc" -> text?.let { description = it.toString().replace("\\n", "\n").orNull() }
                 "programme" -> {
                     val name = title
                     channel?.let { if (name != null) programs.getOrPut(it) { mutableListOf() } += GuideProgram(name, start, end, description) }
@@ -150,7 +150,7 @@ abstract class ListedGuide internal constructor(
 
     companion object {
         /** Every guide the user can add, in the order Live TV has them. */
-        val all: List<ListedGuide> get() = listOf(UkGuide, AustralianGuide, NewZealandGuide, PbsGuide)
+        val all: List<ListedGuide> get() = listOf(UkGuide, AustralianGuide, AustrianGuide, GermanGuide, NewZealandGuide, PbsGuide)
 
         /** [raw] as an address to read listings from, or null if it isn't one. Only https, so nobody on the way can change them. */
         fun address(raw: String): String? {

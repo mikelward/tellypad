@@ -238,15 +238,16 @@ Live TV is in Apps.
   that apps such as Pluto TV share with it. All that leaves the TV for those is requests for
   programs' pictures, to the addresses those apps gave. Other sources are each a separate decision
   (`TODO.md`, *More live channels*).
-- **More channels** (maintainer, 2026-12-26) adds channels that aren't shared with the TV, each in its
-  own app: the UK's, Australia's, New Zealand's and the user's local PBS station. All are off until the
-  user turns them on in Tellypad's settings, by country and then by city or station if that matters.
-  - **Tellypad knows where the listings are.** It used to only name them and leave the user to type an
-    address, because they're unofficial. That got clumsy with more countries, and nobody wants to type
-    an address on a TV. The risk stands: they could stop at any time.
+- **More channels** (maintainer, 2026-12-26) adds channels that aren't shared with the TV, each in
+  its own app: the UK's, Australia's, Austria's, Germany's, New Zealand's and the user's local PBS
+  station. All are off until the user turns them on in Tellypad's settings, by country and then by
+  city or station if that matters.
+  - **Tellypad knows where the listings are.** It used to only name them and leave the user to type
+    an address, because they're unofficial. That got clumsy with more countries, and nobody wants to
+    type an address on a TV. The risk stands: they could stop at any time.
     [Freeview-EPG](https://github.com/dp247/Freeview-EPG) is for personal use, and
-    [i.mjh.nz](https://i.mjh.nz/) states no license. **Your own listings** takes any other XMLTV
-    address, which must be https.
+    [i.mjh.nz](https://i.mjh.nz/) and [EPGSHARE01](https://epgshare01.online/) state no license.
+    **Your own listings** takes any other XMLTV address, which must be https.
   - Services with hundreds of streamed channels, such as Pluto TV, Plex and Samsung TV Plus, are left
     out, as are pay TV and listings that are no longer updated.
   - The listings are kept on the TV for three days ahead and read again when Live TV opens and
@@ -263,6 +264,12 @@ Live TV is in Apps.
     matched U's own page for about 80% of what was listed (2026-12-26).
   - **Australia**: ABC, SBS, Seven, Nine and 10, by capital city. Only ABC iview has known links to its
     channels, and ABC TV is the one for the city's state or territory.
+  - **Austria**: ORF, ServusTV, and ATV and PULS 4 in Joyn's Austrian app. No links are known to any of
+    their channels.
+  - **Germany**: ARD with its regional channels, ZDF with arte, 3sat, KiKA and phoenix, RTL's channels,
+    and ProSieben and SAT.1's in Joyn. ZDF and RTL+ have a page for each channel. None is known for ARD
+    or Joyn. Both countries use EPGSHARE01's listings, about 4 MB each to download, because the others
+    found are over four times that.
   - **New Zealand**: TVNZ, Three, Bravo, eden, RUSH, Whakaata Māori and Te Reo. No links are known to
     ThreeNow's channels.
   - **PBS**: one channel, for the station chosen by state and city. All stations are in one file, so the
@@ -349,10 +356,11 @@ The TV going to sleep on Home doesn't count as leaving it.
   long channel list takes to read, and whether the guide keeps up with a held arrow key. How many channels have a logo, and whether dark
   ones show up on the dark background.
 - **More channels.** Whether BBC iPlayer, ITVX, Channel 4 and 5 open at the live channel from their
-  links, which come from other people's reports. Whether iview, TVNZ+ and MĀORI+ do from theirs, which
-  are their websites' own. Whether SBS On Demand, 7plus, 9Now, 10, ThreeNow and PBS take a link to a
-  live channel, and what it is. Whether U's TV app takes a link to a show, and what it does with one it
-  doesn't have. How long the listings (about 20 MB for the UK, or 3.5 MB compressed) take to read.
+  links, which come from other people's reports. Whether iview, TVNZ+, MĀORI+, ZDF and RTL+ do from
+  theirs, which are their websites' own. Whether SBS On Demand, 7plus, 9Now, 10, ThreeNow, PBS, ARD,
+  Joyn, ORF ON and ServusTV On take a link to a live channel, and what it is. Whether U's TV app
+  takes a link to a show, and what it does with one it doesn't have. How long the listings (about 20
+  MB for the UK, or 3.5 MB compressed) take to read.
 - **Search in.** Which apps take a search, and whether they show results or just open
   (in particular Prime Video's mobile app `com.amazon.avod.thirdpartyclient` with `ACTION_SEARCH`
   or `www.primevideo.com/search?phrase=`, and TV `com.amazon.amazonvideo.livingroom` with
