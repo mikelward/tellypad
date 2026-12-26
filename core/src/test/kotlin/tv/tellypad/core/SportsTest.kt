@@ -652,4 +652,17 @@ class SportsTest {
             ).isEmpty(),
         )
     }
+
+    @Test
+    fun `game days follow the calendar, whether it lists days with games or days without`() {
+        val from = java.time.LocalDate.of(2026, 12, 25)
+        val through = java.time.LocalDate.of(2026, 12, 27)
+        fun days(league: String) = Sports.gameDays("""{"leagues":[$league]}""", from, through).map { it.dayOfMonth }
+        val calendar = """"calendar":["2026-12-26T08:00Z","2027-01-05T08:00Z"]"""
+
+        assertEquals(listOf(26), days("""{"calendarType":"day","calendarIsWhitelist":true,$calendar}"""))
+        assertEquals(listOf(25, 27), days("""{"calendarType":"day","calendarIsWhitelist":false,$calendar}"""))
+        assertEquals(listOf(25, 26, 27), days("""{"calendarType":"list","calendarIsWhitelist":true,"calendar":[{"label":"Week 1"}]}"""))
+        assertEquals(listOf(25, 26, 27), days("{}"))
+    }
 }

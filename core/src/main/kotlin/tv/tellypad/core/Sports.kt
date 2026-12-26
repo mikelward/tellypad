@@ -322,6 +322,25 @@ object Sports {
             .distinct()
             .sorted()
 
+    /**
+     * The days from [from] to [through] that could have games, going by the calendar in an ESPN
+     * scoreboard response. That lists either the days with games or, if it isn't a "whitelist", the
+     * days without. Leagues whose calendar is in rounds or weeks get every day.
+     */
+    fun gameDays(body: String, from: LocalDate, through: LocalDate): List<LocalDate> {
+        val days = generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(through) }.toList()
+        val league = (parseObject(body, "sports: couldn't parse calendar")?.get("leagues") as? JsonArray)
+            ?.firstOrNull() as? JsonObject
+        val isByDay = (league?.get("calendarType") as? JsonPrimitive)?.contentOrNull == "day"
+        val listed = parseCalendarDates(body).toSet()
+        if (!isByDay || listed.isEmpty()) return days
+        return when ((league["calendarIsWhitelist"] as? JsonPrimitive)?.contentOrNull) {
+            "true" -> days.filter { it.toString() in listed }
+            "false" -> days.filter { it.toString() !in listed }
+            else -> days
+        }
+    }
+
     /** The upcoming games in [saved] that came from the schedules of [dates], which couldn't be loaded. */
     fun savedGamesFor(saved: List<SportEvent>, dates: Collection<LocalDate>): List<SportEvent> {
         val days = dates.mapTo(HashSet()) { it.toString() }
