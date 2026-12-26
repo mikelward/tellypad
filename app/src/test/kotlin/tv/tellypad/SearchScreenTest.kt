@@ -418,6 +418,20 @@ class SearchScreenTest {
     }
 
     @Test
+    fun `OK opens the best region when only one service rents it, in more than one`() {
+        val home = prime.copy(regionName = "London")
+        results = films.copy(titles = listOf(title(1, "The Kitchen", home, prime.copy(country = "US", regionName = "Boston"))))
+        listening = Listening.HEARD
+        show()
+        assertResult("The Kitchen, Prime Video · London, 2019, 15, rated 8.2 out of 10")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("The Kitchen on Prime Video"), did)
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Boston", substring = true).assertIsFocused()
+    }
+
+    @Test
     fun `title card shows service and year together and keeps year visible when service is long`() {
         val longService = WatchOption("Paramount+ with Showtime", "com.cbs.ott", "US", true, regionName = "San Francisco")
         val withServiceAndYear = FoundTitle(
