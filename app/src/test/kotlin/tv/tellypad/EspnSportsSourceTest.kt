@@ -40,28 +40,40 @@ class EspnSportsSourceTest {
     }
 
     @Test
-    fun `falls back to default scoreboard URL when ESPN rejects date range with 400`() = runTest {
+    fun `asks for each game day when ESPN rejects a range of dates, keeping saved games for one that fails`() = runTest {
         val urls = mutableListOf<String>()
-        val fixedToday = java.time.LocalDate.of(2026, 12, 25)
-        val source = object : EspnSportsSource(today = { fixedToday }) {
+        var failing = false
+        val source = object : EspnSportsSource(today = { java.time.LocalDate.of(2026, 12, 26) }) {
             override fun fetch(address: String): String {
-                urls += address
-                if (address.contains("?dates=")) throw java.io.IOException("ESPN returned 400")
-                return """{"events":[]}"""
+                urls += address.substringAfterLast('/')
+                return when {
+                    "dates=20261225-20270102" in address -> throw java.io.IOException("ESPN returned 400")
+                    address.endsWith("/scoreboard") ->
+                        """{"leagues":[{"calendarType":"day","calendarIsWhitelist":true,"calendar":["2026-12-26T08:00Z","2026-12-29T08:00Z","2027-02-01T08:00Z"]}],"events":[${game("today", "2026-12-26T17:00Z", if (failing) "in" else "pre")}]}"""
+                    failing -> throw java.io.IOException("ESPN returned 500")
+                    "dates=20261226" in address -> """{"events":[${game("today", "2026-12-26T17:00Z")}]}"""
+                    else -> """{"events":[${game("next", "2026-12-29T20:00Z")}]}"""
+                }
             }
         }
-
-        val afl = Sports.league("australian-football/afl")!!
-        val events = source.scoreboard(afl)
+        val nba = Sports.league("basketball/nba")!!
+        val saved = source.scoreboard(nba)
 
         assertEquals(
             listOf(
-                "https://site.api.espn.com/apis/site/v2/sports/australian-football/afl/scoreboard?dates=20261224-20270101&limit=100",
-                "https://site.api.espn.com/apis/site/v2/sports/australian-football/afl/scoreboard",
+                "scoreboard?dates=20261225-20270102&limit=100",
+                "scoreboard",
+                "scoreboard?dates=20261226&limit=100",
+                "scoreboard?dates=20261229&limit=100",
             ),
             urls,
         )
-        assertEquals(emptyList<SportEvent>(), events)
+        assertEquals(listOf("today", "next"), saved.map { it.id })
+
+        failing = true
+        val events = source.scoreboard(nba, saved)
+        assertEquals(listOf("today", "next"), events.map { it.id })
+        assertEquals(SportEvent.State.LIVE, events.first().state)
     }
 
     @Test

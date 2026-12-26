@@ -40,39 +40,36 @@ open class EspnSportsSource(
         if (league.sport == "cricket") {
             return runInterruptible(dispatcher) { cricketScoreboard(league, saved) }
         }
+        val slugs = if (league.id == Sports.TENNIS_GRAND_SLAMS_LEAGUE_ID) listOf("atp", "wta") else listOf(league.slug)
+        return runInterruptible(dispatcher) {
+            val byId = LinkedHashMap<String, SportEvent>()
+            for (slug in slugs) addWeek(league, slug, saved, byId)
+            byId.values.toList()
+        }
+    }
+
+    /**
+     * Adds the games from yesterday to a week from now. ESPN has stopped taking a range of dates for
+     * most sports, so if it rejects one, this asks for the current games and then each day's.
+     */
+    private fun addWeek(league: SportLeague, slug: String, saved: List<SportEvent>, out: MutableMap<String, SportEvent>) {
         val now = today()
         val start = now.minusDays(1)
         val end = now.plusDays(7)
+        val baseUrl = "$BASE/${league.sport}/$slug/scoreboard"
         val range = "${DATE_FORMAT.format(start)}-${DATE_FORMAT.format(end)}"
-        if (league.id == Sports.TENNIS_GRAND_SLAMS_LEAGUE_ID) {
-            return runInterruptible(dispatcher) {
-                val byId = LinkedHashMap<String, SportEvent>()
-                for (tourSlug in listOf("atp", "wta")) {
-                    val body = fetchRangedScoreboard("tennis", tourSlug, range, league.id)
-                    for (event in Sports.parseScoreboard(league, body)) {
-                        byId.putIfAbsent(event.id, event)
-                    }
-                }
-                byId.values.toList()
-            }
-        }
-        val body = runInterruptible(dispatcher) {
-            fetchRangedScoreboard(league.sport, league.slug, range, league.id)
-        }
-        return Sports.parseScoreboard(league, body)
-    }
-
-    private fun fetchRangedScoreboard(sport: String, slug: String, range: String, leagueId: String): String {
-        val rangedUrl = "$BASE/$sport/$slug/scoreboard?dates=$range&limit=100"
-        return try {
-            fetch(rangedUrl)
+        val ranged = try {
+            fetch("$baseUrl?dates=$range&limit=100")
         } catch (e: IOException) {
-            if (e.message == "ESPN returned 400") {
-                TellypadLog.failure(e, "sports: ESPN rejected date range for %s, falling back", safe(leagueId))
-                fetch("$BASE/$sport/$slug/scoreboard")
-            } else {
-                throw e
-            }
+            if (e.message != "ESPN returned 400") throw e
+            TellypadLog.failure(e, "sports: ESPN rejected date range for %s, asking day by day", safe(league.id))
+            null
+        }
+        val current = ranged ?: fetch(baseUrl)
+        for (event in Sports.parseScoreboard(league, current)) out.putIfAbsent(event.id, event)
+        if (ranged != null) return
+        addDays(league, Sports.gameDays(current, from = start, through = end), saved, out) { dateKey ->
+            Sports.parseScoreboard(league, fetch("$baseUrl?dates=$dateKey&limit=100"))
         }
     }
 
@@ -102,7 +99,7 @@ open class EspnSportsSource(
             for (event in Sports.parseScorepanel(league, fetchScorepanel(""), internationalFormat)) {
                 byId.putIfAbsent(event.id, event)
             }
-            addLaterDays(league, (1L..7L).map(now::plusDays), saved, byId) { dateKey ->
+            addDays(league, (1L..7L).map(now::plusDays), saved, byId) { dateKey ->
                 Sports.parseScorepanel(league, fetchScorepanel(dateKey), internationalFormat)
             }
             return byId.values.toList()
@@ -112,10 +109,10 @@ open class EspnSportsSource(
     }
 
     /**
-     * Adds the games of each of [dates], all after today. A day that can't be loaded keeps its [saved]
-     * games, so it neither holds back today's scores nor drops games that were already showing.
+     * Adds the games of each of [dates]. A day that can't be loaded keeps its [saved] upcoming games,
+     * so it neither holds back the current scores nor drops games that were already showing.
      */
-    private fun addLaterDays(
+    private fun addDays(
         league: SportLeague,
         dates: List<java.time.LocalDate>,
         saved: List<SportEvent>,
@@ -129,7 +126,7 @@ open class EspnSportsSource(
                     out.putIfAbsent(event.id, event.copy(scheduleDate = date.toString()))
                 }
             } catch (e: IOException) {
-                TellypadLog.failure(e, "sports: couldn't load a later day for %s, keeping its saved games", safe(league.id))
+                TellypadLog.failure(e, "sports: couldn't load a day for %s, keeping its saved games", safe(league.id))
                 failed += date
             }
         }
@@ -166,7 +163,7 @@ open class EspnSportsSource(
             out.putIfAbsent(event.id, event)
         }
         val dates = Sports.upcomingCalendarDates(initialBody, after = now, through = end)
-        addLaterDays(league, dates, saved, out) { dateKey ->
+        addDays(league, dates, saved, out) { dateKey ->
             Sports.parseScoreboard(league, fetch("$baseUrl?dates=$dateKey"))
         }
     }

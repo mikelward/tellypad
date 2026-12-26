@@ -62,7 +62,8 @@ From top to bottom:
     IndyCar and NASCAR, Rugby including NRL, Six Nations, International Test Rugby, Premiership Rugby
     and Super Rugby Pacific, Australian rules, Golf, Basketball, American football, Baseball, Ice
     hockey, and MMA). When Home opens, Tellypad refreshes ESPN's public scoreboard endpoints at most
-    once every 15 minutes for followed leagues, matches live games against your TV's Live TV EPG
+    once every 15 minutes for followed leagues (yesterday to a week ahead, asked for day by day where
+    ESPN rejects a range of dates), matches live games against your TV's Live TV EPG
     first, and otherwise maps ESPN broadcasters and per-country league defaults to your installed
     streaming apps (including through Tellyport). Pressing OK tunes the matched live channel or opens
     the streaming app; Hold OK offers **Unfollow**.
