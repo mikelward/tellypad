@@ -104,6 +104,8 @@ fun GuideScreen(
     sources: Map<String, String> = emptyMap(),
     arrangement: ChannelArrangement,
     hasHidden: Boolean = false,
+    /** The app on this TV whose picture stands in for a missing logo, by the app a channel is from. */
+    channelApps: Map<String, String> = emptyMap(),
 ) {
     if (channels.size == 0) return
     // Over once the new order is saved and comes back in [channels].
@@ -115,7 +117,7 @@ fun GuideScreen(
     if (moving != null && moved == null) LaunchedEffect(channels) { moving = null }
     GuideRows(
         channels = remember(channels, from, moved?.to) { if (moved == null) channels else channels.moving(from, moved.to) },
-        cameUpAt, now, formatTime, actions, sources, arrangement, hasHidden,
+        cameUpAt, now, formatTime, actions, sources, channelApps, arrangement, hasHidden,
         moving = moved?.takeUnless { it.placed },
     ) { move ->
         val origin = moved
@@ -145,6 +147,7 @@ private fun GuideRows(
     sources: Map<String, String>,
     arrangement: ChannelArrangement,
     hasHidden: Boolean,
+    channelApps: Map<String, String>,
     /** What's being moved, if anything is. The arrows and OK are then about that. */
     moving: Moving?,
     onMoving: (Moving?) -> Unit,
@@ -231,6 +234,7 @@ private fun GuideRows(
                                 source = sources[channel.channel.packageName],
                                 cells = if (index == row) cells else remember(channel, start) { Guide.cells(channel.programs, start, end) },
                                 from = shown.startMillis,
+                                app = channelApps[channel.channel.packageName],
                                 now = now,
                                 formatTime = formatTime,
                                 selected = cell.takeIf { index == row },
@@ -367,6 +371,7 @@ private fun GuideRow(
     source: String?,
     cells: List<GuideCell>,
     from: Long,
+    app: String?,
     now: Long,
     formatTime: (Long) -> String,
     selected: GuideCell?,
@@ -406,7 +411,7 @@ private fun GuideRow(
             if (isMoving) {
                 Icon(painterResource(R.drawable.ic_swap_vert), contentDescription = null, Modifier.size(24.dp), tint = TellypadColors.Accent)
             } else {
-                Logo(channel.channel.id, cameUpAt)
+                Logo(channel.channel.id, app, cameUpAt)
             }
         }
         Box(Modifier.padding(start = 8.dp).weight(1f)) {
@@ -443,9 +448,12 @@ private fun GuideRow(
 
 /** After the name, which is then in the same place whether or not there's a logo. One that was missing is looked for again on coming back. */
 @Composable
-private fun Logo(channelId: Long, cameUpAt: Long) {
+private fun Logo(channelId: Long, app: String?, cameUpAt: Long) {
     val pictures = LocalArt.current
-    val logo by produceState(pictures.cachedLogo(channelId), channelId, cameUpAt) { value = pictures.loadLogo(channelId) }
+    val appPictures = LocalAppArt.current
+    val logo by produceState(pictures.cachedLogo(channelId), channelId, app, cameUpAt) {
+        value = pictures.loadLogo(channelId) ?: app?.let { appPictures.load(it)?.image }
+    }
     logo?.let { Image(it, contentDescription = null, Modifier.size(40.dp, 32.dp), contentScale = ContentScale.Fit) }
 }
 

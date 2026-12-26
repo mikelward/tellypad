@@ -31,6 +31,7 @@ import tv.tellypad.data.LocalArt
 import tv.tellypad.ui.GuideActions
 import tv.tellypad.ui.GuideMessage
 import tv.tellypad.ui.GuideScreen
+import tv.tellypad.ui.LocalAppArt
 import tv.tellypad.ui.MenuItem
 import tv.tellypad.ui.TellypadTheme
 import java.util.Date
@@ -68,10 +69,11 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
         }
         setContent {
             TellypadTheme {
-                CompositionLocalProvider(LocalArt provides app.art) {
+                CompositionLocalProvider(LocalArt provides app.art, LocalAppArt provides app.appArt) {
                     val lineup by app.lineup.collectAsStateWithLifecycle()
                     val sources by app.channelSources.collectAsStateWithLifecycle()
-                    lineup?.let { Page(it, sources) }
+                    val channelApps by app.channelApps.collectAsStateWithLifecycle()
+                    lineup?.let { Page(it, sources, channelApps) }
                 }
             }
         }
@@ -83,7 +85,7 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
     }
 
     @Composable
-    private fun Page(lineup: Lineup, sources: Map<String, String>) {
+    private fun Page(lineup: Lineup, sources: Map<String, String>, channelApps: Map<String, String>) {
         when (val guide = lineup.guide) {
             GuideState.Loading -> Unit
             GuideState.NotAllowed -> GuideMessage(
@@ -143,6 +145,7 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
                             formatTime = { format.format(Date(it)) },
                             actions = this,
                             sources = sources,
+                            channelApps = channelApps,
                             arrangement = lineup.arrangement,
                             hasHidden = channels.size < guide.channels.size,
                         )
