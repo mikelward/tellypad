@@ -16,6 +16,7 @@ import java.nio.charset.StandardCharsets
  */
 object WikidataLinks {
     private const val NETFLIX_ID = "P1874"
+    private const val DISNEY_BROWSE_ID = "P13902"
     private const val DISNEY_MOVIE_ID = "P7595"
     private const val DISNEY_SERIES_ID = "P7596"
     private const val PRIME_VIDEO_ASIN = "P8055"
@@ -87,9 +88,12 @@ object WikidataLinks {
     fun deepLinkFor(packageName: String, claims: Map<String, String>, isMovie: Boolean): String? = when (packageName) {
         "com.netflix.ninja", "com.netflix.mediaclient" -> claims[NETFLIX_ID]?.let { "https://www.netflix.com/title/${encode(it)}" }
         "com.disney.disneyplus" -> {
-            val movie = claims[DISNEY_MOVIE_ID]?.let { "https://www.disneyplus.com/movies/_/${encode(it)}" }
-            val series = claims[DISNEY_SERIES_ID]?.let { "https://www.disneyplus.com/series/_/${encode(it)}" }
-            if (isMovie) movie ?: series else series ?: movie
+            claims[DISNEY_BROWSE_ID]?.let { "https://www.disneyplus.com/browse/${encode(it)}" }
+                ?: run {
+                    val movie = claims[DISNEY_MOVIE_ID]?.let { "https://www.disneyplus.com/movies/wd/${encode(it)}" }
+                    val series = claims[DISNEY_SERIES_ID]?.let { "https://www.disneyplus.com/series/wd/${encode(it)}" }
+                    if (isMovie) movie ?: series else series ?: movie
+                }
         }
         "com.amazon.amazonvideo.livingroom", "com.amazon.avod.thirdpartyclient" ->
             claims[PRIME_VIDEO_GTI]?.let { "https://app.primevideo.com/detail?gti=${encode(it)}" }
