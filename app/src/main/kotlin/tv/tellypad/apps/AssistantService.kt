@@ -1,9 +1,13 @@
 package tv.tellypad.apps
 
+import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.service.voice.VoiceInteractionService
@@ -35,6 +39,46 @@ class AssistantService : VoiceInteractionService() {
             val configured = Settings.Secure.getString(context.contentResolver, "assistant")
                 ?.let(ComponentName::unflattenFromString)
             return configured?.packageName == context.packageName
+        }
+
+        /**
+         * Safe diagnostic summary of assistant and home default-app state on this TV.
+         * Non-system third-party package names are withheld so installed user apps never enter off-device logs.
+         */
+        @WorkerThread
+        fun describeState(context: Context): String {
+            val service = ComponentName(context, AssistantService::class.java)
+            val active = isActiveService(context, service)
+            val configured = describeComponent(context, Settings.Secure.getString(context.contentResolver, "assistant"))
+            val roles = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val roleManager = context.getSystemService(RoleManager::class.java)
+                if (roleManager != null) {
+                    val assistantAvail = roleManager.isRoleAvailable(RoleManager.ROLE_ASSISTANT)
+                    val assistantHeld = roleManager.isRoleHeld(RoleManager.ROLE_ASSISTANT)
+                    val homeAvail = roleManager.isRoleAvailable(RoleManager.ROLE_HOME)
+                    val homeHeld = roleManager.isRoleHeld(RoleManager.ROLE_HOME)
+                    "assistantRole=$assistantAvail/$assistantHeld homeRole=$homeAvail/$homeHeld"
+                } else {
+                    "roles=unavailable"
+                }
+            } else {
+                "roles=preQ"
+            }
+            return "active=$active secure=$configured $roles"
+        }
+
+        private fun describeComponent(context: Context, raw: String?): String {
+            if (raw.isNullOrBlank()) return "none"
+            val component = ComponentName.unflattenFromString(raw) ?: return "invalid"
+            if (component.packageName == context.packageName) return "tellypad"
+            val isSystem = try {
+                val flags = context.packageManager.getApplicationInfo(component.packageName, 0).flags
+                (flags and ApplicationInfo.FLAG_SYSTEM) != 0
+            } catch (e: PackageManager.NameNotFoundException) {
+                TellypadLog.verbose("assistant: configured package not found")
+                false
+            }
+            return if (isSystem) component.flattenToShortString() else "other"
         }
     }
 }

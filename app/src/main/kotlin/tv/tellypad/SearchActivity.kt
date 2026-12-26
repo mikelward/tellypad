@@ -58,6 +58,13 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
     private var listening by mutableStateOf(Listening.NO)
 
     private val askForMicrophone = registerForActivityResult(RequestPermission()) { allowed ->
+        val rationale = shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
+        TellypadLog.event(
+            "permissions: %s allowed=%s (rationale=%s)",
+            com.mikelward.androidlog.safe(Manifest.permission.RECORD_AUDIO),
+            com.mikelward.androidlog.safe(allowed),
+            com.mikelward.androidlog.safe(rationale),
+        )
         if (allowed) startListening() else onNothingHeard()
     }
 
@@ -168,6 +175,11 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             startListening()
         } else {
+            TellypadLog.event(
+                "permissions: requesting %s (rationale=%s)",
+                com.mikelward.androidlog.safe(Manifest.permission.RECORD_AUDIO),
+                com.mikelward.androidlog.safe(shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)),
+            )
             askForMicrophone.launch(Manifest.permission.RECORD_AUDIO)
         }
     }

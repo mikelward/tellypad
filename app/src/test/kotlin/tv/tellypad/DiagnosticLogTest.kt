@@ -33,4 +33,65 @@ class DiagnosticLogTest {
         assertFalse(report, "secret" in report)
         assertTrue(report.length <= DebugReport.MAX_REPORT_CHARS)
     }
+
+    @Test
+    fun `opening a TV setting logs its action and resolved system component`() {
+        val context = ApplicationProvider.getApplicationContext<TellypadApp>()
+        val shadowPm = org.robolectric.Shadows.shadowOf(context.packageManager)
+        val component = android.content.ComponentName("com.android.permissioncontroller", "com.android.permissioncontroller.role.ui.DefaultAppListActivity")
+        val activityInfo = android.content.pm.ActivityInfo().apply {
+            packageName = component.packageName
+            name = component.className
+            exported = true
+            applicationInfo = android.content.pm.ApplicationInfo().apply {
+                packageName = component.packageName
+                flags = android.content.pm.ApplicationInfo.FLAG_SYSTEM
+            }
+        }
+        shadowPm.addOrUpdateActivity(activityInfo)
+        shadowPm.addIntentFilterForActivity(
+            component,
+            android.content.IntentFilter(android.provider.Settings.ACTION_VOICE_INPUT_SETTINGS).apply {
+                addCategory(android.content.Intent.CATEGORY_DEFAULT)
+            },
+        )
+
+        val opened = kotlinx.coroutines.runBlocking {
+            tv.tellypad.apps.Opener(context, dispatcher = kotlinx.coroutines.Dispatchers.Unconfined).open(tv.tellypad.core.TvSetting.ASSISTANT)
+        }
+        assertTrue(opened)
+        val report = context.bugReport(emptyList(), 0)
+        assertTrue(report, "open: opened setting ASSISTANT via android.settings.VOICE_INPUT_SETTINGS -> com.android.permissioncontroller/" in report)
+    }
+
+    @Test
+    fun `opening a TV setting withholds non-system third-party target components`() {
+        val context = ApplicationProvider.getApplicationContext<TellypadApp>()
+        val shadowPm = org.robolectric.Shadows.shadowOf(context.packageManager)
+        val component = android.content.ComponentName("com.example.customsettings", "com.example.customsettings.SecretActivity")
+        val activityInfo = android.content.pm.ActivityInfo().apply {
+            packageName = component.packageName
+            name = component.className
+            exported = true
+            applicationInfo = android.content.pm.ApplicationInfo().apply {
+                packageName = component.packageName
+                flags = 0
+            }
+        }
+        shadowPm.addOrUpdateActivity(activityInfo)
+        shadowPm.addIntentFilterForActivity(
+            component,
+            android.content.IntentFilter(android.provider.Settings.ACTION_VOICE_INPUT_SETTINGS).apply {
+                addCategory(android.content.Intent.CATEGORY_DEFAULT)
+            },
+        )
+
+        val opened = kotlinx.coroutines.runBlocking {
+            tv.tellypad.apps.Opener(context, dispatcher = kotlinx.coroutines.Dispatchers.Unconfined).open(tv.tellypad.core.TvSetting.ASSISTANT)
+        }
+        assertTrue(opened)
+        val report = context.bugReport(emptyList(), 0)
+        assertTrue(report, "open: opened setting ASSISTANT via android.settings.VOICE_INPUT_SETTINGS -> non-system(" in report)
+        assertFalse(report, "com.example.customsettings" in report)
+    }
 }

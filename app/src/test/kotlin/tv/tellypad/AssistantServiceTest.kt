@@ -101,4 +101,42 @@ class AssistantServiceTest {
         assertTrue(SearchActivity.wantsVoice(fallback!!))
         assertTrue(hidden)
     }
+
+    @Test
+    fun `AssistantService describeState reports tellypad and system components while withholding third-party packages`() {
+        val context = ApplicationProvider.getApplicationContext<TellypadApp>()
+        val shadowPm = org.robolectric.Shadows.shadowOf(context.packageManager)
+
+        val systemPkg = android.content.pm.PackageInfo().apply {
+            packageName = "com.google.android.katniss"
+            applicationInfo = android.content.pm.ApplicationInfo().apply {
+                packageName = "com.google.android.katniss"
+                flags = android.content.pm.ApplicationInfo.FLAG_SYSTEM
+            }
+        }
+        shadowPm.installPackage(systemPkg)
+        Settings.Secure.putString(context.contentResolver, "assistant", "com.google.android.katniss/.Service")
+        val systemSummary = AssistantService.describeState(context)
+        assertTrue(systemSummary, "secure=com.google.android.katniss/.Service" in systemSummary)
+        assertTrue(systemSummary, "assistantRole=" in systemSummary)
+        assertTrue(systemSummary, "homeRole=" in systemSummary)
+
+        val thirdPartyPkg = android.content.pm.PackageInfo().apply {
+            packageName = "com.example.privateassistant"
+            applicationInfo = android.content.pm.ApplicationInfo().apply {
+                packageName = "com.example.privateassistant"
+                flags = 0
+            }
+        }
+        shadowPm.installPackage(thirdPartyPkg)
+        Settings.Secure.putString(context.contentResolver, "assistant", "com.example.privateassistant/.Voice")
+        val thirdPartySummary = AssistantService.describeState(context)
+        assertTrue(thirdPartySummary, "secure=other" in thirdPartySummary)
+        assertFalse(thirdPartySummary, "privateassistant" in thirdPartySummary)
+
+        val self = ComponentName(context, AssistantService::class.java).flattenToString()
+        Settings.Secure.putString(context.contentResolver, "assistant", self)
+        val selfSummary = AssistantService.describeState(context)
+        assertTrue(selfSummary, "secure=tellypad" in selfSummary)
+    }
 }
