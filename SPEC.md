@@ -254,6 +254,13 @@ Live TV is in Apps.
     opens the selected show in U instead, on demand. The link is made from the show's title, which
     matched U's own page for about 80% of what was listed (2026-12-26).
   - Search and Home's games find them too, from the listings already on the TV.
+- **Australian TV guide** (maintainer, 2026-12-26) does the same for the ABC, SBS, Seven, Nine and 10
+  channels, with an address of its own, and they go after the UK's. [i.mjh.nz](https://i.mjh.nz/au/)
+  has listings for each capital city, also unofficial and with no license stated, so Tellypad names it
+  but doesn't come with it.
+  - The address says which city, so there's no other setting for it.
+  - OK opens ABC's channels live in iview: ABC TV is the one for the listings' state or territory. No
+    links are known to the other apps' channels, so those apps just open.
 - **An app's channels show even if the TV marks them as not for browsing.** Every app's channels
   start with that mark, and the app can't remove it. For channels the TV receives, it means they
   were turned off, so those stay out. Google Play Movies' are left out too: they're rows of films,
@@ -338,6 +345,8 @@ The TV going to sleep on Home doesn't count as leaving it.
   links, which come from other people's reports. Whether U's TV app takes a link to a show, and what it
   does with one it doesn't have. How long the listings (about 20 MB, or 3.5 MB
   compressed) take to read.
+- **Australian TV guide.** Whether iview's TV app opens at the live channel from its links. Whether
+  SBS On Demand, 7plus, 9Now and 10 take a link to a live channel, and what it is.
 - **Search in.** Which apps take a search, and whether they show results or just open
   (in particular Prime Video's mobile app `com.amazon.avod.thirdpartyclient` with `ACTION_SEARCH`
   or `www.primevideo.com/search?phrase=`, and TV `com.amazon.amazonvideo.livingroom` with

@@ -35,7 +35,7 @@ import tv.tellypad.core.LiveChannel
 import tv.tellypad.core.OrderedChannels
 import tv.tellypad.core.Services
 import tv.tellypad.core.UkGuide
-import tv.tellypad.core.UkListings
+import tv.tellypad.core.Listings
 import tv.tellypad.data.ArtLoader
 import tv.tellypad.data.LocalArt
 import tv.tellypad.ui.AppArt
@@ -163,7 +163,7 @@ class GuideScreenTest {
             "5.uk" to listOf(program("Storm Watch", -30, 30), program("The Last Ferry", 30, 150)),
             "ITV2.uk" to listOf(program("Two Trains", -60, 60)),
         )
-        channels = UkGuide.guide(UkListings("", now, listed), now, reading = false)
+        channels = UkGuide.guide(Listings("", now, listed), now, reading = false)
         installed = setOf("bbc.iplayer.android", "com.itv.itvplayer", "com.channel4.ondemand")
         show()
         compose.captureNow("live-tv-guide-uk")
@@ -238,7 +238,7 @@ class GuideScreenTest {
                 GuideMessage(
                     app.getString(R.string.no_channels),
                     app.getString(R.string.no_channels_about),
-                    listOf(MenuItem(app.getString(R.string.play_store)) { did += "play" }, MenuItem(app.getString(R.string.tv_settings)) { did += "settings" }, MenuItem(app.getString(R.string.uk_guide_add)) { did += "uk" }),
+                    listOf(MenuItem(app.getString(R.string.play_store)) { did += "play" }, MenuItem(app.getString(R.string.tv_settings)) { did += "settings" }, MenuItem(app.getString(R.string.uk_guide_add)) { did += "uk" }, MenuItem(app.getString(R.string.australian_guide_add)) { did += "australia" }),
                 )
             }
         }
@@ -248,7 +248,9 @@ class GuideScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertEquals(listOf("play", "settings", "uk"), did)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("play", "settings", "uk", "australia"), did)
     }
 
     @Test

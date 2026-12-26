@@ -48,6 +48,7 @@ import tv.tellypad.core.LiveChannel
 import tv.tellypad.core.Title
 import tv.tellypad.core.TvApp
 import tv.tellypad.core.TvSetting
+import tv.tellypad.core.AustralianGuide
 import tv.tellypad.core.UkGuide
 import tv.tellypad.core.WatchItem
 import tv.tellypad.core.WatchOption
@@ -299,6 +300,29 @@ class LiveTvAppTest {
         // With nothing listed there's no show to open.
         assertTrue(opener.openLiveChannel(dave))
         assertEquals(Intent.ACTION_MAIN, shadowOf(context).nextStartedActivity.action)
+    }
+
+    @Test
+    fun `an Australian channel opens live in iview, and the others in just their app`() = runTest {
+        val packages = shadowOf(context.packageManager)
+        val channels = AustralianGuide.guide(null, 0, reading = false).map { it.channel }
+        val opener = Opener(context, Tellyport(context))
+        shadowOf(context).checkActivities(true)
+        for (name in listOf("au.net.abc.iview", "com.swm.live")) {
+            val app = ComponentName(name, "Main")
+            packages.addActivityIfNotPresent(app).exported = true
+            packages.addIntentFilterForActivity(app, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER); addCategory(Intent.CATEGORY_DEFAULT) })
+            packages.addIntentFilterForActivity(app, IntentFilter(Intent.ACTION_VIEW).apply { addCategory(Intent.CATEGORY_DEFAULT); addDataScheme("https") })
+        }
+        assertTrue(opener.openLiveChannel(channels.first { it.name == "ABC Kids" }))
+        val launched = shadowOf(context).nextStartedActivity
+        assertEquals("au.net.abc.iview", launched.`package`)
+        assertEquals("https://iview.abc.net.au/video/LS1604H001S00", launched.dataString)
+
+        assertTrue(opener.openLiveChannel(channels.first { it.name == "Seven" }, "Coast Road"))
+        val opened = shadowOf(context).nextStartedActivity
+        assertEquals(Intent.ACTION_MAIN, opened.action)
+        assertEquals("com.swm.live", opened.component?.packageName)
     }
 
     class FakeLiveTvProvider : ContentProvider() {

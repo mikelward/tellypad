@@ -24,13 +24,9 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.job
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -54,16 +50,17 @@ import tv.tellypad.core.AvailableUpdate
 import tv.tellypad.core.BugReport
 import tv.tellypad.core.ChannelArrangement
 import tv.tellypad.core.Guide
-import tv.tellypad.core.GuideChannel
 import tv.tellypad.core.Home
 import tv.tellypad.core.OrderedChannels
 import tv.tellypad.core.Services
+import tv.tellypad.core.AustralianGuide
 import tv.tellypad.core.UkGuide
 import tv.tellypad.core.QuickTvSetting
 import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.TvApp
 import tv.tellypad.ui.isTv
 import tv.tellypad.core.Watchable
+import tv.tellypad.data.AddedGuide
 import tv.tellypad.data.ArtLoader
 import tv.tellypad.data.ListingsSource
 import tv.tellypad.data.TitleSource
@@ -123,47 +120,23 @@ open class TellypadApp : Application() {
     /** Call off the main thread. */
     suspend fun refreshSharedCatalog() {
         _catalog.value = sharedPrograms.load()
-        val uk = home.state.first().ukListings?.let { UkGuide.live(ukListings.saved(it), System.currentTimeMillis()) }
-        _liveChannels.value = liveTvGuide.load() + uk.orEmpty()
+        val now = System.currentTimeMillis()
+        _liveChannels.value = liveTvGuide.load() + ukGuide.live(now) + australianGuide.live(now)
     }
 
     fun refreshCatalog() {
         appScope.launch(io) { refreshSharedCatalog() }
     }
 
-    open val ukListings by lazy { ListingsSource(this) }
+    open val ukListings by lazy { ListingsSource(this, UkGuide, "uk-listings") }
 
-    /** The UK channels, none unless the user added them. Null until that's known. */
-    private val _ukGuide = kotlinx.coroutines.flow.MutableStateFlow<List<GuideChannel>?>(null)
-    internal var readingUkGuide: kotlinx.coroutines.Job? = null
-    private val _ukListingsFailed = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    open val australianListings by lazy { ListingsSource(this, AustralianGuide, "australian-listings") }
 
-    /** Says each time new UK listings couldn't be read, once. One that fails before the page listens is kept for it. */
-    val ukListingsFailed: Flow<Unit> = _ukListingsFailed.receiveAsFlow()
+    /** The UK channels, none unless the user added them. */
+    val ukGuide by lazy { AddedGuide(UkGuide, ukListings, home.state.map { it.ukListings }, appScope) }
 
-    /** Shows the UK listings kept from last time, and reads new ones if those are old. */
-    private suspend fun readUkGuide(address: String?) {
-        // An earlier failure nobody was told of is out of date now.
-        _ukListingsFailed.tryReceive()
-        if (address == null) {
-            _ukGuide.value = emptyList()
-            return
-        }
-        val saved = ukListings.saved(address)
-        val isFresh = saved?.isFresh(System.currentTimeMillis()) == true
-        _ukGuide.value = UkGuide.guide(saved, System.currentTimeMillis(), reading = !isFresh)
-        if (isFresh) return
-        val read = try {
-            ukListings.read(address)
-        } catch (e: java.io.IOException) {
-            // Stopping for another address isn't a failure.
-            currentCoroutineContext().ensureActive()
-            TellypadLog.failure(e, "listings: couldn't read new ones")
-            null
-        }
-        _ukGuide.value = UkGuide.guide(read ?: saved, System.currentTimeMillis(), reading = false)
-        if (read == null) _ukListingsFailed.trySend(Unit)
-    }
+    /** The Australian channels, none unless the user added them. */
+    val australianGuide by lazy { AddedGuide(AustralianGuide, australianListings, home.state.map { it.australianListings }, appScope) }
 
     private val _guide = kotlinx.coroutines.flow.MutableStateFlow<GuideState>(GuideState.Loading)
 
@@ -173,10 +146,8 @@ open class TellypadApp : Application() {
 
     /** Reads the guide again, showing what was read before until that's done. Call on the main thread. */
     fun refreshGuide() {
-        if (readingUkGuide?.isActive != true) {
-            // Starts again if the address changes before it's done.
-            readingUkGuide = appScope.launch(io) { home.state.map { it.ukListings }.distinctUntilChanged().mapLatest(::readUkGuide).first() }
-        }
+        ukGuide.refresh(io)
+        australianGuide.refresh(io)
         if (readingGuide?.isActive == true) return
         readingGuide = appScope.launch(io) {
             val earlier = (_guide.value as? GuideState.Channels)?.let { Guide.stillKnown(it.channels, System.currentTimeMillis()) }
@@ -191,10 +162,11 @@ open class TellypadApp : Application() {
     internal val lineup: StateFlow<Lineup?> by lazy {
         combine(
             _guide,
-            _ukGuide.filterNotNull(),
+            ukGuide.channels.filterNotNull(),
+            australianGuide.channels.filterNotNull(),
             home.state.map { it.channelChoices }.distinctUntilChanged().map(::ChannelArrangement),
-        ) { own, uk, arrangement ->
-            val guide = own.with(uk)
+        ) { own, uk, australian, arrangement ->
+            val guide = own.with(uk + australian)
             Lineup(guide, arrangement, OrderedChannels((guide as? GuideState.Channels)?.let { Guide.arrange(it.channels, arrangement.choices) }.orEmpty()))
         }.stateIn(appScope, SharingStarted.WhileSubscribed(5_000), null)
     }

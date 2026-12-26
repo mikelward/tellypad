@@ -79,7 +79,8 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                app.ukListingsFailed.collect { Toast.makeText(this@LiveTvActivity, R.string.uk_listings_failed, Toast.LENGTH_LONG).show() }
+                launch { app.ukGuide.failed.collect { Toast.makeText(this@LiveTvActivity, R.string.uk_listings_failed, Toast.LENGTH_LONG).show() } }
+                launch { app.australianGuide.failed.collect { Toast.makeText(this@LiveTvActivity, R.string.australian_listings_failed, Toast.LENGTH_LONG).show() } }
             }
         }
     }
@@ -129,6 +130,7 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
                                 opening(getString(R.string.tv_settings)) { app.opener.open(TvSetting.TV) }
                             },
                             MenuItem(stringResource(R.string.uk_guide_add)) { startActivity(SettingsActivity.ukGuideIntent(this)) },
+                            MenuItem(stringResource(R.string.australian_guide_add)) { startActivity(SettingsActivity.australianGuideIntent(this)) },
                         ),
                     )
                     channels.size == 0 -> GuideMessage(

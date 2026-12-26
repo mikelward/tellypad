@@ -271,6 +271,9 @@ class HomeModel(
     /** Saves where to get UK listings from, or null for no UK channels. */
     suspend fun setUkListings(address: String?) = update("the UK listings") { it.copy(ukListings = address) }
 
+    /** Saves where to get Australian listings from, or null for no Australian channels. */
+    suspend fun setAustralianListings(address: String?) = update("the Australian listings") { it.copy(australianListings = address) }
+
     /** Applies a portable [tv.tellypad.core.SettingsBundle] onto the saved settings. */
     fun importSettings(bundle: tv.tellypad.core.SettingsBundle) {
         scope.launch { importSettingsNow(bundle) }

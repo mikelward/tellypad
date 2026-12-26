@@ -1,0 +1,177 @@
+package tv.tellypad.core
+
+import kotlinx.serialization.Serializable
+import org.xml.sax.Attributes
+import org.xml.sax.InputSource
+import org.xml.sax.SAXException
+import org.xml.sax.helpers.DefaultHandler
+import java.io.IOException
+import java.io.InputStream
+import java.io.StringReader
+import java.net.URI
+import java.net.URISyntaxException
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
+import javax.xml.parsers.ParserConfigurationException
+import javax.xml.parsers.SAXParserFactory
+
+/** What was last read from [address], by the listings' own names for the channels. */
+@Serializable
+data class Listings(val address: String, val readAtMillis: Long, val programs: Map<String, List<GuideProgram>>) {
+    /** False once it's time to read them again, or if the clock has gone back since. */
+    fun isFresh(now: Long): Boolean = now - readAtMillis in 0 until ListedGuide.FRESH
+}
+
+/**
+ * [channels] that can be watched in their own apps, with listings from an XMLTV file the user chose.
+ * The channels are Tellypad's, as a file doesn't say which app has each one. They get IDs from
+ * [firstId] down, below zero so none is ever one of the TV's own. A channel's place is its ID.
+ */
+abstract class ListedGuide internal constructor(private val firstId: Long, private val channels: List<Channel>) {
+    /**
+     * A channel in the app of [service]. [listings] has each name a file can have for it, one for each
+     * place it differs in, with the link that opens it live there, if it's known.
+     */
+    internal class Channel(val name: String, val service: String, val listings: Map<String, String?>) {
+        constructor(name: String, service: String, listing: String, link: String?) : this(name, service, mapOf(listing to link))
+    }
+
+    private val known = channels.flatMap { channel -> channel.listings.keys.map { it to channel } }.toMap()
+
+    /** Each channel, with what [listings] call it, if they have it. */
+    private fun rows(listings: Listings?): List<Pair<ChannelRow, String?>> = channels.mapIndexed { index, channel ->
+        val listing = channel.listings.keys.singleOrNull() ?: channel.listings.keys.firstOrNull { it in listings?.programs.orEmpty() }
+        val app = Services.all.first { it.id == channel.service }.packages.first()
+        ChannelRow(firstId - index, number = null, channel.name, browsable = null, LiveTv.TYPE_OTHER, app, channel.listings[listing]) to listing
+    }
+
+    /** The guide's rows from [now]. While [reading], a channel with nothing known isn't said to have nothing listed. */
+    fun guide(listings: Listings?, now: Long, reading: Boolean): List<GuideChannel> {
+        val start = Guide.startAt(now)
+        return rows(listings).map { (row, listing) ->
+            val programs = listings?.programs?.get(listing).orEmpty().filter { it.endMillis > start && it.startMillis < start + Guide.LENGTH }
+            Guide.channel(row, null).copy(programs = programs.takeUnless { it.isEmpty() && reading })
+        }
+    }
+
+    /** The channels with what's on [now], as search has them. */
+    fun live(listings: Listings?, now: Long): List<LiveChannel> {
+        val rows = rows(listings)
+        val programs = rows.flatMap { (row, listing) ->
+            listings?.programs?.get(listing).orEmpty().filter { it.endMillis > now }.take(2).map { ProgramRow(row.id, it.title, it.startMillis, it.endMillis) }
+        }
+        return LiveTv.build(rows.map { it.first }, programs, now)
+    }
+
+    /**
+     * Reads an XMLTV file from [input], keeping only these channels' programs, from [now] on.
+     * @throws IOException if it isn't one, or has none of these channels.
+     */
+    fun read(input: InputStream, address: String, now: Long): Listings {
+        val reader = Reader(from = Guide.startAt(now), until = now + KEPT)
+        try {
+            SAXParserFactory.newInstance().newSAXParser().parse(input, reader)
+        } catch (e: SAXException) {
+            // Its message can quote the file, so only its type goes any further.
+            throw IOException("Not XMLTV: ${e.javaClass.simpleName}")
+        } catch (e: ParserConfigurationException) {
+            throw IOException("Can't read XML", e)
+        }
+        if (reader.programs.isEmpty()) throw IOException("None of the guide's channels in the listings")
+        return Listings(address, now, reader.programs.mapValues { (_, programs) -> programs.sortedBy { it.startMillis } })
+    }
+
+    private inner class Reader(private val from: Long, private val until: Long) : DefaultHandler() {
+        val programs = HashMap<String, MutableList<GuideProgram>>()
+        private val kept = HashMap<Channel, String>()
+        private var channel: String? = null
+        private var start = 0L
+        private var end = 0L
+        private var title: String? = null
+        private var description: String? = null
+
+        /** What's being read, while it's a title or description that's wanted. */
+        private var text: StringBuilder? = null
+
+        /** Never fetches what a file refers to. */
+        override fun resolveEntity(publicId: String?, systemId: String?) = InputSource(StringReader(""))
+
+        override fun startElement(uri: String?, localName: String?, qName: String, attributes: Attributes) {
+            when (qName) {
+                "programme" -> {
+                    channel = null
+                    title = null
+                    description = null
+                    val id = attributes.getValue("channel")?.takeIf { it in known } ?: return
+                    start = time(attributes.getValue("start")) ?: return
+                    end = time(attributes.getValue("stop")) ?: return
+                    if (end <= maxOf(start, from) || start >= until) return
+                    // A file can have a channel for several places. The first one is kept.
+                    if (kept.getOrPut(known.getValue(id)) { id } == id) channel = id
+                }
+                // The first of each, where there are several languages.
+                "title" -> if (channel != null && title == null) text = StringBuilder()
+                "desc" -> if (channel != null && description == null) text = StringBuilder()
+            }
+        }
+
+        override fun characters(ch: CharArray, start: Int, length: Int) {
+            text?.let { if (it.length < LONGEST) it.append(ch, start, length) }
+        }
+
+        override fun endElement(uri: String?, localName: String?, qName: String) {
+            when (qName) {
+                "title" -> text?.let { title = it.toString().orNull() }
+                "desc" -> text?.let { description = it.toString().orNull() }
+                "programme" -> {
+                    val name = title
+                    channel?.let { if (name != null) programs.getOrPut(it) { mutableListOf() } += GuideProgram(name, start, end, description) }
+                    channel = null
+                }
+                else -> return
+            }
+            text = null
+        }
+    }
+
+    companion object {
+        /** [raw] as an address to read listings from, or null if it isn't one. Only https, so nobody on the way can change them. */
+        fun address(raw: String): String? {
+            val trimmed = raw.trim()
+            return try {
+                trimmed.takeIf { URI(it).run { scheme.equals("https", ignoreCase = true) && !host.isNullOrEmpty() && userInfo == null } }
+            } catch (e: URISyntaxException) {
+                // Its message quotes what was typed.
+                TellypadLog.warning("listings: not an address")
+                null
+            }
+        }
+
+        /** How far ahead listings are kept, so the guide still has some when they can't be read. */
+        internal const val KEPT = 3 * 24 * 60 * 60_000L
+
+        /** How long until they're read again, as often as Freeview-EPG makes new ones. */
+        internal const val FRESH = 12 * 60 * 60_000L
+
+        /** About how much of a title or description is kept. */
+        private const val LONGEST = 2_000
+
+        private val withZone = DateTimeFormatter.ofPattern("yyyyMMddHHmmss Z")
+        private val withoutZone = DateTimeFormatter.ofPattern("yyyyMMddHHmmss")
+
+        /** XMLTV's "20261225180000 +0000". Without a zone, it's UTC. */
+        private fun time(raw: String?): Long? {
+            val value = raw?.trim() ?: return null
+            return try {
+                if (' ' in value) OffsetDateTime.parse(value, withZone).toInstant().toEpochMilli()
+                else LocalDateTime.parse(value, withoutZone).toInstant(ZoneOffset.UTC).toEpochMilli()
+            } catch (e: DateTimeParseException) {
+                TellypadLog.failure(e, "listings: unreadable time")
+                null
+            }
+        }
+    }
+}

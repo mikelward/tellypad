@@ -55,7 +55,7 @@ class UkGuideTest {
         assertEquals(emptyList<GuideProgram>(), guide[0].programs)
         assertNull(UkGuide.guide(null, now, reading = true)[0].programs)
         // Never mistaken for one of the TV's.
-        assertTrue(guide.all { it.channel.isFromUkGuide })
+        assertTrue(guide.all { it.channel.isFromListings })
         assertEquals(guide.size, guide.map { it.key }.toSet().size)
     }
 
@@ -95,7 +95,7 @@ class UkGuideTest {
 
     @Test
     fun `reads them again after twelve hours, or if the clock went back`() {
-        val listings = UkListings(address, now, emptyMap())
+        val listings = Listings(address, now, emptyMap())
         assertTrue(listings.isFresh(now + 11 * 3_600_000))
         assertFalse(listings.isFresh(now + 12 * 3_600_000))
         assertFalse(listings.isFresh(now - 1))
@@ -103,9 +103,9 @@ class UkGuideTest {
 
     @Test
     fun `an address is https, and nothing else`() {
-        assertEquals(address, UkGuide.address("  $address "))
+        assertEquals(address, ListedGuide.address("  $address "))
         for (bad in listOf("", "example.com/epg.xml", "http://example.com/epg.xml", "https://", "https://a b/", "https://me:secret@example.com/", "file:///sdcard/epg.xml")) {
-            assertNull(bad, UkGuide.address(bad))
+            assertNull(bad, ListedGuide.address(bad))
         }
     }
 }

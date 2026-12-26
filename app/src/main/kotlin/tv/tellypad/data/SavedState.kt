@@ -89,6 +89,8 @@ data class SavedState(
     val regionBadgeStyle: tv.tellypad.core.RegionBadgeStyle = tv.tellypad.core.RegionBadgeStyle.ICON,
     /** Where the user chose to get UK listings from. Without it, the UK channels aren't in Live TV. */
     val ukListings: String? = null,
+    /** The same for Australian ones. */
+    val australianListings: String? = null,
     /** Apps without a TV icon that the user chose to show on Home. */
     val shownApps: Set<String> = emptySet(),
     /** Apps shown by default (TV apps, YouTube, VPN-mapped apps) that the user chose to hide under More. */
@@ -124,6 +126,7 @@ data class SavedState(
         checksForUpdates = checksForUpdates,
         regionBadgeStyle = regionBadgeStyle,
         ukListings = ukListings,
+        australianListings = australianListings,
         shownApps = shownApps,
         hiddenApps = hiddenApps,
         showAppLabels = showAppLabels,
@@ -159,6 +162,7 @@ data class SavedState(
             checksForUpdates = clean.checksForUpdates ?: checksForUpdates,
             regionBadgeStyle = clean.regionBadgeStyle ?: regionBadgeStyle,
             ukListings = pickNullable("ukListings", clean.ukListings, ukListings),
+            australianListings = pickNullable("australianListings", clean.australianListings, australianListings),
             shownApps = mergedShown,
             hiddenApps = mergedHidden,
             showAppLabels = clean.showAppLabels ?: showAppLabels,

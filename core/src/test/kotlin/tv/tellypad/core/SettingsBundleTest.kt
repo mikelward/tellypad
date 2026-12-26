@@ -22,6 +22,7 @@ class SettingsBundleTest {
             omdbKey = " omdb-123 ",
             youtubeKey = " yt-999 ",
             ukListings = " https://example.com/epg.xml ",
+            australianListings = " https://example.com/au.xml ",
             notMyServices = setOf("hulu"),
             serviceOrder = listOf(" prime ", "netflix", "prime"),
             myChannels = setOf("prime-max"),
@@ -48,6 +49,7 @@ class SettingsBundleTest {
         assertEquals("yt-999", decoded.youtubeKey)
         assertEquals(listOf("prime", "netflix"), decoded.serviceOrder)
         assertEquals("https://example.com/epg.xml", decoded.ukListings)
+        assertEquals("https://example.com/au.xml", decoded.australianListings)
         assertEquals((1..8).map { "com.example.app$it" }, decoded.dock)
         assertEquals(setOf("com.example.shown", "com.example.both"), decoded.shownApps)
         assertEquals(setOf("com.example.hidden"), decoded.hiddenApps)
