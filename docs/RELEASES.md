@@ -49,12 +49,13 @@ Google Play (below) if the phone only allows apps from there. It opens in landsc
 ### Turning everything on
 
 Everything is in Tellypad's settings: open Tellypad and go to the last tile under your apps.
-Each row asks for what it needs.
+Open a group, and each row asks for what it needs.
 
-Then turn on **Home button opens Tellypad** in Tellypad's settings.
+Then turn on **Home button opens Tellypad** in Tellypad's settings, under **Remote and
+accessories**.
 
-To go back to Google's home screen, open **Google's home screen** in Tellypad's settings, turn
-the Home button setting off, or uninstall Tellypad.
+To go back to Google's home screen, open **Google's home screen** in Tellypad's settings, under
+**Remote and accessories**, turn the Home button setting off, or uninstall Tellypad.
 
 The build from GitHub and a developer's debug build (`./gradlew assembleDebug`) are both
 signed with the same debug key, committed as `app/debug.keystore` (Android's standard debug
