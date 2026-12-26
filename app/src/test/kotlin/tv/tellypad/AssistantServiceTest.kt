@@ -134,6 +134,15 @@ class AssistantServiceTest {
         assertTrue(thirdPartySummary, "secure=other" in thirdPartySummary)
         assertFalse(thirdPartySummary, "privateassistant" in thirdPartySummary)
 
+        // An app Android won't tell Tellypad about: the log says why it's only "other", without naming it.
+        Settings.Secure.putString(context.contentResolver, "assistant", "com.example.hiddenassistant/.Voice")
+        val hiddenSummary = AssistantService.describeState(context)
+        assertTrue(hiddenSummary, "secure=other" in hiddenSummary)
+        val report = context.bugReport(emptyList(), 0)
+        assertTrue(report, "assistant: configured package not found" in report)
+        assertTrue(report, "NameNotFoundException" in report)
+        assertFalse(report, "hiddenassistant" in report)
+
         val self = ComponentName(context, AssistantService::class.java).flattenToString()
         Settings.Secure.putString(context.contentResolver, "assistant", self)
         val selfSummary = AssistantService.describeState(context)
