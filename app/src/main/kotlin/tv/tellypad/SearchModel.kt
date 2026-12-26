@@ -359,6 +359,7 @@ class SearchModel(
             allowedServicePackages = allowedServicePackages,
             currentCountry = watchable.activeCountry?.takeIf { it.isNotBlank() } ?: watchable.home,
             currentProfileId = watchable.activeProfileId?.takeIf { it.isNotBlank() },
+            rank = watchable::rank,
         )
         // The first answer to a new search may put things in a new order. After that, nothing on the page moves.
         // Shared rows only lock the order when no online search is still running, so TMDB results aren't pushed behind them.

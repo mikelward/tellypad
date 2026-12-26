@@ -279,23 +279,27 @@ open class TellypadApp : Application() {
             .stateIn(appScope, SharingStarted.Eagerly, null)
     }
 
+    /** What's chosen under Your services. */
+    private data class ServiceChoices(val notMine: Set<String>, val channels: Set<String>, val plans: Set<String>, val order: List<String>)
+
     val watchable: Flow<Watchable> by lazy {
         combine(
             home.home.filterNotNull().map { it.apps.all },
-            home.state.map { Triple(it.notMyServices, it.myChannels, it.myPlans) }.distinctUntilChanged(),
+            home.state.map { ServiceChoices(it.notMyServices, it.myChannels, it.myPlans, it.serviceOrder) }.distinctUntilChanged(),
             tellyport.regions,
             tellyport.activeRegion,
-        ) { apps, (notMine, myChannels, plans), regions, active ->
+        ) { apps, choices, regions, active ->
             watchable(
                 apps,
-                notMine,
+                choices.notMine,
                 appRegions = regions.mapValues { (_, list) ->
                     list.map { tv.tellypad.core.AppRegion(it.country, it.name, it.profileId, it.icon) }
                 },
                 activeCountry = active?.country,
                 activeProfileId = active?.profileId,
-                myChannels = myChannels,
-                plans = plans,
+                myChannels = choices.channels,
+                plans = choices.plans,
+                serviceOrder = choices.order,
             )
         }.distinctUntilChanged()
     }

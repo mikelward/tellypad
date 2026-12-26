@@ -19,6 +19,7 @@ data class SettingsBundle(
     val omdbKey: String? = null,
     val youtubeKey: String? = null,
     val notMyServices: Set<String>? = null,
+    val serviceOrder: List<String>? = null,
     val myChannels: Set<String>? = null,
     val myPlans: Set<String>? = null,
     val dock: List<String>? = null,
@@ -48,6 +49,7 @@ data class SettingsBundle(
             "omdbKey",
             "youtubeKey",
             "notMyServices",
+            "serviceOrder",
             "myChannels",
             "myPlans",
             "dock",
@@ -110,6 +112,7 @@ data class SettingsBundle(
             omdbKey != null ||
             youtubeKey != null ||
             notMyServices != null ||
+            serviceOrder != null ||
             myChannels != null ||
             myPlans != null ||
             dock != null ||
@@ -150,6 +153,7 @@ data class SettingsBundle(
             youtubeKey = youtubeKey?.trim()?.ifEmpty { null },
             ukListings = ukListings?.let(UkGuide::address),
             dock = cleanedDock,
+            serviceOrder = serviceOrder?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct(),
             homeOrder = cleanedOrder,
             hiddenSections = cleanedHidden,
             mediaServers = cleanedServers,

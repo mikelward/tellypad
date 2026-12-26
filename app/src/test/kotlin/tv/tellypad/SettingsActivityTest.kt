@@ -450,6 +450,50 @@ class SettingsActivityTest {
     }
 
     @Test
+    fun `services can be put in order with the remote, and where to watch follows it`() {
+        val app = compose.activity.application as TellypadApp
+        val packages = shadowOf(app.packageManager)
+        val services = mapOf("com.netflix.ninja" to "Netflix", "com.amazon.amazonvideo.livingroom" to "Prime Video", "com.apple.atve.androidtv.appletv" to "Apple TV")
+        for ((id, label) in services) {
+            packages.addOrUpdateActivity(
+                ActivityInfo().apply {
+                    packageName = id
+                    name = "Main"
+                    nonLocalizedLabel = label
+                    applicationInfo = ApplicationInfo().apply {
+                        packageName = id
+                        nonLocalizedLabel = label
+                    }
+                },
+            )
+            packages.addIntentFilterForActivity(ComponentName(id, "Main"), IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER) })
+        }
+        fun appOrder() = runBlocking { app.watchable.first().appOrder }
+        app.home.shown()
+        compose.waitFor { compose.onAllNodesWithText("Apple TV, Netflix, Prime Video").fetchSemanticsNodes().isNotEmpty() }
+
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        // Past Apple TV, its channels and Netflix.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
+        compose.onNodeWithText("Prime Video").assertIsFocused()
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Move up").assertIsFocused()
+        compose.onNodeWithText("Move down").assertDoesNotExist()
+        compose.captureNow("settings-services-move")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { appOrder() == listOf("com.apple.atve.androidtv.appletv", "com.amazon.amazonvideo.livingroom", "com.netflix.ninja") }
+        // It stays selected in its new place, and Back out of its menu changes nothing.
+        compose.onNodeWithText("Prime Video").assertIsFocused()
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithText("Prime Video").assertIsFocused()
+        compose.captureNow("settings-services-order")
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.onNodeWithText("Apple TV channels").assertIsFocused()
+    }
+
+    @Test
     fun `cycles Region badges preference with the remote when Tellyport is installed`() {
         val app = compose.activity.application as TellypadApp
         shadowOf(app.packageManager).installPackage(android.content.pm.PackageInfo().apply { packageName = "tv.tellyport" })
