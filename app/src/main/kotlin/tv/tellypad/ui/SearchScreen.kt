@@ -78,6 +78,9 @@ interface SearchActions {
     fun watch(title: Title, option: WatchOption)
     fun toggleFollow(found: FoundTitle) {}
 
+    /** Which of [options] open at [title] itself. The rest can only search for it. */
+    suspend fun opensDirectly(title: Title, options: List<WatchOption>): Set<WatchOption> = options.filterTo(HashSet()) { it.directLink != null }
+
     /** Searches for [title] in an app, or for what was typed. */
     fun searchIn(target: SearchTarget, title: Title? = null)
     fun close()
@@ -400,7 +403,12 @@ fun SearchScreen(
     choosing?.let { chosen ->
         // Where to watch it may only have been found since the menu opened.
         val found = results.titles.find { it.title.id == chosen.title.id } ?: chosen
-        SideMenu(found.title.name, choices(found, results.searchIn, regionMenuLabels, followedIds, actions) { choosing = null }) { choosing = null }
+        // Null until it's known, so the choices are put in place once and then hold still.
+        var direct by remember(chosen.title.id) { mutableStateOf<Set<WatchOption>?>(null) }
+        LaunchedEffect(chosen.title.id, found.options, found.locating) {
+            if (!found.locating) direct = if (found.options.size > 1) actions.opensDirectly(found.title, found.options) else emptySet()
+        }
+        SectionedSideMenu(found.title.name, choices(found, direct, results.searchIn, regionMenuLabels, followedIds, actions) { choosing = null }) { choosing = null }
     }
 }
 
@@ -408,42 +416,53 @@ fun SearchScreen(
 @Composable
 private fun choices(
     found: FoundTitle,
+    direct: Set<WatchOption>?,
     searchIn: List<SearchTarget>,
     regionMenuLabels: Map<String, String>,
     followedIds: Set<String>,
     actions: SearchActions,
     close: () -> Unit,
-): List<MenuItem> {
-    val watchChoices = if (found.locating) {
-        listOf(MenuItem(stringResource(R.string.finding_where), onClick = {}))
-    } else if (found.options.isEmpty()) {
+): List<MenuSection> {
+    // On its own, so that what's selected is still the first choice once there are some.
+    if (found.locating || direct == null) {
+        return listOf(MenuSection(null, listOf(MenuItem(stringResource(R.string.finding_where), onClick = {}))))
+    }
+    val watchChoices = if (found.options.isEmpty()) {
         searchIn.map { target ->
             MenuItem(stringResource(R.string.search_in_app, target.label)) {
                 close()
                 actions.searchIn(target, found.title)
             }
-        }.ifEmpty { listOf(MenuItem(stringResource(R.string.not_on_your_services), close)) }
+        }.ifEmpty { listOf(MenuItem(stringResource(R.string.not_on_your_services), close)) }.let { listOf(MenuSection(null, it)) }
     } else {
-        found.options.map { option ->
-            val base = if (option.included) option.serviceName else stringResource(R.string.rent_or_buy, option.serviceName)
-            val optionRegion = if (option.regionName != null || option.regionIcon != null || option.profileId != null) {
-                tv.tellypad.core.formatRegionMenuLabel(option.regionIcon, option.country, option.regionName)
-            } else {
-                regionMenuLabels[option.packageName]
-            }
-            val label = listOfNotNull(base, optionRegion?.ifBlank { null }).joinToString(" · ")
-            MenuItem(label) {
-                close()
-                actions.watch(found.title, option)
-            }
+        val groups = tv.tellypad.core.Titles.byLink(found.options, direct)
+        val headings = listOf(stringResource(R.string.opens_directly), stringResource(R.string.opens_search))
+        groups.mapIndexed { index, options ->
+            MenuSection(
+                headings[index].takeIf { groups.size > 1 },
+                options.map { option ->
+                    val base = if (option.included) option.serviceName else stringResource(R.string.rent_or_buy, option.serviceName)
+                    val optionRegion = if (option.regionName != null || option.regionIcon != null || option.profileId != null) {
+                        tv.tellypad.core.formatRegionMenuLabel(option.regionIcon, option.country, option.regionName)
+                    } else {
+                        regionMenuLabels[option.packageName]
+                    }
+                    val label = listOfNotNull(base, optionRegion?.ifBlank { null }).joinToString(" · ")
+                    MenuItem(label) {
+                        close()
+                        actions.watch(found.title, option)
+                    }
+                },
+            )
         }
     }
     if (!tv.tellypad.core.Following.canFollow(found.title.id)) return watchChoices
     val followLabel = stringResource(if (found.title.id in followedIds) R.string.unfollow else R.string.follow)
-    return watchChoices + MenuItem(followLabel) {
+    val follow = MenuItem(followLabel) {
         close()
         actions.toggleFollow(found)
     }
+    return watchChoices + MenuSection(null, listOf(follow))
 }
 
 @Composable
