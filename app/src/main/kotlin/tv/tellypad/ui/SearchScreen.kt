@@ -328,7 +328,7 @@ fun SearchScreen(
                                     },
                                     onLongClick = { choosing = found },
                                 ) {
-                                    if (found.options.isEmpty()) choosing = found else actions.watch(found.title, found.options.first())
+                                    if (found.options.isEmpty() || found.asksWhere) choosing = found else actions.watch(found.title, found.options.first())
                                 }
                             }
                         }

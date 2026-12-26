@@ -185,8 +185,11 @@ the latest episode air date for ongoing TV series, and publish date for YouTube 
 locale-formatted day and month instead of the year, such as "Netflix · 14 Nov". Opening a film or
 show tries its direct link from Wikidata first for supported services, falling back to searching in
 the app when no direct link is available. A title on none of your services shows its date, and OK
-offers to look for it in other apps. Holding OK lets you pick another service. The selected film or
-show says "Hold OK for more" when there is one.
+offers to look for it in other apps. One that several of your services have, but only to rent or buy,
+says "Rent or buy", and OK lists those services, so you choose before paying. Otherwise holding OK lets
+you pick another service, and the selected film or show says "Hold OK for more" when there is one.
+Tellypad can't tell what you've already bought: Android's shared rows only say whether something is
+free, in a subscription or paid for.
 
 Search covers every region Tellyport has a profile for, queries TMDB films and shows together
 (up to 20 results) ranked by prefix/exact match boosted by popularity, votes, and viewer score.

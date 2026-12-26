@@ -387,6 +387,36 @@ class SearchScreenTest {
         assertResult("The Kitchen, Hulu, 2019, 15, rated 8.2 out of 10")
     }
 
+    private val rentals = films.copy(titles = listOf(title(1, "The Kitchen", prime, WatchOption("Apple TV", "apple", "GB", false)), title(2, "Kitchen Bears", prime)))
+
+    @Test
+    fun screenshotRentOrBuy() {
+        results = rentals
+        listening = Listening.HEARD
+        show()
+        compose.captureNow("search-rent-or-buy")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.captureNow("search-rent-or-buy-menu")
+    }
+
+    @Test
+    fun `OK asks where to rent or buy when several services only do that, and opens the only one straight away`() {
+        results = rentals
+        listening = Listening.HEARD
+        show()
+        assertResult("The Kitchen, Rent or buy, 2019, 15, rated 8.2 out of 10")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(emptyList<String>(), did)
+        compose.onNodeWithText("Rent or buy on Prime Video").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("The Kitchen on Apple TV"), did)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertResult("Kitchen Bears, Prime Video, 2019, 15, rated 8.2 out of 10")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals("Kitchen Bears on Prime Video", did.last())
+    }
+
     @Test
     fun `title card shows service and year together and keeps year visible when service is long`() {
         val longService = WatchOption("Paramount+ with Showtime", "com.cbs.ott", "US", true, regionName = "San Francisco")
