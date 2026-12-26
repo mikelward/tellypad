@@ -99,6 +99,13 @@ class WikidataLinksAppTest {
         // Network errors return null cleanly so opening falls back to in-app search.
         assertNull(source.deepLink("Q999", "com.netflix.ninja", isMovie = true))
         assertEquals(2, calls)
+
+        // Several apps are one question, with or without an answer.
+        val apps = setOf("com.netflix.ninja", "com.disney.disneyplus", "com.unknown.app")
+        assertEquals(mapOf("com.netflix.ninja" to "https://www.netflix.com/title/70131314"), source.deepLinks("Q25188", apps, isMovie = true))
+        assertEquals(2, calls)
+        assertEquals(emptyMap<String, String>(), source.deepLinks("Q999", apps, isMovie = true))
+        assertEquals(3, calls)
     }
 
     @Test

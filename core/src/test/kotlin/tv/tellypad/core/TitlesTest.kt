@@ -323,6 +323,17 @@ class TitlesTest {
     }
 
     @Test
+    fun `services that open the title come before ones that search for it, each in order`() {
+        val (a, b, c) = listOf("a", "b", "c").map { WatchOption(it, it, "GB", included = true) }
+        val all = listOf(a, b, c)
+        assertEquals(listOf(listOf(b), listOf(a, c)), Titles.byLink(all, setOf(b)))
+        assertEquals(listOf(listOf(a, c), listOf(b)), Titles.byLink(all, setOf(c, a)))
+        assertEquals(listOf(all), Titles.byLink(all, emptySet()))
+        assertEquals(listOf(all), Titles.byLink(all, all.toSet()))
+        assertEquals(emptyList<List<WatchOption>>(), Titles.byLink(emptyList(), emptySet()))
+    }
+
+    @Test
     fun `moving a service passes the next one shown, and the rest keep the usual order`() {
         val shown = setOf("netflix", "prime", "appletv")
         fun shownOrder(chosen: List<String>) = Services.order(chosen).filter { it in shown }

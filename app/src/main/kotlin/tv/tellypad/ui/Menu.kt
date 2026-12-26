@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,7 +47,8 @@ data class MenuItem(
     constructor(label: String, onClick: () -> Unit) : this(label, icon = null, accent = false, onClick = onClick)
 }
 
-data class MenuSection(val heading: String, val items: List<MenuItem>)
+/** [heading] is null for choices that need none. */
+data class MenuSection(val heading: String?, val items: List<MenuItem>)
 
 /** A list of choices down the right-hand side, holding the selection until one is picked or Back. */
 @Composable
@@ -111,15 +114,17 @@ fun SectionedSideMenu(title: String, sections: List<MenuSection>, onDismiss: () 
             )
             var isFirstItem = true
             visibleSections.forEachIndexed { sectionIndex, section ->
-                Text(
-                    section.heading,
-                    fontSize = TextSize.Secondary,
-                    fontWeight = FontWeight.Medium,
-                    color = TellypadColors.TextSecondary,
-                    modifier = Modifier
-                        .padding(top = if (sectionIndex > 0) 8.dp else 4.dp)
-                        .semantics { heading() },
-                )
+                section.heading?.let { heading ->
+                    Text(
+                        heading,
+                        fontSize = TextSize.Secondary,
+                        fontWeight = FontWeight.Medium,
+                        color = TellypadColors.TextSecondary,
+                        modifier = Modifier
+                            .padding(top = if (sectionIndex > 0) 8.dp else 4.dp)
+                            .semantics { heading() },
+                    )
+                } ?: if (sectionIndex > 0) Spacer(Modifier.height(8.dp)) else Unit
                 section.items.forEach { item ->
                     val modifier = if (isFirstItem) {
                         isFirstItem = false

@@ -21,6 +21,10 @@ import kotlin.coroutines.resume
 interface DirectLinkSource {
     /** Returns a direct deep-link URL for [packageName], or null if unavailable. */
     suspend fun deepLink(wikidataId: String, packageName: String, isMovie: Boolean): String?
+
+    /** The direct links there are for a title in [packageNames], by package. */
+    suspend fun deepLinks(wikidataId: String, packageNames: Set<String>, isMovie: Boolean): Map<String, String> =
+        packageNames.mapNotNull { app -> deepLink(wikidataId, app, isMovie)?.let { app to it } }.toMap()
 }
 
 /**
@@ -36,12 +40,27 @@ open class WikidataSource(
     private val cache = LruCache<String, Map<String, String>>(100)
 
     override suspend fun deepLink(wikidataId: String, packageName: String, isMovie: Boolean): String? {
-        val qid = wikidataId.trim()
-        if (!WikidataLinks.isValidQid(qid) || !WikidataLinks.supportsPackage(packageName)) return null
-        val claims = cache.get(qid) ?: fetchClaims(qid)?.also { cache.put(qid, it) } ?: return null
+        if (!WikidataLinks.supportsPackage(packageName)) return null
+        val claims = claims(wikidataId) ?: return null
         return WikidataLinks.deepLinkFor(packageName, claims, isMovie).also {
             if (it == null) TellypadLog.event("links: Wikidata has no link to the title in this app")
         }
+    }
+
+    /** Asks once for all of them, so with no answer it's one wait and not one for each app. */
+    override suspend fun deepLinks(wikidataId: String, packageNames: Set<String>, isMovie: Boolean): Map<String, String> {
+        val supported = packageNames.filter(WikidataLinks::supportsPackage)
+        if (supported.isEmpty()) return emptyMap()
+        val claims = claims(wikidataId) ?: return emptyMap()
+        val links = supported.mapNotNull { app -> WikidataLinks.deepLinkFor(app, claims, isMovie)?.let { app to it } }.toMap()
+        TellypadLog.event("links: %s of %s apps have a link to the title", safe(links.size), safe(packageNames.size))
+        return links
+    }
+
+    private suspend fun claims(wikidataId: String): Map<String, String>? {
+        val qid = wikidataId.trim()
+        if (!WikidataLinks.isValidQid(qid)) return null
+        return cache.get(qid) ?: fetchClaims(qid)?.also { cache.put(qid, it) }
     }
 
     protected open fun endpointFor(qid: String): String = WikidataLinks.entityUrl(qid)

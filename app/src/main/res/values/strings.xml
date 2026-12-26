@@ -80,6 +80,8 @@
     <!-- The app they're bought in, such as Prime Video. -->
     <string name="app_channels">%1$s channels</string>
     <string name="app_channels_about">Turn on the ones you subscribe to.</string>
+    <string name="opens_directly">Opens it directly</string>
+    <string name="opens_search">Searches for it</string>
     <string name="your_services_order">If several include the same film or show, the highest one opens. Hold OK to move one.</string>
     <string name="your_services_about">Films and shows open in these.</string>
     <string name="open_in_region">Open apps in their region</string>

@@ -95,6 +95,13 @@ object Titles {
     const val MAX_RESULTS = 20
 
     /**
+     * [options] in the groups to list them in: the ones in [direct], which open the title itself, then
+     * the rest, which search for it, each in the order given. One group if they're all of one kind.
+     */
+    fun byLink(options: List<WatchOption>, direct: Set<WatchOption>): List<List<WatchOption>> =
+        options.partition { it in direct }.toList().filter { it.isNotEmpty() }
+
+    /**
      * Where to watch [title], best first: included before renting or buying, then without a region
      * switch before with one, then in the user's order. One entry per app and region.
      */

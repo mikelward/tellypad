@@ -80,10 +80,10 @@ your media server address or token.
   it (GitHub, for Freeview-EPG) sees your TV's internet address, and its own privacy policy
   applies. It's never told which channels or programs you look at, and programs' pictures aren't
   fetched. Choosing a channel opens it in its own app.
-- When you open a film or show from TMDB search in a supported streaming app and TMDB knows its
-  Wikidata ID: Tellypad asks Wikidata (wikidata.org) for that title's direct link using only its
-  Wikidata ID (never your search text). Wikidata sees your TV's internet address, and Wikimedia's
-  privacy policy applies.
+- When you open a film or show from TMDB search in a supported streaming app, or open its menu of
+  where to watch it, and TMDB knows its Wikidata ID: Tellypad asks Wikidata (wikidata.org) for that
+  title's direct links using only its Wikidata ID (never your search text). Wikidata sees your TV's
+  internet address, and Wikimedia's privacy policy applies.
 - If you configure a **Personal library** server (Plex, Jellyfin or Emby) in Tellypad's settings:
   what you search for, as you type or say it, with your API token in an HTTP header, sent only
   to the server address you entered.
