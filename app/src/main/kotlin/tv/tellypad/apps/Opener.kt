@@ -144,14 +144,19 @@ class Opener(
             TellypadLog.event("open: no link to the channel live, link to the show=%s", safe(show != null))
             return openLinkOrApp(app, show, "a channel's show")
         }
-        return openLinkOrApp(app, channel.link, "a live channel")
+        return openLinkOrApp(app, channel.link, "a live channel", afresh = Services.forPackage(app)?.startsAfreshForLive == true)
     }
 
-    private suspend fun openLinkOrApp(app: String, link: String?, what: String): Boolean {
+    /**
+     * Opens [app] at [link], closing the screens it has open first if [afresh]. Through Tellyport that isn't
+     * passed on: it restarts an app only when it has to switch region.
+     */
+    private suspend fun openLinkOrApp(app: String, link: String?, what: String, afresh: Boolean = false): Boolean {
         val inRegion = tellyport.intentFor(app, link)
         if (inRegion != null) return start(inRegion, "$what in its region")
         val direct = link?.let { linkIntent(it, app) }
-        return (direct != null && start(direct, "$what in its app")) || openHere(app)
+        if (afresh) direct?.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        return (direct != null && start(direct, if (afresh) "$what in its app, started afresh" else "$what in its app")) || openHere(app)
     }
 
     /** The first of [packages] that's on this TV. */
