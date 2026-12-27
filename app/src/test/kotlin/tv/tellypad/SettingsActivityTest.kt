@@ -623,8 +623,8 @@ class SettingsActivityTest {
         compose.captureNow("settings-game-titles")
         val app = compose.activity.application as TellypadApp
         for ((label, style) in listOf(
-            "Home v away" to tv.tellypad.core.GameTitleStyle.HOME_V_AWAY,
-            "Visitor @ home" to tv.tellypad.core.GameTitleStyle.VISITOR_AT_HOME,
+            "Home v Away" to tv.tellypad.core.GameTitleStyle.HOME_V_AWAY,
+            "Away @ Home" to tv.tellypad.core.GameTitleStyle.VISITOR_AT_HOME,
             "Auto by league" to tv.tellypad.core.GameTitleStyle.AUTO,
         )) {
             compose.press(KeyEvent.KEYCODE_DPAD_CENTER)

@@ -72,9 +72,9 @@ From top to bottom:
     over it; below are the game, the competition ("Test cricket") and the channel or app. An app's own
     picture made every game on it look the same (maintainer, 2026-12-27).
   - **Which team is first**: the home team, with "v" ("Coventry City v Chelsea"), in the badges and
-    the title. American leagues (NFL, NBA, WNBA, MLB, NHL and MLS) put the visitor first ("Buccaneers
+    the title. American leagues (NFL, NBA, WNBA, MLB, NHL and MLS) put the away team first ("Buccaneers
     at Falcons", with "@" between the badges), as they're written there. **Game titles** in **Sports
-    and leagues** switches between **Auto by league**, **Home v away** and **Visitor @ home**
+    and leagues** switches between **Auto by league**, **Home v Away** and **Away @ Home**
     (maintainer, 2026-12-27). Tennis players have no home, so they always get "v".
   - **No spoilers**: a card never shows a score or how far along a game is, and Tellypad doesn't
     keep them (maintainer, 2026-12-27).

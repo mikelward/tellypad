@@ -303,10 +303,10 @@
     <string name="sports_and_leagues">Sports and leagues</string>
     <string name="sports_and_leagues_about">Live and upcoming games from ESPN, matched to your apps and TV guide.</string>
     <string name="game_titles">Game titles</string>
-    <string name="game_titles_about">Auto puts the visitor first for American leagues.</string>
+    <string name="game_titles_about">Auto puts the away team first for American leagues.</string>
     <string name="game_titles_auto">Auto by league</string>
-    <string name="game_titles_home_first">Home v away</string>
-    <string name="game_titles_visitor_first">Visitor @ home</string>
+    <string name="game_titles_home_first">Home v Away</string>
+    <string name="game_titles_visitor_first">Away @ Home</string>
     <string name="follow_entire_league">Follow entire league</string>
     <string name="sports_loading">Loading teams…</string>
     <string name="sports_unreachable">Can\'t reach ESPN right now</string>
