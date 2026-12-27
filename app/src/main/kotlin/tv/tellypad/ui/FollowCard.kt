@@ -180,6 +180,7 @@ fun GameCard(
     val stumps = event.stumps
     val day = stumps?.day
     val badge = when {
+        event.halfTime -> stringResource(R.string.half_time)
         isLive -> stringResource(R.string.live_now)
         day != null -> stringResource(R.string.stumps_day, day)
         stumps != null -> stringResource(R.string.stumps)

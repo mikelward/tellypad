@@ -90,8 +90,12 @@ data class SportEvent(
     val scheduleDate: String? = null,
     /** Set while a cricket match has stopped for the day. ESPN still has it as [State.LIVE]. */
     val stumps: Stumps? = null,
+    /** At half time, which ESPN also has as [State.LIVE]. */
+    val halfTime: Boolean = false,
     /** Postponed, canceled or abandoned, which ESPN also has as [State.FINAL]. */
     val calledOff: Boolean = false,
+    /** When ESPN last had this one, where that's known better than from its league's last full refresh. */
+    val checkedAtMillis: Long = 0L,
 ) {
     /** Being played now, rather than waiting for the next day's play. */
     val isLive: Boolean get() = state == State.LIVE && stumps == null
@@ -104,7 +108,9 @@ data class SportEvent(
         startMillis = latest.startMillis,
         state = latest.state,
         stumps = latest.stumps,
+        halfTime = latest.halfTime,
         calledOff = latest.calledOff,
+        checkedAtMillis = latest.checkedAtMillis,
     )
 
     /** The end of a day's play, and which [day] it was if known. */
@@ -162,6 +168,9 @@ object Sports {
 
     /** Games fetched longer ago than this aren't called live, or stopped for the day, until they're checked. */
     const val MAX_LIVE_STALE_MILLIS = 60L * 60 * 1000L
+
+    /** Half time seen longer ago than this may well be over, so the game is only called live. */
+    const val MAX_HALF_TIME_STALE_MILLIS = 5L * 60 * 1000L
 
     /** Virtual league key aggregating international Test matches (men's and women's). */
     const val INTERNATIONAL_TESTS_LEAGUE_ID = "cricket/test"
@@ -307,23 +316,35 @@ object Sports {
     }
 
     /**
-     * [games], as far along as [latest] is known to have them. They keep their places, and what opens them.
+     * [games], as far along as [latest] has them, and when that was. They keep their places, and what
+     * opens them. One that [latest] leaves out stays as it was last known; [asKnown] says what to show.
      */
     fun updateGames(
         games: List<FollowedGame>,
         latest: List<SportEvent>,
         checkedAtByLeague: Map<String, Long>,
-        nowMillis: Long,
     ): List<FollowedGame> {
-        val known = latest.map { asKnown(it, checkedAtByLeague[it.leagueId], nowMillis) }
-        return games.zip(updateEvents(games.map { it.event }, known)) { game, event -> game.copy(event = event) }
+        val checked = latest.map { it.checkedBy(checkedAtByLeague[it.leagueId]) }
+        return games.zip(updateEvents(games.map { it.event }, checked)) { game, event -> game.copy(event = event) }
     }
 
-    /** [event], going back to only its start time if it was live too long ago to say so now. */
-    private fun asKnown(event: SportEvent, checkedAtMillis: Long?, nowMillis: Long): SportEvent {
-        val stale = checkedAtMillis != null && nowMillis - checkedAtMillis > MAX_LIVE_STALE_MILLIS
-        if (!stale || event.state != SportEvent.State.LIVE) return event
-        return event.copy(state = SportEvent.State.UPCOMING, stumps = null)
+    /** What's still likely of [games]: live once half time may be over, then just the start time. */
+    fun asKnown(games: List<FollowedGame>, nowMillis: Long): List<FollowedGame> =
+        games.map { it.copy(event = asKnown(it.event, nowMillis)) }
+
+    private fun SportEvent.checkedBy(leagueCheckedAtMillis: Long?): SportEvent =
+        copy(checkedAtMillis = maxOf(leagueCheckedAtMillis ?: 0L, checkedAtMillis))
+
+    private fun asKnown(event: SportEvent, nowMillis: Long): SportEvent {
+        // When it was checked is dropped, so a check that finds nothing new changes nothing on Home.
+        val known = event.copy(checkedAtMillis = 0L)
+        if (event.checkedAtMillis == 0L || event.state != SportEvent.State.LIVE) return known
+        val age = nowMillis - event.checkedAtMillis
+        return when {
+            age > MAX_LIVE_STALE_MILLIS -> known.copy(state = SportEvent.State.UPCOMING, stumps = null, halfTime = false)
+            age > MAX_HALF_TIME_STALE_MILLIS -> known.copy(halfTime = false)
+            else -> known
+        }
     }
 
     /** Parses ESPN `site.api.espn.com/apis/site/v2/sports/{sport}/{slug}/scoreboard` JSON. */
@@ -542,7 +563,7 @@ object Sports {
             }
             val channel = if (event.isLive) matchLiveChannel(event, liveChannels) else null
             val option = if (channel == null) resolveWatchOption(event, watchable) else null
-            val known = asKnown(event, checkedAtByLeague[event.leagueId], nowMillis)
+            val known = asKnown(event.checkedBy(checkedAtByLeague[event.leagueId]), nowMillis)
             byDedupKey[dedupKey] = FollowedGame(known, match, liveChannel = channel, watchOption = option)
         }
         val sorted = byDedupKey.values.sortedWith(
@@ -872,6 +893,7 @@ object Sports {
             awayLogos = teamLogos(awayTeam),
             leagueLogos = leagueLogos,
             stumps = stumps,
+            halfTime = state == SportEvent.State.LIVE && isHalfTime(statusType),
             calledOff = state == SportEvent.State.FINAL && isCalledOff(statusType),
         )
     }
@@ -880,6 +902,12 @@ object Sports {
 
     private fun isCalledOff(type: JsonObject?): Boolean = listOf("name", "description")
         .any { key -> (type?.get(key) as? JsonPrimitive)?.contentOrNull?.let(calledOffRegex::containsMatchIn) == true }
+
+    private val halfTimeRegex = Regex("half[ -]?time", RegexOption.IGNORE_CASE)
+
+    /** ESPN gives `"name": "STATUS_HALFTIME"` with `"description": "Halftime"`. */
+    private fun isHalfTime(type: JsonObject?): Boolean = listOf("name", "description")
+        .any { key -> (type?.get(key) as? JsonPrimitive)?.contentOrNull?.let(halfTimeRegex::containsMatchIn) == true }
 
     /** ESPN gives `"description": "Stumps"` with `"session": "Day 2"`, and calls the match "Live" elsewhere. */
     private fun parseStumps(status: JsonObject?, type: JsonObject?): SportEvent.Stumps? {

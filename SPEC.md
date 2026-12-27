@@ -69,7 +69,7 @@ From top to bottom:
     the streaming app; Hold OK offers **Unfollow**.
   - **A game's card** shows both teams' badges, with the competition's logo (or the sport's) in the
     corner, or that logo alone for sports without teams. Only a chip is written over it: **Live**, the
-    start time, "Stumps, day 2" once a cricket match has stopped for the day, or how it ended (below);
+    start time, "Half time", "Stumps, day 2" once a cricket match has stopped for the day, or how it ended (below);
     below are the game, the competition ("Test cricket") and the channel or app. An app's own picture
     made every game on it look the same (maintainer, 2026-12-27).
   - **Which team is first**: the home team, with "v" ("Coventry City v Chelsea"), in the badges and
@@ -81,10 +81,11 @@ From top to bottom:
     minutes, with one request (one per tour for Grand Slams), and only the chips change. Cards are
     added, removed and moved at the next visit. Leaving Home starts no more checks, but lets one that's
     running finish, so a short visit still has new games for the next.
-    A game last seen live over an hour ago shows its start time until that check, usually a moment later. A game that ends says "Full time" (football, rugby and
+    A game last seen live over an hour ago shows its start time until that check, usually a moment later;
+    half time last seen over five minutes ago shows **Live** in the same way. A game that ends says "Full time" (football, rugby and
     Australian rules), "Finished" (other sports) or "Called off" until then (maintainer, 2026-12-27).
   - **No spoilers**: a card never shows a score, and Tellypad doesn't keep it. How far along a game is
-    shows only as a cricket match's stumps, which isn't live, or that it's over (maintainer, 2026-12-27).
+    shows only as half time, a cricket match's stumps, which isn't live, or that it's over (maintainer, 2026-12-27).
 - **The audio device** button shows a headphone icon on its own when none is connected, and
   expands to show the name (and battery when allowed) of the connected headphones, speaker or
   soundbar. It opens the TV's Bluetooth settings.

@@ -58,6 +58,12 @@ These are wanted, but come later.
       from Android TV's live channels and program guide (`TvContract.Channels` and
       `TvContract.Programs`), tuning directly to a channel on OK.
 
+- [ ] Show "Red flag" on a stopped Formula 1 session (maintainer, 2026-12-27). ESPN's scoreboard doesn't
+  say. Its other address does have a `flag` for each session
+  (`sports.core.api.espn.com/v2/sports/racing/leagues/f1/events/<id>/competitions/<id>/status`), but
+  every finished one checked says `CHECKER`, or nothing. Check what it says during a stopped session, and
+  how soon; the next is in Bahrain, 2027-03-12 to 14. Of 279 NASCAR and IndyCar races, one had a flag.
+
 ## Profiles
 
 - [ ] Add user profiles, each with its own Continue watching, dock and services. They have to be
