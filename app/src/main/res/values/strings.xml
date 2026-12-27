@@ -300,6 +300,7 @@
     <string name="unfollow">Unfollow</string>
     <string name="unfollow_name">Unfollow %1$s</string>
     <string name="live_now">Live</string>
+    <string name="half_time">Half time</string>
     <!-- A football, rugby or Australian rules match is over. -->
     <string name="full_time">Full time</string>
     <!-- A game in any other sport is over. -->

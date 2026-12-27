@@ -633,6 +633,28 @@ class HomeModel(
     }
 
     /**
+     * [games] as far along as they're known to be, for as long as it's collected. It looks again as time
+     * passes too, so if ESPN stops answering, a game doesn't stay at half time.
+     */
+    fun progress(games: List<tv.tellypad.core.FollowedGame>): Flow<List<tv.tellypad.core.FollowedGame>> {
+        val ticks = kotlinx.coroutines.flow.flow {
+            while (true) {
+                emit(Unit)
+                delay(SPORTS_TICK_MILLIS)
+            }
+        }
+        val saved = state.map { it.cachedSportEvents to it.sportsCheckedAtMillis }.distinctUntilChanged()
+        return kotlinx.coroutines.flow.flow {
+            // Kept here as well as in what's saved, which drops a game once ESPN leaves it out.
+            var last = games.map { it.copy(event = it.event.copy(checkedAtMillis = now())) }
+            combine(saved, ticks) { (latest, checkedAt), _ ->
+                last = Sports.updateGames(last, latest, checkedAt)
+                Sports.asKnown(last, now())
+            }.collect { emit(it) }
+        }.distinctUntilChanged()
+    }
+
+    /**
      * Refreshes ESPN scoreboards in the background for any followed leagues due for a refresh, and
      * checks on the games being played in the others. Home shows how far along its games are at once,
      * and anything that would move its cards at the next visit.
@@ -661,7 +683,7 @@ class HomeModel(
                         val saved = savedState.cachedSportEvents.filter { it.leagueId == leagueId }
                         saveScoreboard(leagueId, source.scoreboard(league, saved), at)
                     } else {
-                        val current = source.current(league)
+                        val current = source.current(league).map { it.copy(checkedAtMillis = at) }
                         update("games being played") {
                             it.copy(cachedSportEvents = Sports.updateEvents(it.cachedSportEvents, current))
                         }

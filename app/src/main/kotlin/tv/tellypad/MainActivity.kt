@@ -22,11 +22,9 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -152,11 +150,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                 )
             }
             // Which games show is settled for this visit; how far along they are isn't.
-            app.home.state.map { it.cachedSportEvents to it.sportsCheckedAtMillis }.distinctUntilChanged()
-                .collect { (latest, checkedAt) ->
-                    visitGames = visitId to
-                        tv.tellypad.core.Sports.updateGames(resolved, latest, checkedAt, System.currentTimeMillis())
-                }
+            app.home.progress(resolved).collect { visitGames = visitId to it }
         }
         sportsJob?.cancel()
         sportsJob = lifecycleScope.launch { app.home.keepSportsFresh(app.sports) }

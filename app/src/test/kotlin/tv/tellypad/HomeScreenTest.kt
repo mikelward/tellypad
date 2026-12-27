@@ -1237,6 +1237,10 @@ class HomeScreenTest {
         compose.onNodeWithText("Premier League · Sky Sports").assertExists()
         compose.onNodeWithContentDescription("Chelsea v Arsenal, Live, Premier League, Sky Sports").assertExists()
         // The chips change where they are as the games go on.
+        followingGames = listOf(liveGame.copy(event = liveGame.event.copy(halfTime = true)), test, race)
+        compose.waitForIdle()
+        compose.captureNow("home-following-half-time")
+        compose.onNodeWithContentDescription("Chelsea v Arsenal, Half time", substring = true).assertExists()
         val over = tv.tellypad.core.SportEvent.State.FINAL
         followingGames = listOf(
             liveGame.copy(event = liveGame.event.copy(state = over)),

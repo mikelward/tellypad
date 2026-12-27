@@ -278,7 +278,7 @@ class SportsTest {
         assertEquals(listOf(SportEvent.State.UPCOMING, SportEvent.State.UPCOMING), stale.map { it.event.state })
         assertTrue(stale.all { it.event.stumps == null })
         fun updated(checkedAt: Long) =
-            Sports.updateGames(stale, listOf(liveEvent, stopped), mapOf(epl.id to checkedAt), freshNow).map { it.event }
+            Sports.asKnown(Sports.updateGames(stale, listOf(liveEvent, stopped), mapOf(epl.id to checkedAt)), freshNow).map { it.event }
         assertEquals("Still not checked", stale.map { it.event }, updated(staleCheck))
         assertEquals(listOf(liveEvent, stopped), updated(freshNow))
 
@@ -463,7 +463,7 @@ class SportsTest {
             event("a", SportEvent.State.FINAL),
             event("c", SportEvent.State.LIVE).copy(leagueId = "soccer/eng.2"),
         )
-        val updated = Sports.updateGames(games, latest, mapOf(sport.leagueId to 1_000), nowMillis = 2_000)
+        val updated = Sports.updateGames(games, latest, mapOf(sport.leagueId to 1_000))
         assertEquals(listOf("a", "b", "c"), updated.map { it.event.id })
         assertEquals(
             listOf(SportEvent.State.FINAL, SportEvent.State.LIVE, SportEvent.State.UPCOMING),
@@ -485,6 +485,33 @@ class SportsTest {
         assertFalse(on(event.copy(state = SportEvent.State.FINAL)))
         assertFalse(on(event.copy(stumps = SportEvent.Stumps(1))))
         assertFalse("Someone else's game", on(event.copy(homeTeamId = "2")))
+    }
+
+    @Test
+    fun `says half time only while it's likely to still be on`() {
+        val epl = Sports.league("soccer/eng.1")!!
+        fun parsed(type: String) = Sports.parseScoreboard(
+            epl,
+            """{"events":[{"id":"1","name":"Arsenal at Chelsea","date":"2026-12-27T15:00Z","status":{"type":$type}}]}""",
+        ).single()
+        val event = parsed("""{"name":"STATUS_HALFTIME","state":"in","description":"Halftime","shortDetail":"HT"}""")
+        assertTrue(event.halfTime)
+        assertTrue("Still being played, so it's still checked and still first", event.isLive)
+        assertFalse(parsed("""{"name":"STATUS_SECOND_HALF","state":"in","description":"Second Half"}""").halfTime)
+        assertFalse(parsed("""{"name":"STATUS_FULL_TIME","state":"post","description":"Full Time"}""").halfTime)
+
+        val now = event.startMillis + 60 * 60 * 1000L
+        val sport = FollowedSport(epl.id, epl.name)
+        fun shown(age: Long) =
+            Sports.games(listOf(sport), listOf(event), Watchable(home = "GB"), emptyList(), now, mapOf(epl.id to now - age)).single()
+        assertTrue(shown(Sports.MAX_HALF_TIME_STALE_MILLIS).event.halfTime)
+        val old = shown(Sports.MAX_HALF_TIME_STALE_MILLIS + 1).event
+        assertFalse(old.halfTime)
+        assertTrue(old.isLive)
+        assertFalse(shown(Sports.MAX_LIVE_STALE_MILLIS + 1).event.halfTime)
+
+        val second = Sports.updateGames(listOf(shown(0)), listOf(event.copy(halfTime = false)), mapOf(epl.id to now))
+        assertFalse("The second half has started", second.single().event.halfTime)
     }
 
     @Test

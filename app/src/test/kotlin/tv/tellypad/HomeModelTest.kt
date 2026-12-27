@@ -455,6 +455,72 @@ class HomeModelTest {
     }
 
     @Test
+    fun `a game doesn't stay at half time if there's no more news of it`() = runTest {
+        val start = java.time.Instant.parse("2026-12-25T15:00:00Z").toEpochMilli()
+        val sport = tv.tellypad.core.FollowedSport("soccer/eng.1", "Premier League")
+        val event = tv.tellypad.core.SportEvent(
+            "1", sport.leagueId, sport.leagueName, "Game",
+            startMillis = start - 50 * 60_000,
+            state = tv.tellypad.core.SportEvent.State.LIVE,
+            halfTime = true,
+        )
+        memory.updateData {
+            it.copy(cachedSportEvents = listOf(event), sportsCheckedAtMillis = mapOf(sport.leagueId to start))
+        }
+        val model = HomeModel(memory, installed, backgroundScope, now = { start + testScheduler.currentTime })
+        val seen = mutableListOf<tv.tellypad.core.SportEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            model.progress(listOf(tv.tellypad.core.FollowedGame(event, sport))).collect { seen += it.single().event }
+        }
+        testScheduler.advanceTimeBy(5 * 60_000)
+        assertEquals(listOf(event), seen)
+        testScheduler.advanceTimeBy(2 * 60_000)
+        assertEquals(listOf(event, event.copy(halfTime = false)), seen)
+        assertTrue(seen.last().isLive)
+    }
+
+    @Test
+    fun `half time stays while the small checks still have the game, and not if they leave it out`() = runTest {
+        val start = java.time.Instant.parse("2026-12-25T15:00:00Z").toEpochMilli()
+        val sport = tv.tellypad.core.FollowedSport("soccer/eng.1", "Premier League")
+        val events = listOf("1", "left out").map { id ->
+            tv.tellypad.core.SportEvent(
+                id, sport.leagueId, sport.leagueName, "Game $id",
+                startMillis = start - 50 * 60_000,
+                state = tv.tellypad.core.SportEvent.State.LIVE,
+                halfTime = true,
+            )
+        }
+        var everything = events
+        val source = object : tv.tellypad.data.SportsSource {
+            override suspend fun scoreboard(
+                league: tv.tellypad.core.SportLeague,
+                saved: List<tv.tellypad.core.SportEvent>,
+            ) = everything
+            override suspend fun current(league: tv.tellypad.core.SportLeague) =
+                if (everything == events) events.take(1) else everything
+            override suspend fun teams(league: tv.tellypad.core.SportLeague) = emptyList<tv.tellypad.core.SportTeam>()
+        }
+        memory.updateData { it.copy(followedSports = listOf(sport)) }
+        val model = HomeModel(memory, installed, backgroundScope, now = { start + testScheduler.currentTime })
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        backgroundScope.launch(dispatcher) { model.keepSportsFresh(source, dispatcher) }
+        val seen = mutableListOf<List<Boolean>>()
+        backgroundScope.launch(dispatcher) {
+            model.progress(events.map { tv.tellypad.core.FollowedGame(it, sport) })
+                .collect { games -> seen += games.map { it.event.halfTime } }
+        }
+        testScheduler.advanceTimeBy(14 * 60_000)
+        assertEquals(listOf(listOf(true, true), listOf(true, false)), seen)
+
+        // Everything's refreshed after 15 minutes, now without the other one too.
+        everything = events.takeLast(1)
+        testScheduler.advanceTimeBy(8 * 60_000)
+        assertEquals(everything.map { it.id }, memory.state.value.cachedSportEvents.map { it.id })
+        assertEquals(listOf(false, true), seen.last())
+    }
+
+    @Test
     fun `checks on a game being played every couple of minutes while Home shows, and the rest every 15`() = runTest {
         val start = java.time.Instant.parse("2026-12-25T15:00:00Z").toEpochMilli()
         fun event(id: String, leagueId: String, startMillis: Long, state: tv.tellypad.core.SportEvent.State) =
