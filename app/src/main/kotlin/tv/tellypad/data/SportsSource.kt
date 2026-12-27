@@ -21,6 +21,12 @@ interface SportsSource {
      */
     suspend fun scoreboard(league: SportLeague, saved: List<SportEvent> = emptyList()): List<SportEvent>
 
+    /**
+     * Only the games on now or about now, for much less than [scoreboard] asks for.
+     * @throws IOException if they can't be loaded.
+     */
+    suspend fun current(league: SportLeague): List<SportEvent>
+
     /** @throws IOException if the source can't be reached. */
     suspend fun teams(league: SportLeague): List<SportTeam>
 }
@@ -40,13 +46,24 @@ open class EspnSportsSource(
         if (league.sport == "cricket") {
             return runInterruptible(dispatcher) { cricketScoreboard(league, saved) }
         }
-        val slugs = if (league.id == Sports.TENNIS_GRAND_SLAMS_LEAGUE_ID) listOf("atp", "wta") else listOf(league.slug)
         return runInterruptible(dispatcher) {
             val byId = LinkedHashMap<String, SportEvent>()
-            for (slug in slugs) addWeek(league, slug, saved, byId)
+            for (slug in slugs(league)) addWeek(league, slug, saved, byId)
             byId.values.toList()
         }
     }
+
+    override suspend fun current(league: SportLeague): List<SportEvent> = runInterruptible(dispatcher) {
+        val internationalFormat = Sports.internationalCricketFormat(league.id)
+        if (internationalFormat != null) {
+            Sports.parseScorepanel(league, fetchScorepanel(""), internationalFormat)
+        } else {
+            slugs(league).flatMap { Sports.parseScoreboard(league, fetch("$BASE/${league.sport}/$it/scoreboard")) }
+        }
+    }
+
+    private fun slugs(league: SportLeague): List<String> =
+        if (league.id == Sports.TENNIS_GRAND_SLAMS_LEAGUE_ID) listOf("atp", "wta") else listOf(league.slug)
 
     /**
      * Adds the games from yesterday to a week from now. ESPN takes a range of dates only for some

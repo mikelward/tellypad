@@ -418,6 +418,7 @@ class HomeModelTest {
                 savedGiven += saved.map { it.id }
                 return listOf(liveEvent)
             }
+            override suspend fun current(league: tv.tellypad.core.SportLeague) = emptyList<tv.tellypad.core.SportEvent>()
             override suspend fun teams(league: tv.tellypad.core.SportLeague) = emptyList<tv.tellypad.core.SportTeam>()
         }
 
@@ -451,6 +452,68 @@ class HomeModelTest {
         runCurrent()
         assertEquals(emptyList<tv.tellypad.core.FollowedSport>(), model.home.value?.followedSports)
         assertEquals(emptyList<tv.tellypad.core.SportEvent>(), memory.state.value.cachedSportEvents)
+    }
+
+    @Test
+    fun `checks on a game being played every couple of minutes while Home shows, and the rest every 15`() = runTest {
+        val start = java.time.Instant.parse("2026-12-25T15:00:00Z").toEpochMilli()
+        fun event(id: String, leagueId: String, startMillis: Long, state: tv.tellypad.core.SportEvent.State) =
+            tv.tellypad.core.SportEvent(id, leagueId, "League", "Game $id", startMillis = startMillis, state = state)
+        val live = event("1", "soccer/eng.1", start, tv.tellypad.core.SportEvent.State.LIVE)
+        val tomorrow = event("2", "soccer/sco.1", start + 86_400_000, tv.tellypad.core.SportEvent.State.UPCOMING)
+        var over = false
+        val asked = mutableListOf<String>()
+        val source = object : tv.tellypad.data.SportsSource {
+            override suspend fun scoreboard(
+                league: tv.tellypad.core.SportLeague,
+                saved: List<tv.tellypad.core.SportEvent>,
+            ): List<tv.tellypad.core.SportEvent> {
+                asked += "all ${league.id}"
+                return listOf(live, tomorrow).filter { it.leagueId == league.id }
+            }
+            override suspend fun current(league: tv.tellypad.core.SportLeague): List<tv.tellypad.core.SportEvent> {
+                asked += "current ${league.id}"
+                val finished = live.copy(state = tv.tellypad.core.SportEvent.State.FINAL)
+                return listOf(if (over) finished else live, live.copy(id = "new"))
+            }
+            override suspend fun teams(league: tv.tellypad.core.SportLeague) = emptyList<tv.tellypad.core.SportTeam>()
+        }
+        memory.updateData {
+            it.copy(
+                followedSports = listOf(
+                    tv.tellypad.core.FollowedSport("soccer/sco.1", "Scottish Premiership"),
+                    tv.tellypad.core.FollowedSport("soccer/eng.1", "Premier League"),
+                ),
+            )
+        }
+        val model = HomeModel(memory, installed, backgroundScope, now = { start + testScheduler.currentTime })
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val showing = backgroundScope.launch(dispatcher) { model.keepSportsFresh(source, dispatcher) }
+        runCurrent()
+        assertEquals(listOf("all soccer/sco.1", "all soccer/eng.1"), asked)
+
+        asked.clear()
+        testScheduler.advanceTimeBy(60_001)
+        assertEquals(emptyList<String>(), asked)
+        over = true
+        testScheduler.advanceTimeBy(60_000)
+        assertEquals(listOf("current soccer/eng.1"), asked)
+        assertEquals(
+            mapOf("1" to tv.tellypad.core.SportEvent.State.FINAL, "2" to tv.tellypad.core.SportEvent.State.UPCOMING),
+            memory.state.value.cachedSportEvents.associate { it.id to it.state },
+        )
+
+        // Over, so there's nothing to check until everything's due.
+        asked.clear()
+        testScheduler.advanceTimeBy(12 * 60_000)
+        assertEquals(emptyList<String>(), asked)
+        testScheduler.advanceTimeBy(60_000)
+        assertEquals(setOf("all soccer/sco.1", "all soccer/eng.1"), asked.toSet())
+
+        showing.cancel()
+        asked.clear()
+        testScheduler.advanceTimeBy(60 * 60_000)
+        assertEquals(emptyList<String>(), asked)
     }
 
     @Test

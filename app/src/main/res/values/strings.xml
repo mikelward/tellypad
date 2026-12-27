@@ -300,6 +300,12 @@
     <string name="unfollow">Unfollow</string>
     <string name="unfollow_name">Unfollow %1$s</string>
     <string name="live_now">Live</string>
+    <!-- A football, rugby or Australian rules match is over. -->
+    <string name="full_time">Full time</string>
+    <!-- A game in any other sport is over. -->
+    <string name="finished">Finished</string>
+    <!-- A game was postponed, canceled or abandoned. -->
+    <string name="called_off">Called off</string>
     <!-- Cricket: play has ended for the day. -->
     <string name="stumps">Stumps</string>
     <string name="stumps_day">Stumps, day %1$d</string>

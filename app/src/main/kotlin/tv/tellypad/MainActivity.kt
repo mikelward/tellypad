@@ -22,9 +22,11 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -60,6 +62,7 @@ class MainActivity : ComponentActivity(), HomeActions {
     private var waitingForButtons: Job? = null
     private var refreshFollowingJob: Job? = null
     private var resolveGamesJob: Job? = null
+    private var sportsJob: Job? = null
     private var currentVisitId by mutableStateOf(0L)
     private var visitGames by mutableStateOf<Pair<Long, List<tv.tellypad.core.FollowedGame>>?>(null)
 
@@ -148,9 +151,13 @@ class MainActivity : ComponentActivity(), HomeActions {
                     h.sportsCheckedAtMillis,
                 )
             }
-            visitGames = visitId to resolved
+            // Which games show is settled for this visit; how far along they are isn't.
+            app.home.state.map { it.cachedSportEvents }.distinctUntilChanged().collect { latest ->
+                visitGames = visitId to tv.tellypad.core.Sports.updateGames(resolved, latest)
+            }
         }
-        app.home.refreshSports(app.sports)
+        sportsJob?.cancel()
+        sportsJob = lifecycleScope.launch { app.home.keepSportsFresh(app.sports) }
         refreshFollowingJob?.cancel()
         refreshFollowingJob = lifecycleScope.launch(Dispatchers.IO) {
             val source = app.titles.filterNotNull().first()
@@ -160,6 +167,12 @@ class MainActivity : ComponentActivity(), HomeActions {
         ButtonService.visitGoogle(false)
         checkSetup()
         app.checkForUpdate()
+    }
+
+    override fun onStop() {
+        sportsJob?.cancel()
+        resolveGamesJob?.cancel()
+        super.onStop()
     }
 
     /**

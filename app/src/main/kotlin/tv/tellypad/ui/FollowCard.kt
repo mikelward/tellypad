@@ -183,6 +183,9 @@ fun GameCard(
         isLive -> stringResource(R.string.live_now)
         day != null -> stringResource(R.string.stumps_day, day)
         stumps != null -> stringResource(R.string.stumps)
+        event.calledOff -> stringResource(R.string.called_off)
+        event.state == tv.tellypad.core.SportEvent.State.FINAL ->
+            stringResource(if (event.endsAtFullTime) R.string.full_time else R.string.finished)
         else -> formatKickoff(event.startMillis, locale)
     }
     val opt = game.watchOption
