@@ -18,7 +18,7 @@ class EspnSportsSourceTest {
                 return if (address.contains("/teams")) {
                     """{"sports":[{"leagues":[{"teams":[{"team":{"id":"359","displayName":"Arsenal","abbreviation":"ARS"}}]}]}]}"""
                 } else {
-                    """{"events":[{"id":"1","name":"Arsenal at Chelsea","shortName":"ARS @ CHE","date":"2026-12-25T15:00:00Z","status":{"type":{"state":"in","shortDetail":"67'"}},"competitions":[{"competitors":[{"homeAway":"home","score":"1","team":{"id":"363","shortDisplayName":"Chelsea"}},{"homeAway":"away","score":"2","team":{"id":"359","shortDisplayName":"Arsenal"}}]}]}]}"""
+                    """{"leagues":[{"calendarType":"day","calendarIsWhitelist":true,"calendar":["2026-12-25T08:00Z"]}],"events":[{"id":"1","name":"Arsenal at Chelsea","shortName":"ARS @ CHE","date":"2026-12-25T15:00:00Z","status":{"type":{"state":"in","shortDetail":"67'"}},"competitions":[{"competitors":[{"homeAway":"home","score":"1","team":{"id":"363","shortDisplayName":"Chelsea"}},{"homeAway":"away","score":"2","team":{"id":"359","shortDisplayName":"Arsenal"}}]}]}]}"""
                 }
             }
         }
@@ -29,7 +29,8 @@ class EspnSportsSourceTest {
 
         assertEquals(
             listOf(
-                "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard?dates=20261224-20270101&limit=100",
+                "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard",
+                "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard?dates=20261225&limit=100",
                 "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/teams?limit=100",
             ),
             urls,
@@ -40,14 +41,13 @@ class EspnSportsSourceTest {
     }
 
     @Test
-    fun `asks for each game day when ESPN rejects a range of dates, keeping saved games for one that fails`() = runTest {
+    fun `asks for each game day, keeping saved games for one that fails`() = runTest {
         val urls = mutableListOf<String>()
         var failing = false
         val source = object : EspnSportsSource(today = { java.time.LocalDate.of(2026, 12, 26) }) {
             override fun fetch(address: String): String {
                 urls += address.substringAfterLast('/')
                 return when {
-                    "dates=20261225-20270102" in address -> throw java.io.IOException("ESPN returned 400")
                     address.endsWith("/scoreboard") ->
                         """{"leagues":[{"calendarType":"day","calendarIsWhitelist":true,"calendar":["2026-12-26T08:00Z","2026-12-29T08:00Z","2027-02-01T08:00Z"]}],"events":[${game("today", "2026-12-26T17:00Z", if (failing) "in" else "pre")}]}"""
                     failing -> throw java.io.IOException("ESPN returned 500")
@@ -61,7 +61,6 @@ class EspnSportsSourceTest {
 
         assertEquals(
             listOf(
-                "scoreboard?dates=20261225-20270102&limit=100",
                 "scoreboard",
                 "scoreboard?dates=20261226&limit=100",
                 "scoreboard?dates=20261229&limit=100",
@@ -74,6 +73,56 @@ class EspnSportsSourceTest {
         val events = source.scoreboard(nba, saved)
         assertEquals(listOf("today", "next"), events.map { it.id })
         assertEquals(SportEvent.State.LIVE, events.first().state)
+    }
+
+    @Test
+    fun `asks for whole months where the calendar is in rounds, keeping saved games for one that fails`() = runTest {
+        val urls = mutableListOf<String>()
+        var failing = false
+        val source = object : EspnSportsSource(today = { java.time.LocalDate.of(2027, 3, 26) }) {
+            override fun fetch(address: String): String {
+                urls += address.substringAfterLast('/')
+                return when {
+                    "dates=202703" in address ->
+                        """{"events":[${game("long over", "2027-03-17T08:30Z", "post")},${game("this round", "2027-03-28T04:00Z")}]}"""
+                    "dates=202704" in address && failing -> throw java.io.IOException("ESPN returned 500")
+                    "dates=202704" in address ->
+                        """{"events":[${game("next round", "2027-04-01T08:30Z")},${game("weeks away", "2027-04-20T08:30Z")}]}"""
+                    else ->
+                        """{"leagues":[{"calendarType":"list","calendarIsWhitelist":true,"calendar":[{"label":"Regular Season","entries":[{"label":"Week 1"}]}]}],"events":[]}"""
+                }
+            }
+        }
+        val afl = Sports.league("australian-football/afl")!!
+        val saved = source.scoreboard(afl)
+
+        assertEquals(listOf("scoreboard", "scoreboard?dates=202703&limit=100", "scoreboard?dates=202704&limit=100"), urls)
+        assertEquals(listOf("this round", "next round"), saved.map { it.id })
+
+        failing = true
+        assertEquals(listOf("this round", "next round"), source.scoreboard(afl, saved).map { it.id })
+
+        // Older versions saved these games by day.
+        val savedByDay = saved.map { it.copy(scheduleDate = if (it.id == "next round") "2027-04-01" else "2027-03-28") }
+        assertEquals(listOf("this round", "next round"), source.scoreboard(afl, savedByDay).map { it.id })
+    }
+
+    @Test
+    fun `asks by day if ESPN stops taking a range of dates for a sport that had them`() = runTest {
+        val urls = mutableListOf<String>()
+        val source = object : EspnSportsSource(today = { java.time.LocalDate.of(2026, 12, 26) }) {
+            override fun fetch(address: String): String {
+                urls += address.substringAfterLast('/')
+                if ("dates=20261225-20270102" in address) throw java.io.IOException("ESPN returned 400")
+                return """{"leagues":[{"calendarType":"day","calendarIsWhitelist":true,"calendar":["2026-12-29T08:00Z"]}],"events":[]}"""
+            }
+        }
+        source.scoreboard(Sports.league("tennis/atp")!!)
+
+        assertEquals(
+            listOf("scoreboard?dates=20261225-20270102&limit=100", "scoreboard", "scoreboard?dates=20261229&limit=100"),
+            urls,
+        )
     }
 
     @Test

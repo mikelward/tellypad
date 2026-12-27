@@ -49,28 +49,36 @@ open class EspnSportsSource(
     }
 
     /**
-     * Adds the games from yesterday to a week from now. ESPN has stopped taking a range of dates for
-     * most sports, so if it rejects one, this asks for the current games and then each day's.
+     * Adds the games from yesterday to a week from now. ESPN takes a range of dates only for some
+     * sports; for the rest, this asks for the current games and then each month or day it needs.
      */
     private fun addWeek(league: SportLeague, slug: String, saved: List<SportEvent>, out: MutableMap<String, SportEvent>) {
         val now = today()
         val start = now.minusDays(1)
         val end = now.plusDays(7)
         val baseUrl = "$BASE/${league.sport}/$slug/scoreboard"
-        val range = "${DATE_FORMAT.format(start)}-${DATE_FORMAT.format(end)}"
-        val ranged = try {
-            fetch("$baseUrl?dates=$range&limit=100")
-        } catch (e: IOException) {
-            if (e.message != "ESPN returned 400") throw e
-            TellypadLog.failure(e, "sports: ESPN rejected date range for %s, asking day by day", safe(league.id))
-            null
-        }
+        val ranged = if (league.sport in Sports.DATE_RANGE_SPORTS) fetchRange(league, baseUrl, start, end) else null
         val current = ranged ?: fetch(baseUrl)
         for (event in Sports.parseScoreboard(league, current)) out.putIfAbsent(event.id, event)
         if (ranged != null) return
-        addDays(league, Sports.gameDays(current, from = start, through = end), saved, out) { dateKey ->
+        addSchedules(league, Sports.schedules(current, from = start, through = end), saved, out) { dateKey ->
             Sports.parseScoreboard(league, fetch("$baseUrl?dates=$dateKey&limit=100"))
+                .filter { Sports.isWithin(it, from = start, through = end) }
         }
+    }
+
+    /** The games from [start] to [end], or null if ESPN no longer takes a range for this league. */
+    private fun fetchRange(
+        league: SportLeague,
+        baseUrl: String,
+        start: java.time.LocalDate,
+        end: java.time.LocalDate,
+    ): String? = try {
+        fetch("$baseUrl?dates=${DATE_FORMAT.format(start)}-${DATE_FORMAT.format(end)}&limit=100")
+    } catch (e: IOException) {
+        if (e.message != "ESPN returned 400") throw e
+        TellypadLog.failure(e, "sports: ESPN rejected date range for %s, asking by month or day", safe(league.id))
+        null
     }
 
     override suspend fun teams(league: SportLeague): List<SportTeam> {
@@ -99,7 +107,7 @@ open class EspnSportsSource(
             for (event in Sports.parseScorepanel(league, fetchScorepanel(""), internationalFormat)) {
                 byId.putIfAbsent(event.id, event)
             }
-            addDays(league, (1L..7L).map(now::plusDays), saved, byId) { dateKey ->
+            addSchedules(league, (1L..7L).map { now.plusDays(it).toString() }, saved, byId) { dateKey ->
                 Sports.parseScorepanel(league, fetchScorepanel(dateKey), internationalFormat)
             }
             return byId.values.toList()
@@ -109,28 +117,29 @@ open class EspnSportsSource(
     }
 
     /**
-     * Adds the games of each of [dates]. A day that can't be loaded keeps its [saved] upcoming games,
-     * so it neither holds back the current scores nor drops games that were already showing.
+     * Adds the games of each of [schedules], a day (`2026-12-28`) or month (`2026-12`). One that can't
+     * be loaded keeps its [saved] upcoming games, so it neither holds back the current scores nor
+     * drops games that were already showing.
      */
-    private fun addDays(
+    private fun addSchedules(
         league: SportLeague,
-        dates: List<java.time.LocalDate>,
+        schedules: List<String>,
         saved: List<SportEvent>,
         out: MutableMap<String, SportEvent>,
         load: (dateKey: String) -> List<SportEvent>,
     ) {
-        val failed = mutableListOf<java.time.LocalDate>()
-        for (date in dates) {
+        val failed = mutableListOf<String>()
+        for (schedule in schedules) {
             try {
-                for (event in load(DATE_FORMAT.format(date))) {
-                    out.putIfAbsent(event.id, event.copy(scheduleDate = date.toString()))
+                for (event in load(schedule.replace("-", ""))) {
+                    out.putIfAbsent(event.id, event.copy(scheduleDate = schedule))
                 }
             } catch (e: IOException) {
-                TellypadLog.failure(e, "sports: couldn't load a day for %s, keeping its saved games", safe(league.id))
-                failed += date
+                TellypadLog.failure(e, "sports: couldn't load a schedule for %s, keeping its saved games", safe(league.id))
+                failed += schedule
             }
         }
-        // Last, so a saved game never replaces one that another day just loaded.
+        // Last, so a saved game never replaces one that another schedule just loaded.
         for (event in Sports.savedGamesFor(saved, failed)) out.putIfAbsent(event.id, event)
     }
 
@@ -163,7 +172,7 @@ open class EspnSportsSource(
             out.putIfAbsent(event.id, event)
         }
         val dates = Sports.upcomingCalendarDates(initialBody, after = now, through = end)
-        addDays(league, dates, saved, out) { dateKey ->
+        addSchedules(league, dates.map { it.toString() }, saved, out) { dateKey ->
             Sports.parseScoreboard(league, fetch("$baseUrl?dates=$dateKey"))
         }
     }
@@ -190,7 +199,8 @@ open class EspnSportsSource(
     companion object {
         private const val BASE = "https://site.api.espn.com/apis/site/v2/sports"
         private const val STANDINGS_BASE = "https://site.api.espn.com/apis/v2/sports"
-        private const val MAX_BYTES = 1_500_000
+        // A month of a league with long play-by-play, such as the NRL, is about 1.5 MB.
+        private const val MAX_BYTES = 3_000_000
         private const val SCOREPANEL_CACHE_MILLIS = 60_000L
         private val DATE_FORMAT = java.time.format.DateTimeFormatter.BASIC_ISO_DATE
     }
