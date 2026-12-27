@@ -23,7 +23,11 @@ class AboutScreenTest {
 
     // The real version changes with every commit, so the screenshot has a made-up one.
     @Test
-    fun screenshot() = compose.capture("settings-about") { AboutScreen("123+abc1234", {}, isDebug = false) }
+    fun screenshot() = compose.capture("settings-about") { AboutScreen("123+abc1234", {}, isDebug = false, usesServer = false) }
+
+    @Test
+    fun `credits OpenLigaDB in builds that use it`() =
+        compose.capture("settings-about-openligadb") { AboutScreen("123+abc1234", {}, isDebug = false, usesServer = true) }
 
     @Test
     fun `remote reaches Updates and Google Play rows`() {

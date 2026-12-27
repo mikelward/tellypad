@@ -90,6 +90,7 @@
     <string name="version">Version</string>
     <string name="tmdb" translatable="false">TMDB</string>
     <string name="tmdb_notice">This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.</string>
+    <string name="openligadb_credit">Bundesliga: Daten von OpenLigaDB (www.openligadb.de), lizenziert unter ODbL 1.0.</string>
     <string name="justwatch_credit">Where to watch comes from JustWatch.</string>
     <string name="tmdb_key_enter">Type or paste your TMDB key</string>
     <string name="omdb_key_enter">Type or paste your OMDb key</string>
@@ -311,7 +312,7 @@
     <string name="stumps">Stumps</string>
     <string name="stumps_day">Stumps, day %1$d</string>
     <string name="sports_and_leagues">Sports and leagues</string>
-    <string name="sports_and_leagues_about">Live and upcoming games from ESPN, matched to your apps and TV guide.</string>
+    <string name="sports_and_leagues_about">Live and upcoming games, matched to your apps and TV guide.</string>
     <string name="game_titles">Game titles</string>
     <string name="game_titles_about">Auto puts the away team first for American leagues.</string>
     <string name="game_titles_auto">Auto by league</string>
@@ -319,8 +320,8 @@
     <string name="game_titles_visitor_first">Away @ Home</string>
     <string name="follow_entire_league">Follow entire league</string>
     <string name="sports_loading">Loading teams…</string>
-    <string name="sports_unreachable">Can\'t reach ESPN right now</string>
-    <string name="no_sports_app">No app installed for %1$s</string>
+    <string name="sports_unreachable">Can\'t load teams right now</string>
+    <string name="no_sports_app">No app found for this game</string>
     <string name="more">More</string>
     <string name="less">Less</string>
     <string name="other_apps">More apps</string>

@@ -338,7 +338,9 @@ object Sports {
     private fun asKnown(event: SportEvent, nowMillis: Long): SportEvent {
         // When it was checked is dropped, so a check that finds nothing new changes nothing on Home.
         val known = event.copy(checkedAtMillis = 0L)
-        if (event.checkedAtMillis == 0L || event.state != SportEvent.State.LIVE) return known
+        if (event.state != SportEvent.State.LIVE) return known
+        if (GermanFootball.lostTouch(event, nowMillis)) return known.copy(state = SportEvent.State.UPCOMING)
+        if (event.checkedAtMillis == 0L) return known
         val age = nowMillis - event.checkedAtMillis
         return when {
             age > MAX_LIVE_STALE_MILLIS -> known.copy(state = SportEvent.State.UPCOMING, stumps = null, halfTime = false)
@@ -643,7 +645,11 @@ object Sports {
             pickInstalledService(services, watchable, country)?.let { return it }
         }
         for (country in countriesToCheck) {
-            val defaults = leagueDefaults[event.leagueId to country] ?: worldwide[event.leagueId].orEmpty()
+            val defaults = if (event.leagueId == GermanFootball.LEAGUE_ID && country == "GB") {
+                GermanFootball.servicesInUk(event.startMillis)
+            } else {
+                leagueDefaults[event.leagueId to country] ?: worldwide[event.leagueId].orEmpty()
+            }
             pickInstalledService(defaults, watchable, country)?.let { return it }
         }
         return null
@@ -835,7 +841,6 @@ object Sports {
         ("soccer/esp.1" to "US") to listOf("espn"),
         ("soccer/ita.1" to "GB") to listOf("discovery"),
         ("soccer/ita.1" to "US") to listOf("paramount-us"),
-        ("soccer/ger.1" to "GB") to listOf("now", "skygo"),
         ("soccer/ger.1" to "US") to listOf("espn"),
         ("soccer/fra.1" to "US") to listOf("youtubetv", "fubo"),
     )

@@ -1,0 +1,65 @@
+name: server-deploy
+
+# Deploys the Cloudflare Worker in server/ when it changes on main, or by hand. Tests it first, without
+# secrets, then deploys that commit with the `production` environment's CLOUDFLARE_API_TOKEN and
+# CLOUDFLARE_ACCOUNT_ID (docs/RELEASES.md). Without both it warns and deploys nothing.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - server/**
+      - .github/workflows/server-deploy.yml
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: server-deploy
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Test the server
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+        with:
+          persist-credentials: false
+      - working-directory: server
+        run: npm test
+
+  deploy:
+    name: Deploy the server
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - name: Check for Cloudflare credentials
+        id: credentials
+        env:
+          READY: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && (secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID) != '' }}
+        run: |
+          echo "ready=$READY" >> "$GITHUB_OUTPUT"
+          if [ "$READY" != true ]; then
+            echo "::warning::Not deployed: set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in the production environment."
+          fi
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+        if: steps.credentials.outputs.ready == 'true'
+        with:
+          persist-credentials: false
+      - name: Deploy
+        if: steps.credentials.outputs.ready == 'true'
+        working-directory: server
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+        run: npx --yes wrangler@4 deploy

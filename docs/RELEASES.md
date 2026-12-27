@@ -69,6 +69,17 @@ build one in, add it as `TMDB_API_KEY` in the `production` environment's secrets
 Releases here are public, and anyone can read the key out of the APK, so do this only with a
 key you accept being used by others.
 
+## The server (optional)
+
+[`server/`](../server/README.md) gives the app the Bundesliga's games from OpenLigaDB. It fits Cloudflare
+Workers' free plan. Until it's set up, the app gets them from ESPN.
+
+1. Add `CLOUDFLARE_API_TOKEN` (made from Cloudflare's **Edit Cloudflare Workers** template) and
+   `CLOUDFLARE_ACCOUNT_ID` to the `production` environment's secrets.
+2. Run the **server-deploy** workflow. Its log ends with the server's address. It runs again whenever
+   `server/` changes on `main`.
+3. Put that address in `gradle.properties` as `tellypad.server`.
+
 ## Firebase settings sync (optional)
 
 Tellypad can sync a user's portable settings bundle across TVs via Firebase Authentication
