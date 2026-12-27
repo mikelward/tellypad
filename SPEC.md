@@ -80,7 +80,8 @@ From top to bottom:
   - **Chips stay current**: while Home is showing, a league with a followed game on is checked every two
     minutes, with one request (one per tour for Grand Slams), and only the chips change. Cards are
     added, removed and moved at the next visit. Leaving Home starts no more checks, but lets one that's
-    running finish, so a short visit still has new games for the next. A game that ends says "Full time" (football, rugby and
+    running finish, so a short visit still has new games for the next.
+    A game last seen live over an hour ago shows its start time until that check, usually a moment later. A game that ends says "Full time" (football, rugby and
     Australian rules), "Finished" (other sports) or "Called off" until then (maintainer, 2026-12-27).
   - **No spoilers**: a card never shows a score, and Tellypad doesn't keep it. How far along a game is
     shows only as a cricket match's stumps, which isn't live, or that it's over (maintainer, 2026-12-27).

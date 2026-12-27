@@ -152,9 +152,11 @@ class MainActivity : ComponentActivity(), HomeActions {
                 )
             }
             // Which games show is settled for this visit; how far along they are isn't.
-            app.home.state.map { it.cachedSportEvents }.distinctUntilChanged().collect { latest ->
-                visitGames = visitId to tv.tellypad.core.Sports.updateGames(resolved, latest)
-            }
+            app.home.state.map { it.cachedSportEvents to it.sportsCheckedAtMillis }.distinctUntilChanged()
+                .collect { (latest, checkedAt) ->
+                    visitGames = visitId to
+                        tv.tellypad.core.Sports.updateGames(resolved, latest, checkedAt, System.currentTimeMillis())
+                }
         }
         sportsJob?.cancel()
         sportsJob = lifecycleScope.launch { app.home.keepSportsFresh(app.sports) }
