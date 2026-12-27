@@ -310,9 +310,10 @@ Live TV is in Apps.
 
 ## Switching region
 
-Tellypad asks Tellyport to open any app that belongs to a region. Tellyport shows its own
-progress screen, and doesn't open the app if the switch fails. It has to stay in front while
-it switches, because Android may not let it open the app otherwise.
+Tellypad asks Tellyport to open any app that belongs to a region. Tellyport shows its
+progress in a panel over Tellypad, with **Cancel**, and says why if the switch fails instead of
+opening the app. The panel is Tellyport's own because it has to stay in front while it switches:
+Android may not let it open the app otherwise. Older versions show Tellyport's main screen.
 
 If Tellyport can't be asked to open an app that has a region, Tellypad says so and doesn't open
 it: in the wrong region it could show the wrong things, or lock. If Tellyport won't say which apps
@@ -341,6 +342,9 @@ The TV going to sleep on Home doesn't count as leaving it.
 
 - **Turning a region off.** Whether Tellyport's wait starts on coming back to Tellypad from a
   streaming app, and stops on going back to that app from Recents.
+
+- **Region switch panel.** Whether Tellypad stays visible behind Tellyport's panel, and Cancel and Back
+  return to it with the same tile selected.
 
 - **Setup checklist.** Whether Google TV walks through `RequestMultiplePermissions`
   (`READ_TV_LISTINGS`, `BLUETOOTH_CONNECT`, `RECORD_AUDIO`, and Tellyport's permission) cleanly

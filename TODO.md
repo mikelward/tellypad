@@ -65,8 +65,10 @@ These are wanted, but come later.
       changes (2026-12-26). On a real TV, check with `adb shell pm list users` whether a kids
       profile is an Android user of its own.
 - [ ] Have a profile open YouTube, Netflix and Disney+ as its own user in them, without their "who's
-      watching" screen. No link that picks a user was found for any of them (2026-12-26). Pressing the
-      keys through Shizuku might do it, but would break when an app changes its screen.
+      watching" screen. No link that picks a user was found for any of them (2026-12-26). Tellypad's
+      accessibility service could press the arrows and OK for the user (`GLOBAL_ACTION_DPAD_*`, Android 13
+      and later), as could Shizuku. It can't read the screen, so it would go by position, and break when
+      an app changes its own. Reading the screen is a wider permission, and a product decision.
 - [ ] Filter by age for each profile, using age ratings. Decide what happens to titles with no
       rating, how to lock it (such as a PIN), and what to do about apps, which open without
       any filter of ours.
@@ -183,6 +185,5 @@ use. Anything online is a product decision: say what it would send off the TV, a
       each profile ID and Tellypad offers every mapped region in Home Hold OK and Search.
 - [x] Offer setting or changing an app's Tellyport profile from the Hold OK menu on Home.
 - [x] Offer **Tellyport settings** in the Hold OK menu, opened at the app.
-- [ ] Show the progress of a region switch, with Cancel, in Tellypad instead of Tellyport's
-      screen. Tellyport would have to report each step, and still be able to open the app from
-      the background.
+- [x] Show the progress of a region switch, with Cancel, over Tellypad instead of Tellyport's
+      main screen. The panel is Tellyport's, as Android may stop it switching while off screen.
