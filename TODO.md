@@ -63,6 +63,20 @@ These are wanted, but come later.
   (`sports.core.api.espn.com/v2/sports/racing/leagues/f1/events/<id>/competitions/<id>/status`), but
   every finished one checked says `CHECKER`, or nothing. Check what it says during a stopped session, and
   how soon; the next is in Bahrain, 2027-03-12 to 14. Of 279 NASCAR and IndyCar races, one had a flag.
+- [ ] Get German football from OpenLigaDB in place of ESPN: the Bundesliga, 2. Bundesliga, 3. Liga and
+  DFB-Pokal (maintainer, 2026-12-27). Checked that day:
+  - Its data is free to use, including commercially, under ODbL 1.0, with the credit "Daten von OpenLigaDB
+    (www.openligadb.de), lizenziert unter ODbL 1.0". Its terms are at www.openligadb.de/nutzungsbedingungen.
+  - Its terms ask an app with many users to fetch once centrally and serve them its own copy, at most one
+    request per league every 30 to 60 seconds during games. So this needs a small server of ours first,
+    and a decision on where it runs.
+  - The leagues are `bl1`, `bl2`, `bl3` and `dfb`. It has kickoff times and whether a game has finished, but
+    no status for half time or a postponed game was found.
+  - Its team ids aren't ESPN's, so teams people already follow need matching up.
+  - It says not to load badges from the addresses it gives. Of the 18 Bundesliga teams, 10 have a logo on
+    Wikimedia Commons; the rest need another source, or their names.
+  - It has no La Liga or Serie A. No source was found for those that clearly allows a published app for
+    free: football-data.org has them, but its terms for one weren't found, and TheSportsDB charges.
 
 ## Profiles
 
