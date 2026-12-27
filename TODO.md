@@ -22,8 +22,6 @@ Made while building without asking (maintainer, 2026-12-24: "on autopilot").
 - **English only** until the wording has been used for a while.
 - **Test coverage** must stay at 80% of lines, not rangemo's 95%: much of the app talks to the
   TV, which only a TV can test.
-- **Checks on pull requests** use GitHub's ordinary trigger and post no `lanes` status, unlike
-  the sibling apps. `docs/RELEASES.md` lists the settings that would match them.
 - **Pictures in Continue watching** are fetched from the address each app gives, as Google's
   home screen does, so that app's servers see the TV's internet address.
 - **Continue watching** updates when Home comes up, not while you're looking at it. If the TV

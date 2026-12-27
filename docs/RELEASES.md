@@ -190,12 +190,8 @@ skipped.
 
 ## Checks on pull requests
 
-The **Build, test and lint** job is the verdict. The sibling apps instead require a `lanes`
-status that a pull request can't forge, which needs settings only the maintainer can change:
-
-1. An Actions policy that allows `pull_request_target`, which GitHub blocks on public
-   repositories by default. Then change `pull_request` to `pull_request_target` in `ci.yml`.
-2. The lanes App installed on this repository, and its `LANES_APP_ID` and
-   `LANES_APP_PRIVATE_KEY` in a `lanes` environment limited to `main`. Until then CI warns that
-   no status was posted.
-3. `scripts/repo-rules.sh`, once `lanes` and `codex` report, to require them on `main`.
+Pull requests run on `pull_request_target` and publish a `lanes` status through the lanes App
+(`LANES_APP_ID` and `LANES_APP_PRIVATE_KEY` in the `lanes` environment restricted to `main`),
+matching the sibling apps. `mikelward/repo`'s `./repo setup mikelward/tellypad` configures the
+`pull_request_target` Actions policy, provisions the `lanes` environment credentials, and adds
+`lanes` to the `main` ruleset alongside `codex` and `zizmor` once `lanes` has passed.
