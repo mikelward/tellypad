@@ -179,20 +179,22 @@ class SettingsActivityTest {
     }
 
     @Test
-    fun `adds the UK channels, and turns them off again`() {
+    fun `adds the UK channels for a region, and turns them off again`() {
         val app = openMoreChannels(row = 0)
         compose.onNodeWithText("UK").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Off").assertIsFocused()
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.onNodeWithText("Cumbria").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.waitFor { app.saved.listings(UkGuide) == UkGuide.places.single().address }
+        compose.waitFor { app.saved.listings(UkGuide)?.endsWith("epg.xml#cumbria") == true }
         compose.waitFor { compose.onAllNodesWithText("UK").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("UK").assertIsFocused()
         // It opens on what's chosen, so Off is above.
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("On").assertIsFocused()
-        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.onNodeWithText("Cumbria").assertIsFocused()
+        compose.captureNow("settings-more-channels-region")
+        compose.press(KeyEvent.KEYCODE_DPAD_UP, 2)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { app.saved.listings(UkGuide) == null }
     }

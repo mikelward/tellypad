@@ -262,7 +262,11 @@ Live TV is in Apps.
     doesn't take the link, or none is known, it just opens, and if it isn't installed its Google Play
     page does.
   - Search and Home's games find them too, from the listings already on the TV.
-  - **UK**: BBC, ITV, Channel 4, 5 and U. Regional ones are London's for now. U
+  - **UK**: BBC, ITV or STV, Channel 4, 5, U and S4C. The region chosen settles BBC One, BBC Two in Wales and
+    Northern Ireland, and ITV1, with STV or UTV in its place where that's what is shown. All regions are
+    in one file, so the region is kept as the part of the address after "#", which is never sent. London
+    has none, so guides added before regions stay as they were. Channel 4 has no choice, as its regions'
+    listings are the same (2026-12-26). ITVX picks its own region. No link is known to STV live. U
     [took live channels out of its apps](https://u.co.uk/help/faqs), so OK on one of its channels
     opens the selected show in U instead, on demand. The link is made from the show's title, which
     matched U's own page for about 80% of what was listed (2026-12-26).
