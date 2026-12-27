@@ -19,6 +19,7 @@ class SettingsSyncTest {
             mediaServers = emptyMap(),
             checksForUpdates = true,
             regionBadgeStyle = RegionBadgeStyle.ICON,
+            gameTitleStyle = GameTitleStyle.AUTO,
             shownApps = emptySet(),
             hiddenApps = emptySet(),
         )

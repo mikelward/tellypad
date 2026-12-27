@@ -1088,11 +1088,39 @@ class HomeScreenTest {
                 }
             }
         }
-        val card = compose.onNodeWithContentDescription("Arsenal at Chelsea", substring = true).captureToImage().asAndroidBitmap()
+        val card = compose.onNodeWithContentDescription("Chelsea v Arsenal", substring = true).captureToImage().asAndroidBitmap()
         fun hueAt(across: Float) = FloatArray(3)
             .also { Color.colorToHSV(card.getPixel((card.width * across).toInt(), card.height * 58 / 100), it) }[0]
-        assertEquals("Arsenal, named first, is on the left", 120f, hueAt(0.3f), 2f)
-        assertEquals(240f, hueAt(0.7f), 2f)
+        assertEquals("Chelsea, named first, is on the left", 240f, hueAt(0.3f), 2f)
+        assertEquals(120f, hueAt(0.7f), 2f)
+    }
+
+    @Test
+    fun `a game's title changes with the setting`() {
+        val sport = tv.tellypad.core.FollowedSport("soccer/eng.1", "Premier League")
+        val event = tv.tellypad.core.SportEvent(
+            id = "701",
+            leagueId = sport.leagueId,
+            leagueName = sport.leagueName,
+            name = "Arsenal at Chelsea",
+            startMillis = 0,
+            state = tv.tellypad.core.SportEvent.State.LIVE,
+            homeLogos = listOf("240 flag"),
+            awayLogos = listOf("120 flag"),
+        )
+        var style by mutableStateOf(tv.tellypad.core.GameTitleStyle.AUTO)
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    tv.tellypad.ui.GameCard(tv.tellypad.core.FollowedGame(event, sport), titleStyle = style) {}
+                }
+            }
+        }
+        compose.onNodeWithText("Chelsea v Arsenal").assertExists()
+        compose.onNodeWithText("v").assertExists()
+        style = tv.tellypad.core.GameTitleStyle.VISITOR_AT_HOME
+        compose.onNodeWithText("Arsenal at Chelsea").assertExists()
+        compose.onNodeWithText("@").assertExists()
     }
 
     @Test
@@ -1205,13 +1233,13 @@ class HomeScreenTest {
         compose.captureNow("home-following")
         compose.onNodeWithText("Test cricket · NOW").assertExists()
         compose.onNodeWithText("Premier League · Sky Sports").assertExists()
-        compose.onNodeWithContentDescription("Arsenal at Chelsea, Live, Premier League, Sky Sports").assertExists()
+        compose.onNodeWithContentDescription("Chelsea v Arsenal, Live, Premier League, Sky Sports").assertExists()
         followingGames = listOf(liveGame)
         compose.waitForIdle()
 
         // Down from Dock lands on the live game first in Following row.
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        compose.onNodeWithContentDescription("Arsenal at Chelsea", substring = true).assertIsFocused()
+        compose.onNodeWithContentDescription("Chelsea v Arsenal", substring = true).assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("Arsenal at Chelsea"), opened)
 
@@ -1219,7 +1247,7 @@ class HomeScreenTest {
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Unfollow Arsenal").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithContentDescription("Arsenal at Chelsea", substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Chelsea v Arsenal", substring = true).assertDoesNotExist()
         compose.onNodeWithContentDescription("The Last of Us", substring = true).assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("Arsenal at Chelsea", "The Last of Us"), opened)

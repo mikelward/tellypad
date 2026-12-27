@@ -90,6 +90,8 @@ data class SavedState(
     val sportsCheckedAtMillis: Map<String, Long> = emptyMap(),
     /** How Tellyport regions are labeled on chips, cards, and subtitles. */
     val regionBadgeStyle: tv.tellypad.core.RegionBadgeStyle = tv.tellypad.core.RegionBadgeStyle.ICON,
+    /** Which team comes first on a game's card. */
+    val gameTitleStyle: tv.tellypad.core.GameTitleStyle = tv.tellypad.core.GameTitleStyle.AUTO,
     /** Where the user chose to get UK listings from. Without it, the UK channels aren't in Live TV. */
     val ukListings: String? = null,
     /** The same for Australian ones. */
@@ -143,6 +145,7 @@ data class SavedState(
         mediaServers = mediaServers,
         checksForUpdates = checksForUpdates,
         regionBadgeStyle = regionBadgeStyle,
+        gameTitleStyle = gameTitleStyle,
         ukListings = ukListings,
         australianListings = australianListings,
         moreListings = moreListings,
@@ -180,6 +183,7 @@ data class SavedState(
             mediaServers = clean.mediaServers ?: mediaServers,
             checksForUpdates = clean.checksForUpdates ?: checksForUpdates,
             regionBadgeStyle = clean.regionBadgeStyle ?: regionBadgeStyle,
+            gameTitleStyle = clean.gameTitleStyle ?: gameTitleStyle,
             ukListings = pickNullable("ukListings", clean.ukListings, ukListings),
             australianListings = pickNullable("australianListings", clean.australianListings, australianListings),
             moreListings = clean.moreListings ?: moreListings,

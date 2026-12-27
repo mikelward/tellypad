@@ -52,6 +52,7 @@ import tv.tellypad.core.FollowedGame
 import tv.tellypad.core.FollowedSeries
 import tv.tellypad.core.FollowedSport
 import tv.tellypad.core.FollowedUpdate
+import tv.tellypad.core.GameTitleStyle
 import tv.tellypad.core.Home
 import tv.tellypad.core.HomeApps
 import tv.tellypad.core.HomeSection
@@ -59,6 +60,7 @@ import tv.tellypad.core.QuickTvSetting
 import tv.tellypad.core.TvApp
 import tv.tellypad.core.TvSetting
 import tv.tellypad.core.WatchItem
+import tv.tellypad.core.title
 
 /** What the user can do on Home. */
 interface HomeActions {
@@ -118,6 +120,7 @@ fun HomeScreen(
     sharedCatalogPackages: Set<String> = emptySet(),
     followingGames: List<FollowedGame> = emptyList(),
     regionBadgeStyle: tv.tellypad.core.RegionBadgeStyle = tv.tellypad.core.RegionBadgeStyle.ICON,
+    gameTitleStyle: GameTitleStyle = GameTitleStyle.AUTO,
     tvSettings: List<QuickTvSetting> = emptyList(),
     tellyportInstalled: Boolean = false,
     showAppLabels: Boolean = false,
@@ -376,6 +379,7 @@ fun HomeScreen(
                                                 game,
                                                 Modifier.focusRequester(requester(game.key)).then(upFromFirstRow(index)),
                                                 regionBadgeStyle = regionBadgeStyle,
+                                                titleStyle = gameTitleStyle,
                                                 onLongClick = { menuFor = game },
                                                 onFocus = { onSelected(game.key) },
                                             ) { actions.openGame(game) }
@@ -564,7 +568,7 @@ fun HomeScreen(
                 onDismiss = { menuFor = null },
             )
             is FollowedGame -> SideMenu(
-                about.event.name,
+                about.event.title(gameTitleStyle).name,
                 listOf(
                     MenuItem(stringResource(R.string.unfollow_name, about.followed.label)) {
                         menuFor = null

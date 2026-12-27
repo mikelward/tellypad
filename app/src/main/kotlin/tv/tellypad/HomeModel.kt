@@ -247,6 +247,10 @@ class HomeModel(
         scope.launch { update("checking for updates") { it.copy(checksForUpdates = on) } }
     }
 
+    fun setGameTitleStyle(style: tv.tellypad.core.GameTitleStyle) {
+        scope.launch { update("game titles") { it.copy(gameTitleStyle = style) } }
+    }
+
     fun setRegionBadgeStyle(style: tv.tellypad.core.RegionBadgeStyle) {
         scope.launch { update("region badges") { it.copy(regionBadgeStyle = style) } }
     }

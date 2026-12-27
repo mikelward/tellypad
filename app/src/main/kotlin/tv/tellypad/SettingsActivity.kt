@@ -35,6 +35,7 @@ import tv.tellypad.apps.installedServices
 import tv.tellypad.core.AppSort
 import tv.tellypad.core.AustralianGuide
 import tv.tellypad.core.AustrianGuide
+import tv.tellypad.core.GameTitleStyle
 import tv.tellypad.core.GermanGuide
 import tv.tellypad.core.HomeLayout
 import tv.tellypad.core.HomeSection
@@ -757,6 +758,19 @@ class SettingsActivity : ComponentActivity() {
                     page = Page.SPORT_CATEGORY
                 }
             }
+        } + SettingItem(
+            stringResource(R.string.game_titles),
+            stringResource(R.string.game_titles_about),
+            stringResource(
+                when (state.gameTitleStyle) {
+                    GameTitleStyle.AUTO -> R.string.game_titles_auto
+                    GameTitleStyle.HOME_V_AWAY -> R.string.game_titles_home_first
+                    GameTitleStyle.VISITOR_AT_HOME -> R.string.game_titles_visitor_first
+                },
+            ),
+        ) {
+            val styles = GameTitleStyle.entries
+            app.home.setGameTitleStyle(styles[(styles.indexOf(state.gameTitleStyle) + 1) % styles.size])
         }
 
     @Composable
