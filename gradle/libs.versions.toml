@@ -1,14 +1,14 @@
 [versions]
-androidlog = "5.2.119"
+androidlog = "5.2.120"
 agp = "9.5.3"
-activity = "1.13.0"
+activity = "1.13.1"
 androidxTestCore = "1.7.0"
 composeBom = "2026.12.00"
 coreKtx = "1.20.0"
 credentials = "1.6.0"
 datastore = "1.3.0"
 firebaseBom = "35.3.0"
-fragment = "1.8.6"
+fragment = "1.9.2"
 googleServices = "4.6.0"
 googleid = "1.2.1"
 junit = "4.13.2"
@@ -20,7 +20,7 @@ lifecycle = "2.11.1"
 playPublisher = "4.1.2"
 robolectric = "4.18.1"
 roborazzi = "1.82.0"
-zxingCore = "3.5.4"
+zxingCore = "3.6.0"
 
 [libraries]
 androidlog-logging-core = { group = "com.mikelward.androidlog", name = "logging-core", version.ref = "androidlog" }
