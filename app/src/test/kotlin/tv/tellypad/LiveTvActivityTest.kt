@@ -290,7 +290,7 @@ class LiveTvActivityTest {
         compose.waitFor { ShadowToast.getTextOfLatestToast() == "Couldn't get listings for Australia. Check More channels in Tellypad settings." }
         val names = app.lineup.value?.channels?.toList()?.map { it.channel.name }.orEmpty()
         assertEquals(listOf("Channel 1", "BBC One"), names.take(2))
-        assertEquals("BBC ALBA", names[names.indexOf("ABC TV") - 1])
+        assertEquals("S4C", names[names.indexOf("ABC TV") - 1])
     }
 
     @Test

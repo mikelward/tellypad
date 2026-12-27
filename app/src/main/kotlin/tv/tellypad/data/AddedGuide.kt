@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import tv.tellypad.core.GuideChannel
 import tv.tellypad.core.ListedGuide
+import tv.tellypad.core.Listings
 import tv.tellypad.core.LiveChannel
 import tv.tellypad.core.TellypadLog
 import java.io.IOException
@@ -42,7 +43,7 @@ class AddedGuide(val guide: ListedGuide, private val source: ListingsSource, pri
     }
 
     /** What's on [now], from the listings kept. */
-    suspend fun live(now: Long): List<LiveChannel> = address.first()?.let { guide.live(source.saved(it), now) }.orEmpty()
+    suspend fun live(now: Long): List<LiveChannel> = address.first()?.let { guide.live(source.saved(it) ?: Listings.none(it), now) }.orEmpty()
 
     private suspend fun read(address: String?) {
         // An earlier failure nobody was told of is out of date now.
@@ -53,7 +54,7 @@ class AddedGuide(val guide: ListedGuide, private val source: ListingsSource, pri
         }
         val saved = source.saved(address)
         val isFresh = saved?.isFresh(System.currentTimeMillis()) == true
-        _channels.value = guide.guide(saved, System.currentTimeMillis(), reading = !isFresh)
+        _channels.value = guide.guide(saved ?: Listings.none(address), System.currentTimeMillis(), reading = !isFresh)
         if (isFresh) return
         val read = try {
             source.read(address)
@@ -63,7 +64,7 @@ class AddedGuide(val guide: ListedGuide, private val source: ListingsSource, pri
             TellypadLog.failure(e, "listings: couldn't read new ones")
             null
         }
-        _channels.value = guide.guide(read ?: saved, System.currentTimeMillis(), reading = false)
+        _channels.value = guide.guide(read ?: saved ?: Listings.none(address), System.currentTimeMillis(), reading = false)
         if (read == null) _failed.trySend(Unit)
     }
 }

@@ -62,8 +62,13 @@ These are wanted, but come later.
 
 ## Profiles
 
-- [ ] Add user profiles, each with its own Continue watching, dock and services. Find out
-      whether Tellypad can follow the TV's own profiles instead of adding another set.
+- [ ] Add user profiles, each with its own Continue watching, dock and services. They have to be
+      Tellypad's own: no public API was found that says which Google TV profile is on, or when it
+      changes (2026-12-26). On a real TV, check with `adb shell pm list users` whether a kids
+      profile is an Android user of its own.
+- [ ] Have a profile open YouTube, Netflix and Disney+ as its own user in them, without their "who's
+      watching" screen. No link that picks a user was found for any of them (2026-12-26). Pressing the
+      keys through Shizuku might do it, but would break when an app changes its screen.
 - [ ] Filter by age for each profile, using age ratings. Decide what happens to titles with no
       rating, how to lock it (such as a PIN), and what to do about apps, which open without
       any filter of ours.
@@ -155,10 +160,10 @@ use. Anything online is a product decision: say what it would send off the TV, a
 - [ ] Check on a real TV which apps share channels (`TvContract`), such as YouTube TV, Pluto TV,
       Plex, Freely and Samsung TV Plus, and list the channels that are missing.
 - [ ] Find out how to open a live channel in STV, SBS On Demand, 7plus, 9Now and 10, and check on a
-      real TV that the links for BBC iPlayer, ITVX, Channel 4, 5, ABC iview, TVNZ+, MĀORI+,
+      real TV that the links for BBC iPlayer (with each region's BBC One, and S4C), ITVX, Channel 4, 5, ABC iview, TVNZ+, MĀORI+,
       ZDF and RTL+ work. Find out too for ThreeNow, PBS, ARD, Joyn, ORF ON and ServusTV On.
 - [x] U's channels open the selected show in U, as its apps no longer have live channels.
-- [ ] UK channels: choose a region for BBC One, ITV1 and Channel 4, with STV, UTV and S4C.
+- [x] UK channels: choose a region for BBC One, BBC Two and ITV1, with STV, UTV and S4C.
 - [ ] Your own server or tuner, which keeps it in your home: live TV from Plex, Jellyfin or Emby
       (already set up under Personal library), HDHomeRun or Tvheadend.
 - [x] UK: channels in their own apps, with Freeview-EPG's listings

@@ -82,6 +82,40 @@ class UkGuideTest {
         assertNull(UkGuide.link(dave.copy(id = 5), "QI"))
     }
 
+    /** The region's first three channels, by name and what's on, wherever they are in a file with several regions. */
+    private fun regional(place: String): List<GuideChannel> {
+        val address = UkGuide.places.first { it.name == place }.address
+        val file = listOf("BBCOneWest.uk", "BBCOneLondonHD.uk", "BBCOneScotHD.uk", "BBCTwoWales.uk", "BBCTwoHD.uk", "ITV1West.uk", "ITV1London.uk", "STVNorth.uk", "UTV.uk")
+            .joinToString("", "<tv>", "</tv>") { program(it, "20261225180000 +0000", "20261225190000 +0000", "<title>On $it</title>") }
+        return UkGuide.guide(UkGuide.read(file.byteInputStream(), address, now), now, reading = false).take(3)
+    }
+
+    private fun GuideChannel.on() = channel.name to programs?.singleOrNull()?.title
+
+    @Test
+    fun `a region has its own BBC One and ITV1, or STV or UTV in its place`() {
+        assertEquals(listOf("BBC One" to "On BBCOneWest.uk", "BBC Two" to "On BBCTwoHD.uk", "ITV1" to "On ITV1West.uk"), regional("West").map { it.on() })
+        assertEquals(listOf("BBC One" to "On BBCOneScotHD.uk", "BBC Two" to "On BBCTwoHD.uk", "STV" to "On STVNorth.uk"), regional("Scotland (North)").map { it.on() })
+        assertEquals("UTV" to "On UTV.uk", regional("Northern Ireland")[2].on())
+        val stv = regional("Scotland (North)")[2].channel
+        assertEquals("STV Player", Services.names[stv.packageName])
+        assertNull(stv.link)
+    }
+
+    @Test
+    fun `London is what an address without a region has, as before there were others`() {
+        assertEquals("https://raw.githubusercontent.com/dp247/Freeview-EPG/master/epg.xml", UkGuide.places.first { it.name == "London" }.address)
+        assertEquals(listOf("On BBCOneLondonHD.uk", "On BBCTwoHD.uk", "On ITV1London.uk"), regional("London").map { it.on().second })
+    }
+
+    @Test
+    fun `a region's channels are right before its listings are read`() {
+        val address = UkGuide.places.first { it.name == "Scotland (Central)" }.address
+        val channels = UkGuide.guide(Listings.none(address), now, reading = false).map { it.channel }
+        assertTrue(channels[0].link.orEmpty().endsWith("/bbc_one_scotland_hd"))
+        assertEquals("STV", channels[2].name)
+    }
+
     @Test
     fun `search finds what's on now`() {
         val listings = read(

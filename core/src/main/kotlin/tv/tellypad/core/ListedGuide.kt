@@ -23,6 +23,11 @@ import javax.xml.parsers.SAXParserFactory
 data class Listings(val address: String, val readAtMillis: Long, val programs: Map<String, List<GuideProgram>>) {
     /** False once it's time to read them again, or if the clock has gone back since. */
     fun isFresh(now: Long): Boolean = now - readAtMillis in 0 until ListedGuide.FRESH
+
+    companion object {
+        /** Before any are read from [address], which can still say which channels its place has. */
+        fun none(address: String) = Listings(address, readAtMillis = 0, programs = emptyMap())
+    }
 }
 
 /**
@@ -43,19 +48,33 @@ abstract class ListedGuide internal constructor(
 
     /**
      * A channel in the app of [service]. [listings] has each name a file can have for it, one for each
-     * place it differs in, with the link that opens it live there, if it's known.
+     * place it differs in, with the link that opens it live there, if it's known. [local] has those that
+     * are another channel in its place, with a name and an app of their own.
      */
-    internal class Channel(val name: String, val service: String, val listings: Map<String, String?>) {
+    internal class Channel(val name: String, val service: String, val listings: Map<String, String?>, val local: Map<String, Local> = emptyMap()) {
         constructor(name: String, service: String, listing: String, link: String?) : this(name, service, mapOf(listing to link))
     }
 
+    /** What a channel is called, and the app that has it, in one place. */
+    internal class Local(val name: String, val service: String)
+
+    /** The names its file has for the channels in [place], which is what an address has after "#", or nothing. */
+    protected open fun listingsIn(place: String): Set<String> = setOf(place)
+
+    private fun wanted(address: String) = listingsIn(address.substringAfter('#', ""))
+
     private val known = channels.flatMap { channel -> channel.listings.keys.map { it to channel } }.toMap()
 
-    /** Each channel, with what [listings] call it, if they have it. */
-    private fun rows(listings: Listings?): List<Pair<ChannelRow, String?>> = channels.mapIndexed { index, channel ->
-        val listing = channel.listings.keys.singleOrNull() ?: channel.listings.keys.firstOrNull { it in listings?.programs.orEmpty() }
-        val app = Services.all.first { it.id == channel.service }.packages.first()
-        ChannelRow(firstId - index, number = null, channel.name, browsable = null, LiveTv.TYPE_OTHER, app, channel.listings[listing]) to listing
+    /** Each channel, with what [listings] call it, if they have it, or else what they'd call it in their place. */
+    private fun rows(listings: Listings?): List<Pair<ChannelRow, String?>> {
+        val wanted = wanted(listings?.address.orEmpty())
+        return channels.mapIndexed { index, channel ->
+            val names = channel.listings.keys
+            val listing = names.singleOrNull() ?: names.firstOrNull { it in listings?.programs.orEmpty() } ?: names.firstOrNull { it in wanted }
+            val local = channel.local[listing] ?: Local(channel.name, channel.service)
+            val app = Services.all.first { it.id == local.service }.packages.first()
+            ChannelRow(firstId - index, number = null, local.name, browsable = null, LiveTv.TYPE_OTHER, app, channel.listings[listing]) to listing
+        }
     }
 
     /** The guide's rows from [now]. While [reading], a channel with nothing known isn't said to have nothing listed. */
@@ -82,7 +101,7 @@ abstract class ListedGuide internal constructor(
      * @throws IOException if it isn't one, or has none of these channels.
      */
     fun read(input: InputStream, address: String, now: Long): Listings {
-        val reader = Reader(from = Guide.startAt(now), until = now + KEPT, address.substringAfter('#', ""))
+        val reader = Reader(from = Guide.startAt(now), until = now + KEPT, wanted(address))
         try {
             SAXParserFactory.newInstance().newSAXParser().parse(input, reader)
         } catch (e: SAXException) {
@@ -95,9 +114,9 @@ abstract class ListedGuide internal constructor(
         return Listings(address, now, reader.programs.mapValues { (_, programs) -> programs.sortedBy { it.startMillis } })
     }
 
-    private inner class Reader(private val from: Long, private val until: Long, wanted: String) : DefaultHandler() {
+    private inner class Reader(private val from: Long, private val until: Long, wanted: Set<String>) : DefaultHandler() {
         val programs = HashMap<String, MutableList<GuideProgram>>()
-        private val kept = HashMap<Channel, String>().apply { known[wanted]?.let { put(it, wanted) } }
+        private val kept = HashMap<Channel, String>().apply { wanted.forEach { name -> known[name]?.let { put(it, name) } } }
         private var channel: String? = null
         private var start = 0L
         private var end = 0L
