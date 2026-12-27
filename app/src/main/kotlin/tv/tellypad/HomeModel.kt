@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -614,57 +615,71 @@ class HomeModel(
 
     private var sportsRefresh: Job? = null
 
+    /** When each league was last asked for, whether or not ESPN answered. */
+    private val sportsAskedAtMillis = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     /**
-     * Refreshes ESPN scoreboards in the background for any followed leagues due for a refresh,
-     * saving results for the next Home visit so nothing on Home moves while in view.
+     * Keeps followed games' progress up to date for as long as it's running, which is while Home shows.
+     * A refresh already started then still finishes, so a short visit has new games for the next one.
+     */
+    suspend fun keepSportsFresh(
+        source: SportsSource,
+        dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
+    ) {
+        while (true) {
+            refreshSports(source, dispatcher = dispatcher)
+            delay(SPORTS_TICK_MILLIS)
+        }
+    }
+
+    /**
+     * Refreshes ESPN scoreboards in the background for any followed leagues due for a refresh, and
+     * checks on the games being played in the others. Home shows how far along its games are at once,
+     * and anything that would move its cards at the next visit.
      */
     fun refreshSports(
         source: SportsSource,
         force: Boolean = false,
         dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
     ) {
+        if (!force && sportsRefresh?.isActive == true) return
         sportsRefresh?.cancel()
         sportsRefresh = scope.launch(dispatcher) {
             val savedState = state.first()
-            val leagueIds = savedState.followedSports.map { it.leagueId }.distinct()
-            if (leagueIds.isEmpty()) return@launch
             val at = now()
-            val due = leagueIds.filter { force || Sports.needsRefresh(savedState.sportsCheckedAtMillis[it] ?: 0L, at) }
-            if (due.isEmpty()) return@launch
-            val fetchedByLeague = HashMap<String, List<SportEvent>>(due.size)
-            for (leagueId in due) {
+            val (on, others) = savedState.followedSports.map { it.leagueId }.distinct()
+                .filter { force || at - (sportsAskedAtMillis[it] ?: 0L) !in 0 until Sports.GAME_CHECK_INTERVAL_MILLIS }
+                .partition { Sports.hasGameOn(it, savedState.followedSports, savedState.cachedSportEvents, at) }
+            // The leagues with a game on come first, as what they show is the most out of date.
+            for (leagueId in on + others) {
                 val league = Sports.league(leagueId) ?: continue
+                val whole = force || Sports.needsRefresh(savedState.sportsCheckedAtMillis[leagueId] ?: 0L, at)
+                if (!whole && leagueId !in on) continue
+                sportsAskedAtMillis[leagueId] = at
                 try {
-                    val saved = savedState.cachedSportEvents.filter { it.leagueId == leagueId }
-                    fetchedByLeague[leagueId] = source.scoreboard(league, saved)
+                    if (whole) {
+                        val saved = savedState.cachedSportEvents.filter { it.leagueId == leagueId }
+                        saveScoreboard(leagueId, source.scoreboard(league, saved), at)
+                    } else {
+                        val current = source.current(league)
+                        update("games being played") {
+                            it.copy(cachedSportEvents = Sports.updateEvents(it.cachedSportEvents, current))
+                        }
+                    }
                 } catch (e: IOException) {
                     TellypadLog.failure(e, "sports: couldn't refresh league %s", safe(leagueId))
                 }
             }
-            if (fetchedByLeague.isEmpty()) return@launch
-            update("followed sports") { current ->
-                val activeLeagues = current.followedSports.mapTo(HashSet()) { it.leagueId }
-                val merged = buildList {
-                    for (leagueId in activeLeagues) {
-                        val fresh = fetchedByLeague[leagueId]
-                        if (fresh != null) {
-                            addAll(fresh)
-                        } else {
-                            addAll(current.cachedSportEvents.filter { it.leagueId == leagueId })
-                        }
-                    }
-                }
-                val updatedChecked = current.sportsCheckedAtMillis
-                    .filterKeys { it in activeLeagues }
-                    .toMutableMap()
-                for (leagueId in fetchedByLeague.keys) {
-                    if (leagueId in activeLeagues) updatedChecked[leagueId] = at
-                }
-                current.copy(
-                    cachedSportEvents = merged,
-                    sportsCheckedAtMillis = updatedChecked,
-                )
-            }
+        }
+    }
+
+    private suspend fun saveScoreboard(leagueId: String, events: List<SportEvent>, at: Long) {
+        update("followed sports") { current ->
+            if (current.followedSports.none { it.leagueId == leagueId }) return@update current
+            current.copy(
+                cachedSportEvents = current.cachedSportEvents.filter { it.leagueId != leagueId } + events,
+                sportsCheckedAtMillis = current.sportsCheckedAtMillis + (leagueId to at),
+            )
         }
     }
 
@@ -710,5 +725,8 @@ class HomeModel(
     private companion object {
         /** Short enough that Home still seems to come up at once. */
         const val LONGEST_WAIT_MILLIS = 300L
+
+        /** How often to look for a league that's due. */
+        const val SPORTS_TICK_MILLIS = 60_000L
     }
 }

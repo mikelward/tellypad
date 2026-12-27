@@ -1236,6 +1236,18 @@ class HomeScreenTest {
         compose.onNodeWithContentDescription("Australia v New Zealand, Stumps, day 2, Test cricket, NOW").assertExists()
         compose.onNodeWithText("Premier League · Sky Sports").assertExists()
         compose.onNodeWithContentDescription("Chelsea v Arsenal, Live, Premier League, Sky Sports").assertExists()
+        // The chips change where they are as the games go on.
+        val over = tv.tellypad.core.SportEvent.State.FINAL
+        followingGames = listOf(
+            liveGame.copy(event = liveGame.event.copy(state = over)),
+            test.copy(event = test.event.copy(state = over, stumps = null, calledOff = true)),
+            race.copy(event = race.event.copy(state = over)),
+        )
+        compose.waitForIdle()
+        compose.captureNow("home-following-over")
+        compose.onNodeWithContentDescription("Chelsea v Arsenal, Full time", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Australia v New Zealand, Called off", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Australian Grand Prix, Finished", substring = true).assertExists()
         followingGames = listOf(liveGame)
         compose.waitForIdle()
 

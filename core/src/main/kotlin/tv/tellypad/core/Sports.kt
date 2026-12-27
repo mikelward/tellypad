@@ -90,9 +90,22 @@ data class SportEvent(
     val scheduleDate: String? = null,
     /** Set while a cricket match has stopped for the day. ESPN still has it as [State.LIVE]. */
     val stumps: Stumps? = null,
+    /** Postponed, canceled or abandoned, which ESPN also has as [State.FINAL]. */
+    val calledOff: Boolean = false,
 ) {
     /** Being played now, rather than waiting for the next day's play. */
     val isLive: Boolean get() = state == State.LIVE && stumps == null
+
+    /** Whether this sport's games end at "full time". */
+    val endsAtFullTime: Boolean get() = leagueId.substringBefore('/') in FULL_TIME_SPORTS
+
+    /** This game, as far along as [latest] has it. */
+    internal fun updatedFrom(latest: SportEvent): SportEvent = copy(
+        startMillis = latest.startMillis,
+        state = latest.state,
+        stumps = latest.stumps,
+        calledOff = latest.calledOff,
+    )
 
     /** The end of a day's play, and which [day] it was if known. */
     @Serializable
@@ -100,6 +113,10 @@ data class SportEvent(
 
     @Serializable
     enum class State { LIVE, UPCOMING, FINAL }
+
+    private companion object {
+        val FULL_TIME_SPORTS = setOf("soccer", "rugby", "rugby-league", "australian-football")
+    }
 }
 
 /** A live or upcoming game surfaced on Home's Following row. */
@@ -130,6 +147,9 @@ object Sports {
 
     /** Minimum interval between background ESPN scoreboard refreshes. */
     const val REFRESH_INTERVAL_MILLIS = 15L * 60 * 1000L
+
+    /** Minimum interval between checks of a league with a followed game on. */
+    const val GAME_CHECK_INTERVAL_MILLIS = 2L * 60 * 1000L
 
     /** Cached LIVE events older than this past kickoff are suppressed so finished games aren't shown live. */
     const val MAX_LIVE_AGE_MILLIS = 4L * 60 * 60 * 1000L
@@ -271,6 +291,24 @@ object Sports {
 
     fun needsRefresh(checkedAtMillis: Long, nowMillis: Long): Boolean =
         checkedAtMillis <= 0L || (nowMillis - checkedAtMillis) >= REFRESH_INTERVAL_MILLIS
+
+    /** Whether a [followed] game in [events] is being played, or should have started, so could change soon. */
+    fun hasGameOn(leagueId: String, followed: List<FollowedSport>, events: List<SportEvent>, nowMillis: Long): Boolean =
+        events.any { event ->
+            event.leagueId == leagueId &&
+                (event.isLive || event.state == SportEvent.State.UPCOMING && nowMillis - event.startMillis in 0..MAX_LIVE_AGE_MILLIS) &&
+                matchFollowed(followed, event) != null
+        }
+
+    /** [events], as far along as [latest] has them. Adds and removes none. */
+    fun updateEvents(events: List<SportEvent>, latest: List<SportEvent>): List<SportEvent> {
+        val byId = latest.associateBy { it.leagueId to it.id }
+        return events.map { event -> byId[event.leagueId to event.id]?.let(event::updatedFrom) ?: event }
+    }
+
+    /** [games], as far along as [latest] has them. They keep their places, and what opens them. */
+    fun updateGames(games: List<FollowedGame>, latest: List<SportEvent>): List<FollowedGame> =
+        games.zip(updateEvents(games.map { it.event }, latest)) { game, event -> game.copy(event = event) }
 
     /** Parses ESPN `site.api.espn.com/apis/site/v2/sports/{sport}/{slug}/scoreboard` JSON. */
     fun parseScoreboard(league: SportLeague, body: String): List<SportEvent> {
@@ -819,8 +857,14 @@ object Sports {
             awayLogos = teamLogos(awayTeam),
             leagueLogos = leagueLogos,
             stumps = stumps,
+            calledOff = state == SportEvent.State.FINAL && isCalledOff(statusType),
         )
     }
+
+    private val calledOffRegex = Regex("postponed|cancell?ed|abandoned", RegexOption.IGNORE_CASE)
+
+    private fun isCalledOff(type: JsonObject?): Boolean = listOf("name", "description")
+        .any { key -> (type?.get(key) as? JsonPrimitive)?.contentOrNull?.let(calledOffRegex::containsMatchIn) == true }
 
     /** ESPN gives `"description": "Stumps"` with `"session": "Day 2"`, and calls the match "Live" elsewhere. */
     private fun parseStumps(status: JsonObject?, type: JsonObject?): SportEvent.Stumps? {
@@ -959,6 +1003,7 @@ object Sports {
             state = state,
             broadcasts = parseBroadcasts(comp),
             leagueLogos = leagueLogos,
+            calledOff = state == SportEvent.State.FINAL && isCalledOff(statusType),
         )
     }
 

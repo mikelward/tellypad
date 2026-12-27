@@ -105,6 +105,36 @@ class MainActivityTest {
     }
 
     @Test
+    fun `a game's chip changes while Home is showing, and its card goes at the next visit`() {
+        val app = compose.activity.application as TestTellypadApp
+        val sport = tv.tellypad.core.FollowedSport("soccer/eng.1", "Premier League")
+        var game = tv.tellypad.core.SportEvent(
+            id = "701",
+            leagueId = sport.leagueId,
+            leagueName = sport.leagueName,
+            name = "Arsenal at Chelsea",
+            startMillis = System.currentTimeMillis(),
+            state = tv.tellypad.core.SportEvent.State.LIVE,
+        )
+        app.sportsSource = object : tv.tellypad.data.SportsSource {
+            override suspend fun scoreboard(league: tv.tellypad.core.SportLeague, saved: List<tv.tellypad.core.SportEvent>) = listOf(game)
+            override suspend fun current(league: tv.tellypad.core.SportLeague) = listOf(game)
+            override suspend fun teams(league: tv.tellypad.core.SportLeague) = emptyList<tv.tellypad.core.SportTeam>()
+        }
+        app.home.toggleFollowSport(sport, app.sportsSource)
+        runBlocking { app.home.state.first { it.cachedSportEvents.isNotEmpty() } }
+        returnHome()
+        compose.waitFor { count("Chelsea v Arsenal") > 0 && count("Live") > 0 }
+
+        game = game.copy(state = tv.tellypad.core.SportEvent.State.FINAL)
+        app.home.refreshSports(app.sportsSource, force = true)
+        compose.waitFor { count("Full time") > 0 }
+
+        returnHome()
+        compose.waitFor { count("Chelsea v Arsenal") == 0 && count("Tellypad settings") > 0 }
+    }
+
+    @Test
     fun `shows a new version when Home comes up, unless checking is off`() {
         val app = compose.activity.application as TestTellypadApp
         // It checks without being asked.

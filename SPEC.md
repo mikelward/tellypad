@@ -61,23 +61,29 @@ From top to bottom:
     leagues**, grouped by sport (Football, Cricket, Tennis including Grand Slams, ATP and WTA, Motorsport including Formula 1,
     IndyCar and NASCAR, Rugby including NRL, Six Nations, International Test Rugby, Premiership Rugby
     and Super Rugby Pacific, Australian rules, Golf, Basketball, American football, Baseball, Ice
-    hockey, and MMA). When Home opens, Tellypad refreshes ESPN's public scoreboard endpoints at most
-    once every 15 minutes for followed leagues (yesterday to a week ahead, asked for by month or day
+    hockey, and MMA). While Home is showing, Tellypad refreshes ESPN's public scoreboard endpoints at
+    most once every 15 minutes for followed leagues (yesterday to a week ahead, asked for by month or day
     where ESPN rejects a range of dates), matches live games against your TV's Live TV EPG
     first, and otherwise maps ESPN broadcasters and per-country league defaults to your installed
     streaming apps (including through Tellyport). Pressing OK tunes the matched live channel or opens
     the streaming app; Hold OK offers **Unfollow**.
   - **A game's card** shows both teams' badges, with the competition's logo (or the sport's) in the
-    corner, or that logo alone for sports without teams. Only **Live**, the start time or, once
-    a cricket match has stopped for the day, "Stumps, day 2" is written over it; below are the game, the competition ("Test cricket") and the channel or app. An app's own
-    picture made every game on it look the same (maintainer, 2026-12-27).
+    corner, or that logo alone for sports without teams. Only a chip is written over it: **Live**, the
+    start time, "Stumps, day 2" once a cricket match has stopped for the day, or how it ended (below);
+    below are the game, the competition ("Test cricket") and the channel or app. An app's own picture
+    made every game on it look the same (maintainer, 2026-12-27).
   - **Which team is first**: the home team, with "v" ("Coventry City v Chelsea"), in the badges and
     the title. American leagues (NFL, NBA, WNBA, MLB, NHL and MLS) put the away team first ("Buccaneers
     at Falcons", with "@" between the badges), as they're written there. **Game titles** in **Sports
     and leagues** switches between **Auto by league**, **Home v Away** and **Away @ Home**
     (maintainer, 2026-12-27). Tennis players have no home, so they always get "v".
+  - **Chips stay current**: while Home is showing, a league with a followed game on is checked every two
+    minutes, with one request (one per tour for Grand Slams), and only the chips change. Cards are
+    added, removed and moved at the next visit. Leaving Home starts no more checks, but lets one that's
+    running finish, so a short visit still has new games for the next. A game that ends says "Full time" (football, rugby and
+    Australian rules), "Finished" (other sports) or "Called off" until then (maintainer, 2026-12-27).
   - **No spoilers**: a card never shows a score, and Tellypad doesn't keep it. How far along a game is
-    shows only as a cricket match's stumps, which isn't live (maintainer, 2026-12-27).
+    shows only as a cricket match's stumps, which isn't live, or that it's over (maintainer, 2026-12-27).
 - **The audio device** button shows a headphone icon on its own when none is connected, and
   expands to show the name (and battery when allowed) of the connected headphones, speaker or
   soundbar. It opens the TV's Bluetooth settings.

@@ -433,6 +433,68 @@ class SportsTest {
     }
 
     @Test
+    fun `updates how far along games are, keeping their places and what opens them`() {
+        val sport = FollowedSport("soccer/eng.1", "Premier League", teamId = "1", teamName = "Arsenal")
+        fun event(id: String, state: SportEvent.State) = SportEvent(
+            id = id,
+            leagueId = sport.leagueId,
+            leagueName = sport.leagueName,
+            name = "Game $id",
+            homeTeamId = "1",
+            startMillis = 1_000,
+            state = state,
+        )
+        val channel = LiveChannel(1L, "401", "Sky Sports")
+        val games = listOf(
+            FollowedGame(event("a", SportEvent.State.LIVE), sport, liveChannel = channel),
+            FollowedGame(event("b", SportEvent.State.UPCOMING), sport),
+            FollowedGame(event("c", SportEvent.State.UPCOMING), sport),
+        )
+        val latest = listOf(
+            event("new", SportEvent.State.LIVE),
+            event("b", SportEvent.State.LIVE),
+            event("a", SportEvent.State.FINAL),
+            event("c", SportEvent.State.LIVE).copy(leagueId = "soccer/eng.2"),
+        )
+        val updated = Sports.updateGames(games, latest)
+        assertEquals(listOf("a", "b", "c"), updated.map { it.event.id })
+        assertEquals(
+            listOf(SportEvent.State.FINAL, SportEvent.State.LIVE, SportEvent.State.UPCOMING),
+            updated.map { it.event.state },
+        )
+        assertEquals(channel, updated.first().liveChannel)
+    }
+
+    @Test
+    fun `has a game on while a followed team is playing or should be`() {
+        val sport = FollowedSport("cricket/test", "Test cricket", teamId = "1", teamName = "Australia")
+        val hour = 60 * 60 * 1000L
+        val event = SportEvent("a", sport.leagueId, "Test cricket", "Game", homeTeamId = "1", startMillis = 10 * hour, state = SportEvent.State.LIVE)
+        fun on(event: SportEvent, now: Long = 11 * hour) = Sports.hasGameOn(sport.leagueId, listOf(sport), listOf(event), now)
+        assertTrue(on(event))
+        assertTrue(on(event.copy(state = SportEvent.State.UPCOMING)))
+        assertFalse(on(event.copy(state = SportEvent.State.UPCOMING), now = 9 * hour))
+        assertFalse(on(event.copy(state = SportEvent.State.UPCOMING), now = 20 * hour))
+        assertFalse(on(event.copy(state = SportEvent.State.FINAL)))
+        assertFalse(on(event.copy(stumps = SportEvent.Stumps(1))))
+        assertFalse("Someone else's game", on(event.copy(homeTeamId = "2")))
+    }
+
+    @Test
+    fun `tells a game that was called off from one that finished`() {
+        val epl = Sports.league("soccer/eng.1")!!
+        fun parsed(name: String, state: String = "post") = Sports.parseScoreboard(
+            epl,
+            """{"events":[{"id":"1","name":"A at B","date":"2026-12-26T15:00Z","status":{"type":{"name":"$name","state":"$state"}}}]}""",
+        ).single()
+        assertTrue(parsed("STATUS_POSTPONED").calledOff)
+        assertTrue(parsed("STATUS_CANCELED").calledOff)
+        assertTrue(parsed("STATUS_ABANDONED").calledOff)
+        assertFalse(parsed("STATUS_FULL_TIME").calledOff)
+        assertFalse(parsed("STATUS_IN_PROGRESS", "in").calledOff)
+    }
+
+    @Test
     fun `keeps non-cricket initialisms like PSG`() {
         val ucl = Sports.league("soccer/uefa.champions")!!
         val soccerBody = """

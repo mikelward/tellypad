@@ -41,6 +41,21 @@ class EspnSportsSourceTest {
     }
 
     @Test
+    fun `asks once for the current games`() = runTest {
+        val urls = mutableListOf<String>()
+        val source = object : EspnSportsSource() {
+            override fun fetch(address: String): String {
+                urls += address.substringAfter("/sports/")
+                return """{"events":[${game("1", "2026-12-26T17:00Z", "in")}]}"""
+            }
+        }
+        assertEquals(listOf("1"), source.current(Sports.league("basketball/nba")!!).map { it.id })
+        source.current(Sports.league("cricket/8044")!!)
+        source.current(Sports.league(Sports.INTERNATIONAL_TESTS_LEAGUE_ID)!!)
+        assertEquals(listOf("basketball/nba/scoreboard", "cricket/8044/scoreboard", "cricket/scorepanel"), urls)
+    }
+
+    @Test
     fun `asks for each game day, keeping saved games for one that fails`() = runTest {
         val urls = mutableListOf<String>()
         var failing = false
