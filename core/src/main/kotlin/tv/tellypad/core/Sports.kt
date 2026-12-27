@@ -10,8 +10,10 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import java.time.format.DateTimeParseException
 
 /** A supported sports league backed by ESPN's public scoreboard and teams endpoints. */
@@ -72,8 +74,8 @@ data class SportEvent(
     val scoreText: String? = null,
     val broadcasts: List<String> = emptyList(),
     /**
-     * The date of the ESPN schedule this came from (`2026-12-28`), where each day is a request of its
-     * own. It can differ from the start's date in UTC.
+     * The day (`2026-12-28`) or month (`2026-12`) of the ESPN schedule this came from, where each is a
+     * request of its own. It can differ from the start's date in UTC.
      */
     val scheduleDate: String? = null,
 ) {
@@ -98,6 +100,12 @@ data class FollowedGame(
 
 /** Pure-Kotlin sports schedule parsing, broadcaster-to-app mapping, and local EPG matching. */
 object Sports {
+    /**
+     * Sports whose scoreboards take a range of dates. ESPN rejects one for the team sports
+     * (checked 2026-12-26).
+     */
+    val DATE_RANGE_SPORTS = setOf("tennis", "racing", "golf", "mma")
+
     /** Upcoming games are surfaced up to 7 days before kickoff. */
     const val UPCOMING_WINDOW_MILLIS = 7L * 24 * 60 * 60 * 1000L
 
@@ -323,29 +331,47 @@ object Sports {
             .sorted()
 
     /**
-     * The days from [from] to [through] that could have games, going by the calendar in an ESPN
-     * scoreboard response. That lists either the days with games or, if it isn't a "whitelist", the
-     * days without. Leagues whose calendar is in rounds or weeks get every day.
+     * The ESPN schedules to ask for to get every game from [from] to [through], going by the calendar
+     * in a scoreboard response: days (`2026-12-28`) or months (`2026-12`).
+     *
+     * A calendar by day lists either the days with games or, if it isn't a "whitelist", the days
+     * without. One in rounds doesn't say which days have games, so its months are asked for whole:
+     * they're small, as these leagues play weekly. Any other calendar gets every day.
      */
-    fun gameDays(body: String, from: LocalDate, through: LocalDate): List<LocalDate> {
-        val days = generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(through) }.toList()
+    fun schedules(body: String, from: LocalDate, through: LocalDate): List<String> {
+        val days = generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(through) }.map { it.toString() }.toList()
         val league = (parseObject(body, "sports: couldn't parse calendar")?.get("leagues") as? JsonArray)
             ?.firstOrNull() as? JsonObject
+        val isInRounds = (league?.get("calendar") as? JsonArray).orEmpty().any { "entries" in (it as? JsonObject).orEmpty() }
+        if (isInRounds) return days.map { it.substring(0, "2026-12".length) }.distinct()
         val isByDay = (league?.get("calendarType") as? JsonPrimitive)?.contentOrNull == "day"
         val listed = parseCalendarDates(body).toSet()
         if (!isByDay || listed.isEmpty()) return days
         return when ((league["calendarIsWhitelist"] as? JsonPrimitive)?.contentOrNull) {
-            "true" -> days.filter { it.toString() in listed }
-            "false" -> days.filter { it.toString() !in listed }
+            "true" -> days.filter { it in listed }
+            "false" -> days.filter { it !in listed }
             else -> days
         }
     }
 
-    /** The upcoming games in [saved] that came from the schedules of [dates], which couldn't be loaded. */
-    fun savedGamesFor(saved: List<SportEvent>, dates: Collection<LocalDate>): List<SportEvent> {
-        val days = dates.mapTo(HashSet()) { it.toString() }
-        return saved.filter { it.state == SportEvent.State.UPCOMING && it.scheduleDate in days }
+    /**
+     * Whether any of [event] is from [from] to [through], give or take the day that ESPN's dates can
+     * differ from UTC. One that started earlier still counts until it ends, like a golf tournament.
+     */
+    fun isWithin(event: SportEvent, from: LocalDate, through: LocalDate): Boolean {
+        fun date(millis: Long) = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+        return !date(event.endMillis ?: event.startMillis).isBefore(from.minusDays(1)) &&
+            !date(event.startMillis).isAfter(through.plusDays(1))
     }
+
+    /**
+     * The upcoming games in [saved] that came from [schedules], which couldn't be loaded, or from a day
+     * in a month of [schedules].
+     */
+    fun savedGamesFor(saved: List<SportEvent>, schedules: Collection<String>): List<SportEvent> =
+        saved.filter { game ->
+            game.state == SportEvent.State.UPCOMING && schedules.any { game.scheduleDate.orEmpty().startsWith(it) }
+        }
 
     /** Parses ESPN `site.api.espn.com/apis/site/v2/sports/{sport}/{slug}/teams` JSON. */
     fun parseTeams(league: SportLeague, body: String): List<SportTeam> {

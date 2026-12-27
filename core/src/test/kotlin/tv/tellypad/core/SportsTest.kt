@@ -654,15 +654,41 @@ class SportsTest {
     }
 
     @Test
-    fun `game days follow the calendar, whether it lists days with games or days without`() {
-        val from = java.time.LocalDate.of(2026, 12, 25)
-        val through = java.time.LocalDate.of(2026, 12, 27)
-        fun days(league: String) = Sports.gameDays("""{"leagues":[$league]}""", from, through).map { it.dayOfMonth }
-        val calendar = """"calendar":["2026-12-26T08:00Z","2027-01-05T08:00Z"]"""
+    fun `asks for the days a calendar lists, or whole months where it is in rounds`() {
+        val from = java.time.LocalDate.of(2026, 12, 30)
+        val through = java.time.LocalDate.of(2027, 1, 1)
+        fun schedules(league: String) = Sports.schedules("""{"leagues":[$league]}""", from, through)
+        val everyDay = listOf("2026-12-30", "2026-12-31", "2027-01-01")
+        val calendar = """"calendar":["2026-12-31T08:00Z","2027-01-05T08:00Z"]"""
 
-        assertEquals(listOf(26), days("""{"calendarType":"day","calendarIsWhitelist":true,$calendar}"""))
-        assertEquals(listOf(25, 27), days("""{"calendarType":"day","calendarIsWhitelist":false,$calendar}"""))
-        assertEquals(listOf(25, 26, 27), days("""{"calendarType":"list","calendarIsWhitelist":true,"calendar":[{"label":"Week 1"}]}"""))
-        assertEquals(listOf(25, 26, 27), days("{}"))
+        assertEquals(listOf("2026-12-31"), schedules("""{"calendarType":"day","calendarIsWhitelist":true,$calendar}"""))
+        assertEquals(
+            listOf("2026-12-30", "2027-01-01"),
+            schedules("""{"calendarType":"day","calendarIsWhitelist":false,$calendar}"""),
+        )
+        assertEquals(
+            listOf("2026-12", "2027-01"),
+            schedules("""{"calendarType":"list","calendarIsWhitelist":true,"calendar":[{"label":"Regular Season","entries":[{"label":"Week 1"}]}]}"""),
+        )
+        assertEquals(everyDay, schedules("""{"calendarType":"list","calendar":[{"label":"The Open"}]}"""))
+        assertEquals(everyDay, schedules("{}"))
+    }
+
+    @Test
+    fun `an event is within the dates until it ends, or by its start if it has no end`() {
+        val from = java.time.LocalDate.of(2026, 7, 11)
+        val through = java.time.LocalDate.of(2026, 7, 18)
+        fun millis(date: String) = java.time.Instant.parse("${date}T12:00:00Z").toEpochMilli()
+        fun within(start: String, end: String? = null) = Sports.isWithin(
+            SportEvent("1", "golf/pga", "PGA Tour", "The Open", startMillis = millis(start), endMillis = end?.let(::millis), state = SportEvent.State.LIVE),
+            from,
+            through,
+        )
+
+        assertTrue(within("2026-07-08", end = "2026-07-12"))
+        assertFalse(within("2026-07-08"))
+        assertFalse(within("2026-07-02", end = "2026-07-05"))
+        assertTrue(within("2026-07-18"))
+        assertFalse(within("2026-07-25", end = "2026-07-28"))
     }
 }
