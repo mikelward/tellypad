@@ -252,7 +252,7 @@ class SportsTest {
     }
 
     @Test
-    fun `suppresses stale cached LIVE events after max age or stale refresh`() {
+    fun `suppresses LIVE events after max age, and shows only the start time until a stale one is checked`() {
         val kickoff = Instant.parse("2026-12-25T15:00:00Z").toEpochMilli()
         val liveEvent = SportEvent(
             id = "1",
@@ -271,9 +271,16 @@ class SportsTest {
         val freshNow = kickoff + 60 * 60 * 1000L
         assertEquals(1, Sports.games(followed, listOf(liveEvent), watchable, emptyList(), freshNow, checkedAtByLeague = mapOf(epl.id to freshNow - 5 * 60 * 1000L)).size)
 
-        // Checked more than 1h ago -> suppressed.
+        // Checked more than 1h ago -> its card is there, but doesn't say it's live until it's checked.
         val staleCheck = freshNow - Sports.MAX_LIVE_STALE_MILLIS - 1L
-        assertTrue(Sports.games(followed, listOf(liveEvent), watchable, emptyList(), freshNow, checkedAtByLeague = mapOf(epl.id to staleCheck)).isEmpty())
+        val stopped = liveEvent.copy(id = "2", stumps = SportEvent.Stumps(1))
+        val stale = Sports.games(followed, listOf(liveEvent, stopped), watchable, emptyList(), freshNow, mapOf(epl.id to staleCheck))
+        assertEquals(listOf(SportEvent.State.UPCOMING, SportEvent.State.UPCOMING), stale.map { it.event.state })
+        assertTrue(stale.all { it.event.stumps == null })
+        fun updated(checkedAt: Long) =
+            Sports.updateGames(stale, listOf(liveEvent, stopped), mapOf(epl.id to checkedAt), freshNow).map { it.event }
+        assertEquals("Still not checked", stale.map { it.event }, updated(staleCheck))
+        assertEquals(listOf(liveEvent, stopped), updated(freshNow))
 
         // More than 4h past kickoff -> suppressed even if checked recently.
         val nextDay = kickoff + Sports.MAX_LIVE_AGE_MILLIS + 1L
@@ -456,7 +463,7 @@ class SportsTest {
             event("a", SportEvent.State.FINAL),
             event("c", SportEvent.State.LIVE).copy(leagueId = "soccer/eng.2"),
         )
-        val updated = Sports.updateGames(games, latest)
+        val updated = Sports.updateGames(games, latest, mapOf(sport.leagueId to 1_000), nowMillis = 2_000)
         assertEquals(listOf("a", "b", "c"), updated.map { it.event.id })
         assertEquals(
             listOf(SportEvent.State.FINAL, SportEvent.State.LIVE, SportEvent.State.UPCOMING),
@@ -518,7 +525,7 @@ class SportsTest {
     }
 
     @Test
-    fun `keeps multi-day Test match LIVE through its endDate and suppresses once stale or past endDate`() {
+    fun `keeps multi-day Test match LIVE through its endDate and suppresses it after`() {
         val tests = Sports.league(Sports.INTERNATIONAL_TESTS_LEAGUE_ID)!!
         val start = Instant.parse("2026-12-25T23:30:00Z").toEpochMilli()
         val end = Instant.parse("2026-12-30T23:59:00Z").toEpochMilli()

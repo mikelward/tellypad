@@ -160,7 +160,7 @@ object Sports {
     /** Maximum tennis matches surfaced per tournament so early rounds don't flood Home's Following row. */
     const val MAX_TENNIS_MATCHES_PER_TOURNAMENT = 4
 
-    /** Cached LIVE events fetched longer ago than this are suppressed if refreshes have failed. */
+    /** Games fetched longer ago than this aren't called live, or stopped for the day, until they're checked. */
     const val MAX_LIVE_STALE_MILLIS = 60L * 60 * 1000L
 
     /** Virtual league key aggregating international Test matches (men's and women's). */
@@ -306,9 +306,25 @@ object Sports {
         return events.map { event -> byId[event.leagueId to event.id]?.let(event::updatedFrom) ?: event }
     }
 
-    /** [games], as far along as [latest] has them. They keep their places, and what opens them. */
-    fun updateGames(games: List<FollowedGame>, latest: List<SportEvent>): List<FollowedGame> =
-        games.zip(updateEvents(games.map { it.event }, latest)) { game, event -> game.copy(event = event) }
+    /**
+     * [games], as far along as [latest] is known to have them. They keep their places, and what opens them.
+     */
+    fun updateGames(
+        games: List<FollowedGame>,
+        latest: List<SportEvent>,
+        checkedAtByLeague: Map<String, Long>,
+        nowMillis: Long,
+    ): List<FollowedGame> {
+        val known = latest.map { asKnown(it, checkedAtByLeague[it.leagueId], nowMillis) }
+        return games.zip(updateEvents(games.map { it.event }, known)) { game, event -> game.copy(event = event) }
+    }
+
+    /** [event], going back to only its start time if it was live too long ago to say so now. */
+    private fun asKnown(event: SportEvent, checkedAtMillis: Long?, nowMillis: Long): SportEvent {
+        val stale = checkedAtMillis != null && nowMillis - checkedAtMillis > MAX_LIVE_STALE_MILLIS
+        if (!stale || event.state != SportEvent.State.LIVE) return event
+        return event.copy(state = SportEvent.State.UPCOMING, stumps = null)
+    }
 
     /** Parses ESPN `site.api.espn.com/apis/site/v2/sports/{sport}/{slug}/scoreboard` JSON. */
     fun parseScoreboard(league: SportLeague, body: String): List<SportEvent> {
@@ -505,9 +521,7 @@ object Sports {
                 } else {
                     MAX_LIVE_AGE_MILLIS
                 }
-                val leagueChecked = checkedAtByLeague[event.leagueId] ?: 0L
-                val sinceChecked = if (leagueChecked > 0L) nowMillis - leagueChecked else 0L
-                if (pastAnchor > maxLiveAge || sinceChecked > MAX_LIVE_STALE_MILLIS) continue
+                if (pastAnchor > maxLiveAge) continue
             }
             if (event.state == SportEvent.State.UPCOMING) {
                 val until = event.startMillis - nowMillis
@@ -528,7 +542,8 @@ object Sports {
             }
             val channel = if (event.isLive) matchLiveChannel(event, liveChannels) else null
             val option = if (channel == null) resolveWatchOption(event, watchable) else null
-            byDedupKey[dedupKey] = FollowedGame(event, match, liveChannel = channel, watchOption = option)
+            val known = asKnown(event, checkedAtByLeague[event.leagueId], nowMillis)
+            byDedupKey[dedupKey] = FollowedGame(known, match, liveChannel = channel, watchOption = option)
         }
         val sorted = byDedupKey.values.sortedWith(
             compareBy<FollowedGame> { !it.event.isLive }
