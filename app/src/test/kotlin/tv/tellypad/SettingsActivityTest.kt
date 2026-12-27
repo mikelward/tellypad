@@ -289,8 +289,16 @@ class SettingsActivityTest {
         compose.openGroup("Services", 3)
         compose.onNodeWithText("Sports and leagues").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("Football").assertIsFocused()
+        // Nothing else to choose until ESPN is on.
+        compose.onNodeWithText("Get games from ESPN").assertIsFocused()
+        compose.onNodeWithText("Football").assertDoesNotExist()
+        compose.captureNow("settings-sports-off")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { compose.onAllNodesWithText("Football").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Get games from ESPN").assertIsFocused()
         compose.captureNow("settings-sports")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Football").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Premier League").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -616,8 +624,9 @@ class SettingsActivityTest {
     @Test
     fun `cycles Game titles with the remote`() {
         compose.openGroup("Services", 3)
-        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, tv.tellypad.core.Sports.categories.size)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER, 2)
+        compose.waitFor { compose.onAllNodesWithText("Football").fetchSemanticsNodes().isNotEmpty() }
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, tv.tellypad.core.Sports.categories.size + 1)
         compose.onNodeWithText("Game titles").assertIsFocused()
         compose.onNodeWithText("Auto by league").assertIsDisplayed()
         compose.captureNow("settings-game-titles")

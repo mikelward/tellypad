@@ -59,14 +59,15 @@ your media server address or token.
   service's films and shows in the chosen region), and — at most once every six hours when Home
   opens — for the latest and next episode dates of TV series you follow (using only their TMDB IDs).
   TMDB sees your TV's internet address, and its own privacy policy applies.
-- If you follow a sports team or league in **Sports and leagues** (or browse a league's teams there):
+- If **Get games from ESPN** is on in **Sports and leagues** (it's off until you turn it on, unless you
+  followed a sport before it existed) and you follow a sports team or league, or browse a league's teams:
   Tellypad fetches that league's public scoreboard or team list from ESPN (`site.api.espn.com`,
   when you follow it and then while Home is showing, at most once every 15 minutes, or every two
   minutes while a game you follow is on, with redirects disabled and no account or key).
   The badges of the teams playing, and competitions' logos, come from ESPN's image server
   (`a.espncdn.com`), each kept on the TV once fetched. ESPN sees your TV's internet address and
   which league, badges and logos were requested, and ESPN's privacy policy applies. Nothing is sent
-  to ESPN unless you follow a sport or open a league in Settings.
+  to ESPN while it's off, or before you follow a sport or open a league in Settings.
 - If you add an **OMDb key** in Tellypad's settings: saving the key sends a one-off fixed-ID
   verification lookup to OMDb (omdbapi.com) with no user query, and when you focus a film or show
   in Search and TMDB knows its IMDb ID, Tellypad asks OMDb for that title's IMDb, Rotten Tomatoes,

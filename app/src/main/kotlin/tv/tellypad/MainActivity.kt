@@ -84,7 +84,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                         sharedCatalog.mapTo(HashSet()) { it.packageName }
                     }
                     val readyGames = visitGames?.takeIf { it.first == currentVisitId }?.second
-                    val followedSports = state?.followedSports.orEmpty()
+                    val followedSports = state?.activeSports.orEmpty()
                     val followingGames = androidx.compose.runtime.remember(readyGames, followedSports) {
                         tv.tellypad.core.Sports.retainFollowed(readyGames.orEmpty(), followedSports)
                     }

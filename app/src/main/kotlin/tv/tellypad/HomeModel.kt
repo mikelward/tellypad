@@ -131,7 +131,7 @@ class HomeModel(
             it.homeLayout,
             it.appSort,
             it.followedSeries.mapTo(HashSet()) { s -> s.tmdbId },
-            it.followedSports.mapTo(HashSet()) { s -> s.key },
+            it.activeSports.mapTo(HashSet()) { s -> s.key },
             it.shownApps,
             it.hiddenApps,
         )
@@ -191,7 +191,7 @@ class HomeModel(
                 withTimeoutOrNull(LONGEST_WAIT_MILLIS) { asked.await() } ?: last.shared,
                 seen,
                 last.followedSeries,
-                last.followedSports,
+                last.activeSports,
                 last.cachedSportEvents,
                 last.sportsCheckedAtMillis,
                 now(),
@@ -589,6 +589,8 @@ class HomeModel(
                 val activeLeagues = updated.mapTo(HashSet()) { it.leagueId }
                 current.copy(
                     followedSports = updated,
+                    // Unfollowing the last one doesn't turn ESPN off.
+                    usesEspn = current.usesEspn ?: (current.getsGames || updated.isNotEmpty()),
                     cachedSportEvents = current.cachedSportEvents.filter { it.leagueId in activeLeagues },
                     sportsCheckedAtMillis = current.sportsCheckedAtMillis.filterKeys { it in activeLeagues },
                 )
@@ -599,6 +601,20 @@ class HomeModel(
         }
     }
 
+    /** Lets Tellypad ask ESPN for games, or stops it. What's followed is kept, but not its games. */
+    fun setUsesEspn(
+        on: Boolean,
+        source: SportsSource,
+        dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
+    ) {
+        scope.launch {
+            update("getting games") {
+                it.copy(usesEspn = on, cachedSportEvents = emptyList(), sportsCheckedAtMillis = emptyMap())
+            }
+            if (on) refreshSports(source, force = true, dispatcher = dispatcher) else sportsRefresh?.cancel()
+        }
+    }
+
     fun unfollowSport(key: String) {
         scope.launch {
             update("followed sports") { current ->
@@ -606,6 +622,8 @@ class HomeModel(
                 val activeLeagues = updated.mapTo(HashSet()) { it.leagueId }
                 current.copy(
                     followedSports = updated,
+                    // Unfollowing the last one doesn't turn ESPN off.
+                    usesEspn = current.usesEspn ?: (current.getsGames || updated.isNotEmpty()),
                     cachedSportEvents = current.cachedSportEvents.filter { it.leagueId in activeLeagues },
                     sportsCheckedAtMillis = current.sportsCheckedAtMillis.filterKeys { it in activeLeagues },
                 )
@@ -669,9 +687,9 @@ class HomeModel(
         sportsRefresh = scope.launch(dispatcher) {
             val savedState = state.first()
             val at = now()
-            val (on, others) = savedState.followedSports.map { it.leagueId }.distinct()
+            val (on, others) = savedState.activeSports.map { it.leagueId }.distinct()
                 .filter { force || at - (sportsAskedAtMillis[it] ?: 0L) !in 0 until Sports.GAME_CHECK_INTERVAL_MILLIS }
-                .partition { Sports.hasGameOn(it, savedState.followedSports, savedState.cachedSportEvents, at) }
+                .partition { Sports.hasGameOn(it, savedState.activeSports, savedState.cachedSportEvents, at) }
             // The leagues with a game on come first, as what they show is the most out of date.
             for (leagueId in on + others) {
                 val league = Sports.league(leagueId) ?: continue
@@ -697,7 +715,7 @@ class HomeModel(
 
     private suspend fun saveScoreboard(leagueId: String, events: List<SportEvent>, at: Long) {
         update("followed sports") { current ->
-            if (current.followedSports.none { it.leagueId == leagueId }) return@update current
+            if (current.activeSports.none { it.leagueId == leagueId }) return@update current
             current.copy(
                 cachedSportEvents = current.cachedSportEvents.filter { it.leagueId != leagueId } + events,
                 sportsCheckedAtMillis = current.sportsCheckedAtMillis + (leagueId to at),

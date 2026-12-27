@@ -67,6 +67,10 @@ From top to bottom:
     first, and otherwise maps ESPN broadcasters and per-country league defaults to your installed
     streaming apps (including through Tellyport). Pressing OK tunes the matched live channel or opens
     the streaming app; Hold OK offers **Unfollow**.
+  - **Get games from ESPN**, first in **Sports and leagues**, is off until the user turns it on, and
+    nothing else shows there until then. It's on for anyone already following something from before it
+    existed. While it's off Tellypad asks ESPN for nothing and Home shows no games, but what's followed
+    is kept (maintainer, 2026-12-27).
   - **A game's card** shows both teams' badges, with the competition's logo (or the sport's) in the
     corner, or that logo alone for sports without teams. Only a chip is written over it: **Live**, the
     start time, "Half time", "Stumps, day 2" once a cricket match has stopped for the day, or how it ended (below);

@@ -480,6 +480,57 @@ class HomeModelTest {
     }
 
     @Test
+    fun `asks ESPN for nothing while it's off, and keeps what's followed for when it's back on`() = runTest {
+        val start = java.time.Instant.parse("2026-12-27T15:00:00Z").toEpochMilli()
+        val sport = tv.tellypad.core.FollowedSport("soccer/eng.1", "Premier League")
+        val event = tv.tellypad.core.SportEvent(
+            "1", sport.leagueId, sport.leagueName, "Game",
+            startMillis = start,
+            state = tv.tellypad.core.SportEvent.State.LIVE,
+        )
+        var asked = 0
+        val source = object : tv.tellypad.data.SportsSource {
+            override suspend fun scoreboard(
+                league: tv.tellypad.core.SportLeague,
+                saved: List<tv.tellypad.core.SportEvent>,
+            ) = listOf(event).also { asked++ }
+            override suspend fun current(league: tv.tellypad.core.SportLeague) = listOf(event).also { asked++ }
+            override suspend fun teams(league: tv.tellypad.core.SportLeague) = emptyList<tv.tellypad.core.SportTeam>()
+        }
+        assertFalse("Off for someone new", memory.state.value.getsGames)
+        // From a version before the switch.
+        memory.updateData { it.copy(followedSports = listOf(sport)) }
+        assertTrue("On for someone already following", memory.state.value.getsGames)
+
+        installed.emit(listOf(vlc))
+        val model = HomeModel(memory, installed, backgroundScope, { emptyList() }, { true }, now = { start + testScheduler.currentTime })
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        backgroundScope.launch(dispatcher) { model.home.collect {} }
+        backgroundScope.launch(dispatcher) { model.keepSportsFresh(source, dispatcher) }
+        model.shown()
+        runCurrent()
+        assertEquals(1, asked)
+        assertEquals(listOf(sport), model.home.value?.followedSports)
+
+        model.setUsesEspn(false, source)
+        runCurrent()
+        assertEquals("Gone from Home at once", emptyList<tv.tellypad.core.FollowedSport>(), model.home.value?.followedSports)
+        assertEquals(emptyList<tv.tellypad.core.SportEvent>(), memory.state.value.cachedSportEvents)
+        model.refreshSports(source, force = true, dispatcher = dispatcher)
+        testScheduler.advanceTimeBy(60 * 60_000)
+        assertEquals(1, asked)
+        assertEquals(listOf(sport), memory.state.value.followedSports)
+
+        model.setUsesEspn(true, source, dispatcher)
+        runCurrent()
+        assertEquals(listOf(event), memory.state.value.cachedSportEvents)
+
+        model.unfollowSport(sport.key)
+        runCurrent()
+        assertTrue("Still on with nothing followed", memory.state.value.getsGames)
+    }
+
+    @Test
     fun `half time stays while the small checks still have the game, and not if they leave it out`() = runTest {
         val start = java.time.Instant.parse("2026-12-25T15:00:00Z").toEpochMilli()
         val sport = tv.tellypad.core.FollowedSport("soccer/eng.1", "Premier League")

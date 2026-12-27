@@ -312,6 +312,8 @@
     <string name="stumps_day">Stumps, day %1$d</string>
     <string name="sports_and_leagues">Sports and leagues</string>
     <string name="sports_and_leagues_about">Live and upcoming games from ESPN, matched to your apps and TV guide.</string>
+    <string name="use_espn">Get games from ESPN</string>
+    <string name="use_espn_about">ESPN sees your internet address and which leagues you look at or follow.</string>
     <string name="game_titles">Game titles</string>
     <string name="game_titles_about">Auto puts the away team first for American leagues.</string>
     <string name="game_titles_auto">Auto by league</string>

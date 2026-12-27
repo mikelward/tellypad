@@ -84,6 +84,8 @@ data class SavedState(
     val followedSeries: List<tv.tellypad.core.FollowedSeries> = emptyList(),
     /** Sports teams and leagues the user follows on this TV to surface live and upcoming games. */
     val followedSports: List<tv.tellypad.core.FollowedSport> = emptyList(),
+    /** Whether the user lets Tellypad ask ESPN for games. Null until chosen, when following something counts as yes. */
+    val usesEspn: Boolean? = null,
     /** Last fetched ESPN scoreboard events for followed leagues, drawn immediately when Home opens. */
     val cachedSportEvents: List<tv.tellypad.core.SportEvent> = emptyList(),
     /** UTC epoch millis when each followed league's ESPN scoreboard was last successfully refreshed. */
@@ -105,6 +107,9 @@ data class SavedState(
     /** Whether apps without a TV banner show text labels on their tiles. */
     val showAppLabels: Boolean = false,
 ) {
+    val getsGames: Boolean get() = usesEspn ?: followedSports.isNotEmpty()
+    /** [followedSports], or none while ESPN is off. They're kept for when it's back on. */
+    val activeSports: List<tv.tellypad.core.FollowedSport> get() = if (getsGames) followedSports else emptyList()
     val channelChoices: ChannelChoices get() = ChannelChoices(favoriteChannels, channelOrder, hiddenChannels)
     val homeLayout: tv.tellypad.core.HomeLayout get() = tv.tellypad.core.HomeLayout(homeOrder, hiddenSections)
     /** The user's key, or the one this build came with, if either exists. */

@@ -669,7 +669,11 @@ class SettingsActivity : ComponentActivity() {
         SettingItem(
             stringResource(R.string.sports_and_leagues),
             stringResource(R.string.sports_and_leagues_about),
-            state.followedSports.joinToString { it.label }.ifEmpty { stringResource(R.string.none) },
+            if (state.getsGames) {
+                state.followedSports.joinToString { it.label }.ifEmpty { stringResource(R.string.none) }
+            } else {
+                stringResource(R.string.off)
+            },
         ) {
             leftSports = 0
             go(Page.SPORTS)
@@ -737,7 +741,15 @@ class SettingsActivity : ComponentActivity() {
     )
 
     @Composable
-    private fun sportsItems(state: SavedState): List<SettingItem> =
+    private fun sportsItems(state: SavedState): List<SettingItem> {
+        val espn = SettingItem(stringResource(R.string.use_espn), stringResource(R.string.use_espn_about), onOff(state.getsGames)) {
+            app.home.setUsesEspn(!state.getsGames, app.sports)
+        }
+        return if (state.getsGames) listOf(espn) + followItems(state) else listOf(espn)
+    }
+
+    @Composable
+    private fun followItems(state: SavedState): List<SettingItem> =
         tv.tellypad.core.Sports.categories.mapIndexed { index, category ->
             val leagueIds = category.leagues.mapTo(HashSet()) { it.id }
             val followedInCategory = state.followedSports.filter { it.leagueId in leagueIds }
@@ -748,7 +760,7 @@ class SettingsActivity : ComponentActivity() {
                 else -> "${followedInCategory.size}"
             }
             SettingItem(category.name, null, summary) {
-                leftSports = index
+                leftSports = index + 1 // Below the ESPN switch.
                 selectedSportCategory = category
                 if (category.leagues.size == 1) {
                     selectedLeague = category.leagues.single()
