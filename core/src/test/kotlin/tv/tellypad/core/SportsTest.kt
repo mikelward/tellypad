@@ -287,32 +287,59 @@ class SportsTest {
         assertTrue(Sports.games(followed, listOf(liveEvent), watchable, emptyList(), nextDay, checkedAtByLeague = mapOf(epl.id to nextDay)).isEmpty())
     }
 
-    @Test
-    fun `honors Service servesCountry when resolving broadcaster candidates`() {
-        val ucl = Sports.league("soccer/uefa.champions")!!
-        val event = SportEvent(
+    private fun game(leagueId: String, vararg broadcasts: String): SportEvent {
+        val league = Sports.league(leagueId)!!
+        return SportEvent(
             id = "9",
-            leagueId = ucl.id,
-            leagueName = ucl.name,
-            name = "Real Madrid vs Bayern",
+            leagueId = league.id,
+            leagueName = league.name,
+            name = "Home vs Away",
             startMillis = Instant.parse("2026-12-26T20:00:00Z").toEpochMilli(),
             state = SportEvent.State.UPCOMING,
-            broadcasts = listOf("CBS"),
+            broadcasts = broadcasts.toList(),
         )
-        val watchable = Watchable(
-            home = "GB",
-            packages = mapOf(
-                "paramount-us" to "com.cbs.ott",
-                "paramount-intl" to "com.cbs.ca",
-            ),
-            names = mapOf(
-                "com.cbs.ott" to "Paramount+ (US)",
-                "com.cbs.ca" to "Paramount+",
-            ),
+    }
+
+    @Test
+    fun `honors Service servesCountry when resolving broadcaster candidates`() {
+        fun watchable(home: String) = Watchable(
+            home = home,
+            packages = mapOf("paramount-us" to "com.cbs.ott", "paramount-intl" to "com.cbs.ca"),
+            names = mapOf("com.cbs.ott" to "Paramount+ (US)", "com.cbs.ca" to "Paramount+"),
         )
-        val option = Sports.resolveWatchOption(event, watchable)
-        assertEquals("com.cbs.ca", option?.packageName)
-        assertEquals("GB", option?.country)
+        assertEquals("com.cbs.ott", Sports.resolveWatchOption(game("soccer/uefa.champions", "CBS"), watchable("US"))?.packageName)
+        assertEquals("com.cbs.ca", Sports.resolveWatchOption(game("soccer/aus.1"), watchable("AU"))?.packageName)
+    }
+
+    @Test
+    fun `a channel only picks an app in its own country`() {
+        fun watchable(home: String, vararg regions: AppRegion) = Watchable(
+            home = home,
+            packages = mapOf("disney" to "com.disney.disneyplus", "prime" to "com.amazon.amazonvideo.livingroom"),
+            appRegions = mapOf("com.disney.disneyplus" to regions.toList()),
+        )
+        val bundesliga = game("soccer/ger.1", "ESPN+")
+        assertNull(Sports.resolveWatchOption(bundesliga, watchable("DE")))
+        assertNull(Sports.resolveWatchOption(game("football/nfl", "Prime Video"), watchable("DE")))
+        assertNull(Sports.resolveWatchOption(bundesliga, watchable("DE", AppRegion("GB", "London", "ldn"))))
+        assertEquals("US", Sports.resolveWatchOption(bundesliga, watchable("US"))?.country)
+        val region = Sports.resolveWatchOption(bundesliga, watchable("DE", AppRegion("GB", "London", "ldn"), AppRegion("US", "New York", "ny")))
+        assertEquals("New York", region?.regionName)
+    }
+
+    @Test
+    fun `Apple TV has MLS everywhere, but Formula 1 only in the US`() {
+        fun watchable(home: String) = Watchable(home = home, packages = mapOf("appletv" to "com.apple.atve.androidtv.appletv"))
+        assertEquals("DE", Sports.resolveWatchOption(game("soccer/usa.1", "Apple TV"), watchable("DE"))?.country)
+        assertNull(Sports.resolveWatchOption(game("racing/f1", "Apple TV"), watchable("DE")))
+        assertEquals("US", Sports.resolveWatchOption(game("racing/f1", "Apple TV"), watchable("US"))?.country)
+    }
+
+    @Test
+    fun `Tennis Channel isn't Network Ten`() {
+        val watchable = Watchable(home = "AU", packages = mapOf("tenplay" to "au.com.tenplay"))
+        assertNull(Sports.resolveWatchOption(game("tennis/atp", "Tennis Channel"), watchable))
+        assertEquals("au.com.tenplay", Sports.resolveWatchOption(game("tennis/atp", "Network Ten"), watchable)?.packageName)
     }
 
     @Test

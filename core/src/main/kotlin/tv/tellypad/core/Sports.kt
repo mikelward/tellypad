@@ -626,27 +626,25 @@ object Sports {
 
     /**
      * Resolves the best installed streaming service (and Tellyport region if needed) for [event]:
-     * 1. Explicit ESPN broadcast network names mapped to installed services.
+     * 1. The channels ESPN names, each only for apps in that channel's own country.
      * 2. Per-country league broadcast defaults across home country and Tellyport regions.
      */
     fun resolveWatchOption(event: SportEvent, watchable: Watchable): WatchOption? {
-        val candidateServiceIds = buildList {
-            for (network in event.broadcasts) {
-                addAll(servicesForBroadcast(network))
-            }
-        }.distinct()
-        pickInstalledService(candidateServiceIds, watchable)?.let { return it }
-
-        // Fall back to per-country league defaults: check home country first, then Tellyport regions.
+        // The home country first, then Tellyport regions.
         val countriesToCheck = buildList {
             add(watchable.home)
             watchable.appRegions.values.flatten().map { it.country }.distinct().forEach {
                 if (it != watchable.home) add(it)
             }
         }
+        val channels = event.broadcasts.mapNotNull(::channel)
         for (country in countriesToCheck) {
-            val defaults = leagueDefaults[event.leagueId to country].orEmpty()
-            pickInstalledService(defaults, watchable, preferredCountry = country)?.let { return it }
+            val services = channels.filter { it.country == country }.flatMap { it.services }.distinct()
+            pickInstalledService(services, watchable, country)?.let { return it }
+        }
+        for (country in countriesToCheck) {
+            val defaults = leagueDefaults[event.leagueId to country] ?: worldwide[event.leagueId].orEmpty()
+            pickInstalledService(defaults, watchable, country)?.let { return it }
         }
         return null
     }
@@ -654,7 +652,7 @@ object Sports {
     private fun pickInstalledService(
         serviceIds: List<String>,
         watchable: Watchable,
-        preferredCountry: String? = null,
+        country: String,
     ): WatchOption? {
         val homeMatches = mutableListOf<WatchOption>()
         val regionMatches = mutableListOf<WatchOption>()
@@ -665,16 +663,11 @@ object Sports {
             val regions = watchable.appRegions[pkg].orEmpty()
             if (regions.isEmpty()) {
                 val servesHome = service?.servesCountry(watchable.home) != false
-                if (servesHome && (preferredCountry == null || preferredCountry == watchable.home)) {
+                if (servesHome && country == watchable.home) {
                     homeMatches += WatchOption(name, pkg, watchable.home, included = true)
                 }
             } else {
-                val matchingRegions = if (preferredCountry != null) {
-                    regions.filter { it.country == preferredCountry }
-                } else {
-                    regions
-                }
-                for (region in matchingRegions) {
+                for (region in regions.filter { it.country == country }) {
                     if (service?.servesCountry(region.country) == false) continue
                     val opt = WatchOption(
                         name,
@@ -692,30 +685,39 @@ object Sports {
         return homeMatches.firstOrNull() ?: regionMatches.firstOrNull()
     }
 
-    private fun servicesForBroadcast(raw: String): List<String> {
+    /** A channel ESPN names, the [country] it's in and the services that carry it there. */
+    private class Channel(val country: String, vararg services: String) {
+        val services = services.toList()
+    }
+
+    /** Almost all of the channels ESPN names are American, wherever it's asked from. */
+    private fun channel(raw: String): Channel? {
         val name = raw.trim().lowercase()
         return when {
-            "peacock" in name -> listOf("peacock")
-            "paramount" in name || name == "cbs" -> listOf("paramount-us", "paramount-intl", "youtubetv", "fubo")
-            "espn" in name || name == "abc" -> listOf("espn", "disney", "kayo", "youtubetv", "fubo")
-            "sky sports" in name || name == "sky" -> listOf("now", "skygo")
-            "tnt sports" in name || "discovery" in name -> listOf("discovery")
-            "prime video" in name || "amazon" in name -> listOf("prime")
-            "bbc" in name -> listOf("iplayer")
-            "itv" in name -> listOf("itvx")
-            "channel 4" in name -> listOf("channel4")
-            "kayo" in name || "fox footy" in name || "fox league" in name || "fox cricket" in name || "fox sports" in name -> listOf("kayo", "foxtel")
-            "stan" in name -> listOf("stan")
-            "seven" in name || name == "7" || "7plus" in name || "7mate" in name -> listOf("7plus")
-            "nine" in name || name == "9" || "9now" in name -> listOf("9now")
-            "ten" in name || "10 bold" in name || "10 play" in name -> listOf("tenplay", "paramount-intl")
-            "nbc" in name || "usa net" in name || name == "usa" -> listOf("peacock", "youtubetv", "fubo")
-            "fox" in name || "fs1" in name || "fs2" in name -> listOf("youtubetv", "fubo")
-            "tnt" in name || "tbs" in name || "trutv" in name -> listOf("hbomax", "youtubetv")
-            "apple tv" in name -> listOf("appletv")
-            else -> emptyList()
+            "peacock" in name -> Channel("US", "peacock")
+            "paramount" in name || name == "cbs" -> Channel("US", "paramount-us", "youtubetv", "fubo")
+            "espn" in name || name == "abc" -> Channel("US", "espn", "disney", "youtubetv", "fubo")
+            "sky sports" in name || name == "sky" -> Channel("GB", "now", "skygo")
+            "tnt sports" in name || "discovery" in name -> Channel("GB", "discovery")
+            "prime video" in name || "amazon" in name -> Channel("US", "prime")
+            "bbc" in name -> Channel("GB", "iplayer")
+            "itv" in name -> Channel("GB", "itvx")
+            "channel 4" in name -> Channel("GB", "channel4")
+            "kayo" in name || "fox footy" in name || "fox league" in name || "fox cricket" in name || "fox sports" in name -> Channel("AU", "kayo", "foxtel")
+            "stan" in name -> Channel("AU", "stan")
+            "seven" in name || name == "7" || "7plus" in name || "7mate" in name -> Channel("AU", "7plus")
+            "nine" in name || name == "9" || "9now" in name -> Channel("AU", "9now")
+            name.split(' ').contains("ten") || "10 bold" in name || "10 play" in name -> Channel("AU", "tenplay", "paramount-intl")
+            "nbc" in name || "usa net" in name || name == "usa" -> Channel("US", "peacock", "youtubetv", "fubo")
+            "fox" in name || "fs1" in name || "fs2" in name -> Channel("US", "youtubetv", "fubo")
+            "tnt" in name || "tbs" in name || "trutv" in name -> Channel("US", "hbomax", "youtubetv")
+            "apple tv" in name -> Channel("US", "appletv")
+            else -> null
         }
     }
+
+    /** Leagues with the same service in every country. */
+    private val worldwide: Map<String, List<String>> = mapOf("soccer/usa.1" to listOf("appletv"))
 
     /** Per-country league broadcast defaults (ordered by priority) for UK, AU, and US. */
     private val leagueDefaults: Map<Pair<String, String>, List<String>> = mapOf(
@@ -836,9 +838,6 @@ object Sports {
         ("soccer/ger.1" to "GB") to listOf("now", "skygo"),
         ("soccer/ger.1" to "US") to listOf("espn"),
         ("soccer/fra.1" to "US") to listOf("youtubetv", "fubo"),
-        ("soccer/usa.1" to "US") to listOf("appletv"),
-        ("soccer/usa.1" to "GB") to listOf("appletv"),
-        ("soccer/usa.1" to "AU") to listOf("appletv"),
     )
 
     private fun matchFollowed(followed: List<FollowedSport>, event: SportEvent): FollowedSport? {
