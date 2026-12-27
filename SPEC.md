@@ -67,6 +67,12 @@ From top to bottom:
     first, and otherwise maps ESPN broadcasters and per-country league defaults to your installed
     streaming apps (including through Tellyport). Pressing OK tunes the matched live channel or opens
     the streaming app; Hold OK offers **Unfollow**.
+  - **A game's card** shows both teams' badges, with the competition's logo (or the sport's) in the
+    corner, or that logo alone for sports without teams. Only **Live** or the start time is written
+    over it; below are the game, the competition ("Test cricket") and the channel or app. An app's own
+    picture made every game on it look the same (maintainer, 2026-12-27).
+  - **No spoilers**: a card never shows a score or how far along a game is, and Tellypad doesn't
+    keep them (maintainer, 2026-12-27).
 - **The audio device** button shows a headphone icon on its own when none is connected, and
   expands to show the name (and battery when allowed) of the connected headphones, speaker or
   soundbar. It opens the TV's Bluetooth settings.

@@ -52,13 +52,65 @@ class SportsTest {
         assertEquals(2, events.size)
         val live = events[0]
         assertEquals(SportEvent.State.LIVE, live.state)
-        assertEquals("67'", live.statusDetail)
-        assertEquals("2 - 1", live.scoreText)
         assertEquals(listOf("Peacock", "Sky Sports Main Event"), live.broadcasts)
 
         val upcoming = events[1]
         assertEquals(SportEvent.State.UPCOMING, upcoming.state)
-        assertNull(upcoming.scoreText)
+    }
+
+    @Test
+    fun `finds badges and logos, those for dark backgrounds first, only on ESPN's image server`() {
+        fun game(league: String, logos: String, home: String, away: String) = Sports.parseScoreboard(
+            Sports.league(league)!!,
+            """
+            {"leagues": [{"logos": [$logos]}], "events": [{
+              "id": "1", "name": "A v B", "date": "2026-12-27T14:00Z",
+              "status": {"type": {"state": "in"}},
+              "competitions": [{"competitors": [
+                {"homeAway": "home", "team": {"id": "1", $home}},
+                {"homeAway": "away", "team": {"id": "2", $away}}
+              ]}]
+            }]}
+            """.trimIndent(),
+        ).single()
+        val images = "https://a.espncdn.com/i"
+
+        val football = game(
+            "soccer/eng.1",
+            """{"href": "$images/leaguelogos/soccer/500/23.png", "rel": ["full", "default"]},
+               {"href": "http://a.espncdn.com/i/leaguelogos/soccer/500-dark/23.png", "rel": ["full", "dark"]}""",
+            """"logo": "$images/teamlogos/soccer/500/388.png"""",
+            """"logo": "https://example.com/i/teamlogos/soccer/500/363.png"""",
+        )
+        assertEquals(
+            listOf("$images/teamlogos/soccer/500-dark/388.png", "$images/teamlogos/soccer/500/388.png"),
+            football.homeLogos,
+        )
+        assertEquals(emptyList<String>(), football.awayLogos)
+        assertEquals(
+            listOf("$images/leaguelogos/soccer/500-dark/23.png", "$images/leaguelogos/soccer/500/23.png"),
+            football.leagueLogos,
+        )
+
+        val cricket = game(
+            Sports.INTERNATIONAL_TESTS_LEAGUE_ID,
+            "",
+            """"logo": "$images/teamlogos/cricket/500/2.png", "logoDark": """"",
+            """"logo": "$images/teamlogos/cricket/500/5.png", "logoDark": "$images/teamlogos/cricket/500-dark/5.png"""",
+        )
+        assertEquals(listOf("$images/teamlogos/cricket/500/2.png"), cricket.homeLogos)
+        assertEquals(
+            listOf("$images/teamlogos/cricket/500-dark/5.png", "$images/teamlogos/cricket/500/5.png"),
+            cricket.awayLogos,
+        )
+        assertEquals(
+            listOf("https://a.espncdn.com/redesign/assets/img/icons/ESPN-icon-cricket.png"),
+            cricket.leagueLogos,
+        )
+
+        // Badges go in the order the name has the teams.
+        assertEquals(cricket.homeLogos to cricket.awayLogos, cricket.teamLogos)
+        assertEquals(cricket.awayLogos to cricket.homeLogos, cricket.copy(name = "B at A").teamLogos)
     }
 
     @Test
@@ -95,8 +147,6 @@ class SportsTest {
             awayTeamName = "Arsenal",
             startMillis = Instant.parse("2026-12-25T15:00:00Z").toEpochMilli(),
             state = SportEvent.State.LIVE,
-            statusDetail = "67'",
-            scoreText = "1 - 2",
             broadcasts = listOf("Peacock"),
         )
         val upcomingAfl = SportEvent(
@@ -217,8 +267,6 @@ class SportsTest {
             awayTeamId = "359",
             startMillis = kickoff,
             state = SportEvent.State.LIVE,
-            statusDetail = "67'",
-            scoreText = "2 - 1",
         )
         val followed = listOf(FollowedSport(epl.id, epl.name))
         val watchable = Watchable(home = "GB")
@@ -368,13 +416,11 @@ class SportsTest {
         assertEquals(Sports.INTERNATIONAL_TESTS_LEAGUE_ID, match.leagueId)
         assertEquals("Australia", match.homeTeamName)
         assertEquals("New Zealand", match.awayTeamName)
-        assertEquals("Day 1 · Stumps", match.statusDetail)
-        assertEquals("AUS 81/3", match.scoreText)
+        assertEquals("Test cricket", match.leagueName)
         assertEquals(Instant.parse("2026-12-30T23:59:00Z").toEpochMilli(), match.endMillis)
 
         val odiEvents = Sports.parseScorepanel(odis, body, Sports.InternationalCricketFormat.ODI)
         assertEquals(listOf("1529001"), odiEvents.map { it.id })
-        assertEquals("IND 210/4", odiEvents.single().scoreText)
 
         val t20iEvents = Sports.parseScorepanel(t20is, body, Sports.InternationalCricketFormat.T20I)
         assertEquals(listOf("1529100"), t20iEvents.map { it.id })
@@ -382,27 +428,7 @@ class SportsTest {
     }
 
     @Test
-    fun `compacts multi-innings Test scores and keeps non-cricket initialisms like PSG`() {
-        val tests = Sports.league(Sports.INTERNATIONAL_TESTS_LEAGUE_ID)!!
-        val testBody = """
-            {
-              "events": [{
-                "id": "1528715",
-                "name": "Australia v New Zealand",
-                "date": "2026-12-25T23:30Z",
-                "status": {"session": "Day 4", "type": {"state": "in", "description": "Live", "shortDetail": "Live"}},
-                "competitions": [{
-                  "competitors": [
-                    {"homeAway": "home", "score": "310 & 245/6d (72 ov)", "team": {"id": "2", "displayName": "Australia", "abbreviation": "AUS"}},
-                    {"homeAway": "away", "score": "142 & 88/3 (24 ov, target 414)", "team": {"id": "5", "displayName": "New Zealand", "abbreviation": "NZ"}}
-                  ]
-                }]
-              }]
-            }
-        """.trimIndent()
-        val testMatch = Sports.parseScoreboard(tests, testBody).single()
-        assertEquals("AUS 245/6d · NZ 88/3", testMatch.scoreText)
-
+    fun `keeps non-cricket initialisms like PSG`() {
         val ucl = Sports.league("soccer/uefa.champions")!!
         val soccerBody = """
             {
@@ -441,8 +467,6 @@ class SportsTest {
             startMillis = start,
             endMillis = end,
             state = SportEvent.State.LIVE,
-            statusDetail = "Day 3 · Session 2",
-            scoreText = "AUS 310 · NZ 142/4",
         )
         val followed = listOf(FollowedSport(tests.id, tests.name, teamId = "2", teamName = "Australia"))
         val watchable = Watchable(
@@ -579,8 +603,6 @@ class SportsTest {
         assertEquals("Wimbledon", final.leagueName)
         assertEquals("Carlos Alcaraz vs Jannik Sinner", final.name)
         assertEquals("Alcaraz v Sinner", final.shortName)
-        assertEquals("Final", final.statusDetail)
-        assertEquals("6-4, 4-6, 3-2", final.scoreText)
 
         // Full ATP includes both Wimbledon and Next Gen ATP Finals.
         assertEquals(listOf("9001", "9002"), Sports.parseScoreboard(atp, body).map { it.id })

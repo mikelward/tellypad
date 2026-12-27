@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -25,6 +26,8 @@ data class SportLeague(
     val name: String,
     /** Display group in Tellypad settings (e.g. "Football", "Cricket", "Tennis"). */
     val category: String = "",
+    /** What a game's card calls it, when [name] is worded for a list of leagues. */
+    val gameLabel: String = name,
 )
 
 /** A sport category grouping related [SportLeague] entries in Settings. */
@@ -54,7 +57,10 @@ data class FollowedSport(
     val label: String get() = teamName ?: leagueName
 }
 
-/** A live, upcoming, or finished game from ESPN's scoreboard endpoint. */
+/**
+ * A live, upcoming, or finished game from ESPN's scoreboard endpoint. It leaves out the score and how
+ * far along the game is, so nothing can spoil it.
+ */
 @Serializable
 data class SportEvent(
     val id: String,
@@ -70,9 +76,11 @@ data class SportEvent(
     /** Scheduled end timestamp when provided by ESPN (e.g. multi-day Test matches). */
     val endMillis: Long? = null,
     val state: State,
-    val statusDetail: String = "",
-    val scoreText: String? = null,
     val broadcasts: List<String> = emptyList(),
+    /** Addresses of each team's badge and the competition's logo, best for a dark background first. */
+    val homeLogos: List<String> = emptyList(),
+    val awayLogos: List<String> = emptyList(),
+    val leagueLogos: List<String> = emptyList(),
     /**
      * The day (`2026-12-28`) or month (`2026-12`) of the ESPN schedule this came from, where each is a
      * request of its own. It can differ from the start's date in UTC.
@@ -81,6 +89,10 @@ data class SportEvent(
 ) {
     @Serializable
     enum class State { LIVE, UPCOMING, FINAL }
+
+    /** Each team's badge addresses in the order [name] has them: "Arsenal at Chelsea" is Arsenal's first. */
+    val teamLogos: Pair<List<String>, List<String>>
+        get() = if (" at " in name.lowercase() || " @ " in name) awayLogos to homeLogos else homeLogos to awayLogos
 }
 
 /** A live or upcoming game surfaced on Home's Following row. */
@@ -165,9 +177,9 @@ object Sports {
         SportLeague("soccer/fra.1", "soccer", "fra.1", "Ligue 1", "Football"),
         SportLeague("soccer/usa.1", "soccer", "usa.1", "MLS", "Football"),
         // Cricket
-        SportLeague(INTERNATIONAL_TESTS_LEAGUE_ID, "cricket", "test", "International Test matches", "Cricket"),
-        SportLeague(INTERNATIONAL_ODIS_LEAGUE_ID, "cricket", "odi", "International ODIs", "Cricket"),
-        SportLeague(INTERNATIONAL_T20IS_LEAGUE_ID, "cricket", "t20i", "International T20s", "Cricket"),
+        SportLeague(INTERNATIONAL_TESTS_LEAGUE_ID, "cricket", "test", "International Test matches", "Cricket", gameLabel = "Test cricket"),
+        SportLeague(INTERNATIONAL_ODIS_LEAGUE_ID, "cricket", "odi", "International ODIs", "Cricket", gameLabel = "One-day cricket"),
+        SportLeague(INTERNATIONAL_T20IS_LEAGUE_ID, "cricket", "t20i", "International T20s", "Cricket", gameLabel = "T20 cricket"),
         SportLeague("cricket/8048", "cricket", "8048", "IPL", "Cricket"),
         SportLeague("cricket/8044", "cricket", "8044", "Big Bash League", "Cricket"),
         SportLeague("cricket/19601", "cricket", "19601", "The Hundred", "Cricket"),
@@ -187,7 +199,7 @@ object Sports {
         // Rugby
         SportLeague("rugby-league/3", "rugby-league", "3", "NRL", "Rugby"),
         SportLeague("rugby/180659", "rugby", "180659", "Six Nations", "Rugby"),
-        SportLeague("rugby/289234", "rugby", "289234", "International Test Rugby", "Rugby"),
+        SportLeague("rugby/289234", "rugby", "289234", "International Test Rugby", "Rugby", gameLabel = "Test rugby"),
         SportLeague("rugby/267979", "rugby", "267979", "Premiership Rugby", "Rugby"),
         SportLeague("rugby/242041", "rugby", "242041", "Super Rugby Pacific", "Rugby"),
         // Australian rules
@@ -257,15 +269,16 @@ object Sports {
     fun parseScoreboard(league: SportLeague, body: String): List<SportEvent> {
         val root = parseObject(body, "sports: couldn't parse scoreboard") ?: return emptyList()
         val events = (root["events"] as? JsonArray) ?: return emptyList()
+        val logos = leagueLogos(league, (root["leagues"] as? JsonArray)?.firstOrNull() as? JsonObject)
         if (league.sport == "tennis") {
             return events.flatMap { element ->
                 val obj = element as? JsonObject ?: return@flatMap emptyList()
-                parseTennisTournament(league, obj)
+                parseTennisTournament(league, obj, logos)
             }
         }
         return events.mapNotNull { element ->
             val obj = element as? JsonObject ?: return@mapNotNull null
-            parseEvent(league, obj)
+            parseEvent(league, obj, logos)
         }
     }
 
@@ -285,10 +298,11 @@ object Sports {
         val seen = HashSet<String>()
         for (score in scores) {
             val events = (score as? JsonObject)?.get("events") as? JsonArray ?: continue
+            val logos = leagueLogos(league, (score["leagues"] as? JsonArray)?.firstOrNull() as? JsonObject)
             for (element in events) {
                 val obj = element as? JsonObject ?: continue
                 if (internationalFormat != null && !matchesInternationalFormat(obj, internationalFormat)) continue
-                val parsed = parseEvent(league, obj) ?: continue
+                val parsed = parseEvent(league, obj, logos) ?: continue
                 if (seen.add(parsed.id)) result += parsed
             }
         }
@@ -755,7 +769,7 @@ object Sports {
         return followed.firstOrNull { it.leagueId == event.leagueId && it.teamId == null }
     }
 
-    private fun parseEvent(league: SportLeague, obj: JsonObject): SportEvent? {
+    private fun parseEvent(league: SportLeague, obj: JsonObject, leagueLogos: List<String>): SportEvent? {
         val id = obj["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
         val name = obj["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
         val shortName = obj["shortName"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: name
@@ -771,36 +785,18 @@ object Sports {
             "post" -> SportEvent.State.FINAL
             else -> SportEvent.State.UPCOMING
         }
-        val detail = if (league.sport == "cricket") {
-            cricketStatusDetail(status, statusType)
-        } else {
-            statusType?.get("shortDetail")?.jsonPrimitive?.contentOrNull.orEmpty()
-        }
-
         val competition = (obj["competitions"] as? JsonArray)?.firstOrNull() as? JsonObject
         val competitors = (competition?.get("competitors") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
         val home = competitors.firstOrNull { it["homeAway"]?.jsonPrimitive?.contentOrNull == "home" }
         val away = competitors.firstOrNull { it["homeAway"]?.jsonPrimitive?.contentOrNull == "away" }
         val homeTeam = home?.get("team") as? JsonObject
         val awayTeam = away?.get("team") as? JsonObject
-        val homeScore = home?.get("score")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-        val awayScore = away?.get("score")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-        val scoreText = if (league.sport == "cricket") {
-            cricketScoreText(state, homeTeam, homeScore, awayTeam, awayScore)
-        } else {
-            val awayFirst = " at " in name.lowercase() || " @ " in shortName
-            if (state != SportEvent.State.UPCOMING && homeScore != null && awayScore != null) {
-                if (awayFirst) "$awayScore - $homeScore" else "$homeScore - $awayScore"
-            } else {
-                null
-            }
-        }
         val broadcasts = parseBroadcasts(competition)
 
         return SportEvent(
             id = id,
             leagueId = league.id,
-            leagueName = league.name,
+            leagueName = league.gameLabel,
             name = name,
             shortName = shortName,
             homeTeamId = (homeTeam?.get("id") as? JsonPrimitive)?.contentOrNull,
@@ -810,9 +806,10 @@ object Sports {
             startMillis = startMillis,
             endMillis = endMillis,
             state = state,
-            statusDetail = detail,
-            scoreText = scoreText,
             broadcasts = broadcasts,
+            homeLogos = teamLogos(homeTeam),
+            awayLogos = teamLogos(awayTeam),
+            leagueLogos = leagueLogos,
         )
     }
 
@@ -840,48 +837,35 @@ object Sports {
         }
     }
 
-    private fun cricketStatusDetail(status: JsonObject?, statusType: JsonObject?): String {
-        val session = (status?.get("session") as? JsonPrimitive)?.contentOrNull
-            ?.trim()?.replace(Regex("\\s+"), " ")?.takeIf { it.isNotEmpty() }
-        val desc = (statusType?.get("description") as? JsonPrimitive)?.contentOrNull
-            ?.trim()?.takeIf { it.isNotEmpty() && it.lowercase() !in setOf("live", "scheduled", "result") }
-        val parts = listOfNotNull(session, desc)
-        if (parts.isNotEmpty()) return parts.joinToString(" · ")
-        val shortDetail = (statusType?.get("shortDetail") as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
-        return if (shortDetail.equals("live", ignoreCase = true)) "" else shortDetail
+    /** A team's badge, with the one for dark backgrounds first if there may be one. */
+    private fun teamLogos(team: JsonObject?): List<String> {
+        val logo = logoAddress(team?.get("logo"))
+        // Football has these without saying so. Not for every team, so the usual badge follows.
+        val dark = logoAddress(team?.get("logoDark"))
+            ?: logo?.takeIf { FOOTBALL_BADGES in it }?.replace(FOOTBALL_BADGES, FOOTBALL_DARK_BADGES)
+        return listOfNotNull(dark, logo).distinct()
     }
 
-    private fun cricketScoreText(
-        state: SportEvent.State,
-        homeTeam: JsonObject?,
-        homeScore: String?,
-        awayTeam: JsonObject?,
-        awayScore: String?,
-    ): String? {
-        if (state == SportEvent.State.UPCOMING) return null
-        val compactHome = homeScore?.let(::compactCricketScore)
-        val compactAway = awayScore?.let(::compactCricketScore)
-        val homePart = compactHome?.let { score ->
-            val label = teamShortCode(homeTeam)
-            if (label != null) "$label $score" else score
+    private fun leagueLogos(league: SportLeague, obj: JsonObject?): List<String> {
+        val logos = (obj?.get("logos") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+        val (dark, usual) = logos.partition { logo ->
+            (logo["rel"] as? JsonArray).orEmpty().any { (it as? JsonPrimitive)?.contentOrNull == "dark" }
         }
-        val awayPart = compactAway?.let { score ->
-            val label = teamShortCode(awayTeam)
-            if (label != null) "$label $score" else score
-        }
-        return listOfNotNull(homePart, awayPart).takeIf { it.isNotEmpty() }?.joinToString(" · ")
+        val found = (dark + usual).mapNotNull { logoAddress(it["href"]) }.distinct()
+        // International tours have no logo of their own.
+        return found.ifEmpty { if (league.sport == "cricket") listOf(CRICKET_ICON) else emptyList() }
     }
 
-    /** Keeps cricket scores compact enough that the watch service remains visible on GameCard. */
-    private fun compactCricketScore(raw: String): String {
-        val withoutOvers = raw.substringBefore('(').trim()
-        val latestInnings = withoutOvers.substringAfterLast('&').trim()
-        return latestInnings.ifEmpty { withoutOvers.ifEmpty { raw.trim() } }
-    }
+    /** Null unless it's on ESPN's image server, the only place `docs/PRIVACY.md` says logos come from. */
+    private fun logoAddress(element: JsonElement?): String? =
+        (element as? JsonPrimitive)?.contentOrNull?.trim()
+            ?.replaceFirst("http://", "https://")
+            ?.takeIf { it.startsWith(LOGO_SERVER) }
 
-    private fun teamShortCode(team: JsonObject?): String? =
-        (team?.get("abbreviation") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-            ?: (team?.get("shortDisplayName") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+    private const val LOGO_SERVER = "https://a.espncdn.com/"
+    private const val FOOTBALL_BADGES = "/teamlogos/soccer/500/"
+    private const val FOOTBALL_DARK_BADGES = "/teamlogos/soccer/500-dark/"
+    private const val CRICKET_ICON = "${LOGO_SERVER}redesign/assets/img/icons/ESPN-icon-cricket.png"
 
     private fun teamDisplayName(team: JsonObject?, sport: String): String? {
         val display = (team?.get("displayName") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
@@ -893,7 +877,7 @@ object Sports {
         return if (short != null && !short.equals(abbr, ignoreCase = true)) short else display ?: short
     }
 
-    private fun parseTennisTournament(league: SportLeague, obj: JsonObject): List<SportEvent> {
+    private fun parseTennisTournament(league: SportLeague, obj: JsonObject, leagueLogos: List<String>): List<SportEvent> {
         val tournamentName = (obj["name"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: return emptyList()
         if (league.id == TENNIS_GRAND_SLAMS_LEAGUE_ID && !isGrandSlam(tournamentName)) return emptyList()
         val fallbackDate = (obj["date"] as? JsonPrimitive)?.contentOrNull
@@ -907,7 +891,7 @@ object Sports {
             (obj["competitions"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
         }
         return competitions.mapNotNull { comp ->
-            parseTennisMatch(league, tournamentName, comp, fallbackDate, fallbackStatus)
+            parseTennisMatch(league, tournamentName, comp, fallbackDate, fallbackStatus, leagueLogos)
         }
     }
 
@@ -917,6 +901,7 @@ object Sports {
         comp: JsonObject,
         fallbackDate: String?,
         fallbackStatus: JsonObject?,
+        leagueLogos: List<String>,
     ): SportEvent? {
         val id = (comp["id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
         val dateStr = (comp["date"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: fallbackDate ?: return null
@@ -928,12 +913,6 @@ object Sports {
             "post" -> SportEvent.State.FINAL
             else -> SportEvent.State.UPCOMING
         }
-        val roundName = ((comp["round"] as? JsonObject)?.get("displayName") as? JsonPrimitive)?.contentOrNull
-            ?.trim()?.takeIf { it.isNotEmpty() }
-        val shortDetail = (statusType?.get("shortDetail") as? JsonPrimitive)?.contentOrNull
-            ?.trim()?.takeIf { it.isNotEmpty() && !it.equals("live", ignoreCase = true) }
-        val detail = roundName ?: shortDetail.orEmpty()
-
         val competitors = (comp["competitors"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
         val first = competitors.firstOrNull { (it["homeAway"] as? JsonPrimitive)?.contentOrNull == "home" }
             ?: competitors.getOrNull(0)
@@ -947,7 +926,6 @@ object Sports {
         } else {
             tournamentName
         }
-        val scoreText = if (state != SportEvent.State.UPCOMING) tennisSetScores(first, second) else null
         return SportEvent(
             id = id,
             leagueId = league.id,
@@ -960,9 +938,8 @@ object Sports {
             awayTeamName = secondName,
             startMillis = startMillis,
             state = state,
-            statusDetail = detail,
-            scoreText = scoreText,
             broadcasts = parseBroadcasts(comp),
+            leagueLogos = leagueLogos,
         )
     }
 
@@ -984,19 +961,6 @@ object Sports {
             ?: (entity?.get("shortDisplayName") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
             ?: (entity?.get("shortName") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
         return id to name
-    }
-
-    private fun tennisSetScores(first: JsonObject?, second: JsonObject?): String? {
-        val aSets = (first?.get("linescores") as? JsonArray).orEmpty().mapNotNull(::linescoreInt)
-        val bSets = (second?.get("linescores") as? JsonArray).orEmpty().mapNotNull(::linescoreInt)
-        val count = minOf(aSets.size, bSets.size)
-        if (count == 0) return null
-        return (0 until count).joinToString(", ") { i -> "${aSets[i]}-${bSets[i]}" }
-    }
-
-    private fun linescoreInt(element: kotlinx.serialization.json.JsonElement): Int? {
-        val raw = ((element as? JsonObject)?.get("value") as? JsonPrimitive)?.contentOrNull ?: return null
-        return raw.toDoubleOrNull()?.toInt()
     }
 
     private fun lastName(fullName: String): String =

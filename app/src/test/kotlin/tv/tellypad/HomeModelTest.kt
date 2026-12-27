@@ -408,8 +408,6 @@ class HomeModelTest {
             awayTeamName = "Arsenal",
             startMillis = java.time.Instant.parse("2026-12-25T15:00:00Z").toEpochMilli(),
             state = tv.tellypad.core.SportEvent.State.LIVE,
-            statusDetail = "67'",
-            scoreText = "1 - 2",
         )
         val savedGiven = mutableListOf<List<String>>()
         val source = object : tv.tellypad.data.SportsSource {

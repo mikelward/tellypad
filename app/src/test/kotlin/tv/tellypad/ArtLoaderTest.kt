@@ -6,6 +6,7 @@ import android.content.ContentValues
 import android.content.pm.ProviderInfo
 import android.database.Cursor
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.media.tv.TvContract
 import android.net.Uri
 import android.os.ParcelFileDescriptor
@@ -52,6 +53,27 @@ class ArtLoaderTest {
         offline = true
         assertNotNull(loader().load(address))
         assertEquals(1, downloads)
+    }
+
+    @Test
+    fun `a badge loses its empty margins, and one the server doesn't have is asked for once`() = runTest {
+        val asked = mutableListOf<String>()
+        val loader = object : ArtLoader(context) {
+            override fun download(address: String): ByteArray {
+                asked += address
+                if ("dark" in address) throw FileNotFoundException("HTTP 404")
+                val badge = createBitmap(200, 200)
+                for (x in 20 until 180) for (y in 60 until 140) badge.setPixel(x, y, Color.RED)
+                return ByteArrayOutputStream().also { badge.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+            }
+        }
+        val dark = "https://example.com/dark.png"
+        val usual = "https://example.com/usual.png"
+        val badge = loader.loadBadge(listOf(dark, usual))!!
+        assertEquals(160 to 80, badge.width to badge.height)
+        assertSame(badge, loader.cachedBadge(listOf(dark, usual)))
+        assertNull(loader.loadBadge(listOf(dark)))
+        assertEquals(listOf(dark, usual), asked)
     }
 
     @Test
