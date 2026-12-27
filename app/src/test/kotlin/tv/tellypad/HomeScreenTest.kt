@@ -1,6 +1,8 @@
 package tv.tellypad
 
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
@@ -8,10 +10,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -21,6 +25,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -90,6 +95,16 @@ class HomeScreenTest {
     private val pictures = object : ArtLoader(ApplicationProvider.getApplicationContext()) {
         override suspend fun load(address: String) =
             createBitmap(320, 180).apply { eraseColor(Color.HSVToColor(floatArrayOf(address.toFloat(), 0.6f, 0.6f))) }.asImageBitmap()
+
+        /** A hue and a shape, such as `220 round`. */
+        override suspend fun loadBadge(addresses: List<String>) = addresses.firstOrNull()?.let {
+            val (hue, shape) = it.split(" ")
+            val height = if (shape == "round") 200 else 100
+            createBitmap(200, height).apply {
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.HSVToColor(floatArrayOf(hue.toFloat(), 0.8f, 0.9f)) }
+                if (shape == "round") Canvas(this).drawCircle(100f, 100f, 100f, paint) else Canvas(this).drawPaint(paint)
+            }.asImageBitmap()
+        }
     }
 
     private val partWatched = listOf(
@@ -1049,6 +1064,38 @@ class HomeScreenTest {
     }
 
     @Test
+    fun `a game's team badges show while its competition's logo is still loading`() {
+        val slow = object : ArtLoader(ApplicationProvider.getApplicationContext()) {
+            override suspend fun loadBadge(addresses: List<String>) =
+                if (addresses == listOf("logo")) awaitCancellation() else pictures.loadBadge(addresses)
+        }
+        val sport = tv.tellypad.core.FollowedSport("soccer/eng.1", "Premier League")
+        val event = tv.tellypad.core.SportEvent(
+            id = "701",
+            leagueId = sport.leagueId,
+            leagueName = sport.leagueName,
+            name = "Arsenal at Chelsea",
+            startMillis = 0,
+            state = tv.tellypad.core.SportEvent.State.LIVE,
+            homeLogos = listOf("240 flag"),
+            awayLogos = listOf("120 flag"),
+            leagueLogos = listOf("logo"),
+        )
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides slow) {
+                    tv.tellypad.ui.GameCard(tv.tellypad.core.FollowedGame(event, sport)) {}
+                }
+            }
+        }
+        val card = compose.onNodeWithContentDescription("Arsenal at Chelsea", substring = true).captureToImage().asAndroidBitmap()
+        fun hueAt(across: Float) = FloatArray(3)
+            .also { Color.colorToHSV(card.getPixel((card.width * across).toInt(), card.height * 58 / 100), it) }[0]
+        assertEquals("Arsenal, named first, is on the left", 120f, hueAt(0.3f), 2f)
+        assertEquals(240f, hueAt(0.7f), 2f)
+    }
+
+    @Test
     fun `Following row shows new and upcoming episodes, opens on OK, and unfollows from Hold OK`() {
         val lastOfUs = tv.tellypad.core.FollowedSeries(
             tmdbId = "tv/100088",
@@ -1081,14 +1128,42 @@ class HomeScreenTest {
                 shortName = "ARS @ CHE",
                 startMillis = java.time.Instant.parse("2026-12-25T15:00:00Z").toEpochMilli(),
                 state = tv.tellypad.core.SportEvent.State.LIVE,
-                statusDetail = "67'",
-                scoreText = "2 - 1",
+                homeLogos = listOf("220 round"),
+                awayLogos = listOf("0 round"),
+                leagueLogos = listOf("280 round"),
             ),
             followed = arsenal,
             liveChannel = tv.tellypad.core.LiveChannel(99L, "401", "Sky Sports"),
         )
+        val now = tv.tellypad.core.WatchOption("NOW", "com.bskyb.nowtv.beta", "GB", included = true)
+        val test = tv.tellypad.core.FollowedGame(
+            event = liveGame.event.copy(
+                id = "702",
+                leagueId = "cricket/test",
+                leagueName = "Test cricket",
+                name = "Australia v New Zealand",
+                homeLogos = listOf("230 flag"),
+                awayLogos = listOf("200 flag"),
+                leagueLogos = listOf("10 round"),
+            ),
+            followed = tv.tellypad.core.FollowedSport("cricket/test", "International Test matches"),
+            watchOption = now,
+        )
+        val race = tv.tellypad.core.FollowedGame(
+            event = liveGame.event.copy(
+                id = "703",
+                leagueId = "racing/f1",
+                leagueName = "Formula 1",
+                name = "Australian Grand Prix",
+                homeLogos = emptyList(),
+                awayLogos = emptyList(),
+                leagueLogos = listOf("0 flag"),
+            ),
+            followed = tv.tellypad.core.FollowedSport("racing/f1", "Formula 1"),
+            watchOption = now,
+        )
         var following by mutableStateOf(updates)
-        var followingGames by mutableStateOf(listOf(liveGame))
+        var followingGames by mutableStateOf(listOf(liveGame, test, race))
         val opened = mutableListOf<String>()
         val customActions = object : HomeActions {
             override fun open(app: TvApp) {}
@@ -1128,6 +1203,11 @@ class HomeScreenTest {
         }
         compose.waitForIdle()
         compose.captureNow("home-following")
+        compose.onNodeWithText("Test cricket · NOW").assertExists()
+        compose.onNodeWithText("Premier League · Sky Sports").assertExists()
+        compose.onNodeWithContentDescription("Arsenal at Chelsea, Live, Premier League, Sky Sports").assertExists()
+        followingGames = listOf(liveGame)
+        compose.waitForIdle()
 
         // Down from Dock lands on the live game first in Following row.
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)

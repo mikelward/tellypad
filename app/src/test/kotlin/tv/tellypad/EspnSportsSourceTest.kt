@@ -156,8 +156,6 @@ class EspnSportsSourceTest {
             urls,
         )
         assertEquals(listOf("201", "202"), events.map { it.id })
-        assertEquals("MS 116/2", events[0].scoreText)
-        assertEquals("", events[0].statusDetail)
         assertEquals(listOf("Perth Scorchers"), teams.map { it.name })
     }
 

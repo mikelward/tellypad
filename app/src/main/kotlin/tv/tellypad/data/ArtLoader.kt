@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 import tv.tellypad.core.TellypadLog
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
@@ -45,6 +46,52 @@ open class ArtLoader(private val context: Context, private val dispatcher: Corou
             TellypadLog.failure(e, "art: couldn't read a picture")
             null
         }
+    }
+
+    private val noBadge = ConcurrentHashMap.newKeySet<String>()
+
+    fun cachedBadge(addresses: List<String>): ImageBitmap? = addresses.firstNotNullOfOrNull { loaded.get(badgeKey(it)) }
+
+    /**
+     * The first of [addresses] there's a picture at, without its empty margins. One the server says
+     * it doesn't have isn't asked for again while Tellypad is running.
+     */
+    open suspend fun loadBadge(addresses: List<String>): ImageBitmap? = cachedBadge(addresses) ?: withContext(dispatcher) {
+        addresses.firstNotNullOfOrNull { address ->
+            if (address in noBadge) return@firstNotNullOfOrNull null
+            try {
+                decode(read(address), BADGE_WIDTH)?.withoutMargins()?.asImageBitmap()?.also { loaded.put(badgeKey(address), it) }
+            } catch (e: FileNotFoundException) {
+                TellypadLog.failure(e, "art: no such badge")
+                noBadge += address
+                null
+            } catch (e: IOException) {
+                TellypadLog.failure(e, "art: couldn't load a badge")
+                null
+            } catch (e: RuntimeException) {
+                TellypadLog.failure(e, "art: couldn't read a badge")
+                null
+            }
+        }
+    }
+
+    private fun badgeKey(address: String) = "badge:$address"
+
+    /** Null if there's nothing in it at all. */
+    private fun Bitmap.withoutMargins(): Bitmap? {
+        val pixels = IntArray(width * height).also { getPixels(it, 0, width, 0, 0, width, height) }
+        var left = width
+        var top = height
+        var right = -1
+        var bottom = -1
+        for (y in 0 until height) for (x in 0 until width) {
+            if (pixels[y * width + x] ushr 24 <= FAINT) continue
+            left = minOf(left, x)
+            right = maxOf(right, x)
+            top = minOf(top, y)
+            bottom = maxOf(bottom, y)
+        }
+        return if (right < 0) null else Bitmap.createBitmap(this, left, top, right - left + 1, bottom - top + 1)
     }
 
     @Volatile private var noLogo = ConcurrentHashMap.newKeySet<Long>()
@@ -95,6 +142,7 @@ open class ArtLoader(private val context: Context, private val dispatcher: Corou
         connection.connectTimeout = TIMEOUT_MILLIS
         connection.readTimeout = TIMEOUT_MILLIS
         try {
+            if (connection.responseCode == HttpURLConnection.HTTP_NOT_FOUND) throw FileNotFoundException("HTTP 404")
             if (connection.responseCode != HttpURLConnection.HTTP_OK) throw IOException("HTTP ${connection.responseCode}")
             return connection.inputStream.use { it.readUpTo(MAX_BYTES) }
         } finally {
@@ -130,6 +178,10 @@ open class ArtLoader(private val context: Context, private val dispatcher: Corou
     private companion object {
         const val WIDTH = 340
         const val LOGO_WIDTH = 96
+        const val BADGE_WIDTH = 224
+
+        /** How opaque, out of 255, a pixel can be and still count as empty. */
+        const val FAINT = 8
         const val MAX_BYTES = 8 * 1024 * 1024
         const val MAX_FILES = 400
         const val TIMEOUT_MILLIS = 10_000

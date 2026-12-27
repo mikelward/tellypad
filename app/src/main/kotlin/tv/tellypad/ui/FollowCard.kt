@@ -2,18 +2,23 @@ package tv.tellypad.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -168,35 +173,27 @@ fun GameCard(
     val locale = LocalLocale.current.platformLocale
     val isLive = event.state == tv.tellypad.core.SportEvent.State.LIVE
     val badge = if (isLive) {
-        val live = stringResource(R.string.live_now)
-        if (event.statusDetail.isNotBlank()) "$live · ${event.statusDetail}" else live
+        stringResource(R.string.live_now)
     } else {
         formatKickoff(event.startMillis, locale)
     }
-    val channelOrService = game.liveChannel?.name ?: game.watchOption?.serviceName
-    val subtitle = listOfNotNull(
-        event.scoreText ?: event.leagueName,
-        channelOrService?.ifBlank { null },
-    ).joinToString(" · ")
-    val liveTvLabel = stringResource(R.string.live_tv)
     val opt = game.watchOption
-    val cornerBadge = when {
-        game.liveChannel != null -> liveTvLabel
-        opt != null && (!opt.regionName.isNullOrBlank() || !opt.regionIcon.isNullOrBlank() || opt.profileId != null) ->
-            tv.tellypad.core.formatRegionBadge(opt.regionIcon, opt.country, opt.regionName, regionBadgeStyle)
-        else -> null
-    }
-    val spokenCorner = when {
-        game.liveChannel != null -> liveTvLabel
-        !opt?.regionName.isNullOrBlank() -> opt.regionName
-        else -> null
-    }
+    val region = opt
+        ?.takeIf { !it.regionName.isNullOrBlank() || !it.regionIcon.isNullOrBlank() || it.profileId != null }
+        ?.let { tv.tellypad.core.formatRegionBadge(it.regionIcon, it.country, it.regionName, regionBadgeStyle) }
+    val whereToWatch = game.liveChannel?.name ?: opt?.serviceName
+    val subtitle = listOfNotNull(
+        event.leagueName,
+        whereToWatch,
+        region,
+    ).filter { it.isNotBlank() }.joinToString(" · ")
     val description = listOfNotNull(
         event.name,
         badge,
-        subtitle.ifBlank { null },
-        spokenCorner,
-    ).joinToString(", ")
+        event.leagueName,
+        whereToWatch,
+        opt?.regionName,
+    ).filter { it.isNotBlank() }.joinToString(", ")
 
     Column(Modifier.width(width)) {
         Box(
@@ -208,20 +205,7 @@ fun GameCard(
                 .clip(RoundedCornerShape(TileCorner))
                 .background(TellypadColors.Surface),
         ) {
-            val picture = followPicture(game.liveChannel?.art, game.watchOption?.packageName)
-            if (picture != null) {
-                Image(picture, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            } else {
-                Text(
-                    event.shortName,
-                    fontSize = TextSize.Heading,
-                    fontWeight = FontWeight.Bold,
-                    color = TellypadColors.Text.copy(alpha = 0.85f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 10.dp),
-                )
-            }
+            GamePicture(game)
             Text(
                 badge,
                 fontSize = TextSize.Badge,
@@ -238,20 +222,6 @@ fun GameCard(
                     )
                     .padding(horizontal = 5.dp, vertical = 1.dp),
             )
-            if (!cornerBadge.isNullOrBlank()) {
-                Text(
-                    cornerBadge,
-                    fontSize = TextSize.Badge,
-                    color = TellypadColors.Text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(4.dp)
-                        .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(4.dp))
-                        .padding(horizontal = 4.dp, vertical = 1.dp),
-                )
-            }
         }
         Text(
             event.name,
@@ -269,6 +239,66 @@ fun GameCard(
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+/** A badge or logo that's been looked for. [image] is null if there isn't one. */
+private class Badge(val image: ImageBitmap?)
+
+/** Null until it's known whether there is one, so nothing shows only to be replaced a moment later. */
+@Composable
+private fun badge(addresses: List<String>): Badge? {
+    val art = LocalArt.current
+    val badge by produceState(
+        remember(addresses) { if (addresses.isEmpty()) Badge(null) else art.cachedBadge(addresses)?.let(::Badge) },
+        addresses,
+    ) {
+        value = Badge(art.loadBadge(addresses))
+    }
+    return badge
+}
+
+/**
+ * Both teams' badges with the competition's logo in the corner, or that logo alone for a sport
+ * without teams. Without either, whatever stands for where it's on, or the game's short name.
+ */
+@Composable
+private fun BoxScope.GamePicture(game: tv.tellypad.core.FollowedGame) {
+    val event = game.event
+    val (firstTeam, secondTeam) = event.teamLogos
+    val first = badge(firstTeam)
+    val second = badge(secondTeam)
+    val league = badge(event.leagueLogos)
+    if (first == null || second == null) return
+    if (first.image != null && second.image != null) {
+        Row(Modifier.align(Alignment.Center).padding(top = 16.dp), Arrangement.spacedBy(16.dp)) {
+            Image(first.image, contentDescription = null, Modifier.size(56.dp, 48.dp))
+            Image(second.image, contentDescription = null, Modifier.size(56.dp, 48.dp))
+        }
+        // The badges don't wait for it.
+        if (league?.image != null) {
+            Image(league.image, contentDescription = null, Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp))
+        }
+        return
+    }
+    if (league == null) return
+    if (league.image != null) {
+        Image(league.image, contentDescription = null, Modifier.align(Alignment.Center).padding(top = 16.dp).size(88.dp, 48.dp))
+        return
+    }
+    val picture = followPicture(game.liveChannel?.art, game.watchOption?.packageName)
+    if (picture != null) {
+        Image(picture, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        return
+    }
+    Text(
+        event.shortName,
+        fontSize = TextSize.Heading,
+        fontWeight = FontWeight.Bold,
+        color = TellypadColors.Text.copy(alpha = 0.85f),
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.align(Alignment.Center).padding(horizontal = 10.dp),
+    )
 }
 
 internal fun formatKickoff(startMillis: Long, locale: Locale, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String {
