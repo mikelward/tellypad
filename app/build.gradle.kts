@@ -68,6 +68,10 @@ android {
         val tmdbKey = releaseEnv("TMDB_API_KEY").orEmpty()
         check(tmdbKey.all { it.isLetterOrDigit() || it in "._-" }) { "TMDB_API_KEY has unexpected characters." }
         buildConfigField("String", "TMDB_API_KEY", "\"$tmdbKey\"")
+        // Where server/ runs, or empty for a build that gets the Bundesliga from ESPN (docs/RELEASES.md).
+        val server = providers.gradleProperty("tellypad.server").getOrElse("").trim()
+        check(server.isEmpty() || Regex("https://[a-z0-9.-]+").matches(server)) { "tellypad.server isn't an https:// address without a path." }
+        buildConfigField("String", "SERVER", "\"$server\"")
         // Installed from GitHub rather than Google Play, so that's where its updates come from.
         buildConfigField("boolean", "FROM_GITHUB", "false")
     }

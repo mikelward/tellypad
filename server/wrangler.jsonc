@@ -1,0 +1,12 @@
+{
+  "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
+  "name": "tellypad",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "triggers": { "crons": ["* * * * *"] },
+  "durable_objects": { "bindings": [{ "name": "GAMES", "class_name": "Games" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Games"] }],
+  // Only what the code logs, which is about OpenLigaDB. Nothing about who asked is kept.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } }
+}

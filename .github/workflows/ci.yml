@@ -126,6 +126,10 @@ jobs:
           key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
           restore-keys: robolectric-
 
+      - name: Test the server
+        working-directory: server
+        run: npm test
+
       - name: Test the main CI alert
         run: python3 scripts/main_ci_alert_test.py
 

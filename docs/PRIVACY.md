@@ -67,6 +67,9 @@ your media server address or token.
   (`a.espncdn.com`), each kept on the TV once fetched. ESPN sees your TV's internet address and
   which league, badges and logos were requested, and ESPN's privacy policy applies. Nothing is sent
   to ESPN unless you follow a sport or open a league in Settings.
+  In builds set up with Tellypad's own server, the Bundesliga's games and teams come from that server
+  instead, just as often. It runs on Cloudflare, which sees your TV's internet address. The server
+  keeps no record of who asked, and passes nothing about you on to OpenLigaDB, where it gets the games.
 - If you add an **OMDb key** in Tellypad's settings: saving the key sends a one-off fixed-ID
   verification lookup to OMDb (omdbapi.com) with no user query, and when you focus a film or show
   in Search and TMDB knows its IMDb ID, Tellypad asks OMDb for that title's IMDb, Rotten Tomatoes,

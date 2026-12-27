@@ -328,6 +328,17 @@ class SportsTest {
     }
 
     @Test
+    fun `the channel named for a game comes before who usually shows the league`() {
+        val watchable = Watchable(
+            home = "GB",
+            packages = mapOf("now" to "com.nowtv.ie", "peacock" to "com.peacocktv.peacockandroid"),
+            appRegions = mapOf("com.peacocktv.peacockandroid" to listOf(AppRegion("US", "New York", "ny"))),
+        )
+        assertEquals("New York", Sports.resolveWatchOption(game("soccer/eng.1", "Peacock"), watchable)?.regionName)
+        assertEquals("com.nowtv.ie", Sports.resolveWatchOption(game("soccer/eng.1"), watchable)?.packageName)
+    }
+
+    @Test
     fun `Apple TV has MLS everywhere, but Formula 1 only in the US`() {
         fun watchable(home: String) = Watchable(home = home, packages = mapOf("appletv" to "com.apple.atve.androidtv.appletv"))
         assertEquals("DE", Sports.resolveWatchOption(game("soccer/usa.1", "Apple TV"), watchable("DE"))?.country)

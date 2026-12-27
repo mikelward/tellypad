@@ -29,6 +29,7 @@ fun AboutScreen(
     onVersion: () -> Unit,
     updateState: UpdateState = UpdateState.Idle,
     isDebug: Boolean = BuildConfig.FROM_GITHUB,
+    usesServer: Boolean = BuildConfig.SERVER.isNotEmpty(),
     onUpdateAction: () -> Unit = {},
     onOpenPlayStore: () -> Unit = {},
     onGetTellyport: () -> Unit = {},
@@ -83,6 +84,12 @@ fun AboutScreen(
             modifier = Modifier.padding(top = 20.dp).height(16.dp),
         )
         Text(stringResource(R.string.tmdb_notice), fontSize = TextSize.Secondary, color = TellypadColors.TextSecondary)
-        Text(stringResource(R.string.justwatch_credit), fontSize = TextSize.Secondary, color = TellypadColors.TextSecondary)
+        // On one line, as the remote can't scroll to what doesn't fit.
+        val credits = listOfNotNull(R.string.justwatch_credit, R.string.openligadb_credit.takeIf { usesServer })
+        Text(
+            credits.map { stringResource(it) }.joinToString(" "),
+            fontSize = TextSize.Secondary,
+            color = TellypadColors.TextSecondary,
+        )
     }
 }

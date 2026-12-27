@@ -65,8 +65,16 @@ From top to bottom:
     most once every 15 minutes for followed leagues (yesterday to a week ahead, asked for by month or day
     where ESPN rejects a range of dates), matches live games against your TV's Live TV EPG
     first, and otherwise maps ESPN broadcasters and per-country league defaults to your installed
-    streaming apps (including through Tellyport). Pressing OK tunes the matched live channel or opens
+    streaming apps (including through Tellyport). A channel ESPN names only counts in its own country.
+    Pressing OK tunes the matched live channel or opens
     the streaming app; Hold OK offers **Unfollow**.
+  - **The Bundesliga** comes from OpenLigaDB rather than ESPN, whose API doesn't clearly allow apps like
+    this (maintainer, 2026-12-27). OpenLigaDB does, and asks that an app keep one central copy, so
+    Tellypad's own server (`server/`) does. A build without its address still uses ESPN. OpenLigaDB says
+    when a game starts and that it's finished, so a game counts as live from its start for up to 2¼
+    hours, and never shows "Half time". Badges are still ESPN's.
+    In the UK, a game opens the app that has that day's games in 2026/27: BBC iPlayer or YouTube on
+    Friday, Sky Go or NOW for the late Saturday game, and Prime Video on Sunday. Others have none.
   - **A game's card** shows both teams' badges, with the competition's logo (or the sport's) in the
     corner, or that logo alone for sports without teams. Only a chip is written over it: **Live**, the
     start time, "Half time", "Stumps, day 2" once a cricket match has stopped for the day, or how it ended (below);

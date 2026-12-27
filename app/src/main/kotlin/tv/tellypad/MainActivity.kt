@@ -267,7 +267,7 @@ class MainActivity : ComponentActivity(), HomeActions {
             }
             return
         }
-        say(getString(R.string.no_sports_app, game.event.leagueName))
+        say(getString(R.string.no_sports_app))
     }
 
     override fun unfollowSport(sport: tv.tellypad.core.FollowedSport) = app.home.unfollowSport(sport.key)
