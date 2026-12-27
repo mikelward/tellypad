@@ -40,6 +40,7 @@ class SettingsBundleTest {
             ),
             checksForUpdates = false,
             regionBadgeStyle = RegionBadgeStyle.ICON_AND_NAME,
+            gameTitleStyle = GameTitleStyle.HOME_V_AWAY,
             showAppLabels = true,
         )
         val json = SettingsBundle.encode(raw)
@@ -58,6 +59,7 @@ class SettingsBundleTest {
         assertEquals(setOf(HomeSection.CONTINUE_WATCHING), decoded.hiddenSections)
         assertEquals(AppSort.NAME, decoded.appSort)
         assertEquals(RegionBadgeStyle.ICON_AND_NAME, decoded.regionBadgeStyle)
+        assertEquals(GameTitleStyle.HOME_V_AWAY, decoded.gameTitleStyle)
         assertEquals(true, decoded.showAppLabels)
         assertTrue(SettingsSync.hasConfiguredValues(SettingsBundle(showAppLabels = true)))
         assertEquals("http://192.0.2.10:8096", decoded.mediaServers?.get(MediaServerKind.JELLYFIN)?.url)

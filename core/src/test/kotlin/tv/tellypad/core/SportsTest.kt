@@ -107,10 +107,6 @@ class SportsTest {
             listOf("https://a.espncdn.com/redesign/assets/img/icons/ESPN-icon-cricket.png"),
             cricket.leagueLogos,
         )
-
-        // Badges go in the order the name has the teams.
-        assertEquals(cricket.homeLogos to cricket.awayLogos, cricket.teamLogos)
-        assertEquals(cricket.awayLogos to cricket.homeLogos, cricket.copy(name = "B at A").teamLogos)
     }
 
     @Test

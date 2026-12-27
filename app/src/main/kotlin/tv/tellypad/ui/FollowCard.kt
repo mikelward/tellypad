@@ -2,7 +2,6 @@ package tv.tellypad.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -30,11 +29,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import tv.tellypad.R
 import tv.tellypad.core.FollowedUpdate
+import tv.tellypad.core.GameTitle
+import tv.tellypad.core.GameTitleStyle
+import tv.tellypad.core.title
 import tv.tellypad.data.LocalArt
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
@@ -164,12 +167,14 @@ fun GameCard(
     game: tv.tellypad.core.FollowedGame,
     modifier: Modifier = Modifier,
     regionBadgeStyle: tv.tellypad.core.RegionBadgeStyle = tv.tellypad.core.RegionBadgeStyle.ICON,
+    titleStyle: GameTitleStyle = GameTitleStyle.AUTO,
     onLongClick: (() -> Unit)? = null,
     onFocus: () -> Unit = {},
     width: Dp = FollowCardWidth,
     onClick: () -> Unit,
 ) {
     val event = game.event
+    val title = remember(event, titleStyle) { event.title(titleStyle) }
     val locale = LocalLocale.current.platformLocale
     val isLive = event.state == tv.tellypad.core.SportEvent.State.LIVE
     val badge = if (isLive) {
@@ -188,7 +193,7 @@ fun GameCard(
         region,
     ).filter { it.isNotBlank() }.joinToString(" · ")
     val description = listOfNotNull(
-        event.name,
+        title.name,
         badge,
         event.leagueName,
         whereToWatch,
@@ -205,7 +210,7 @@ fun GameCard(
                 .clip(RoundedCornerShape(TileCorner))
                 .background(TellypadColors.Surface),
         ) {
-            GamePicture(game)
+            GamePicture(game, title)
             Text(
                 badge,
                 fontSize = TextSize.Badge,
@@ -224,7 +229,7 @@ fun GameCard(
             )
         }
         Text(
-            event.name,
+            title.name,
             fontSize = TextSize.Body,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
@@ -262,17 +267,25 @@ private fun badge(addresses: List<String>): Badge? {
  * without teams. Without either, whatever stands for where it's on, or the game's short name.
  */
 @Composable
-private fun BoxScope.GamePicture(game: tv.tellypad.core.FollowedGame) {
-    val event = game.event
-    val (firstTeam, secondTeam) = event.teamLogos
+private fun BoxScope.GamePicture(game: tv.tellypad.core.FollowedGame, title: GameTitle) {
+    val (firstTeam, secondTeam) = title.logos
     val first = badge(firstTeam)
     val second = badge(secondTeam)
-    val league = badge(event.leagueLogos)
+    val league = badge(game.event.leagueLogos)
     if (first == null || second == null) return
     if (first.image != null && second.image != null) {
-        Row(Modifier.align(Alignment.Center).padding(top = 16.dp), Arrangement.spacedBy(16.dp)) {
-            Image(first.image, contentDescription = null, Modifier.size(56.dp, 48.dp))
-            Image(second.image, contentDescription = null, Modifier.size(56.dp, 48.dp))
+        Row(Modifier.align(Alignment.Center).padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Image(first.image, contentDescription = null, Modifier.size(52.dp, 48.dp))
+            Text(
+                title.separator.orEmpty(),
+                fontSize = TextSize.Secondary,
+                fontWeight = FontWeight.Medium,
+                color = TellypadColors.TextSecondary,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                modifier = Modifier.width(28.dp),
+            )
+            Image(second.image, contentDescription = null, Modifier.size(52.dp, 48.dp))
         }
         // The badges don't wait for it.
         if (league?.image != null) {
@@ -291,7 +304,7 @@ private fun BoxScope.GamePicture(game: tv.tellypad.core.FollowedGame) {
         return
     }
     Text(
-        event.shortName,
+        title.shortName,
         fontSize = TextSize.Heading,
         fontWeight = FontWeight.Bold,
         color = TellypadColors.Text.copy(alpha = 0.85f),

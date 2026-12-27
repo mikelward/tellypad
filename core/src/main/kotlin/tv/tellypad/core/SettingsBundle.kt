@@ -30,6 +30,7 @@ data class SettingsBundle(
     val mediaServers: Map<MediaServerKind, MediaServerConfig>? = null,
     val checksForUpdates: Boolean? = null,
     val regionBadgeStyle: RegionBadgeStyle? = null,
+    val gameTitleStyle: GameTitleStyle? = null,
     val ukListings: String? = null,
     val australianListings: String? = null,
     /** The other guides' listings, by [ListedGuide.id]. */
@@ -63,6 +64,7 @@ data class SettingsBundle(
             "mediaServers",
             "checksForUpdates",
             "regionBadgeStyle",
+            "gameTitleStyle",
             "ukListings",
             "australianListings",
             "moreListings",
@@ -128,6 +130,7 @@ data class SettingsBundle(
             mediaServers != null ||
             checksForUpdates != null ||
             regionBadgeStyle != null ||
+            gameTitleStyle != null ||
             ukListings != null ||
             australianListings != null ||
             moreListings != null ||

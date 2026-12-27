@@ -114,6 +114,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                         sharedCatalogPackages = sharedCatalogPackages,
                         followingGames = followingGames,
                         regionBadgeStyle = state?.regionBadgeStyle ?: tv.tellypad.core.RegionBadgeStyle.ICON,
+                        gameTitleStyle = state?.gameTitleStyle ?: tv.tellypad.core.GameTitleStyle.AUTO,
                         tvSettings = quickTvSettings,
                         tellyportInstalled = tellyportInstalled,
                         showAppLabels = state?.showAppLabels == true,

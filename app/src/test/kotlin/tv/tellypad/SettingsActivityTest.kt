@@ -614,6 +614,27 @@ class SettingsActivityTest {
     }
 
     @Test
+    fun `cycles Game titles with the remote`() {
+        compose.openGroup("Services", 3)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, tv.tellypad.core.Sports.categories.size)
+        compose.onNodeWithText("Game titles").assertIsFocused()
+        compose.onNodeWithText("Auto by league").assertIsDisplayed()
+        compose.captureNow("settings-game-titles")
+        val app = compose.activity.application as TellypadApp
+        for ((label, style) in listOf(
+            "Home v away" to tv.tellypad.core.GameTitleStyle.HOME_V_AWAY,
+            "Visitor @ home" to tv.tellypad.core.GameTitleStyle.VISITOR_AT_HOME,
+            "Auto by league" to tv.tellypad.core.GameTitleStyle.AUTO,
+        )) {
+            compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+            compose.waitFor { runBlocking { app.home.state.first().gameTitleStyle == style } }
+            compose.onNodeWithText(label).assertIsDisplayed()
+            compose.onNodeWithText("Game titles").assertIsFocused()
+        }
+    }
+
+    @Test
     fun `cycles Region badges preference with the remote when Tellyport is installed`() {
         val app = compose.activity.application as TellypadApp
         shadowOf(app.packageManager).installPackage(android.content.pm.PackageInfo().apply { packageName = "tv.tellyport" })

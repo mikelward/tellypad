@@ -63,6 +63,7 @@ object SettingsSync {
         mediaServers = emptyMap(),
         checksForUpdates = true,
         regionBadgeStyle = RegionBadgeStyle.ICON,
+        gameTitleStyle = GameTitleStyle.AUTO,
         shownApps = emptySet(),
         hiddenApps = emptySet(),
         showAppLabels = false,
@@ -257,6 +258,7 @@ object SettingsSync {
             mediaServers = mergedMediaServers,
             checksForUpdates = mergeField("checksForUpdates", cleanLocal.checksForUpdates, cleanRemote.checksForUpdates, "checksForUpdates" in cleanLocal.presentFields, "checksForUpdates" in cleanRemote.presentFields),
             regionBadgeStyle = mergeField("regionBadgeStyle", cleanLocal.regionBadgeStyle, cleanRemote.regionBadgeStyle, "regionBadgeStyle" in cleanLocal.presentFields, "regionBadgeStyle" in cleanRemote.presentFields),
+            gameTitleStyle = mergeField("gameTitleStyle", cleanLocal.gameTitleStyle, cleanRemote.gameTitleStyle, "gameTitleStyle" in cleanLocal.presentFields, "gameTitleStyle" in cleanRemote.presentFields),
             ukListings = mergeField("ukListings", cleanLocal.ukListings, cleanRemote.ukListings, "ukListings" in cleanLocal.presentFields, "ukListings" in cleanRemote.presentFields),
             australianListings = mergeField("australianListings", cleanLocal.australianListings, cleanRemote.australianListings, "australianListings" in cleanLocal.presentFields, "australianListings" in cleanRemote.presentFields),
             moreListings = mergeField("moreListings", cleanLocal.moreListings, cleanRemote.moreListings, "moreListings" in cleanLocal.presentFields, "moreListings" in cleanRemote.presentFields),
@@ -310,6 +312,7 @@ object SettingsSync {
             }
             if (a.checksForUpdates != b.checksForUpdates) add("checksForUpdates")
             if (a.regionBadgeStyle != b.regionBadgeStyle) add("regionBadgeStyle")
+            if (a.gameTitleStyle != b.gameTitleStyle) add("gameTitleStyle")
             if (a.ukListings != b.ukListings) add("ukListings")
             if (a.australianListings != b.australianListings) add("australianListings")
             if (a.moreListings != b.moreListings) add("moreListings")
@@ -339,6 +342,7 @@ object SettingsSync {
             clean.mediaServers.orEmpty().keys.forEach { kind -> add(mediaServerFieldKey(kind)) }
             if (clean.checksForUpdates != null && clean.checksForUpdates != defaultBundle.checksForUpdates) add("checksForUpdates")
             if (clean.regionBadgeStyle != null && clean.regionBadgeStyle != defaultBundle.regionBadgeStyle) add("regionBadgeStyle")
+            if (clean.gameTitleStyle != null && clean.gameTitleStyle != defaultBundle.gameTitleStyle) add("gameTitleStyle")
             if (!clean.ukListings.isNullOrBlank()) add("ukListings")
             if (!clean.australianListings.isNullOrBlank()) add("australianListings")
             if (!clean.moreListings.isNullOrEmpty()) add("moreListings")

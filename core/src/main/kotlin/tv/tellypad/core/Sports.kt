@@ -28,6 +28,8 @@ data class SportLeague(
     val category: String = "",
     /** What a game's card calls it, when [name] is worded for a list of leagues. */
     val gameLabel: String = name,
+    /** Whether its games are usually written with the visiting team first, as in American leagues. */
+    val visitorFirst: Boolean = false,
 )
 
 /** A sport category grouping related [SportLeague] entries in Settings. */
@@ -89,10 +91,6 @@ data class SportEvent(
 ) {
     @Serializable
     enum class State { LIVE, UPCOMING, FINAL }
-
-    /** Each team's badge addresses in the order [name] has them: "Arsenal at Chelsea" is Arsenal's first. */
-    val teamLogos: Pair<List<String>, List<String>>
-        get() = if (" at " in name.lowercase() || " @ " in name) awayLogos to homeLogos else homeLogos to awayLogos
 }
 
 /** A live or upcoming game surfaced on Home's Following row. */
@@ -175,7 +173,7 @@ object Sports {
         SportLeague("soccer/ita.1", "soccer", "ita.1", "Serie A", "Football"),
         SportLeague("soccer/ger.1", "soccer", "ger.1", "Bundesliga", "Football"),
         SportLeague("soccer/fra.1", "soccer", "fra.1", "Ligue 1", "Football"),
-        SportLeague("soccer/usa.1", "soccer", "usa.1", "MLS", "Football"),
+        SportLeague("soccer/usa.1", "soccer", "usa.1", "MLS", "Football", visitorFirst = true),
         // Cricket
         SportLeague(INTERNATIONAL_TESTS_LEAGUE_ID, "cricket", "test", "International Test matches", "Cricket", gameLabel = "Test cricket"),
         SportLeague(INTERNATIONAL_ODIS_LEAGUE_ID, "cricket", "odi", "International ODIs", "Cricket", gameLabel = "One-day cricket"),
@@ -209,14 +207,14 @@ object Sports {
         SportLeague("golf/eur", "golf", "eur", "DP World Tour", "Golf"),
         SportLeague("golf/lpga", "golf", "lpga", "LPGA", "Golf"),
         // Basketball
-        SportLeague("basketball/nba", "basketball", "nba", "NBA", "Basketball"),
-        SportLeague("basketball/wnba", "basketball", "wnba", "WNBA", "Basketball"),
+        SportLeague("basketball/nba", "basketball", "nba", "NBA", "Basketball", visitorFirst = true),
+        SportLeague("basketball/wnba", "basketball", "wnba", "WNBA", "Basketball", visitorFirst = true),
         // American football
-        SportLeague("football/nfl", "football", "nfl", "NFL", "American football"),
+        SportLeague("football/nfl", "football", "nfl", "NFL", "American football", visitorFirst = true),
         // Baseball
-        SportLeague("baseball/mlb", "baseball", "mlb", "MLB", "Baseball"),
+        SportLeague("baseball/mlb", "baseball", "mlb", "MLB", "Baseball", visitorFirst = true),
         // Ice hockey
-        SportLeague("hockey/nhl", "hockey", "nhl", "NHL", "Ice hockey"),
+        SportLeague("hockey/nhl", "hockey", "nhl", "NHL", "Ice hockey", visitorFirst = true),
         // MMA
         SportLeague("mma/ufc", "mma", "ufc", "UFC", "MMA"),
     )
