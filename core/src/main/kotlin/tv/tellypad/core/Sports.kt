@@ -60,8 +60,8 @@ data class FollowedSport(
 }
 
 /**
- * A live, upcoming, or finished game from ESPN's scoreboard endpoint. It leaves out the score and how
- * far along the game is, so nothing can spoil it.
+ * A live, upcoming, or finished game from ESPN's scoreboard endpoint. It leaves out the score, so
+ * nothing can spoil it.
  */
 @Serializable
 data class SportEvent(
@@ -88,7 +88,16 @@ data class SportEvent(
      * request of its own. It can differ from the start's date in UTC.
      */
     val scheduleDate: String? = null,
+    /** Set while a cricket match has stopped for the day. ESPN still has it as [State.LIVE]. */
+    val stumps: Stumps? = null,
 ) {
+    /** Being played now, rather than waiting for the next day's play. */
+    val isLive: Boolean get() = state == State.LIVE && stumps == null
+
+    /** The end of a day's play, and which [day] it was if known. */
+    @Serializable
+    data class Stumps(val day: Int? = null)
+
     @Serializable
     enum class State { LIVE, UPCOMING, FINAL }
 }
@@ -436,7 +445,7 @@ object Sports {
 
     /**
      * Returns surfaced live and upcoming games for [followed] sports, resolving on-TV EPG channels
-     * first and broadcaster / per-country league apps second. Sorted LIVE first, then soonest kickoff.
+     * first and broadcaster / per-country league apps second. Sorted games being played first, then soonest kickoff.
      */
     fun games(
         followed: List<FollowedSport>,
@@ -479,12 +488,12 @@ object Sports {
                 }
                 continue
             }
-            val channel = if (event.state == SportEvent.State.LIVE) matchLiveChannel(event, liveChannels) else null
+            val channel = if (event.isLive) matchLiveChannel(event, liveChannels) else null
             val option = if (channel == null) resolveWatchOption(event, watchable) else null
             byDedupKey[dedupKey] = FollowedGame(event, match, liveChannel = channel, watchOption = option)
         }
         val sorted = byDedupKey.values.sortedWith(
-            compareBy<FollowedGame> { it.event.state != SportEvent.State.LIVE }
+            compareBy<FollowedGame> { !it.event.isLive }
                 .thenBy { it.event.startMillis }
                 .thenBy(String.CASE_INSENSITIVE_ORDER) { it.event.name },
         )
@@ -783,6 +792,7 @@ object Sports {
             "post" -> SportEvent.State.FINAL
             else -> SportEvent.State.UPCOMING
         }
+        val stumps = if (state == SportEvent.State.LIVE) parseStumps(status, statusType) else null
         val competition = (obj["competitions"] as? JsonArray)?.firstOrNull() as? JsonObject
         val competitors = (competition?.get("competitors") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
         val home = competitors.firstOrNull { it["homeAway"]?.jsonPrimitive?.contentOrNull == "home" }
@@ -808,8 +818,19 @@ object Sports {
             homeLogos = teamLogos(homeTeam),
             awayLogos = teamLogos(awayTeam),
             leagueLogos = leagueLogos,
+            stumps = stumps,
         )
     }
+
+    /** ESPN gives `"description": "Stumps"` with `"session": "Day 2"`, and calls the match "Live" elsewhere. */
+    private fun parseStumps(status: JsonObject?, type: JsonObject?): SportEvent.Stumps? {
+        val description = (type?.get("description") as? JsonPrimitive)?.contentOrNull
+        if (!description.equals("Stumps", ignoreCase = true)) return null
+        val session = (status?.get("session") as? JsonPrimitive)?.contentOrNull.orEmpty()
+        return SportEvent.Stumps(dayRegex.find(session)?.groupValues?.get(1)?.toIntOrNull())
+    }
+
+    private val dayRegex = Regex("""\bday (\d+)""", RegexOption.IGNORE_CASE)
 
     private fun parseTimestamp(raw: String, errorMessage: String): Long? = try {
         OffsetDateTime.parse(raw).toInstant().toEpochMilli()

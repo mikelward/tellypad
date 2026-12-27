@@ -300,6 +300,9 @@
     <string name="unfollow">Unfollow</string>
     <string name="unfollow_name">Unfollow %1$s</string>
     <string name="live_now">Live</string>
+    <!-- Cricket: play has ended for the day. -->
+    <string name="stumps">Stumps</string>
+    <string name="stumps_day">Stumps, day %1$d</string>
     <string name="sports_and_leagues">Sports and leagues</string>
     <string name="sports_and_leagues_about">Live and upcoming games from ESPN, matched to your apps and TV guide.</string>
     <string name="game_titles">Game titles</string>

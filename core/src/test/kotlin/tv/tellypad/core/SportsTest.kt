@@ -414,9 +414,18 @@ class SportsTest {
         assertEquals("New Zealand", match.awayTeamName)
         assertEquals("Test cricket", match.leagueName)
         assertEquals(Instant.parse("2026-12-30T23:59:00Z").toEpochMilli(), match.endMillis)
+        assertEquals("Stopped for the day, though ESPN's short status says Live", SportEvent.Stumps(1), match.stumps)
+        assertFalse(match.isLive)
+        val noDay = body.replace(""""session": "Day 1", """, "")
+        assertEquals(
+            SportEvent.Stumps(),
+            Sports.parseScorepanel(tests, noDay, Sports.InternationalCricketFormat.TEST).single().stumps,
+        )
 
         val odiEvents = Sports.parseScorepanel(odis, body, Sports.InternationalCricketFormat.ODI)
         assertEquals(listOf("1529001"), odiEvents.map { it.id })
+        assertNull(odiEvents.single().stumps)
+        assertTrue(odiEvents.single().isLive)
 
         val t20iEvents = Sports.parseScorepanel(t20is, body, Sports.InternationalCricketFormat.T20I)
         assertEquals(listOf("1529100"), t20iEvents.map { it.id })
@@ -476,6 +485,17 @@ class SportsTest {
         val games = Sports.games(followed, listOf(testMatch), watchable, emptyList(), day3, checkedAtByLeague = mapOf(tests.id to day3))
         assertEquals(1, games.size)
         assertEquals("NOW", games.single().watchOption?.serviceName)
+
+        // Stopped for the day: still shown, but after a match being played, and not matched to a channel
+        // that names the teams, which can only be a replay.
+        val stopped = testMatch.copy(stumps = SportEvent.Stumps(3))
+        val playing = testMatch.copy(id = "2", name = "Australia v England", awayTeamName = "England", startMillis = start + 1)
+        val replay = LiveChannel(1L, "501", "Fox Cricket", nowPlaying = "Australia v New Zealand")
+        val checked = mapOf(tests.id to day3)
+        val both = Sports.games(followed, listOf(stopped, playing), watchable, listOf(replay), day3, checked)
+        assertEquals(listOf("2", "1528713"), both.map { it.event.id })
+        assertNull(both.last().liveChannel)
+        assertEquals("NOW", both.last().watchOption?.serviceName)
 
         // More than 4h past endDate -> suppressed.
         val afterEnd = end + Sports.MAX_LIVE_AGE_MILLIS + 1L

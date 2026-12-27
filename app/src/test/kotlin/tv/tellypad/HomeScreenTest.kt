@@ -1173,6 +1173,7 @@ class HomeScreenTest {
                 homeLogos = listOf("230 flag"),
                 awayLogos = listOf("200 flag"),
                 leagueLogos = listOf("10 round"),
+                stumps = tv.tellypad.core.SportEvent.Stumps(2),
             ),
             followed = tv.tellypad.core.FollowedSport("cricket/test", "International Test matches"),
             watchOption = now,
@@ -1232,6 +1233,7 @@ class HomeScreenTest {
         compose.waitForIdle()
         compose.captureNow("home-following")
         compose.onNodeWithText("Test cricket · NOW").assertExists()
+        compose.onNodeWithContentDescription("Australia v New Zealand, Stumps, day 2, Test cricket, NOW").assertExists()
         compose.onNodeWithText("Premier League · Sky Sports").assertExists()
         compose.onNodeWithContentDescription("Chelsea v Arsenal, Live, Premier League, Sky Sports").assertExists()
         followingGames = listOf(liveGame)
