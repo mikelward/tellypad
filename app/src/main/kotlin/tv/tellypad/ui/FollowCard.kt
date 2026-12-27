@@ -176,11 +176,14 @@ fun GameCard(
     val event = game.event
     val title = remember(event, titleStyle) { event.title(titleStyle) }
     val locale = LocalLocale.current.platformLocale
-    val isLive = event.state == tv.tellypad.core.SportEvent.State.LIVE
-    val badge = if (isLive) {
-        stringResource(R.string.live_now)
-    } else {
-        formatKickoff(event.startMillis, locale)
+    val isLive = event.isLive
+    val stumps = event.stumps
+    val day = stumps?.day
+    val badge = when {
+        isLive -> stringResource(R.string.live_now)
+        day != null -> stringResource(R.string.stumps_day, day)
+        stumps != null -> stringResource(R.string.stumps)
+        else -> formatKickoff(event.startMillis, locale)
     }
     val opt = game.watchOption
     val region = opt
