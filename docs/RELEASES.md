@@ -195,3 +195,10 @@ Pull requests run on `pull_request_target` and publish a `lanes` status through 
 matching the sibling apps. `mikelward/repo`'s `./repo setup mikelward/tellypad` configures the
 `pull_request_target` Actions policy, provisions the `lanes` environment credentials, and adds
 `lanes` to the `main` ruleset alongside `codex` and `zizmor` once `lanes` has passed.
+
+## Dependency updates
+
+`.github/workflows/gradle-update.yml` opens a pull request with new library versions on Wednesdays
+and Saturdays, and a clean one merges itself. It needs the `mikelward-update` App's
+`GRADLE_UPDATE_APP_ID` and `GRADLE_UPDATE_APP_PRIVATE_KEY` in a `gradle-update` environment, and
+auto-merge allowed on the repository. `./repo setup mikelward/tellypad` sets both.
