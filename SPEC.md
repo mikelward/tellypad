@@ -289,8 +289,8 @@ Live TV is in Apps.
     doesn't take the link, or none is known, it just opens, and if it isn't installed its Google Play
     page does. Channel 4 is started afresh for a live channel, losing its place, as its links are
     [reported](https://community.getchannels.com/t/freeview-deeplink-uk/40586?page=2) to show a grey
-    screen when it's already open (2026-12-27). Through Tellyport it's only started afresh when the
-    region has to change.
+    screen when it's already open (2026-12-27). Tellyport does the same for one it
+    opens.
   - Search and Home's games find them too, from the listings already on the TV.
   - **UK**: BBC, ITV or STV, Channel 4, 5, U and S4C. The region chosen settles BBC One, BBC Two in Wales and
     Northern Ireland, and ITV1, with STV or UTV in its place where that's what is shown. All regions are
