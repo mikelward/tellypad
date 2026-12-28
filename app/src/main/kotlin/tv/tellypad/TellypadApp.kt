@@ -123,12 +123,19 @@ open class TellypadApp : Application() {
     suspend fun refreshSharedCatalog() {
         _catalog.value = sharedPrograms.load()
         val now = System.currentTimeMillis()
-        _liveChannels.value = liveTvGuide.load() + addedGuides.flatMap { it.live(now) }
+        _liveChannels.value = liveTvGuide.load() + addedLocalGuide.live(now) + addedGuides.flatMap { it.live(now) }
     }
 
     fun refreshCatalog() {
         appScope.launch(io) { refreshSharedCatalog() }
     }
+
+    /** Channels from a configured home server or tuner (Plex, Jellyfin, Emby, HDHomeRun, Tvheadend). */
+    val addedLocalGuide: tv.tellypad.data.AddedLocalGuide by lazy {
+        tv.tellypad.data.AddedLocalGuide(localGuideSource(), home.state.map { it.localTuner }, appScope)
+    }
+
+    protected open fun localGuideSource() = tv.tellypad.data.LocalGuideSource(this)
 
     /** Every guide the user can add, each with no channels unless they did. */
     val addedGuides: List<AddedGuide> by lazy {
@@ -145,6 +152,7 @@ open class TellypadApp : Application() {
 
     /** Reads the guide again, showing what was read before until that's done. Call on the main thread. */
     fun refreshGuide() {
+        addedLocalGuide.refresh(io)
         addedGuides.forEach { it.refresh(io) }
         if (readingGuide?.isActive == true) return
         readingGuide = appScope.launch(io) {
@@ -160,7 +168,7 @@ open class TellypadApp : Application() {
     internal val lineup: StateFlow<Lineup?> by lazy {
         combine(
             _guide,
-            combine(addedGuides.map { it.channels.filterNotNull() }) { it.toList().flatten() },
+            combine(listOf(addedLocalGuide.channels.filterNotNull()) + addedGuides.map { it.channels.filterNotNull() }) { it.toList().flatten() },
             home.state.map { it.channelChoices }.distinctUntilChanged().map(::ChannelArrangement),
         ) { own, added, arrangement ->
             val guide = own.with(added)
@@ -170,8 +178,9 @@ open class TellypadApp : Application() {
 
     /** What to say each channel is from, by app: its region, or the app's name. */
     val channelSources: StateFlow<Map<String, String>> by lazy {
+        val localNames = tv.tellypad.core.LocalTunerKind.entries.flatMap { kind -> kind.packages.map { it to kind.label } }.toMap()
         combine(home.home, tellyport.regions) { home, regions ->
-            Services.names + home?.apps?.all.orEmpty().associate { it.packageName to it.label } +
+            localNames + Services.names + home?.apps?.all.orEmpty().associate { it.packageName to it.label } +
                 regions.mapValues { (_, list) -> list.map(Tellyport.Region::name).distinct().joinToString(" · ") }
         }.stateIn(appScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
     }
@@ -179,7 +188,15 @@ open class TellypadApp : Application() {
     /** Whose picture stands in for a channel's logo, by the app the channel is from. Only apps on this TV have one. */
     val channelApps: StateFlow<Map<String, String>> by lazy {
         home.home.filterNotNull().map { it.apps.all.mapTo(HashSet()) { app -> app.packageName } }.distinctUntilChanged()
-            .map(Services::installedFor).flowOn(Dispatchers.Default)
+            .map { installed ->
+                val localInstalled = buildMap {
+                    for (kind in tv.tellypad.core.LocalTunerKind.entries) {
+                        val actual = kind.packages.firstOrNull { it in installed } ?: continue
+                        kind.packages.forEach { put(it, actual) }
+                    }
+                }
+                localInstalled + Services.installedFor(installed)
+            }.flowOn(Dispatchers.Default)
             .stateIn(appScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
     }
 

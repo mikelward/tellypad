@@ -135,7 +135,10 @@ class Opener(
     /** Opens [channel] live in the app that has it, or the show called [title], or else that app, or its Google Play page if it isn't installed. */
     private suspend fun openInItsApp(channel: LiveChannel, title: String?): Boolean {
         val listed = channel.packageName ?: return false
-        val app = installed(Services.forPackage(listed)?.packages ?: listOf(listed)) ?: return openPlayStore(listed)
+        val packages = Services.forPackage(listed)?.packages
+            ?: tv.tellypad.core.LocalTunerKind.forPackage(listed)?.packages
+            ?: listOf(listed)
+        val app = installed(packages) ?: return openPlayStore(listed)
         if (channel.link == null) {
             val show = UkGuide.link(channel, title)?.takeIf { takesLink(app, it) }
             TellypadLog.event("open: no link to the channel live, link to the show=%s", safe(show != null))

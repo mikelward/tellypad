@@ -80,6 +80,11 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    app.addedLocalGuide.failed.collect { kind ->
+                        Toast.makeText(this@LiveTvActivity, getString(R.string.listings_failed, kind.label), Toast.LENGTH_LONG).show()
+                    }
+                }
                 app.addedGuides.forEach { added ->
                     launch {
                         added.failed.collect {

@@ -28,6 +28,8 @@ data class SettingsBundle(
     val appSort: AppSort? = null,
     val activeMediaServer: MediaServerKind? = null,
     val mediaServers: Map<MediaServerKind, MediaServerConfig>? = null,
+    val activeLocalTuner: LocalTunerKind? = null,
+    val localTuners: Map<LocalTunerKind, LocalTunerConfig>? = null,
     val checksForUpdates: Boolean? = null,
     val regionBadgeStyle: RegionBadgeStyle? = null,
     val gameTitleStyle: GameTitleStyle? = null,
@@ -62,6 +64,8 @@ data class SettingsBundle(
             "appSort",
             "activeMediaServer",
             "mediaServers",
+            "activeLocalTuner",
+            "localTuners",
             "checksForUpdates",
             "regionBadgeStyle",
             "gameTitleStyle",
@@ -128,6 +132,8 @@ data class SettingsBundle(
             appSort != null ||
             activeMediaServer != null ||
             mediaServers != null ||
+            activeLocalTuner != null ||
+            localTuners != null ||
             checksForUpdates != null ||
             regionBadgeStyle != null ||
             gameTitleStyle != null ||
@@ -141,6 +147,12 @@ data class SettingsBundle(
     /** Trims API keys, normalizes media server URLs, and ensures HomeLayout invariants hold. */
     fun normalized(): SettingsBundle {
         val cleanedServers = mediaServers?.mapValues { (kind, cfg) ->
+            val normalizedUrl = cfg.url.trim().let { u ->
+                if (u.isEmpty()) "" else PersonalLibrary.normalizeBaseUrl(u) ?: ""
+            }
+            cfg.copy(kind = kind, url = normalizedUrl, token = cfg.token.trim())
+        }
+        val cleanedTuners = localTuners?.mapValues { (kind, cfg) ->
             val normalizedUrl = cfg.url.trim().let { u ->
                 if (u.isEmpty()) "" else PersonalLibrary.normalizeBaseUrl(u) ?: ""
             }
@@ -169,6 +181,7 @@ data class SettingsBundle(
             homeOrder = cleanedOrder,
             hiddenSections = cleanedHidden,
             mediaServers = cleanedServers,
+            localTuners = cleanedTuners,
             shownApps = cleanedShownApps,
             hiddenApps = cleanedHiddenApps,
             fieldUpdatedAt = cleanedFieldUpdatedAt,

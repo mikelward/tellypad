@@ -132,4 +132,20 @@ class SettingsBundleTest {
             server.stop()
         }
     }
+
+    @Test
+    fun `round-trips and normalizes activeLocalTuner and localTuners`() {
+        val original = SettingsBundle(
+            activeLocalTuner = LocalTunerKind.TVHEADEND,
+            localTuners = mapOf(
+                LocalTunerKind.HDHOMERUN to LocalTunerConfig(LocalTunerKind.HDHOMERUN, " hdhomerun.local/ "),
+                LocalTunerKind.TVHEADEND to LocalTunerConfig(LocalTunerKind.TVHEADEND, "http://192.168.1.30:9981/", " user:pass "),
+            ),
+        )
+        val decoded = SettingsBundle.decode(SettingsBundle.encode(original))!!
+        assertEquals(LocalTunerKind.TVHEADEND, decoded.activeLocalTuner)
+        assertEquals("http://hdhomerun.local", decoded.localTuners?.get(LocalTunerKind.HDHOMERUN)?.url)
+        assertEquals("http://192.168.1.30:9981", decoded.localTuners?.get(LocalTunerKind.TVHEADEND)?.url)
+        assertEquals("user:pass", decoded.localTuners?.get(LocalTunerKind.TVHEADEND)?.token)
+    }
 }

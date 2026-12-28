@@ -270,6 +270,52 @@ class SettingsActivityTest {
     }
 
     @Test
+    fun `configures home server or tuner under More channels and reuses Personal library`() {
+        val app = openMoreChannels(row = 6)
+        compose.onNodeWithText("Home server or tuner").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Server or tuner").assertIsFocused()
+
+        // Cycle Off -> Plex
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { app.saved.activeLocalTuner == tv.tellypad.core.LocalTunerKind.PLEX }
+        compose.waitFor { compose.onAllNodesWithText("API token").fetchSemanticsNodes().isNotEmpty() }
+
+        // Enter Plex address -> saved into shared mediaServers for Personal library too
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Server address").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        val addrLabel = "Type or paste your server or tuner address (http://…)"
+        compose.onNodeWithContentDescription(addrLabel).assertIsFocused().performTextInput("192.168.1.10:32400")
+        compose.onNodeWithContentDescription(addrLabel).performImeAction()
+        compose.waitFor { app.saved.localTuner?.normalizedUrl == "http://192.168.1.10:32400" }
+        assertEquals("http://192.168.1.10:32400", app.saved.mediaServers[tv.tellypad.core.MediaServerKind.PLEX]?.url)
+        compose.waitFor { compose.onAllNodesWithText("http://192.168.1.10:32400").fetchSemanticsNodes().isNotEmpty() }
+        compose.captureNow("settings-local-tuner")
+
+        // Cycle Plex -> Jellyfin -> Emby -> HDHomeRun (no token row) -> Tvheadend (optional Login row)
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.onNodeWithText("Server or tuner").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { app.saved.activeLocalTuner == tv.tellypad.core.LocalTunerKind.JELLYFIN }
+        compose.waitFor { compose.onAllNodesWithText("Jellyfin").fetchSemanticsNodes().isNotEmpty() }
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { app.saved.activeLocalTuner == tv.tellypad.core.LocalTunerKind.EMBY }
+        compose.waitFor { compose.onAllNodesWithText("Emby").fetchSemanticsNodes().isNotEmpty() }
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { app.saved.activeLocalTuner == tv.tellypad.core.LocalTunerKind.HDHOMERUN }
+        compose.waitFor { compose.onAllNodesWithText("HDHomeRun").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitFor { compose.onAllNodesWithText("API token").fetchSemanticsNodes().isEmpty() }
+
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { app.saved.activeLocalTuner == tv.tellypad.core.LocalTunerKind.TVHEADEND }
+        compose.waitFor { compose.onAllNodesWithText("Login").fetchSemanticsNodes().isNotEmpty() }
+
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithText("Home server or tuner").assertIsFocused()
+    }
+
+    @Test
     fun `Send bug report opens from About, and Back returns to it`() {
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 5)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)

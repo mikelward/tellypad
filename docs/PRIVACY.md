@@ -93,9 +93,11 @@ your media server address or token.
   where to watch it, and TMDB knows its Wikidata ID: Tellypad asks Wikidata (wikidata.org) for that
   title's direct links using only its Wikidata ID (never your search text). Wikidata sees your TV's
   internet address, and Wikimedia's privacy policy applies.
-- If you configure a **Personal library** server (Plex, Jellyfin or Emby) in Tellypad's settings:
-  what you search for, as you type or say it, with your API token in an HTTP header, sent only
-  to the server address you entered.
+- If you configure a **Personal library** server (Plex, Jellyfin or Emby) or a **Home server or
+  tuner** under **More channels** (Plex, Jellyfin, Emby, HDHomeRun or Tvheadend) in Tellypad's
+  settings: library searches and live TV channel/guide requests (with your API token or optional
+  Tvheadend login in an HTTP header) are sent only to the server or tuner address you entered on
+  your own network, and never logged.
 - If you open a key, server, or **Transfer settings** screen (such as **TMDB key**, **OMDb key**,
   **YouTube key**, **Personal library**, or **Transfer settings**): Tellypad runs a temporary
   plain-HTTP web page on your home Wi-Fi under a random one-time address so you can paste from your

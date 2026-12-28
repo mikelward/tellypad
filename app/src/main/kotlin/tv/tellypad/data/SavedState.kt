@@ -71,6 +71,10 @@ data class SavedState(
     val activeMediaServer: tv.tellypad.core.MediaServerKind? = null,
     /** Saved address and token per server kind, kept when switching or turning off. Token is a secret: never logged. */
     val mediaServers: Map<tv.tellypad.core.MediaServerKind, tv.tellypad.core.MediaServerConfig> = emptyMap(),
+    /** Which home server or tuner is active for Live TV, or null when off. */
+    val activeLocalTuner: tv.tellypad.core.LocalTunerKind? = null,
+    /** Saved address and optional credentials for standalone local tuners (HDHomeRun, Tvheadend). Never logged. */
+    val localTuners: Map<tv.tellypad.core.LocalTunerKind, tv.tellypad.core.LocalTunerConfig> = emptyMap(),
     /** True once the user dismissed the Finish setup banner on Home. */
     val setupBannerDismissed: Boolean = false,
     /** Whether Tellypad looks for a new version by itself. */
@@ -114,6 +118,17 @@ data class SavedState(
         get() = activeMediaServer?.let { kind -> mediaServers[kind] ?: tv.tellypad.core.MediaServerConfig(kind, "") }
     val canSearchLibrary: Boolean get() = mediaServer?.isReady == true
 
+    /** Active local Live TV server/tuner config, reusing Personal library credentials for Plex, Jellyfin, and Emby. */
+    val localTuner: tv.tellypad.core.LocalTunerConfig?
+        get() = activeLocalTuner?.let { kind ->
+            val shared = kind.mediaServer?.let { mediaServers[it] }
+            if (shared != null) {
+                tv.tellypad.core.LocalTunerConfig(kind, shared.url, shared.token)
+            } else {
+                localTuners[kind] ?: tv.tellypad.core.LocalTunerConfig(kind, "")
+            }
+        }
+
     /** Where [guide]'s listings come from, or null if the user hasn't added it. */
     fun listings(guide: ListedGuide): String? = when (guide) {
         UkGuide -> ukListings
@@ -143,6 +158,8 @@ data class SavedState(
         appSort = appSort,
         activeMediaServer = activeMediaServer,
         mediaServers = mediaServers,
+        activeLocalTuner = activeLocalTuner,
+        localTuners = localTuners,
         checksForUpdates = checksForUpdates,
         regionBadgeStyle = regionBadgeStyle,
         gameTitleStyle = gameTitleStyle,
@@ -181,6 +198,8 @@ data class SavedState(
             appSort = clean.appSort ?: appSort,
             activeMediaServer = pickNullable("activeMediaServer", clean.activeMediaServer, activeMediaServer),
             mediaServers = clean.mediaServers ?: mediaServers,
+            activeLocalTuner = pickNullable("activeLocalTuner", clean.activeLocalTuner, activeLocalTuner),
+            localTuners = clean.localTuners ?: localTuners,
             checksForUpdates = clean.checksForUpdates ?: checksForUpdates,
             regionBadgeStyle = clean.regionBadgeStyle ?: regionBadgeStyle,
             gameTitleStyle = clean.gameTitleStyle ?: gameTitleStyle,

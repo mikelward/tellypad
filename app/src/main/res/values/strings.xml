@@ -57,6 +57,13 @@
     <string name="guide_new_zealand_about">TVNZ, Three, Bravo and Whakaata Māori</string>
     <string name="guide_pbs">PBS (US)</string>
     <string name="guide_pbs_about">Your local station</string>
+    <string name="local_tuner">Home server or tuner</string>
+    <string name="local_tuner_about">Plex, Jellyfin, Emby, HDHomeRun or Tvheadend on your home network.</string>
+    <string name="local_tuner_source">Server or tuner</string>
+    <string name="local_tuner_address_enter">Type or paste your server or tuner address (http://…)</string>
+    <string name="local_tuner_login">Login</string>
+    <string name="local_tuner_login_enter">Type or paste username:password (leave blank if none)</string>
+    <string name="optional">Optional</string>
     <string name="chosen">Chosen</string>
     <string name="listings_own">Your own listings</string>
     <string name="listings_own_about">From an XMLTV address</string>
