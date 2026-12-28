@@ -149,7 +149,7 @@ class Opener(
 
     /**
      * Opens [app] at [link], closing the screens it has open first if [afresh]. Through Tellyport that isn't
-     * passed on: it restarts an app only when it has to switch region.
+     * passed on: Tellyport knows for itself which links need it.
      */
     private suspend fun openLinkOrApp(app: String, link: String?, what: String, afresh: Boolean = false): Boolean {
         val inRegion = tellyport.intentFor(app, link)
