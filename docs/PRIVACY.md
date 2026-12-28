@@ -36,13 +36,15 @@ Pair accessory screen). It is never kept or sent. If you grant the optional ADB-
 open the TV's own **Remotes & Accessories** settings screen directly and never modifies any
 system setting.
 
-**Your TMDB key**, optional **OMDb key**, optional **YouTube key**, and any **Personal library**
-server address and API token are kept in Tellypad's own storage, never logged, and sent only to
-TMDB, OMDb, Google (YouTube Data API), or your configured media server.
+**Your TMDB key**, optional **OMDb key**, optional **YouTube key**, any **Personal library**
+server address and API token, and any **Home server or tuner** address and login are kept in
+Tellypad's own storage and never logged. Each is sent only to the service it's for: TMDB, OMDb,
+Google (YouTube Data API), or your own server or tuner. If you turn on **Sync settings**, they
+also sync through your Google account, as described below.
 
 **The debug log** stays on the TV unless you send a bug report. It has errors, app package names and the app's version, and
 never what you watch or search for, the names of your devices, your TMDB, OMDb, or YouTube key, or
-your media server address or token.
+your server or tuner address, token or login.
 
 **What leaves the TV**:
 
@@ -113,7 +115,8 @@ your media server address or token.
 - If you sign in with Google under **Sync settings** (available only in builds configured with
   Firebase): Tellypad uses Firebase Authentication and Cloud Firestore to sync your portable
   settings bundle (API keys, Your services/channels/plans, dock, Home layout, app sort, region
-  badge style, More channels choices, Personal library config, and update-check preference) across your TVs under your private user document
+  badge style, More channels choices, Personal library config, Home server or tuner address and
+  login, and update-check preference) across your TVs under your private user document
   (`users/{uid}/settings/tellypad`, readable and writable only by your signed-in account). Your app
   usage, installed app list, Continue watching history, and debug log never sync and stay on the TV.
   Google's privacy policy applies, and you can sign out anytime.
