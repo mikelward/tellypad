@@ -13,6 +13,7 @@ rules:
         # tracks them deliberately, there is no release step on their
         # side, and a pin would be a thing to bump here on every one of
         # their merges.
+        "mikelward/ci-screenshots/.github/workflows/post-screenshot-diff.yml": ref-pin
         "mikelward/codex-review": ref-pin
         "mikelward/codex-review/.github/workflows/check-consumer.yml": ref-pin
         "mikelward/gradle-update/.github/workflows/gradle-update.yml": ref-pin
