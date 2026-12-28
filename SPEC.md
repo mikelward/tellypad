@@ -287,7 +287,10 @@ Live TV is in Apps.
   - The channels go after the TV's own, and show even if the TV's can't be read.
   - OK opens the channel live in its app, through Tellyport if the app has a region. If the app
     doesn't take the link, or none is known, it just opens, and if it isn't installed its Google Play
-    page does.
+    page does. Channel 4 is started afresh for a live channel, losing its place, as its links are
+    [reported](https://community.getchannels.com/t/freeview-deeplink-uk/40586?page=2) to show a grey
+    screen when it's already open (2026-12-27). Tellyport does the same for one it
+    opens.
   - Search and Home's games find them too, from the listings already on the TV.
   - **UK**: BBC, ITV or STV, Channel 4, 5, U and S4C. The region chosen settles BBC One, BBC Two in Wales and
     Northern Ireland, and ITV1, with STV or UTV in its place where that's what is shown. All regions are
@@ -402,7 +405,8 @@ The TV going to sleep on Home doesn't count as leaving it.
   long channel list takes to read, and whether the guide keeps up with a held arrow key. How many channels have a logo, and whether dark
   ones show up on the dark background.
 - **More channels.** Whether BBC iPlayer, ITVX, Channel 4 and 5 open at the live channel from their
-  links, which come from other people's reports. Whether iview, TVNZ+, MĀORI+, ZDF and RTL+ do from
+  links, which come from other people's reports. Whether starting Channel 4 afresh is enough when it's
+  already open. Whether iview, TVNZ+, MĀORI+, ZDF and RTL+ do from
   theirs, which are their websites' own. Whether SBS On Demand, 7plus, 9Now, 10, ThreeNow, PBS, ARD,
   Joyn, ORF ON and ServusTV On take a link to a live channel, and what it is. Whether U's TV app
   takes a link to a show, and what it does with one it doesn't have. How long the listings (about 20

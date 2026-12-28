@@ -16,6 +16,8 @@ data class Service(
     val plan: Plan? = null,
     /** True for sports-focused services not matched via TMDB movie/show providers. */
     val sportsOnly: Boolean = false,
+    /** Whether a link to a live channel is only known to work when its app isn't already open. */
+    val startsAfreshForLive: Boolean = false,
 )
 
 /** A channel subscribed to inside another streaming app (such as Prime Video or Apple TV). */
@@ -41,7 +43,7 @@ object Services {
         Service("hulu", "Hulu", listOf("com.hulu.livingroomplus", "com.hulu.plus")),
         Service("hbomax", "HBO Max", listOf("com.wbd.stream"), listOf("hbo max", "max")),
         Service("itvx", "ITVX", listOf("air.ITVMobilePlayer", "com.itv.itvplayer"), plan = Plan("itvx-premium", "ITVX Premium")),
-        Service("channel4", "Channel 4", listOf("com.channel4.ondemand"), listOf("channel 4", "channel 4 plus")),
+        Service("channel4", "Channel 4", listOf("com.channel4.ondemand"), listOf("channel 4", "channel 4 plus"), startsAfreshForLive = true),
         Service("channel5", "5", listOf("com.channel5.my5", "com.mobileiq.demand5"), listOf("my5", "channel 5", "5")),
         Service("u", "U", listOf("uk.co.uktv.dave", "uk.co.freeview.uktv"), listOf("u", "uktv play")),
         Service("stv", "STV Player", listOf("tv.stv.android.player")),

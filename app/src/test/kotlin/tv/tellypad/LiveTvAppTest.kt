@@ -281,6 +281,30 @@ class LiveTvAppTest {
     }
 
     @Test
+    fun `a Channel 4 channel starts its app afresh, and other apps carry on`() = runTest {
+        val packages = shadowOf(context.packageManager)
+        val channels = UkGuide.guide(null, 0, reading = false).map { it.channel }
+        val opener = Opener(context, Tellyport(context))
+        shadowOf(context).checkActivities(true)
+        for (name in listOf("com.channel4.ondemand", "bbc.iplayer.android")) {
+            val app = ComponentName(name, "Main")
+            packages.addActivityIfNotPresent(app).exported = true
+            packages.addIntentFilterForActivity(app, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER); addCategory(Intent.CATEGORY_DEFAULT) })
+            packages.addIntentFilterForActivity(app, IntentFilter(Intent.ACTION_VIEW).apply { addCategory(Intent.CATEGORY_DEFAULT); addDataScheme("https") })
+        }
+        val afresh = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+        for ((name, link) in listOf("Channel 4" to "https://www.channel4.com/now/C4", "Film4" to "https://www.channel4.com/now/F4")) {
+            assertTrue(opener.openLiveChannel(channels.first { it.name == name }))
+            val launched = shadowOf(context).nextStartedActivity
+            assertEquals("com.channel4.ondemand", launched.`package`)
+            assertEquals(link, launched.dataString)
+            assertEquals(afresh, launched.flags and afresh)
+        }
+        assertTrue(opener.openLiveChannel(channels.first { it.name == "BBC One" }))
+        assertEquals(Intent.FLAG_ACTIVITY_NEW_TASK, shadowOf(context).nextStartedActivity.flags and afresh)
+    }
+
+    @Test
     fun `a U channel opens its show in U, or just U if it won't take that`() = runTest {
         val packages = shadowOf(context.packageManager)
         val dave = UkGuide.guide(null, 0, reading = false).first { it.channel.name == "U&Dave" }.channel
