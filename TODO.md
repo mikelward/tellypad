@@ -180,7 +180,7 @@ use. Anything online is a product decision: say what it would send off the TV, a
       ZDF and RTL+ work. Find out too for ThreeNow, PBS, ARD, Joyn, ORF ON and ServusTV On.
 - [x] U's channels open the selected show in U, as its apps no longer have live channels.
 - [x] UK channels: choose a region for BBC One, BBC Two and ITV1, with STV, UTV and S4C.
-- [ ] Your own server or tuner, which keeps it in your home: live TV from Plex, Jellyfin or Emby
+- [x] Your own server or tuner, which keeps it in your home: live TV from Plex, Jellyfin or Emby
       (already set up under Personal library), HDHomeRun or Tvheadend.
 - [x] UK: channels in their own apps, with Freeview-EPG's listings
       (<https://github.com/dp247/Freeview-EPG>) or from an XMLTV address the user adds.

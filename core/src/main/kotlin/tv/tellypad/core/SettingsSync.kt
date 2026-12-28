@@ -61,6 +61,7 @@ object SettingsSync {
         hiddenSections = emptySet(),
         appSort = AppSort.MOST_USED,
         mediaServers = emptyMap(),
+        localTuners = emptyMap(),
         checksForUpdates = true,
         regionBadgeStyle = RegionBadgeStyle.ICON,
         gameTitleStyle = GameTitleStyle.AUTO,
@@ -70,10 +71,14 @@ object SettingsSync {
     )
 
     private val mediaServerFieldKeys = MediaServerKind.entries.associateWith { "mediaServers.${it.name}" }
-    private val validTimestampKeys = SettingsBundle.KNOWN_SETTING_KEYS + mediaServerFieldKeys.values
+    private val localTunerFieldKeys = LocalTunerKind.entries.associateWith { "localTuners.${it.name}" }
+    private val validTimestampKeys = SettingsBundle.KNOWN_SETTING_KEYS + mediaServerFieldKeys.values + localTunerFieldKeys.values
 
     /** Per-server timestamp key inside `fieldUpdatedAt` for [kind]. */
     fun mediaServerFieldKey(kind: MediaServerKind): String = mediaServerFieldKeys.getValue(kind)
+
+    /** Per-tuner timestamp key inside `fieldUpdatedAt` for [kind]. */
+    fun localTunerFieldKey(kind: LocalTunerKind): String = localTunerFieldKeys.getValue(kind)
 
     fun reconcile(
         local: SettingsBundle,
@@ -211,6 +216,59 @@ object SettingsSync {
             else -> null
         }
 
+        // Merge localTuners independently per LocalTunerKind so editing one tuner never drops another.
+        val mergedTuners = buildMap<LocalTunerKind, LocalTunerConfig> {
+            LocalTunerKind.entries.forEach { kind ->
+                val field = localTunerFieldKey(kind)
+                val localCfg = cleanLocal.localTuners?.get(kind)
+                val remoteCfg = cleanRemote.localTuners?.get(kind)
+                val lt = localStamps[field] ?: 0L
+                val rt = remoteStamps[field] ?: 0L
+                val chosen = when {
+                    lt > rt -> {
+                        mergedStamps[field] = lt
+                        localCfg
+                    }
+                    rt > lt -> {
+                        mergedStamps[field] = rt
+                        remoteCfg
+                    }
+                    rt == 0L && localCfg != null && remoteCfg == null -> {
+                        mergedStamps[field] = fallbackStamp
+                        localCfg
+                    }
+                    else -> {
+                        if (rt > 0L) {
+                            mergedStamps[field] = rt
+                            remoteCfg
+                        } else {
+                            remoteCfg ?: localCfg
+                        }
+                    }
+                }
+                if (chosen != null) put(kind, chosen)
+            }
+        }
+        val mergedLocalTuners: Map<LocalTunerKind, LocalTunerConfig>? = when {
+            mergedTuners.isNotEmpty() -> {
+                present += "localTuners"
+                mergedTuners
+            }
+            cleanRemote.localTuners != null -> {
+                present += "localTuners"
+                emptyMap()
+            }
+            "localTuners" in cleanRemote.presentFields -> {
+                present += "localTuners"
+                null
+            }
+            cleanLocal.localTuners != null -> {
+                present += "localTuners"
+                emptyMap()
+            }
+            else -> null
+        }
+
         var mergedShownApps = mergeField(
             "shownApps",
             cleanLocal.shownApps,
@@ -256,6 +314,8 @@ object SettingsSync {
             appSort = mergeField("appSort", cleanLocal.appSort, cleanRemote.appSort, "appSort" in cleanLocal.presentFields, "appSort" in cleanRemote.presentFields),
             activeMediaServer = mergeField("activeMediaServer", cleanLocal.activeMediaServer, cleanRemote.activeMediaServer, "activeMediaServer" in cleanLocal.presentFields, "activeMediaServer" in cleanRemote.presentFields),
             mediaServers = mergedMediaServers,
+            activeLocalTuner = mergeField("activeLocalTuner", cleanLocal.activeLocalTuner, cleanRemote.activeLocalTuner, "activeLocalTuner" in cleanLocal.presentFields, "activeLocalTuner" in cleanRemote.presentFields),
+            localTuners = mergedLocalTuners,
             checksForUpdates = mergeField("checksForUpdates", cleanLocal.checksForUpdates, cleanRemote.checksForUpdates, "checksForUpdates" in cleanLocal.presentFields, "checksForUpdates" in cleanRemote.presentFields),
             regionBadgeStyle = mergeField("regionBadgeStyle", cleanLocal.regionBadgeStyle, cleanRemote.regionBadgeStyle, "regionBadgeStyle" in cleanLocal.presentFields, "regionBadgeStyle" in cleanRemote.presentFields),
             gameTitleStyle = mergeField("gameTitleStyle", cleanLocal.gameTitleStyle, cleanRemote.gameTitleStyle, "gameTitleStyle" in cleanLocal.presentFields, "gameTitleStyle" in cleanRemote.presentFields),
@@ -310,6 +370,10 @@ object SettingsSync {
             MediaServerKind.entries.forEach { kind ->
                 if (a.mediaServers?.get(kind) != b.mediaServers?.get(kind)) add(mediaServerFieldKey(kind))
             }
+            if (a.activeLocalTuner != b.activeLocalTuner) add("activeLocalTuner")
+            LocalTunerKind.entries.forEach { kind ->
+                if (a.localTuners?.get(kind) != b.localTuners?.get(kind)) add(localTunerFieldKey(kind))
+            }
             if (a.checksForUpdates != b.checksForUpdates) add("checksForUpdates")
             if (a.regionBadgeStyle != b.regionBadgeStyle) add("regionBadgeStyle")
             if (a.gameTitleStyle != b.gameTitleStyle) add("gameTitleStyle")
@@ -340,6 +404,8 @@ object SettingsSync {
             if (clean.appSort != null && clean.appSort != defaultBundle.appSort) add("appSort")
             if (clean.activeMediaServer != null) add("activeMediaServer")
             clean.mediaServers.orEmpty().keys.forEach { kind -> add(mediaServerFieldKey(kind)) }
+            if (clean.activeLocalTuner != null) add("activeLocalTuner")
+            clean.localTuners.orEmpty().keys.forEach { kind -> add(localTunerFieldKey(kind)) }
             if (clean.checksForUpdates != null && clean.checksForUpdates != defaultBundle.checksForUpdates) add("checksForUpdates")
             if (clean.regionBadgeStyle != null && clean.regionBadgeStyle != defaultBundle.regionBadgeStyle) add("regionBadgeStyle")
             if (clean.gameTitleStyle != null && clean.gameTitleStyle != defaultBundle.gameTitleStyle) add("gameTitleStyle")
@@ -356,7 +422,7 @@ object SettingsSync {
      * Returns normalized per-field timestamps for [bundle]. When [fieldUpdatedAt] is absent (legacy
      * local state or legacy Firestore doc), seeds [fallbackUpdatedAtMillis] only on configured
      * non-default fields so untouched defaults never overwrite another device's settings.
-     * Expands any legacy coarse `mediaServers` timestamp onto the configured per-server keys.
+     * Expands any legacy coarse `mediaServers` or `localTuners` timestamp onto the configured per-server keys.
      */
     fun effectiveTimestamps(
         bundle: SettingsBundle,
@@ -372,6 +438,13 @@ object SettingsSync {
                 bundle.mediaServers.orEmpty().keys.forEach { kind ->
                     val key = mediaServerFieldKey(kind)
                     if ((this[key] ?: 0L) < legacyMediaTs) put(key, legacyMediaTs)
+                }
+            }
+            val legacyTunerTs = remove("localTuners")
+            if (legacyTunerTs != null) {
+                bundle.localTuners.orEmpty().keys.forEach { kind ->
+                    val key = localTunerFieldKey(kind)
+                    if ((this[key] ?: 0L) < legacyTunerTs) put(key, legacyTunerTs)
                 }
             }
         }

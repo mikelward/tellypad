@@ -310,6 +310,13 @@ Live TV is in Apps.
   - **PBS**: one channel, for the station chosen by state and city. All stations are in one file, so the
     station is kept as the part of the address after "#", which is never sent. The PBS app has its own
     setting for the station, and no link to it live is known.
+  - **Home server or tuner**: live TV channels and EPG from your own Plex, Jellyfin, Emby, HDHomeRun,
+    or Tvheadend server on the home network, refreshed every 15 minutes when Live TV opens and cached
+    locally. Plex, Jellyfin, and Emby reuse the server address and API token configured under
+    **Personal library**; HDHomeRun needs only its local address (`lineup.json`, channels only, so
+    nothing leaves the home network); Tvheadend takes an optional `username:password` login. Search and
+    Followed sports match these channels too. OK opens the channel in its app (trying the local stream
+    link for HDHomeRun and Tvheadend, falling back to the app or Google Play).
 - **An app's channels show even if the TV marks them as not for browsing.** Every app's channels
   start with that mark, and the app can't remove it. For channels the TV receives, it means they
   were turned off, so those stay out. Google Play Movies' are left out too: they're rows of films,
@@ -400,6 +407,10 @@ The TV going to sleep on Home doesn't count as leaving it.
   Joyn, ORF ON and ServusTV On take a link to a live channel, and what it is. Whether U's TV app
   takes a link to a show, and what it does with one it doesn't have. How long the listings (about 20
   MB for the UK, or 3.5 MB compressed) take to read.
+- **Home server or tuner.** Against real Plex, Jellyfin, Emby, HDHomeRun, and Tvheadend instances on
+  a home LAN: whether Plex's `/livetv/dvrs` + `/{epgIdentifier}/grid` and Tvheadend's Basic Auth
+  work cleanly, and whether the HDHomeRun (`com.silicondust.view`) and TVHClient
+  (`org.tvheadend.tvhclient`) apps accept direct stream URLs or open their main screen.
 - **Search in.** Which apps take a search, and whether they show results or just open
   (in particular Prime Video's mobile app `com.amazon.avod.thirdpartyclient` with `ACTION_SEARCH`
   or `www.primevideo.com/search?phrase=`, and TV `com.amazon.amazonvideo.livingroom` with

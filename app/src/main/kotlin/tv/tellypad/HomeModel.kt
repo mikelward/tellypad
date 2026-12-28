@@ -410,6 +410,29 @@ class HomeModel(
         }
     }
 
+    fun setActiveLocalTuner(kind: tv.tellypad.core.LocalTunerKind?) {
+        scope.launch { update("local live TV") { it.copy(activeLocalTuner = kind) } }
+    }
+
+    fun setLocalTuner(config: tv.tellypad.core.LocalTunerConfig) {
+        scope.launch {
+            update("local live TV") {
+                val shared = config.kind.mediaServer
+                if (shared != null) {
+                    it.copy(
+                        activeLocalTuner = config.kind,
+                        mediaServers = it.mediaServers + (shared to tv.tellypad.core.MediaServerConfig(shared, config.url, config.token)),
+                    )
+                } else {
+                    it.copy(
+                        activeLocalTuner = config.kind,
+                        localTuners = it.localTuners + (config.kind to config),
+                    )
+                }
+            }
+        }
+    }
+
     fun dismissSetupBanner() {
         scope.launch { update("setup banner") { it.copy(setupBannerDismissed = true) } }
     }

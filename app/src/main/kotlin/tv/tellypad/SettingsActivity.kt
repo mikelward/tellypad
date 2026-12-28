@@ -99,7 +99,7 @@ class SettingsActivity : ComponentActivity() {
         refresh(advanceSetup = granted > 0)
     }
 
-    private enum class Page { MAIN, SETUP, HOME_GROUP, SERVICES_GROUP, SEARCH_GROUP, REMOTE_GROUP, ACCOUNT_GROUP, SERVICES, CHANNELS, OTHER_APPS, KEY, OMDB_KEY, YOUTUBE_KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_CATEGORY, SPORT_LEAGUE, MORE_CHANNELS, GUIDE, GUIDE_GROUP, GUIDE_ADDRESS, TRANSFER, SYNC, ABOUT, BUG_REPORT }
+    private enum class Page { MAIN, SETUP, HOME_GROUP, SERVICES_GROUP, SEARCH_GROUP, REMOTE_GROUP, ACCOUNT_GROUP, SERVICES, CHANNELS, OTHER_APPS, KEY, OMDB_KEY, YOUTUBE_KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_CATEGORY, SPORT_LEAGUE, MORE_CHANNELS, GUIDE, GUIDE_GROUP, GUIDE_ADDRESS, LOCAL_TUNER, LOCAL_TUNER_URL, LOCAL_TUNER_TOKEN, TRANSFER, SYNC, ABOUT, BUG_REPORT }
 
     /** The page Settings opened on, which Back leaves from. */
     private var rootPage = Page.MAIN
@@ -135,6 +135,8 @@ class SettingsActivity : ComponentActivity() {
     private var otherAppsSnapshot by mutableStateOf<List<tv.tellypad.core.TvApp>>(emptyList())
     private var leftServices = 0
     private var leftLibrary = 0
+    private var leftMoreChannels = 0
+    private var leftLocalTuner = 0
     private var leftSports = 0
     private var leftSportCategory = 0
 
@@ -182,7 +184,8 @@ class SettingsActivity : ComponentActivity() {
                     page = when (page) {
                         Page.CHANNELS -> Page.SERVICES
                         Page.LIBRARY_URL, Page.LIBRARY_TOKEN -> Page.LIBRARY
-                        Page.GUIDE -> Page.MORE_CHANNELS
+                        Page.GUIDE, Page.LOCAL_TUNER -> Page.MORE_CHANNELS
+                        Page.LOCAL_TUNER_URL, Page.LOCAL_TUNER_TOKEN -> Page.LOCAL_TUNER
                         Page.GUIDE_GROUP, Page.GUIDE_ADDRESS -> Page.GUIDE
                         Page.SPORT_LEAGUE -> if ((selectedSportCategory?.leagues?.size ?: 0) > 1) Page.SPORT_CATEGORY else Page.SPORTS
                         Page.SPORT_CATEGORY -> Page.SPORTS
@@ -325,12 +328,15 @@ class SettingsActivity : ComponentActivity() {
                         checkSavedKey(tv.tellypad.data.ApiKeyKind.YOUTUBE, key)
                         page = parent
                     }
-                    Page.MORE_CHANNELS -> SettingsScreen(
-                        stringResource(R.string.more_channels),
-                        moreChannelsItems(state),
-                        ListedGuide.all.indexOf(selectedGuide),
-                        about = stringResource(R.string.more_channels_about),
-                    )
+                    Page.MORE_CHANNELS -> {
+                        val rows = moreChannelsItems(state)
+                        SettingsScreen(
+                            stringResource(R.string.more_channels),
+                            rows,
+                            leftMoreChannels.coerceIn(0, rows.lastIndex.coerceAtLeast(0)),
+                            about = stringResource(R.string.more_channels_about),
+                        )
+                    }
                     Page.GUIDE -> GuidePage(state.listings(selectedGuide))
                     Page.GUIDE_GROUP -> {
                         val places = selectedGuide.places.filter { it.group == selectedGroup }
@@ -349,6 +355,55 @@ class SettingsActivity : ComponentActivity() {
                             secret = false,
                             validate = { entered -> invalidAddress.takeIf { ListedGuide.address(entered) == null } },
                         ) { entered -> chooseListings(ListedGuide.address(entered)) }
+                    }
+                    Page.LOCAL_TUNER -> {
+                        val rows = localTunerItems(state)
+                        SettingsScreen(
+                            stringResource(R.string.local_tuner),
+                            rows,
+                            leftLocalTuner.coerceIn(0, rows.lastIndex.coerceAtLeast(0)),
+                            about = stringResource(R.string.local_tuner_about),
+                        )
+                    }
+                    Page.LOCAL_TUNER_URL -> {
+                        val invalidAddress = stringResource(R.string.media_server_address_invalid)
+                        PhoneKeyEntry(
+                            label = stringResource(R.string.local_tuner_address_enter),
+                            initial = state.localTuner?.url.orEmpty(),
+                            secret = false,
+                            validate = { entered ->
+                                if (entered.isNotEmpty() && tv.tellypad.core.PersonalLibrary.normalizeBaseUrl(entered) == null) {
+                                    invalidAddress
+                                } else {
+                                    null
+                                }
+                            },
+                        ) { entered ->
+                            val current = state.localTuner
+                            if (current != null && entered.isNotEmpty()) {
+                                val normalized = tv.tellypad.core.PersonalLibrary.normalizeBaseUrl(entered) ?: entered
+                                app.home.setLocalTuner(current.copy(url = normalized))
+                            }
+                            page = Page.LOCAL_TUNER
+                        }
+                    }
+                    Page.LOCAL_TUNER_TOKEN -> {
+                        val current = state.localTuner
+                        val labelRes = if (current?.kind?.acceptsCredentials == true) {
+                            R.string.local_tuner_login_enter
+                        } else {
+                            R.string.media_server_token_enter
+                        }
+                        PhoneKeyEntry(
+                            label = stringResource(labelRes),
+                            secret = true,
+                        ) { entered ->
+                            val active = state.localTuner
+                            if (active != null && (entered.isNotEmpty() || active.kind.acceptsCredentials)) {
+                                app.home.setLocalTuner(active.copy(token = entered))
+                            }
+                            page = Page.LOCAL_TUNER
+                        }
                     }
                     Page.TRANSFER -> PhoneTransferSettings(
                         state = state,
@@ -661,9 +716,12 @@ class SettingsActivity : ComponentActivity() {
         SettingItem(
             stringResource(R.string.more_channels),
             stringResource(R.string.more_channels_about),
-            ListedGuide.all.filter { state.listings(it) != null }.map { stringResource(it.title) }.joinToString().ifEmpty { stringResource(R.string.none) },
+            (listOfNotNull(state.activeLocalTuner?.label) + ListedGuide.all.filter { state.listings(it) != null }.map { stringResource(it.title) })
+                .joinToString()
+                .ifEmpty { stringResource(R.string.none) },
         ) {
             selectedGuide = ListedGuide.all.first()
+            leftMoreChannels = 0
             go(Page.MORE_CHANNELS)
         },
         SettingItem(
@@ -1397,9 +1455,9 @@ class SettingsActivity : ComponentActivity() {
         "Check for updates automatically" to state.checksForUpdates,
     )
 
-    /** Every guide that can be added, and the place chosen for it. */
+    /** Every guide that can be added, and the place chosen for it, plus a local server or tuner. */
     @Composable
-    private fun moreChannelsItems(state: SavedState): List<SettingItem> = ListedGuide.all.map { guide ->
+    private fun moreChannelsItems(state: SavedState): List<SettingItem> = ListedGuide.all.mapIndexed { index, guide ->
         val address = state.listings(guide)
         val place = guide.places.find { it.address == address }
         val value = when {
@@ -1411,7 +1469,59 @@ class SettingsActivity : ComponentActivity() {
         SettingItem(stringResource(guide.title), stringResource(guide.about), value) {
             selectedGuide = guide
             selectedGroup = place?.group
+            leftMoreChannels = index
             page = Page.GUIDE
+        }
+    } + SettingItem(
+        stringResource(R.string.local_tuner),
+        stringResource(R.string.local_tuner_about),
+        state.activeLocalTuner?.label ?: stringResource(R.string.off),
+    ) {
+        leftMoreChannels = ListedGuide.all.size
+        leftLocalTuner = 0
+        page = Page.LOCAL_TUNER
+    }
+
+    @Composable
+    private fun localTunerItems(state: SavedState): List<SettingItem> {
+        val tuner = state.localTuner
+        val kinds = tv.tellypad.core.LocalTunerKind.entries
+        return buildList {
+            add(
+                SettingItem(stringResource(R.string.local_tuner_source), null, tuner?.kind?.label ?: stringResource(R.string.off)) {
+                    val nextKind = when (val current = tuner?.kind) {
+                        null -> kinds.first()
+                        else -> kinds.getOrNull(kinds.indexOf(current) + 1)
+                    }
+                    app.home.setActiveLocalTuner(nextKind)
+                },
+            )
+            if (tuner != null) {
+                add(
+                    SettingItem(
+                        stringResource(R.string.media_server_address),
+                        null,
+                        tuner.normalizedUrl ?: stringResource(R.string.none),
+                    ) {
+                        leftLocalTuner = 1
+                        page = Page.LOCAL_TUNER_URL
+                    },
+                )
+                if (tuner.kind.needsToken || tuner.kind.acceptsCredentials) {
+                    val label = stringResource(if (tuner.kind.acceptsCredentials) R.string.local_tuner_login else R.string.media_server_token)
+                    val value = when {
+                        tuner.token.isNotBlank() -> stringResource(R.string.added)
+                        tuner.kind.acceptsCredentials -> stringResource(R.string.optional)
+                        else -> stringResource(R.string.none)
+                    }
+                    add(
+                        SettingItem(label, null, value) {
+                            leftLocalTuner = 2
+                            page = Page.LOCAL_TUNER_TOKEN
+                        },
+                    )
+                }
+            }
         }
     }
 

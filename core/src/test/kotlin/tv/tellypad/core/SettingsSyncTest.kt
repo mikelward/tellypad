@@ -351,4 +351,42 @@ class SettingsSyncTest {
         assertEquals(emptySet<String>(), merged.bundle.shownApps)
         assertEquals(setOf("com.example.app"), merged.bundle.hiddenApps)
     }
+
+    @Test
+    fun `localTuners merges independently per LocalTunerKind`() {
+        val hdhr = LocalTunerConfig(LocalTunerKind.HDHOMERUN, "http://hdhomerun.local")
+        val tvh = LocalTunerConfig(LocalTunerKind.TVHEADEND, "http://192.168.1.30:9981", "u:p")
+        val local = SettingsBundle(
+            activeLocalTuner = LocalTunerKind.HDHOMERUN,
+            localTuners = mapOf(LocalTunerKind.HDHOMERUN to hdhr),
+            presentFields = SettingsBundle.KNOWN_SETTING_KEYS,
+        )
+        val remote = CloudSettings(
+            bundle = SettingsBundle(
+                activeLocalTuner = LocalTunerKind.TVHEADEND,
+                localTuners = mapOf(LocalTunerKind.TVHEADEND to tvh),
+                presentFields = SettingsBundle.KNOWN_SETTING_KEYS,
+            ),
+            updatedAtMillis = 300L,
+            fieldUpdatedAt = mapOf(
+                "activeLocalTuner" to 100L,
+                SettingsSync.localTunerFieldKey(LocalTunerKind.TVHEADEND) to 300L,
+            ),
+        )
+        val decision = SettingsSync.reconcile(
+            local = local,
+            localUpdatedAtMillis = 200L,
+            remote = remote,
+            nowMillis = 400L,
+            localFieldUpdatedAt = mapOf(
+                "activeLocalTuner" to 200L,
+                SettingsSync.localTunerFieldKey(LocalTunerKind.HDHOMERUN) to 200L,
+            ),
+        )
+        assertTrue(decision is SyncDecision.Merge)
+        val merged = (decision as SyncDecision.Merge).bundle
+        assertEquals(LocalTunerKind.HDHOMERUN, merged.activeLocalTuner)
+        assertEquals(hdhr, merged.localTuners?.get(LocalTunerKind.HDHOMERUN))
+        assertEquals(tvh, merged.localTuners?.get(LocalTunerKind.TVHEADEND))
+    }
 }
