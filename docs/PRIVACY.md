@@ -127,6 +127,7 @@ your server or tuner address, token or login.
   policy applies. Updating from Google Play is between your TV and Google.
 
 **Search** of your apps, the TV's settings and Continue watching happens on the TV, and searches
-aren't saved. If you search by voice, the TV's speech service (usually Google's) hears you, and
-its own privacy policy applies. Tellypad listens only while the page says "Listening…". **Search
-in** gives your search to the app you pick.
+aren't saved. On a phone, or if you pick **Use TV keyboard**, the keyboard app sees what you type,
+and its own privacy policy applies. If you search by voice, the TV's speech service (usually
+Google's) hears you, and its own privacy policy applies. Tellypad listens only while the page says
+"Listening…". **Search in** gives your search to the app you pick.

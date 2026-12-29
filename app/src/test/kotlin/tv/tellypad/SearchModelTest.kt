@@ -113,6 +113,19 @@ class SearchModelTest {
     }
 
     @Test
+    fun `a text field replaces the whole search`() = runTest {
+        val model = model()
+        model.type("vlc")
+        model.edit(" pa")
+        runCurrent()
+        assertEquals("pa", model.query.value)
+        assertEquals(listOf(paramount), model.results.value.apps)
+        model.edit("")
+        runCurrent()
+        assertEquals(SearchResults(), model.results.value)
+    }
+
+    @Test
     fun `an app installed during a search turns up`() = runTest {
         val model = model()
         model.type("vlc")

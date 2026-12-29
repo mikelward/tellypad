@@ -408,6 +408,11 @@ class SearchModel(
         query.value = (query.value + text).trimStart()
     }
 
+    /** Searches for all of what a text field now has in it, instead of adding to the search. */
+    fun edit(text: String) {
+        query.value = text.trimStart()
+    }
+
     /** Searches for something spoken. */
     fun hear(text: String) {
         heard.value = text.trim()

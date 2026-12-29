@@ -141,6 +141,7 @@
     <string name="no_voice">This TV has no voice search for other apps</string>
     <string name="space">Space</string>
     <string name="delete">Delete</string>
+    <string name="use_tv_keyboard">Use TV keyboard</string>
     <string name="setting">Setting</string>
     <string name="setting_bluetooth">Headphones and Bluetooth</string>
     <string name="setting_pair">Pair new headphones</string>

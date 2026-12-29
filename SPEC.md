@@ -17,9 +17,10 @@ app in the right region through [Tellyport](https://github.com/mikelward/tellypo
 - **It also runs on phones, to try it without a TV** (maintainer, 2026-12-25), from GitHub or
   Google Play. It's the TV's screens in landscape, scaled for comfortable phone reading and
   touch without TV overscan margins, with the dock and app grid filling the full screen width.
-  Swiping the search results puts the keyboard away, and Back brings it back. TVs and phones
-  use the same app list rules: TV apps, known media apps, and Tellyport VPN-mapped apps show
-  on Home by default, and everything else stays under **More**. Continue watching, live TV and
+  Search types with the phone's own keyboard. Swiping the results puts it away, tapping the
+  search brings it back, and Back hides it and then leaves. TVs and phones use the same app
+  list rules: TV apps, known media apps, and Tellyport VPN-mapped apps show on Home by
+  default, and everything else stays under **More**. Continue watching, live TV and
   the Home and mic buttons still need a TV.
 - **Film and show search is in the first version.** It covers all your services, not only what
   you've already started (maintainer, 2026-12-24).
@@ -182,6 +183,10 @@ Voice and typing share one page, so results are always in the same place.
   substrings, anchored fuzzy subsequences (`nflx` → Netflix), and single-typo matches on queries
   of four or more letters (`netflxi` → Netflix), ranked from exact down to typos. Hidden apps
   stay searchable, with non-exact matches ranked below apps shown on Home.
+- **Tellypad's own keyboard, for the remote** (maintainer, 2026-12-29), so that the results stay in
+  view and Up goes to the best one, whichever keyboard the TV has. Left and Right go around the ends
+  of a row, and holding Delete clears the search. **Use TV keyboard** swaps to the TV's, for other
+  languages and typing from a phone. Back returns to Tellypad's.
 - **An exact match is always the best result**, whichever row it's in: "Hulk" is the film, not
   Hulu. If two match exactly, the higher one on the page wins. Without one, it's the first result.
 - **Voice** opens the same page without the keyboard, with the best result already selected.
@@ -436,6 +441,8 @@ The TV going to sleep on Home doesn't count as leaving it.
   their home screen, and how often Wikidata has an ID for searched titles. BBC iPlayer's TV app is
   reported to take `bbc://iplayer/browse/…` and `bbc://iplayer/playback/…`, not the website links its
   phone app does, and what goes after those isn't known.
+- **Use TV keyboard.** Whether it covers the results, whether Back and its search button work as
+  they do in tests, and whether the Google TV phone app can type into the search.
 - **Voice.** Whether the TV lets apps use its speech service and the remote's microphone.
 - **Audio device.** Whether Tellypad can always tell which device sound is going to, and its
   battery level. Which Bluetooth settings intent opens **Remotes & Accessories** on each TV

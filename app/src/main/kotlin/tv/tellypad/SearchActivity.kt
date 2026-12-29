@@ -171,6 +171,11 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
         model.delete()
     }
 
+    override fun edit(text: String) {
+        stopListening()
+        model.edit(text)
+    }
+
     override fun listen() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             startListening()
