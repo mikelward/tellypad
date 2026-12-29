@@ -12,21 +12,28 @@ import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,17 +43,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -66,6 +82,9 @@ import tv.tellypad.resultKey
 interface SearchActions {
     fun type(text: String)
     fun delete()
+
+    /** Replaces the whole search with [text]. */
+    fun edit(text: String) {}
     fun listen()
 
     /** The user went back to typing instead. */
@@ -107,10 +126,11 @@ private val ResultGap = 12.dp
 private const val LANDING_WAIT_MILLIS = 2_000L
 
 /**
- * One page for typing and speaking. The keyboard is there until the selection moves up into the
- * results, and comes back with Back.
+ * One page for typing and speaking. On a TV, Tellypad's own keyboard is there until the selection
+ * moves up into the results, and comes back with Back. It can swap to the TV's keyboard. A phone
+ * always uses its own.
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun SearchScreen(
     query: String,
@@ -129,10 +149,15 @@ fun SearchScreen(
     showAppLabels: Boolean = false,
 ) {
     var typing by remember { mutableStateOf(listening == Listening.NO) }
+    val onPhone = !LocalContext.current.isTv
+    var tvKeyboard by remember { mutableStateOf(false) }
+    val systemKeyboard = onPhone || tvKeyboard
     var hasFocus by remember { mutableStateOf(false) }
     val field = remember { FocusRequester() }
     val bestResult = remember { FocusRequester() }
     val selectedKey = remember { FocusRequester() }
+    val textField = remember { FocusRequester() }
+    val typingFocus = if (systemKeyboard) textField else selectedKey
     val hasResults = !results.isEmpty || (results.searchIn.isNotEmpty() && !results.searching)
     // With nothing found, what's left is to look elsewhere.
     // It waits for films and shows, which would push it down.
@@ -178,13 +203,23 @@ fun SearchScreen(
             Listening.NOTHING_HEARD -> typing = true
         }
     }
-    LaunchedEffect(typing) { if (typing) selectedKey.requestFocus() }
+    LaunchedEffect(typing, systemKeyboard) { if (typing) typingFocus.requestFocus() }
     // A result that was selected can go when the TV's apps change.
     LaunchedEffect(hasFocus, results, choosing) {
-        if (!hasFocus && choosing == null && (listening == Listening.NO || landed)) (if (typing) selectedKey else if (hasResults) bestResult else field).requestFocus()
+        if (!hasFocus && choosing == null && (listening == Listening.NO || landed)) (if (typing) typingFocus else if (hasResults) bestResult else field).requestFocus()
+    }
+    // The phone hides its keyboard itself, such as for Back, and shows it when the search is tapped.
+    val keyboardShown = WindowInsets.isImeVisible
+    var wasShown by remember { mutableStateOf(false) }
+    LaunchedEffect(keyboardShown) {
+        if (onPhone && keyboardShown != wasShown) typing = keyboardShown
+        wasShown = keyboardShown
     }
     BackHandler {
-        if (typing) {
+        if (typing && tvKeyboard) {
+            tvKeyboard = false
+        } else if (typing || (onPhone && listening != Listening.YES)) {
+            // On a phone, Back has already hidden the keyboard, so bringing it back would never end.
             actions.close()
         } else {
             if (listening == Listening.YES) actions.stopListening()
@@ -201,13 +236,36 @@ fun SearchScreen(
         if (swiping) {
             typing = false
             landed = true
+            // Takes the phone's keyboard away, without scrolling to a result while it's being swiped.
+            field.requestFocus()
         }
     }
 
     val spec = with(LocalDensity.current) { remember { KeepClearOfEdges(48.dp.toPx()) } }
     CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
-        Column(Modifier.fillMaxSize().onFocusChanged { hasFocus = it.hasFocus }) {
-            SearchField(query, stringResource(hint(listening, searchesTitles)), listening == Listening.YES, Modifier.padding(start = Overscan.Horizontal, end = Overscan.Horizontal, top = Overscan.Vertical).focusRequester(field), actions::listen)
+        Column(Modifier.fillMaxSize().imePadding().onFocusChanged { hasFocus = it.hasFocus }) {
+            val place = Modifier.padding(start = Overscan.Horizontal, end = Overscan.Horizontal, top = Overscan.Vertical)
+            val hint = stringResource(hint(listening, searchesTitles))
+            if (onPhone || (typing && tvKeyboard)) {
+                EditableSearchField(
+                    query,
+                    hint,
+                    listening == Listening.YES,
+                    place,
+                    Modifier.focusRequester(field),
+                    Modifier.focusRequester(textField).onFocusChanged {
+                        if (it.isFocused) {
+                            typing = true
+                            landed = true
+                        }
+                    },
+                    onListen = actions::listen,
+                    onEdit = actions::edit,
+                    onDone = { if (hasResults) bestResult.requestFocus() else field.requestFocus() },
+                )
+            } else {
+                SearchField(query, hint, listening == Listening.YES, place.focusRequester(field), actions::listen)
+            }
             Column(
                 Modifier
                     .weight(1f)
@@ -397,7 +455,9 @@ fun SearchScreen(
                     }
                 }
             }
-            if (typing) Keyboard(selectedKey, if (hasResults) bestResult else field, actions::type, actions::delete)
+            if (typing && !systemKeyboard) {
+                Keyboard(selectedKey, if (hasResults) bestResult else field, actions::type, actions::delete, onClear = { actions.edit("") }, onTvKeyboard = { tvKeyboard = true })
+            }
         }
     }
     choosing?.let { chosen ->
@@ -488,18 +548,94 @@ private fun SearchField(query: String, hint: String, listening: Boolean, modifie
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            painterResource(R.drawable.ic_mic),
-            contentDescription = null,
-            Modifier.padding(end = 10.dp).size(18.dp),
-            tint = if (listening) TellypadColors.Accent else TellypadColors.Text,
-        )
+        MicIcon(listening, Modifier.padding(end = 10.dp))
         if (query.isEmpty()) {
             Text(hint, fontSize = TextSize.Title, color = TellypadColors.TextSecondary)
         } else {
             Text(query, fontSize = TextSize.Display, maxLines = 1, overflow = TextOverflow.StartEllipsis, modifier = Modifier.weight(1f, fill = false))
             Box(Modifier.width(2.dp).height(24.dp).background(TellypadColors.Accent))
         }
+    }
+}
+
+@Composable
+private fun MicIcon(listening: Boolean, modifier: Modifier = Modifier) = Icon(
+    painterResource(R.drawable.ic_mic),
+    contentDescription = null,
+    modifier.size(18.dp),
+    tint = if (listening) TellypadColors.Accent else TellypadColors.Text,
+)
+
+/**
+ * What's being searched for, for typing with the phone's or TV's own keyboard. The mic is a button
+ * of its own. [micModifier] and [textModifier] go on the parts that can be selected.
+ */
+@Composable
+private fun EditableSearchField(
+    query: String,
+    hint: String,
+    listening: Boolean,
+    modifier: Modifier,
+    micModifier: Modifier,
+    textModifier: Modifier,
+    onListen: () -> Unit,
+    onEdit: (String) -> Unit,
+    onDone: () -> Unit,
+) {
+    val speak = stringResource(R.string.search_by_voice)
+    val text = rememberTextFieldState(query)
+    // The search both have seen. While it's being typed in, the field is ahead of [query], which
+    // must not overwrite it.
+    var shared by remember { mutableStateOf(query) }
+    var focused by remember { mutableStateOf(false) }
+    val edit by rememberUpdatedState(onEdit)
+    LaunchedEffect(query, focused) {
+        if (!focused && query != shared) {
+            shared = query
+            text.setTextAndPlaceCursorAtEnd(query)
+        }
+    }
+    LaunchedEffect(text) {
+        snapshotFlow { text.text.toString() }.collect {
+            if (it != shared) {
+                shared = it
+                edit(it)
+            }
+        }
+    }
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(TopBarHeight)
+            .background(TellypadColors.Surface, RoundedCornerShape(TopBarHeight / 2)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            micModifier
+                .size(TopBarHeight)
+                .selectable(TopBarHeight / 2, onClick = onListen)
+                .semantics { contentDescription = speak },
+            contentAlignment = Alignment.Center,
+        ) { MicIcon(listening) }
+        BasicTextField(
+            text,
+            textModifier
+                .weight(1f)
+                .onFocusChanged { focused = it.isFocused }
+                .semantics { contentDescription = hint }
+                .padding(end = 16.dp),
+            textStyle = TextStyle(color = TellypadColors.Text, fontSize = TextSize.Display),
+            cursorBrush = SolidColor(TellypadColors.Accent),
+            lineLimits = TextFieldLineLimits.SingleLine,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            onKeyboardAction = { onDone() },
+            decorator = { inner ->
+                Box(Modifier.fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
+                    if (text.text.isEmpty()) Text(hint, fontSize = TextSize.Title, color = TellypadColors.TextSecondary)
+                    inner()
+                }
+            },
+        )
     }
 }
 

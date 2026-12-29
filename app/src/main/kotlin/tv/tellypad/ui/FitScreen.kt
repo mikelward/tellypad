@@ -37,7 +37,7 @@ internal val Context.isTv: Boolean
 /**
  * Computes the UI density scale factor for a non-TV screen of usable size [widthPx] × [heightPx]
  * at base density [density]. Scales up relative to TV-height shrinking so text, icons, and tiles
- * stay comfortable to read and tap on phones without clipping Search's keyboard.
+ * stay comfortable to read and tap on phones.
  */
 internal fun phoneFitScale(widthPx: Int, heightPx: Int, density: Density): Float =
     with(density) { minOf(widthPx / PhoneWidth.toPx(), heightPx / PhoneHeight.toPx()) }

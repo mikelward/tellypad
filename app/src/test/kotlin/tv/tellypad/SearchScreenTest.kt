@@ -2,6 +2,7 @@ package tv.tellypad
 
 import android.graphics.Color
 import android.view.KeyEvent
+import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -11,20 +12,31 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.core.graphics.Insets
 import androidx.core.graphics.createBitmap
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import tv.tellypad.apps.SearchTarget
@@ -63,6 +75,10 @@ class SearchScreenTest {
     private val actions = object : SearchActions {
         override fun type(text: String) { did += text }
         override fun delete() { did += "delete" }
+        override fun edit(text: String) {
+            did += "edit $text"
+            query = text
+        }
         override fun listen() { did += "listen" }
         override fun stopListening() {
             did += "stop"
@@ -109,6 +125,29 @@ class SearchScreenTest {
     private fun assertKey(label: String) = compose.onNodeWithText(label).assertIsFocused()
     private fun assertResult(label: String) = compose.onNodeWithContentDescription(label).assertIsFocused()
 
+    private val searchText get() = compose.onNode(hasSetTextAction())
+    private fun isSelected(label: String) = compose.onAllNodes(hasText(label) and isFocused()).fetchSemanticsNodes().isNotEmpty()
+    private fun back() {
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+    }
+
+    private fun keyboardShown(): Boolean {
+        compose.waitForIdle()
+        return shadowOf(compose.activity.getSystemService(InputMethodManager::class.java)).isSoftInputVisible
+    }
+
+    /** Tells the page that the phone's keyboard has come or gone, which only a real one does. */
+    private fun phoneKeyboard(shown: Boolean) {
+        compose.waitForIdle()
+        compose.runOnUiThread {
+            val ime = WindowInsetsCompat.Type.ime()
+            val insets = WindowInsetsCompat.Builder().setInsets(ime, Insets.of(0, 0, 0, if (shown) 500 else 0)).setVisible(ime, shown).build()
+            compose.activity.window.decorView.dispatchApplyWindowInsets(insets.toWindowInsets())
+        }
+        compose.waitForIdle()
+    }
+
     @Test
     fun screenshotTyping() {
         show()
@@ -137,23 +176,149 @@ class SearchScreenTest {
 
     @Test
     @Config(qualifiers = PHONE)
-    fun `on a phone, tapping types, swiping the results hides the keyboard, and Back brings it back`() {
+    fun `a phone types with its own keyboard, which swiping the results puts away`() {
         show()
         compose.captureNow("phone-search")
-        compose.onNodeWithText("s").performClick()
-        assertEquals(listOf("s"), did)
+        compose.onNodeWithText("Space").assertDoesNotExist()
+        searchText.assertIsFocused()
+        assertTrue(keyboardShown())
+        searchText.performTextInput("r")
+        compose.waitForIdle()
+        assertEquals(listOf("edit par"), did)
         compose.onNodeWithContentDescription("Pandora").performTouchInput { swipeUp() }
         compose.waitForIdle()
-        compose.onNodeWithText("s").assertDoesNotExist()
-        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
-        compose.onNodeWithText("s").assertIsDisplayed()
+        searchText.assertIsNotFocused()
+        assertFalse(keyboardShown())
+        compose.onNodeWithText("Search in").assertExists()
+        searchText.performClick()
+        searchText.assertIsFocused()
+        assertTrue(keyboardShown())
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun `on a phone, Back hides the keyboard, then leaves`() {
+        show()
+        phoneKeyboard(shown = true)
+        compose.onNodeWithText("Search in").assertDoesNotExist()
+        phoneKeyboard(shown = false)
+        compose.onNodeWithText("Search in").assertExists()
+        back()
+        assertEquals(listOf("close"), did)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun `on a phone, the mic listens, and what's heard replaces what was typed`() {
+        show()
+        compose.onNodeWithContentDescription("Search by voice").performClick()
+        assertEquals(listOf("listen"), did)
+        query = ""
+        listening = Listening.YES
+        compose.waitForIdle()
+        searchText.assertIsNotFocused()
+        query = "pandora"
+        compose.waitForIdle()
+        searchText.assertTextEquals("pandora")
+        back()
+        assertEquals(listOf("listen", "stop"), did)
+        searchText.assertIsFocused()
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun `results on their way don't undo what's being typed`() {
+        show()
+        searchText.performTextInput("r")
+        // An earlier search, turning up late.
+        query = "pa"
+        compose.waitForIdle()
+        searchText.assertTextEquals("par")
+        assertEquals(listOf("edit par"), did)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun `the phone keyboard's search button goes to the best result`() {
+        show()
+        searchText.performImeAction()
+        assertResult("Paramount+")
+    }
+
+    @Test
+    fun `the TV's own keyboard can be used instead, and Back returns to Tellypad's`() {
+        show()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertKey("Use TV keyboard")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Space").assertDoesNotExist()
+        searchText.assertIsFocused()
+        assertTrue(keyboardShown())
+        compose.captureNow("search-tv-keyboard")
+        searchText.performTextInput("é")
+        compose.waitForIdle()
+        assertEquals(listOf("edit paé"), did)
+        back()
+        assertKey("g")
+        compose.onNodeWithText("paé").assertExists()
+        back()
+        assertEquals(listOf("edit paé", "close"), did)
+    }
+
+    @Test
+    fun `down from the TV's keyboard goes to the results, and Back returns to it`() {
+        show()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Search in").assertExists()
+        searchText.assertDoesNotExist()
+        back()
+        searchText.assertIsFocused()
+    }
+
+    @Test
+    fun `holding Delete clears the search`() {
+        show()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        while (!isSelected("Delete")) compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("delete", "edit "), did)
+        assertKey("Delete")
+    }
+
+    @Test
+    fun `Left and Right go around the ends of every row`() {
+        show()
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        for ((first, last) in listOf("q" to "p", "a" to "l", "z" to "Delete", "123" to "Use TV keyboard")) {
+            while (!isSelected(first)) compose.press(KeyEvent.KEYCODE_DPAD_LEFT)
+            compose.press(KeyEvent.KEYCODE_DPAD_LEFT)
+            assertKey(last)
+            compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            assertKey(first)
+            compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        }
+        assertKey("123")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        for ((first, last) in listOf("/" to "Delete", "-" to "+", "1" to "0")) {
+            compose.press(KeyEvent.KEYCODE_DPAD_UP)
+            while (!isSelected(first)) compose.press(KeyEvent.KEYCODE_DPAD_LEFT)
+            compose.press(KeyEvent.KEYCODE_DPAD_LEFT)
+            assertKey(last)
+            compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            assertKey(first)
+        }
     }
 
     @Test
     fun `switches to numbers and back, staying on the switch`() {
         show()
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
-        repeat(3) { compose.press(KeyEvent.KEYCODE_DPAD_LEFT) }
+        compose.press(KeyEvent.KEYCODE_DPAD_LEFT)
         assertKey("123")
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertKey("abc")
