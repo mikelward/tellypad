@@ -67,7 +67,7 @@ data class HomeState(
 /** What Home shows and the changes it makes. Lives as long as the process, like the launcher itself. */
 class HomeModel(
     private val saved: DataStore<SavedState>,
-    installedApps: Flow<List<TvApp>>,
+    private val installedApps: Flow<List<TvApp>>,
     private val scope: CoroutineScope,
     /** What apps share as part-watched; null when the TV won't say. */
     private val sharedWatching: suspend () -> List<WatchItem>? = { emptyList() },
@@ -267,6 +267,7 @@ class HomeModel(
                     tmdbRecommendations = on,
                     cachedTmdbRecommendations = if (on) it.cachedTmdbRecommendations else emptyList(),
                     tmdbRecommendationsCheckedAtMillis = if (on) it.tmdbRecommendationsCheckedAtMillis else 0L,
+                    watchingTmdbIds = if (on) it.watchingTmdbIds else emptyMap(),
                 )
             }
         }
@@ -644,8 +645,9 @@ class HomeModel(
 
     /**
      * When the user opted into TMDB recommendations, fetches recommendations for up to
-     * [tv.tellypad.core.Recommendations.MAX_TMDB_SEEDS] followed series at most once every six
-     * hours and saves the filtered results for the next Home visit so nothing moves while in view.
+     * [tv.tellypad.core.Recommendations.MAX_TMDB_SEEDS] followed series and Continue watching
+     * titles (falling back to TMDB trending when needed) at most once every six hours, and saves
+     * the filtered results for the next Home visit so nothing moves while in view.
      */
     fun refreshTmdbRecommendations(
         source: TitleSource?,
@@ -658,36 +660,70 @@ class HomeModel(
         tmdbRecommendationsRefresh = scope.launch(dispatcher) {
             val savedState = state.first()
             if (!savedState.tmdbRecommendations) return@launch
-            val seeds = savedState.followedSeries.take(tv.tellypad.core.Recommendations.MAX_TMDB_SEEDS)
-            if (seeds.isEmpty()) {
-                if (savedState.cachedTmdbRecommendations.isNotEmpty()) {
-                    update("TMDB recommendations") {
-                        it.copy(cachedTmdbRecommendations = emptyList(), tmdbRecommendationsCheckedAtMillis = 0L)
-                    }
-                }
-                return@launch
-            }
             val at = now()
             if (!force && !tv.tellypad.core.Recommendations.needsTmdbRefresh(savedState.tmdbRecommendationsCheckedAtMillis, at)) {
                 return@launch
             }
+            val followedIds = savedState.followedSeries.mapTo(HashSet()) { it.tmdbId }
+            val installedPackages = installedApps.first().ifEmpty { savedState.apps }.mapTo(HashSet()) { it.packageName }
+            val watching = Watching.row(savedState.shared, savedState.seen, installedPackages, savedState.hidden)
+            val seedIds = LinkedHashSet<String>()
+            for (series in savedState.followedSeries) {
+                if (seedIds.size >= tv.tellypad.core.Recommendations.MAX_TMDB_SEEDS) break
+                seedIds += series.tmdbId
+            }
+            val updatedWatchingIds = savedState.watchingTmdbIds.toMutableMap()
+            for (item in watching) {
+                if (seedIds.size >= tv.tellypad.core.Recommendations.MAX_TMDB_SEEDS) break
+                val key = tv.tellypad.core.Recommendations.watchingSeedKey(item.title)
+                if (key.isEmpty()) continue
+                val cachedId = updatedWatchingIds[key]
+                val resolvedId = cachedId ?: try {
+                    tv.tellypad.core.Recommendations.matchWatchingSeed(item, source.search(item.title))?.also {
+                        updatedWatchingIds[key] = it
+                    }
+                } catch (e: IOException) {
+                    TellypadLog.failure(e, "recommendations: couldn't resolve a Continue watching title")
+                    null
+                }
+                if (resolvedId != null) seedIds += resolvedId
+            }
+            val activeWatchingKeys = watching.mapTo(HashSet()) { tv.tellypad.core.Recommendations.watchingSeedKey(it.title) }
+            val prunedWatchingIds = updatedWatchingIds.filterKeys { it in activeWatchingKeys }
+
             val perSeed = mutableListOf<List<Title>>()
             var anySucceeded = false
-            for (seed in seeds) {
+            for (seedId in seedIds) {
                 try {
-                    perSeed += source.recommendations(seed.tmdbId)
+                    perSeed += source.recommendations(seedId)
                     anySucceeded = true
                 } catch (e: IOException) {
                     TellypadLog.failure(e, "recommendations: couldn't fetch TMDB recommendations")
                 }
             }
+            val seedCandidates = tv.tellypad.core.Recommendations.selectTmdbCandidates(
+                perSeed = perSeed,
+                followedIds = followedIds,
+                watching = watching,
+                excludedIds = seedIds,
+            )
+            val trending = if (seedCandidates.size < tv.tellypad.core.Recommendations.MAX_TMDB_CANDIDATES) {
+                try {
+                    source.trending().also { anySucceeded = true }
+                } catch (e: IOException) {
+                    TellypadLog.failure(e, "recommendations: couldn't fetch TMDB trending")
+                    emptyList()
+                }
+            } else {
+                emptyList()
+            }
             if (!anySucceeded) return@launch
-            val followedIds = savedState.followedSeries.mapTo(HashSet()) { it.tmdbId }
-            val watching = savedState.shared + savedState.seen
             val candidates = tv.tellypad.core.Recommendations.selectTmdbCandidates(
                 perSeed = perSeed,
                 followedIds = followedIds,
                 watching = watching,
+                trending = trending,
+                excludedIds = seedIds,
             )
             val detailed = mutableListOf<Title>()
             var anyDetailSucceeded = false
@@ -702,7 +738,7 @@ class HomeModel(
             if (candidates.isNotEmpty() && !anyDetailSucceeded) return@launch
             val resolved = tv.tellypad.core.Recommendations.fromTmdbCandidates(
                 detailed = detailed,
-                followedIds = followedIds,
+                followedIds = followedIds + seedIds,
                 watching = watching,
                 watchable = watchable,
             )
@@ -714,7 +750,11 @@ class HomeModel(
                 if (!choicesUnchanged) {
                     latest
                 } else {
-                    latest.copy(cachedTmdbRecommendations = resolved, tmdbRecommendationsCheckedAtMillis = at)
+                    latest.copy(
+                        cachedTmdbRecommendations = resolved,
+                        tmdbRecommendationsCheckedAtMillis = at,
+                        watchingTmdbIds = prunedWatchingIds,
+                    )
                 }
             }
         }

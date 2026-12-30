@@ -137,28 +137,18 @@ class MainActivity : ComponentActivity(), HomeActions {
         resolveGamesJob?.cancel()
         resolveGamesJob = lifecycleScope.launch(Dispatchers.Default) {
             val h = app.home.home.filterNotNull().first { it.visitId >= visitId }
-            withTimeoutOrNull(RECOMMENDATIONS_WAIT_MILLIS) { guideRefresh.join() }
             val w = app.watchable.first()
             val saved = app.home.state.first()
             val allApps = h.apps.dock + h.apps.others + h.apps.hidden
-            val appNames = allApps.associate { it.packageName to it.label }
-            val appOrder = (h.apps.dock + h.apps.others).map { it.packageName }
+            val appPackages = allApps.mapTo(HashSet()) { it.packageName }
             val allowedServices = w.packages.values.toSet()
-            val localRecs = tv.tellypad.core.Recommendations.fromSharedCatalog(
-                programs = app.catalog.value,
-                watching = h.watching,
-                appNames = appNames,
-                allowedServicePackages = allowedServices,
-                appOrder = appOrder,
-                appRegions = w.appRegions,
-            )
             val tmdbRecs = if (saved.tmdbRecommendations && saved.usableKey != null) {
-                saved.cachedTmdbRecommendations.filter { it.packageName in appNames }
+                saved.cachedTmdbRecommendations.filter { it.packageName in appPackages }
             } else {
                 emptyList()
             }
             visitRecommendations = visitId to tv.tellypad.core.Recommendations.blend(
-                local = localRecs,
+                local = emptyList(),
                 tmdb = tmdbRecs,
                 watching = h.watching,
                 allowedTmdbPackages = allowedServices,
@@ -409,6 +399,3 @@ private const val MINUTE = 60_000L
 
 /** Long enough for Android to start an accessibility service, even just after the TV turns on. */
 internal const val SERVICE_START_MILLIS = 10_000L
-
-/** Same cap as Continue watching: if PreviewPrograms is slow, show what's cached and refresh next visit. */
-private const val RECOMMENDATIONS_WAIT_MILLIS = 300L

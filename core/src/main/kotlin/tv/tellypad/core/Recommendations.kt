@@ -45,134 +45,69 @@ object Recommendations {
     fun needsTmdbRefresh(checkedAtMillis: Long, nowMillis: Long): Boolean =
         checkedAtMillis == 0L || nowMillis - checkedAtMillis >= TMDB_REFRESH_MILLIS
 
+    /** Normalized cache key for a Continue watching title used to remember its resolved TMDB ID. */
+    fun watchingSeedKey(title: String): String = Search.words(title).joinToString(" ")
+
     /**
-     * Builds Home recommendations from on-device [programs] shared by installed apps:
-     * - Keeps only installed apps in [appNames] that are enabled in [allowedServicePackages]
-     *   (or outside the known-services list), and only included (non-paid) rows.
-     * - Excludes titles already in [watching] (Continue watching).
-     * - Deduplicates same-title entries across apps, preferring items with artwork, a direct link,
-     *   and a higher-ranked app in [appOrder].
-     * - Interleaves round-robin across apps (ordered by [appOrder]) so one app does not dominate
-     *   the row, preferring items with artwork within each app.
+     * Picks the best TMDB ID for a Continue watching [item] from TMDB [results], requiring a
+     * normalized title match and preferring TV series when [item] is marked as a new/next episode.
      */
-    fun fromSharedCatalog(
-        programs: List<SharedProgram>,
-        watching: List<WatchItem>,
-        appNames: Map<String, String>,
-        allowedServicePackages: Set<String>? = null,
-        appOrder: List<String> = emptyList(),
-        appRegions: Map<String, List<AppRegion>> = emptyMap(),
-        limit: Int = MAX_ITEMS,
-    ): List<RecommendedTitle> {
-        if (programs.isEmpty() || limit <= 0) return emptyList()
-        val rankByPkg = appOrder.withIndex().associate { (index, pkg) -> pkg to index }
-        fun rank(pkg: String): Int = rankByPkg[pkg] ?: appOrder.size
-
-        val eligible = programs.filter { program ->
-            program.included &&
-                program.packageName in appNames &&
-                (
-                    allowedServicePackages == null ||
-                        Services.forPackage(program.packageName) == null ||
-                        program.packageName in allowedServicePackages
-                    ) &&
-                watching.none { Titles.sameName(it.title, program.title) }
+    fun matchWatchingSeed(item: WatchItem, results: List<Title>): String? {
+        val exact = results.filter { Titles.sameName(it.name, item.title) }
+        if (exact.isEmpty()) return null
+        val preferred = if (item.isNew) {
+            exact.firstOrNull { it.id.startsWith("tv/") } ?: exact.first()
+        } else {
+            exact.first()
         }
-        if (eligible.isEmpty()) return emptyList()
-
-        // Deduplicate across apps by normalized title words, media kind, and year.
-        val deduped = LinkedHashMap<List<Any?>, SharedProgram>()
-        for (program in eligible) {
-            val words = Search.words(program.title)
-            if (words.isEmpty()) continue
-            val dedupKey = listOf(words, program.isMovie, program.year)
-            val existing = deduped[dedupKey]
-            if (existing == null || isBetterDuplicate(program, existing, ::rank)) {
-                deduped[dedupKey] = program
-            }
-        }
-
-        // Group by app, keeping apps in user order (dock/most-used first) and items with art first.
-        val byApp = deduped.values
-            .groupBy { it.packageName }
-            .entries
-            .sortedWith(compareBy<Map.Entry<String, List<SharedProgram>>>({ rank(it.key) }, { appNames[it.key].orEmpty() }))
-            .map { (_, items) ->
-                items.sortedBy { it.art == null }.toMutableList()
-            }
-
-        // Round-robin across apps so one chatty app doesn't crowd out the rest.
-        val interleaved = ArrayList<SharedProgram>(minOf(deduped.size, limit))
-        var round = 0
-        while (interleaved.size < limit) {
-            var added = false
-            for (bucket in byApp) {
-                if (round < bucket.size) {
-                    interleaved += bucket[round]
-                    added = true
-                    if (interleaved.size >= limit) break
-                }
-            }
-            if (!added) break
-            round++
-        }
-
-        return interleaved.map { program ->
-            val slug = Search.words(program.title).joinToString("-")
-            val kind = if (program.isMovie) "movie" else "tv"
-            val key = if (program.year != null) {
-                "rec/shared/$kind/${program.packageName}/$slug/${program.year}"
-            } else {
-                "rec/shared/$kind/${program.packageName}/$slug"
-            }
-            val region = appRegions[program.packageName]?.singleOrNull()
-            RecommendedTitle(
-                key = key,
-                title = program.title,
-                packageName = program.packageName,
-                serviceName = appNames.getValue(program.packageName),
-                art = program.art,
-                directLink = program.link,
-                year = program.year,
-                rowName = program.rowName,
-                profileId = region?.profileId,
-                regionCountry = region?.country?.ifBlank { null },
-                regionName = region?.name?.ifBlank { null },
-                regionIcon = region?.icon?.trim()?.ifEmpty { null },
-            )
-        }
+        return preferred.id
     }
 
     /**
-     * Ranks raw TMDB recommendation lists returned for multiple followed series:
-     * excludes already-followed series and titles in [watching], counts how many seeds suggested
-     * each title, and sorts by seed-overlap count descending, then popularity and viewer score.
+     * Ranks raw TMDB recommendation lists returned for multiple seeds (followed series and
+     * Continue watching), falling back to [trending] when seeds don't fill [limit]. Excludes
+     * already-followed series, [excludedIds] (such as Continue watching seeds), and titles in
+     * [watching].
      */
     fun selectTmdbCandidates(
         perSeed: List<List<Title>>,
         followedIds: Set<String>,
         watching: List<WatchItem> = emptyList(),
+        trending: List<Title> = emptyList(),
+        excludedIds: Set<String> = emptySet(),
         limit: Int = MAX_TMDB_CANDIDATES,
     ): List<Title> {
-        if (perSeed.isEmpty() || limit <= 0) return emptyList()
+        if (limit <= 0) return emptyList()
+        val skipIds = if (excludedIds.isEmpty()) followedIds else followedIds + excludedIds
         val counts = LinkedHashMap<String, Int>()
         val byId = LinkedHashMap<String, Title>()
         for (list in perSeed) {
             val seenInSeed = HashSet<String>()
             for (title in list) {
-                if (title.id in followedIds || !seenInSeed.add(title.id)) continue
+                if (title.id in skipIds || !seenInSeed.add(title.id)) continue
                 if (watching.any { Titles.sameName(it.title, title.name) }) continue
                 counts[title.id] = (counts[title.id] ?: 0) + 1
                 byId.putIfAbsent(title.id, title)
             }
         }
-        return byId.values
+        val ranked = byId.values
             .sortedWith(
                 compareByDescending<Title> { counts[it.id] ?: 0 }
                     .thenByDescending { it.popularity }
                     .thenByDescending { it.score ?: 0.0 },
             )
             .take(limit)
+            .toMutableList()
+        if (ranked.size < limit && trending.isNotEmpty()) {
+            val pickedIds = ranked.mapTo(HashSet()) { it.id }
+            for (title in trending) {
+                if (ranked.size >= limit) break
+                if (title.id in skipIds || !pickedIds.add(title.id)) continue
+                if (watching.any { Titles.sameName(it.title, title.name) }) continue
+                ranked += title
+            }
+        }
+        return ranked
     }
 
     /**
@@ -281,21 +216,5 @@ object Recommendations {
         } else {
             mapped.any { it.profileId == item.profileId && (item.regionCountry == null || it.country == item.regionCountry) }
         }
-    }
-
-    private fun isBetterDuplicate(
-        candidate: SharedProgram,
-        existing: SharedProgram,
-        rank: (String) -> Int,
-    ): Boolean {
-        val candidateHasArt = candidate.art != null
-        val existingHasArt = existing.art != null
-        if (candidateHasArt != existingHasArt) return candidateHasArt
-
-        val candidateHasLink = candidate.link != null
-        val existingHasLink = existing.link != null
-        if (candidateHasLink != existingHasLink) return candidateHasLink
-
-        return rank(candidate.packageName) < rank(existing.packageName)
     }
 }

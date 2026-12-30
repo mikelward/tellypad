@@ -108,12 +108,14 @@ data class SavedState(
     val hiddenApps: Set<String> = emptySet(),
     /** Whether apps without a TV banner show text labels on their tiles. */
     val showAppLabels: Boolean = false,
-    /** Opt-in: blend TMDB recommendations seeded from Followed series into Home's Recommendations row. */
+    /** Opt-in: show TMDB recommendations seeded from followed shows, Continue watching, and trending in Up next. */
     val tmdbRecommendations: Boolean = false,
     /** Last fetched TMDB recommendations, drawn immediately when Home opens. */
     val cachedTmdbRecommendations: List<tv.tellypad.core.RecommendedTitle> = emptyList(),
     /** UTC epoch millis when TMDB recommendations were last successfully refreshed. */
     val tmdbRecommendationsCheckedAtMillis: Long = 0L,
+    /** On-device cache mapping normalized Continue watching titles to resolved TMDB IDs. */
+    val watchingTmdbIds: Map<String, String> = emptyMap(),
 ) {
     val channelChoices: ChannelChoices get() = ChannelChoices(favoriteChannels, channelOrder, hiddenChannels)
     val homeLayout: tv.tellypad.core.HomeLayout
@@ -233,6 +235,7 @@ data class SavedState(
             tmdbRecommendations = nextTmdbRecs,
             cachedTmdbRecommendations = if (keepTmdbCache) cachedTmdbRecommendations else emptyList(),
             tmdbRecommendationsCheckedAtMillis = if (keepTmdbCache) tmdbRecommendationsCheckedAtMillis else 0L,
+            watchingTmdbIds = if (nextTmdbRecs) watchingTmdbIds else emptyMap(),
         )
     }
 }

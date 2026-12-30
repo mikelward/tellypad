@@ -307,7 +307,7 @@
     <string name="up_next">Up next</string>
     <string name="recommendations">Recommendations</string>
     <string name="tmdb_recommendations">TMDB recommendations</string>
-    <string name="tmdb_recommendations_about">Suggest shows like the ones you follow, using TMDB.</string>
+    <string name="tmdb_recommendations_about">Suggest films and shows from what you follow, Continue watching, and TMDB trending.</string>
     <string name="following_about">Series, sports teams and leagues on Home.</string>
     <string name="follow">Follow</string>
     <string name="unfollow">Unfollow</string>
