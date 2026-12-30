@@ -175,7 +175,16 @@ what it would send off the TV before using it.
       next episode air dates for followed shows (by IMDb ID only). Trakt is skipped for now, and
       TheTVDB requires a paid license.
 - [ ] Measure it: for a set list of titles in each country, count how many each source finds, and
-      how many it says the right service for.
+      how many it says the right service for. Repeatable benchmark added in
+      `scripts/measure_coverage.py` (60 titles across GB, US, AU, NZ, DE, AT). Keyless baseline
+      measured 2026-12-30: Wikidata has direct-link IDs for 41/60 (68%) overall and 41/41 (100%)
+      on its 8 supported services (Netflix, Disney+, Prime Video, Apple TV, Hulu, BBC iPlayer,
+      MUBI, Crunchyroll), but claims are global deep links rather than country-scoped availability
+      and omit ITVX, Channel 4, 5, HBO Max, Peacock, Paramount+, PBS, ABC iview, SBS, Stan, TVNZ+,
+      ARD, ZDF, and ORF ON; TVmaze finds 47/60 (78% — TV shows only, 0% of films) and matches the
+      country's right service for 36/60 (60% — lists only the originating network/webChannel, not
+      international streaming rights). Still run with `TMDB_API_KEY` and
+      `STREAMING_AVAILABILITY_API_KEY` to compare TMDB and the Streaming Availability API.
 
 ## Live TV
 
@@ -208,10 +217,22 @@ use. Anything online is a product decision: say what it would send off the TV, a
       states no license.
 - [ ] Most countries: iptv-org/epg (<https://github.com/iptv-org/epg>), a tool that builds XMLTV
       from public guide sites. Someone has to run it, and each site has its own terms.
-- [ ] Schedules Direct (<https://schedulesdirect.org>), a paid membership with an API, best known for
-      the US and Canada. Check its price, countries and which apps it allows.
-- [ ] TVmaze's schedule (<https://www.tvmaze.com/api>), by country. Check its license, and whether it
-      lists whole channels or only the shows it knows.
+- [x] Schedules Direct (<https://schedulesdirect.org>), a paid membership with an API, best known for
+      the US and Canada. Checked 2026-12-30: US$35/year (or US$9 for 2 months, 7-day free trial,
+      no auto-renewal, natural persons only, up to 4 lineups per account). Legacy SD-DD covers US
+      and Canada (~12–13 days); SD-JSON covers ~20 days across the US, Canada, 15 European
+      countries (including GB, IE, DE, AT), 15 Latin American countries, 20 Caribbean territories,
+      and Australia (not New Zealand). Data is licensed from Tribune Media Services solely for
+      personal use with pre-approved non-commercial open-source or freeware apps listed on
+      `schedulesdirect.org/approvedsoftware` (each user brings their own account; Tellypad would
+      need approval before shipping).
+- [x] TVmaze's schedule (<https://www.tvmaze.com/api>), by country. Checked 2026-12-30: CC BY-SA
+      4.0 (free, keyless, requires attribution back to `tvmaze.com`; >=20 calls/10s per IP, cached
+      60 min). Lists only tracked TV series episodes, not whole channels (omits films, repeats,
+      local news, and daytime/overnight slots — a regular weekday sample returned 32 GB episodes
+      across 16 networks and 102 US episodes across 34 networks), so it cannot drive a
+      whole-channel Live TV guide; keep it in its current role as the keyless episode air-date
+      fallback for followed shows.
 
 ## Regions
 
