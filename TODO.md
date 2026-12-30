@@ -90,6 +90,9 @@ These are wanted, but come later.
       any filter of ours.
 - [ ] When profiles are added, offer **Move to `<profile name>`** in the Home Hold OK menu for
       Continue watching, Up next, and similar items.
+- [ ] Let each profile link an Unlisted (or Public) YouTube playlist (`list=PL...`) to surface in
+      **Up next** (via YouTube's 0-quota RSS feed or 1-unit `playlistItems.list`; YouTube blocks
+      the built-in `WL` Watch Later playlist from both RSS and the Data API).
 
 ## Recommendations
 
