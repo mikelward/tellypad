@@ -190,6 +190,10 @@ class MainActivity : ComponentActivity(), HomeActions {
                 val watchable = app.watchable.firstOrNull() ?: return@launch
                 app.home.refreshTmdbRecommendations(recSource, watchable)
             }
+            launch {
+                val yt = app.youtube.filterNotNull().first()
+                app.home.refreshYouTubeThumbnails(yt)
+            }
         }
         ButtonService.visitGoogle(false)
         checkSetup()

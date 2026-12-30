@@ -132,5 +132,22 @@ class ArtLoaderTest {
         assertNull(loader().load("file:///data/data/tv.tellypad/files/state.json"))
         assertNull(loader().load("http://example.com/c.png"))
         assertNull(loader().load("content://nobody/1"))
+        assertNull(loader().load("tellypad-art://../state.json"))
+        assertNull(loader().load("tellypad-art://not-a-sha256"))
+    }
+
+    @Test
+    fun `cacheBitmap stores a session thumbnail on disk so a fresh loader reloads it offline`() = runTest {
+        val bitmap = createBitmap(1280, 720)
+        bitmap.eraseColor(Color.BLUE)
+        val first = loader()
+        val address = first.cacheBitmap("com.google.android.youtube.tv/Test Video", bitmap)!!
+        assertTrue(address.startsWith("tellypad-art://"))
+        assertNotNull(first.cached(address))
+
+        offline = true
+        val reloaded = loader().load(address)
+        assertNotNull(reloaded)
+        assertEquals(0, downloads)
     }
 }

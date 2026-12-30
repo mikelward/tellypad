@@ -118,6 +118,8 @@ data class SavedState(
     val tmdbRecommendationsCheckedAtMillis: Long = 0L,
     /** On-device cache mapping normalized Continue watching titles to resolved TMDB IDs. */
     val watchingTmdbIds: Map<String, String> = emptyMap(),
+    /** On-device cache mapping normalized Continue watching YouTube titles to thumbnail URLs (or empty for no match). */
+    val watchingYouTubeThumbs: Map<String, String> = emptyMap(),
     /** Recommendation TMDB IDs (or keys) the user hid from Home's Up next row. */
     val hiddenRecommendations: Set<String> = emptySet(),
 ) {

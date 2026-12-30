@@ -124,12 +124,48 @@ open class ArtLoader(private val context: Context, private val dispatcher: Corou
 
     private fun logoAddress(channelId: Long) = TvContract.buildChannelLogoUri(channelId).toString()
 
+    /**
+     * Saves an in-memory [bitmap] (such as a MediaSession thumbnail) to Tellypad's art cache folder
+     * and memory LRU, returning a `tellypad-art://` address that [load] can read back across restarts.
+     * Call off the main thread.
+     */
+    open fun cacheBitmap(key: String, bitmap: Bitmap): String? {
+        if (bitmap.width <= 0 || bitmap.height <= 0 || bitmap.isRecycled) return null
+        val fileName = name("session:$key")
+        val address = "$CACHED_SCHEME://$fileName"
+        val scaled = if (bitmap.width > WIDTH * 2) {
+            val targetWidth = WIDTH * 2
+            val targetHeight = (bitmap.height.toLong() * targetWidth / bitmap.width).toInt().coerceAtLeast(1)
+            Bitmap.createScaledBitmap(bitmap, targetWidth, targetHeight, true)
+        } else {
+            bitmap
+        }
+        val bytes = try {
+            ByteArrayOutputStream().use { out ->
+                if (!scaled.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)) return null
+                out.toByteArray()
+            }
+        } finally {
+            if (scaled !== bitmap) scaled.recycle()
+        }
+        if (bytes.isEmpty() || bytes.size > MAX_BYTES) return null
+        save(File(folder, fileName), bytes)
+        decode(bytes)?.asImageBitmap()?.let { loaded.put(address, it) }
+        return address
+    }
+
     private fun read(address: String): ByteArray {
         val uri = Uri.parse(address)
         return when (uri.scheme) {
             "https" -> {
                 val file = File(folder, name(address))
                 if (file.exists()) file.readBytes() else download(address).also { save(file, it) }
+            }
+            CACHED_SCHEME -> {
+                val host = uri.host.orEmpty()
+                if (!CACHED_NAME.matches(host)) throw IOException("Invalid cached art address")
+                val file = File(folder, host)
+                if (file.exists()) file.readBytes() else throw FileNotFoundException("Cached art expired")
             }
             ContentResolver.SCHEME_CONTENT, ContentResolver.SCHEME_ANDROID_RESOURCE ->
                 context.contentResolver.openInputStream(uri)?.use { it.readUpTo(MAX_BYTES) } ?: throw IOException("Nothing there")
@@ -176,7 +212,10 @@ open class ArtLoader(private val context: Context, private val dispatcher: Corou
         MessageDigest.getInstance("SHA-256").digest(address.encodeToByteArray()).joinToString("") { String.format(Locale.ROOT, "%02x", it) }
 
     private companion object {
+        const val CACHED_SCHEME = "tellypad-art"
+        val CACHED_NAME = Regex("^[0-9a-f]{64}$")
         const val WIDTH = 340
+        const val JPEG_QUALITY = 85
         const val LOGO_WIDTH = 96
         const val BADGE_WIDTH = 224
 
