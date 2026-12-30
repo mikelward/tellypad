@@ -34,6 +34,10 @@ class AddedLocalGuide(
 
     /** Null until it's known whether a local server or tuner is configured. */
     val channels: StateFlow<List<GuideChannel>?> get() = _channels
+    private val _isReading = MutableStateFlow(false)
+
+    /** True while channels or listings are being fetched from the home server or tuner. */
+    val isReading: StateFlow<Boolean> get() = _isReading
     internal var reading: Job? = null
     private val _failed = Channel<LocalTunerKind>(Channel.CONFLATED)
 
@@ -57,20 +61,30 @@ class AddedLocalGuide(
         _failed.tryReceive()
         if (current == null || !current.isReady) {
             _channels.value = emptyList()
+            _isReading.value = false
             return
         }
         val saved = source.saved(current)
         val isFresh = saved?.isFresh(now()) == true
-        _channels.value = LocalLiveTv.guide(saved, now(), reading = !isFresh)
-        if (isFresh) return
-        val read = try {
-            source.read(current)
-        } catch (e: IOException) {
-            currentCoroutineContext().ensureActive()
-            TellypadLog.failure(e, "local-guide: couldn't refresh")
-            null
+        if (isFresh) {
+            _channels.value = LocalLiveTv.guide(saved, now(), reading = false)
+            _isReading.value = false
+            return
         }
-        _channels.value = LocalLiveTv.guide(read ?: saved, now(), reading = false)
-        if (read == null) _failed.trySend(current.kind)
+        _isReading.value = true
+        try {
+            _channels.value = LocalLiveTv.guide(saved, now(), reading = true)
+            val read = try {
+                source.read(current)
+            } catch (e: IOException) {
+                currentCoroutineContext().ensureActive()
+                TellypadLog.failure(e, "local-guide: couldn't refresh")
+                null
+            }
+            _channels.value = LocalLiveTv.guide(read ?: saved, now(), reading = false)
+            if (read == null) _failed.trySend(current.kind)
+        } finally {
+            _isReading.value = false
+        }
     }
 }

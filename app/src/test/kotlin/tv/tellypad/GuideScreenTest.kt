@@ -1,6 +1,7 @@
 package tv.tellypad
 
 import android.graphics.Color
+import android.provider.Settings
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
@@ -13,6 +14,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -41,9 +43,11 @@ import tv.tellypad.data.LocalArt
 import tv.tellypad.ui.AppArt
 import tv.tellypad.ui.AppArtLoader
 import tv.tellypad.ui.GuideActions
+import tv.tellypad.ui.GuideLoading
 import tv.tellypad.ui.GuideMessage
 import tv.tellypad.ui.GuideScreen
 import tv.tellypad.ui.LocalAppArt
+import tv.tellypad.ui.LocalShimmerEnabled
 import tv.tellypad.ui.MenuItem
 import tv.tellypad.ui.TellypadTheme
 
@@ -84,6 +88,7 @@ class GuideScreenTest {
     private var now by mutableLongStateOf(eight + 14 * min)
     private var cameUpAt by mutableLongStateOf(eight + 14 * min)
     private var choices by mutableStateOf(ChannelChoices())
+    private var loading by mutableStateOf(true)
     private var full = false
     private val did = mutableListOf<String>()
     private var watched: String? = null
@@ -137,8 +142,8 @@ class GuideScreenTest {
     private fun show() {
         compose.setContent {
             TellypadTheme {
-                CompositionLocalProvider(LocalArt provides pictures, LocalAppArt provides appPictures) {
-                    GuideScreen(remember(channels) { OrderedChannels(channels) }, cameUpAt, now, ::time, actions, Services.names + mapOf("pluto" to "Pluto TV", "newyork" to "New York"), Services.installedFor(installed), remember(choices) { ChannelArrangement(choices) }, channels.size < lineup.size)
+                CompositionLocalProvider(LocalArt provides pictures, LocalAppArt provides appPictures, LocalShimmerEnabled provides false) {
+                    GuideScreen(remember(channels) { OrderedChannels(channels) }, cameUpAt, now, ::time, actions, Services.names + mapOf("pluto" to "Pluto TV", "newyork" to "New York"), Services.installedFor(installed), remember(choices) { ChannelArrangement(choices) }, channels.size < lineup.size, loading = loading)
                 }
             }
         }
@@ -449,12 +454,91 @@ class GuideScreenTest {
     }
 
     @Test
+    fun `loading screenshot`() {
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalShimmerEnabled provides false) {
+                    GuideLoading(cameUpAt = cameUpAt, now = now, formatTime = ::time)
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Live TV").assertIsDisplayed()
+        compose.onNodeWithText("Loading…").assertIsDisplayed()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.captureNow("live-tv-loading")
+    }
+
+    @Test
     fun `listings that come in later don't take the selection away`() {
         channels = lineup.map { it.copy(programs = null) }
+        loading = true
         show()
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        assertSelected("BBC Two")
+        assertSelected("BBC Two, Loading…")
+        // Loading… appears once at the top, never repeated in every row.
+        compose.onNodeWithText("Loading…").assertIsDisplayed()
+        compose.captureNow("live-tv-loading-listings")
+        loading = false
+        assertSelected("BBC Two, No listings")
         channels = lineup
         assertSelected("BBC Two, Gardens of the North, 19:30–21:00")
+    }
+
+    @Test
+    fun `loading text does not shift layout when it disappears`() {
+        var showSkeleton by mutableStateOf(true)
+        channels = lineup.map { it.copy(programs = null) }
+        loading = true
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalArt provides pictures, LocalAppArt provides appPictures, LocalShimmerEnabled provides false) {
+                    if (showSkeleton) {
+                        GuideLoading(cameUpAt = cameUpAt, now = now, formatTime = ::time)
+                    } else {
+                        GuideScreen(remember(channels) { OrderedChannels(channels) }, cameUpAt, now, ::time, actions, Services.names + mapOf("pluto" to "Pluto TV", "newyork" to "New York"), Services.installedFor(installed), remember(choices) { ChannelArrangement(choices) }, channels.size < lineup.size, loading = loading)
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        val loadingClock = compose.onNodeWithText("20:14").getBoundsInRoot()
+        val loadingTime = compose.onNodeWithText("20:00").getBoundsInRoot()
+
+        showSkeleton = false
+        compose.waitForIdle()
+        compose.onNodeWithText("Loading…").assertIsDisplayed()
+        assertEquals(loadingClock, compose.onNodeWithText("20:14").getBoundsInRoot())
+        assertEquals(loadingTime, compose.onNodeWithText("20:00").getBoundsInRoot())
+        val loadingRow = compose.onNodeWithText("BBC Two").getBoundsInRoot()
+
+        channels = lineup
+        loading = false
+        compose.waitForIdle()
+        compose.onNodeWithText("Loading…").assertDoesNotExist()
+        assertEquals(loadingClock, compose.onNodeWithText("20:14").getBoundsInRoot())
+        assertEquals(loadingTime, compose.onNodeWithText("20:00").getBoundsInRoot())
+        assertEquals(loadingRow, compose.onNodeWithText("BBC Two").getBoundsInRoot())
+    }
+
+    @Test
+    fun `loading respects disabled system animations`() {
+        val resolver = ApplicationProvider.getApplicationContext<android.content.Context>().contentResolver
+        val previous = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        try {
+            compose.setContent {
+                TellypadTheme {
+                    CompositionLocalProvider(LocalShimmerEnabled provides true) {
+                        GuideLoading(cameUpAt = cameUpAt, now = now, formatTime = ::time)
+                    }
+                }
+            }
+            compose.waitForIdle()
+            compose.onNodeWithText("Loading…").assertIsDisplayed()
+        } finally {
+            Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, previous)
+        }
     }
 }

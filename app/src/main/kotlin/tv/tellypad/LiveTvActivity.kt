@@ -29,9 +29,11 @@ import tv.tellypad.core.LiveChannel
 import tv.tellypad.core.TvSetting
 import tv.tellypad.data.LocalArt
 import tv.tellypad.ui.GuideActions
+import tv.tellypad.ui.GuideLoading
 import tv.tellypad.ui.GuideMessage
 import tv.tellypad.ui.GuideScreen
 import tv.tellypad.ui.LocalAppArt
+import tv.tellypad.ui.LocalShimmerEnabled
 import tv.tellypad.ui.MenuItem
 import tv.tellypad.ui.TellypadTheme
 import java.util.Date
@@ -70,11 +72,22 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
         }
         setContent {
             TellypadTheme {
-                CompositionLocalProvider(LocalArt provides app.art, LocalAppArt provides app.appArt) {
+                CompositionLocalProvider(
+                    LocalArt provides app.art,
+                    LocalAppArt provides app.appArt,
+                    LocalShimmerEnabled provides app.shimmerEnabled,
+                ) {
                     val lineup by app.lineup.collectAsStateWithLifecycle()
                     val sources by app.channelSources.collectAsStateWithLifecycle()
                     val channelApps by app.channelApps.collectAsStateWithLifecycle()
-                    lineup?.let { Page(it, sources, channelApps) }
+                    val format = remember { DateFormat.getTimeFormat(this) }
+                    val formatTime: (Long) -> String = remember(format) { { format.format(Date(it)) } }
+                    val current = lineup
+                    if (current == null) {
+                        GuideLoading(cameUpAt = cameUpAt, now = currentMinute(), formatTime = formatTime)
+                    } else {
+                        Page(current, sources, channelApps, formatTime)
+                    }
                 }
             }
         }
@@ -97,39 +110,57 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
     }
 
     @Composable
-    private fun Page(lineup: Lineup, sources: Map<String, String>, channelApps: Map<String, String>) {
+    private fun Page(
+        lineup: Lineup,
+        sources: Map<String, String>,
+        channelApps: Map<String, String>,
+        formatTime: (Long) -> String,
+    ) {
         when (val guide = lineup.guide) {
-            GuideState.Loading -> Unit
-            GuideState.NotAllowed -> GuideMessage(
-                stringResource(R.string.listings_needed),
-                stringResource(R.string.listings_needed_about),
-                listOf(
-                    MenuItem(stringResource(R.string.allow)) {
-                        if (listingsAvailable) {
-                            tv.tellypad.core.TellypadLog.event(
-                                "permissions: requesting %s (rationale=%s)",
-                                com.mikelward.androidlog.safe(SharedWatching.PERMISSION),
-                                com.mikelward.androidlog.safe(shouldShowRequestPermissionRationale(SharedWatching.PERMISSION)),
-                            )
-                            askForListings.launch(SharedWatching.PERMISSION)
-                        } else {
-                            tv.tellypad.core.TellypadLog.warning(
-                                "permissions: %s unavailable on this device",
-                                com.mikelward.androidlog.safe(SharedWatching.PERMISSION),
-                            )
-                            Toast.makeText(this@LiveTvActivity, R.string.listings_tv_only, Toast.LENGTH_LONG).show()
-                        }
-                    },
-                ),
-            )
-            GuideState.Unreadable -> GuideMessage(
-                stringResource(R.string.channels_unreadable),
-                null,
-                listOf(MenuItem(stringResource(R.string.try_again), app::refreshGuide)),
-            )
+            GuideState.Loading -> GuideLoading(cameUpAt = cameUpAt, now = currentMinute(), formatTime = formatTime)
+            GuideState.NotAllowed -> if (lineup.isLoading) {
+                GuideLoading(cameUpAt = cameUpAt, now = currentMinute(), formatTime = formatTime)
+            } else {
+                GuideMessage(
+                    stringResource(R.string.listings_needed),
+                    stringResource(R.string.listings_needed_about),
+                    listOf(
+                        MenuItem(stringResource(R.string.allow)) {
+                            if (listingsAvailable) {
+                                tv.tellypad.core.TellypadLog.event(
+                                    "permissions: requesting %s (rationale=%s)",
+                                    com.mikelward.androidlog.safe(SharedWatching.PERMISSION),
+                                    com.mikelward.androidlog.safe(shouldShowRequestPermissionRationale(SharedWatching.PERMISSION)),
+                                )
+                                askForListings.launch(SharedWatching.PERMISSION)
+                            } else {
+                                tv.tellypad.core.TellypadLog.warning(
+                                    "permissions: %s unavailable on this device",
+                                    com.mikelward.androidlog.safe(SharedWatching.PERMISSION),
+                                )
+                                Toast.makeText(this@LiveTvActivity, R.string.listings_tv_only, Toast.LENGTH_LONG).show()
+                            }
+                        },
+                    ),
+                )
+            }
+            GuideState.Unreadable -> if (lineup.isLoading) {
+                GuideLoading(cameUpAt = cameUpAt, now = currentMinute(), formatTime = formatTime)
+            } else {
+                GuideMessage(
+                    stringResource(R.string.channels_unreadable),
+                    null,
+                    listOf(MenuItem(stringResource(R.string.try_again), app::refreshGuide)),
+                )
+            }
             is GuideState.Channels -> {
                 val channels = lineup.channels
                 when {
+                    guide.channels.isEmpty() && lineup.isLoading -> GuideLoading(
+                        cameUpAt = cameUpAt,
+                        now = currentMinute(),
+                        formatTime = formatTime,
+                    )
                     guide.channels.isEmpty() -> GuideMessage(
                         stringResource(R.string.no_channels),
                         stringResource(R.string.no_channels_about),
@@ -149,17 +180,17 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
                         listOf(MenuItem(stringResource(R.string.show_hidden_channels), ::showHidden)),
                     )
                     else -> {
-                        val format = remember { DateFormat.getTimeFormat(this) }
                         GuideScreen(
                             channels,
                             cameUpAt = cameUpAt,
                             now = currentMinute(),
-                            formatTime = { format.format(Date(it)) },
+                            formatTime = formatTime,
                             actions = this,
                             sources = sources,
                             channelApps = channelApps,
                             arrangement = lineup.arrangement,
                             hasHidden = channels.size < guide.channels.size,
+                            loading = lineup.isLoading,
                         )
                     }
                 }
