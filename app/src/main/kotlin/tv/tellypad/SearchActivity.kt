@@ -309,7 +309,7 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
         )
         lifecycleScope.launch {
             val watchable = app.watchable.firstOrNull()
-            app.home.toggleFollow(series, app.titles.value, watchable)
+            app.home.toggleFollow(series, app.titles.value, watchable, app.episodeFallback)
         }
     }
 

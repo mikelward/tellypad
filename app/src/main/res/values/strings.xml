@@ -99,6 +99,7 @@
     <string name="tmdb_notice">This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.</string>
     <string name="openligadb_credit">Bundesliga: Daten von OpenLigaDB (www.openligadb.de), lizenziert unter ODbL 1.0.</string>
     <string name="justwatch_credit">Where to watch comes from JustWatch.</string>
+    <string name="tvmaze_credit">Episode dates: TVmaze (tvmaze.com, CC BY-SA).</string>
     <string name="tmdb_key_enter">Type or paste your TMDB key</string>
     <string name="omdb_key_enter">Type or paste your OMDb key</string>
     <string name="save">Save</string>

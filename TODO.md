@@ -164,7 +164,9 @@ what it would send off the TV before using it.
 - [x] Look for official listings from services TMDB covers thinly (BBC iPlayer, ITVX, Channel 4,
       ABC iview): none offer a public catalog API and their terms forbid scraping; covered instead
       via the optional Streaming Availability API key.
-- [ ] Try Trakt, TVmaze and TheTVDB for shows and episodes TMDB is missing.
+- [x] Use keyless TVmaze (`api.tvmaze.com`, CC BY-SA) as a fallback when TMDB is missing latest or
+      next episode air dates for followed shows (by IMDb ID only). Trakt is skipped for now, and
+      TheTVDB requires a paid license.
 - [ ] Measure it: for a set list of titles in each country, count how many each source finds, and
       how many it says the right service for.
 
