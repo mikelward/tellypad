@@ -1011,4 +1011,44 @@ class SearchScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("low12345678"), opened)
     }
+
+    @Test
+    fun `where to watch menu merges extra watch options and opens selected service with OK`() {
+        val show = title(95396, "Severance")
+        val iplayer = WatchOption("BBC iPlayer", "bbc.iplayer.android", "GB", included = true, directLink = "https://www.bbc.co.uk/iplayer/episodes/m001")
+        val art = object : AppArtLoader(ApplicationProvider.getApplicationContext()) {
+            override suspend fun load(packageName: String) = AppArt(banner(210f), isBanner = true)
+        }
+        val pictures = object : ArtLoader(ApplicationProvider.getApplicationContext()) {
+            override suspend fun load(address: String) = banner(address.toFloat())
+        }
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    SearchScreen(
+                        query = "severance",
+                        results = SearchResults(
+                            query = "severance",
+                            titles = listOf(show),
+                            best = resultKey(show),
+                        ),
+                        listening = Listening.HEARD,
+                        searchesTitles = true,
+                        settingNames = emptyMap(),
+                        appNames = emptyMap(),
+                        actions = object : SearchActions by actions {
+                            override suspend fun extraWatchOptions(title: Title, existing: List<WatchOption>) = existing + iplayer
+                        },
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        // Open the Where to watch menu with OK (since TMDB had no options).
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitForIdle()
+        compose.onNodeWithText("BBC iPlayer").assertIsDisplayed().assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("Severance on BBC iPlayer"), did)
+    }
 }

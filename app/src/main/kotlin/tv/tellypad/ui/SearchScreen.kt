@@ -100,6 +100,9 @@ interface SearchActions {
     /** Which of [options] open at [title] itself. The rest can only search for it. */
     suspend fun opensDirectly(title: Title, options: List<WatchOption>): Set<WatchOption> = options.filterTo(HashSet()) { it.directLink != null }
 
+    /** Merges any additional watch options (for example from Streaming Availability) into [existing]. */
+    suspend fun extraWatchOptions(title: Title, existing: List<WatchOption>): List<WatchOption> = existing
+
     /** Searches for [title] in an app, or for what was typed. */
     fun searchIn(target: SearchTarget, title: Title? = null)
     fun close()
@@ -464,11 +467,16 @@ fun SearchScreen(
         // Where to watch it may only have been found since the menu opened.
         val found = results.titles.find { it.title.id == chosen.title.id } ?: chosen
         // Null until it's known, so the choices are put in place once and then hold still.
-        var direct by remember(chosen.title.id) { mutableStateOf<Set<WatchOption>?>(null) }
+        var resolved by remember(chosen.title.id) { mutableStateOf<Pair<List<WatchOption>, Set<WatchOption>>?>(null) }
         LaunchedEffect(chosen.title.id, found.options, found.locating) {
-            if (!found.locating) direct = if (found.options.size > 1) actions.opensDirectly(found.title, found.options) else emptySet()
+            if (!found.locating) {
+                val merged = actions.extraWatchOptions(found.title, found.options)
+                val direct = if (merged.size > 1) actions.opensDirectly(found.title, merged) else emptySet()
+                resolved = merged to direct
+            }
         }
-        SectionedSideMenu(found.title.name, choices(found, direct, results.searchIn, regionMenuLabels, followedIds, actions) { choosing = null }) { choosing = null }
+        val shownFound = resolved?.let { (options, _) -> found.copy(options = options) } ?: found
+        SectionedSideMenu(shownFound.title.name, choices(shownFound, resolved?.second, results.searchIn, regionMenuLabels, followedIds, actions) { choosing = null }) { choosing = null }
     }
 }
 

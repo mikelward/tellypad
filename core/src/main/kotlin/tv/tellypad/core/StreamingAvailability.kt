@@ -16,6 +16,8 @@ data class StreamingLink(
     val link: String,
     /** True when included with a subscription or free tier (as opposed to rent/buy). */
     val included: Boolean,
+    /** True when the offer specifically requires a paid subscription tier (as opposed to free or rent/buy). */
+    val requiresSubscription: Boolean = false,
 )
 
 /**
@@ -97,8 +99,9 @@ object StreamingAvailability {
                         ?.takeIf(::isSafeHttpsUrl)
                     ?: continue
                 val type = (obj["type"] as? JsonPrimitive)?.contentOrNull?.lowercase().orEmpty()
-                val included = type == "subscription" || type == "free"
-                out += StreamingLink(mappedId, country, rawLink, included)
+                val isSubscription = type == "subscription"
+                val included = isSubscription || type == "free"
+                out += StreamingLink(mappedId, country, rawLink, included, requiresSubscription = isSubscription)
             }
         }
         return out
@@ -117,6 +120,78 @@ object StreamingAvailability {
         }
         if (matching.isEmpty()) return null
         return matching.sortedByDescending { it.included }.first().link
+    }
+
+    /**
+     * Turns Streaming Availability [links] into [WatchOption]s for apps the user has in [watchable],
+     * matching each app's mapped Tellyport regions (or home country when unmapped) and respecting
+     * paid-plan selections (such as ITVX Premium and YouTube Premium).
+     */
+    fun watchOptions(links: List<StreamingLink>, watchable: Watchable): List<WatchOption> {
+        fun regionsFor(packageName: String): List<AppRegion> {
+            val mapped = watchable.appRegions[packageName].orEmpty().filter { it.country.isNotBlank() }
+            return mapped.ifEmpty { listOf(AppRegion(watchable.home)) }
+        }
+        return links
+            .sortedByDescending { it.included }
+            .flatMap { link ->
+                val packageName = watchable.packages[link.serviceId] ?: return@flatMap emptyList()
+                val service = Services.forPackage(packageName)
+                val plan = service?.plan
+                if (plan != null && link.requiresSubscription && plan.id !in watchable.plans) {
+                    return@flatMap emptyList()
+                }
+                val fallbackName = service?.name ?: link.serviceId
+                regionsFor(packageName).filter { it.country.equals(link.country, ignoreCase = true) }.map { region ->
+                    WatchOption(
+                        serviceName = watchable.names[packageName] ?: fallbackName,
+                        packageName = packageName,
+                        country = link.country,
+                        included = link.included,
+                        regionName = region.name.ifBlank { null },
+                        profileId = region.profileId,
+                        regionIcon = region.icon?.trim()?.ifEmpty { null },
+                        directLink = link.link,
+                    )
+                }
+            }
+            .distinctBy { Triple(it.packageName, it.country, it.profileId) }
+    }
+
+    /**
+     * Merges [extra] watch options into [existing], adding any `(packageName, country, profileId)`
+     * TMDB missed (and upgrading rent/buy to included if [extra] reports an included offer), then
+     * re-sorting with [Titles.options] ordering.
+     */
+    fun mergeWatchOptions(
+        existing: List<WatchOption>,
+        extra: List<WatchOption>,
+        watchable: Watchable,
+    ): List<WatchOption> {
+        if (extra.isEmpty()) return existing
+        val currentCountry = watchable.activeCountry?.takeIf { it.isNotBlank() } ?: watchable.home
+        val currentProfile = watchable.activeProfileId?.takeIf { it.isNotBlank() }
+        val byKey = LinkedHashMap<Triple<String, String, String?>, WatchOption>(existing.size + extra.size)
+        for (option in existing) {
+            byKey[Triple(option.packageName, option.country, option.profileId)] = option
+        }
+        for (option in extra) {
+            val key = Triple(option.packageName, option.country, option.profileId)
+            val prev = byKey[key]
+            if (prev == null) {
+                byKey[key] = option
+            } else if (!prev.included && option.included) {
+                byKey[key] = prev.copy(included = true, directLink = prev.directLink ?: option.directLink)
+            }
+        }
+        return byKey.values.sortedWith(
+            compareBy<WatchOption>(
+                { !it.included },
+                { it.country != currentCountry },
+                { currentProfile != null && it.profileId != currentProfile },
+                { watchable.rank(it.packageName) },
+            ),
+        )
     }
 
     private fun isSafeHttpsUrl(url: String): Boolean =

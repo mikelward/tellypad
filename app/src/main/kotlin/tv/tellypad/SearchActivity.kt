@@ -289,6 +289,20 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
         }
     }
 
+    override suspend fun extraWatchOptions(title: Title, existing: List<WatchOption>): List<WatchOption> {
+        if (!tv.tellypad.core.StreamingAvailability.isValidTmdbId(title.id)) return existing
+        val source = app.streamingLinksSource() ?: return existing
+        val links = source.links(title.id)
+        if (links.isEmpty()) return existing
+        val watchable = app.watchable.firstOrNull() ?: return existing
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val extra = tv.tellypad.core.StreamingAvailability.watchOptions(links, watchable).map { option ->
+                option.copy(directLink = option.directLink?.takeIf { app.opener.takesLink(option.packageName, it) })
+            }
+            tv.tellypad.core.StreamingAvailability.mergeWatchOptions(existing, extra, watchable)
+        }
+    }
+
     override fun toggleFollow(found: FoundTitle) {
         val title = found.title
         if (!tv.tellypad.core.Following.canFollow(title.id)) return
