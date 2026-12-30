@@ -109,6 +109,7 @@ class SettingsActivity : ComponentActivity() {
     private var parent = Page.MAIN
     private var editingSection by mutableStateOf<HomeSection?>(null)
     private var unfollowingSeries by mutableStateOf<tv.tellypad.core.FollowedSeries?>(null)
+    private var unfollowingYouTubeChannel by mutableStateOf<tv.tellypad.core.FollowedYouTubeChannel?>(null)
 
     /** The service whose menu is showing, by ID, and the last one whose menu was. */
     private var movingService by mutableStateOf<String?>(null)
@@ -182,6 +183,7 @@ class SettingsActivity : ComponentActivity() {
                 BackHandler(page != rootPage) {
                     editingSection = null
                     unfollowingSeries = null
+                    unfollowingYouTubeChannel = null
                     movingService = null
                     page = when (page) {
                         Page.CHANNELS -> Page.SERVICES
@@ -783,7 +785,9 @@ class SettingsActivity : ComponentActivity() {
         SettingItem(
             stringResource(R.string.followed_shows),
             stringResource(R.string.followed_shows_about),
-            state.followedSeries.joinToString { it.name }.ifEmpty { stringResource(R.string.none) },
+            (state.followedSeries.map { it.name } + state.followedYouTubeChannels.map { it.name })
+                .joinToString()
+                .ifEmpty { stringResource(R.string.none) },
         ) {
             go(Page.FOLLOWED_SHOWS)
         },
@@ -1071,7 +1075,8 @@ class SettingsActivity : ComponentActivity() {
     @Composable
     private fun FollowedShowsPage(state: SavedState) {
         val shows = state.followedSeries
-        val items = if (shows.isEmpty()) {
+        val channels = state.followedYouTubeChannels
+        val items = if (shows.isEmpty() && channels.isEmpty()) {
             listOf(
                 SettingItem(
                     stringResource(R.string.none),
@@ -1088,10 +1093,18 @@ class SettingsActivity : ComponentActivity() {
                 ) {
                     unfollowingSeries = series
                 }
+            } + channels.map { channel ->
+                SettingItem(
+                    channel.name,
+                    stringResource(R.string.youtube_channel_source),
+                    stringResource(R.string.following),
+                ) {
+                    unfollowingYouTubeChannel = channel
+                }
             }
         }
         Box(Modifier.fillMaxSize()) {
-            key(unfollowingSeries == null, shows.size) {
+            key(unfollowingSeries == null && unfollowingYouTubeChannel == null, shows.size + channels.size) {
                 SettingsScreen(
                     stringResource(R.string.followed_shows),
                     items,
@@ -1108,6 +1121,18 @@ class SettingsActivity : ComponentActivity() {
                         },
                     ),
                     onDismiss = { unfollowingSeries = null },
+                )
+            }
+            unfollowingYouTubeChannel?.let { channel ->
+                SideMenu(
+                    channel.name,
+                    listOf(
+                        MenuItem(stringResource(R.string.unfollow)) {
+                            unfollowingYouTubeChannel = null
+                            app.home.unfollowYouTubeChannel(channel.channelId)
+                        },
+                    ),
+                    onDismiss = { unfollowingYouTubeChannel = null },
                 )
             }
         }

@@ -1013,6 +1013,56 @@ class SettingsActivityTest {
     }
 
     @Test
+    fun `Followed shows page lists followed YouTube channels and lets you dismiss and unfollow with the remote`() {
+        val app = compose.activity.application as TellypadApp
+        app.home.followYouTubeChannel(
+            tv.tellypad.core.FollowedYouTubeChannel(
+                channelId = "UC0intLFzLaudFG-xAvUEO-A",
+                name = "Blender Studio",
+            ),
+        )
+        app.home.followYouTubeChannel(
+            tv.tellypad.core.FollowedYouTubeChannel(
+                channelId = "UCBcRF18a7Qf58cCRy5xuWwQ",
+                name = "Science Channel",
+            ),
+        )
+        compose.waitFor { runBlocking { app.home.state.first().followedYouTubeChannels.size == 2 } }
+        compose.openGroup("Services", 4)
+        compose.onNodeWithText("Followed shows").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Blender Studio").assertIsFocused()
+
+        // Move to second channel, open its menu, and dismiss with Back (focus returns to list).
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Science Channel").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Unfollow").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.waitFor { compose.onAllNodesWithText("Unfollow").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("Blender Studio").assertIsFocused()
+        assertEquals(2, runBlocking { app.home.state.first().followedYouTubeChannels.size })
+
+        // Unfollow the first channel; focus moves to the remaining channel.
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Unfollow").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { app.home.state.first().followedYouTubeChannels.size == 1 } }
+        compose.waitFor { compose.onAllNodesWithText("Blender Studio").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("Science Channel").assertIsFocused()
+
+        // Unfollow the last channel; focus moves to None and OK returns to Followed shows.
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Unfollow").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { app.home.state.first().followedYouTubeChannels.isEmpty() } }
+        compose.waitFor { compose.onAllNodesWithText("None").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("None").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Followed shows").assertIsFocused()
+    }
+
+    @Test
     fun `persistent Setup opens from Settings, opens Phone API key setup, and returns with Done and Back`() {
         compose.openGroup("Setup")
         compose.onNodeWithText("Set up Tellypad").assertIsDisplayed()

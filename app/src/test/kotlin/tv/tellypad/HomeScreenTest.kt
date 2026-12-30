@@ -65,6 +65,11 @@ class HomeScreenTest {
         override fun openChannel(item: WatchItem) { did += "channel:${item.channel}" }
         override fun hide(item: WatchItem) { watching = watching - item }
         override fun followWatching(item: WatchItem) { did += "follow-watch:${item.title}" }
+        override fun followYouTubeChannel(item: WatchItem) { did += "follow-yt:${item.channel ?: item.title}" }
+        override fun openYouTubeUpload(update: tv.tellypad.core.FollowedYouTubeUpdate) { did += "yt-upload:${update.video.id}" }
+        override fun openYouTubeChannel(channel: tv.tellypad.core.FollowedYouTubeChannel) { did += "yt-channel:${channel.name}" }
+        override fun unfollowYouTubeChannel(channel: tv.tellypad.core.FollowedYouTubeChannel) { did += "unfollow-yt:${channel.name}" }
+        override fun hideYouTubeVideo(videoId: String) { did += "hide-yt:$videoId" }
         override fun openRecommendation(item: tv.tellypad.core.RecommendedTitle) { did += "rec:${item.title}" }
         override fun openRecommendationInRegion(item: tv.tellypad.core.RecommendedTitle, profileId: String?) {
             did += "rec:${item.title}:$profileId"
@@ -1643,7 +1648,7 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `Hold OK on YouTube Continue watching offers Open channel and Open YouTube without Follow series`() {
+    fun `Hold OK on YouTube Continue watching offers Open channel, Open YouTube, and Follow channel without Follow series`() {
         val youtubeApp = TvApp("com.google.android.youtube.tv", "YouTube")
         val video = WatchItem(
             packageName = youtubeApp.packageName,
@@ -1662,16 +1667,18 @@ class HomeScreenTest {
                         "20:14",
                         actions,
                         canFollowFromHome = true,
+                        canFollowYouTubeChannel = true,
                     )
                 }
             }
         }
         compose.waitForIdle()
 
-        // Hold OK offers Open Blender Studio, Open YouTube, and Remove (no Follow series on YouTube).
+        // Hold OK offers Open Blender Studio, Open YouTube, Follow channel, and Remove (no Follow series on YouTube).
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Open Blender Studio").assertIsFocused()
         compose.onNodeWithText("Open YouTube").assertIsDisplayed()
+        compose.onNodeWithText("Follow channel").assertIsDisplayed()
         compose.onNodeWithText("Follow series").assertDoesNotExist()
         compose.captureNow("home-youtube-menu")
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -1683,5 +1690,68 @@ class HomeScreenTest {
         compose.onNodeWithText("Open YouTube").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("channel:Blender Studio", "open YouTube"), did)
+
+        // Hold OK again -> Down x2 -> OK follows the YouTube channel.
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.onNodeWithText("Follow channel").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("channel:Blender Studio", "open YouTube", "follow-yt:Blender Studio"), did)
+    }
+
+    @Test
+    fun `Up next shows followed YouTube uploads with OK to watch and Hold OK menu`() {
+        val youtubeApp = TvApp("com.google.android.youtube.tv", "YouTube")
+        val nowMillis = java.time.OffsetDateTime.parse("2026-12-30T18:00:00Z").toInstant().toEpochMilli()
+        val channel = tv.tellypad.core.FollowedYouTubeChannel("UC0intLFzLaudFG-xAvUEO-A", "Blender Studio")
+        val freshUpload = tv.tellypad.core.FollowedYouTubeUpdate(
+            channel,
+            tv.tellypad.core.YouTubeChannelVideo("aqz-KE-bpKQ", "Big Buck Bunny 4K", nowMillis - 3_600_000L, "210"),
+        )
+        val earlierUpload = tv.tellypad.core.FollowedYouTubeUpdate(
+            channel,
+            tv.tellypad.core.YouTubeChannelVideo("YE7VzlLtp-4", "Sintel Behind the Scenes", nowMillis - 5L * 24 * 60 * 60 * 1000L, "30"),
+        )
+        home = home!!.copy(dock = listOf(youtubeApp) + home!!.dock.drop(1))
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        home?.let {
+                            HomeState(
+                                watching = emptyList(),
+                                apps = it,
+                                youtubeUpdates = listOf(freshUpload, earlierUpload),
+                                snapshotAtMillis = nowMillis,
+                            )
+                        },
+                        null,
+                        "20:14",
+                        actions,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Up next").assertIsDisplayed()
+        compose.onNodeWithText("Big Buck Bunny 4K").assertIsDisplayed()
+        compose.onNodeWithText("New").assertIsDisplayed()
+        compose.captureNow("home-up-next-youtube")
+
+        // OK opens the video directly.
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("yt-upload:aqz-KE-bpKQ"), did)
+
+        // Hold OK offers Open channel, Open YouTube, Unfollow channel, and Hide.
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Open Blender Studio").assertIsFocused()
+        compose.onNodeWithText("Open YouTube").assertIsDisplayed()
+        compose.onNodeWithText("Unfollow Blender Studio").assertIsDisplayed()
+        compose.onNodeWithText("Hide").assertIsDisplayed()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.onNodeWithText("Unfollow Blender Studio").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("yt-upload:aqz-KE-bpKQ", "unfollow-yt:Blender Studio"), did)
     }
 }

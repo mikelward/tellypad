@@ -4,9 +4,9 @@ Tellypad needs no account and has no ads or analytics. Optional Google sign-in f
 settings across TVs is off unless you turn it on.
 
 **On the TV only**: which apps you have and how often you open them from Tellypad, your dock,
-the TV channels you made favorites, moved or hid in Live TV, the TV series and sports teams or
-leagues you follow, and, if you turn on Continue watching, the titles in it and how far through
-them you are.
+the TV channels you made favorites, moved or hid in Live TV, the TV series, YouTube channels and
+sports teams or leagues you follow, and, if you turn on Continue watching, the titles in it and how
+far through them you are.
 Android's backup is turned off, so none of it is copied elsewhere. Clearing Tellypad's data in
 the TV's settings deletes it.
 
@@ -94,7 +94,12 @@ your server or tuner address, token or login.
   batched `www.googleapis.com/youtube/v3/videos` call for the returned video IDs' view and like
   counts, with redirects disabled). If a YouTube video in **Continue watching** has no thumbnail
   from the TV's playback session, Tellypad may also look up its thumbnail once by title using that
-  key and cache the result on the TV. Video thumbnails are fetched from YouTube's image hosts
+  key and cache the result on the TV. Choosing **Follow channel** on a YouTube video on Home
+  resolves its channel ID once via the YouTube Data API (`videos.list` by video ID, or channel/video
+  search if no video ID is present). Once followed, while Home opens (at most once per hour),
+  Tellypad fetches each followed channel's public Atom RSS feed
+  (`www.youtube.com/feeds/videos.xml?channel_id=<id>`, no account or API key, redirects disabled)
+  to surface recent uploads in **Up next**. Video thumbnails are fetched from YouTube's image hosts
   (`i.ytimg.com`) and cached on the TV.
   Google sees your TV's internet address, and Google's privacy policy applies.
 - If you turn on a country, or PBS, under **More channels** in Tellypad's settings: a request for

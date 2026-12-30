@@ -42,7 +42,8 @@ From top to bottom:
 2. **Continue watching**: what you were part-way through. Hidden when it's empty or not
    allowed yet.
 3. **Up next**: one scrolling row combining **Following** (live and upcoming games within 7 days,
-   new and upcoming episodes within 14 days) first, followed by opt-in **TMDB recommendations**
+   new and upcoming episodes within 14 days, and recent uploads within 14 days from followed YouTube
+   channels) first, followed by opt-in **TMDB recommendations**
    (seeded from followed series and Continue watching, falling back to TMDB trending, filtered to
    Your services and excluding Continue watching and followed series). On-device `PreviewPrograms`
    rows stay in Search and **Browse catalog** rather than cluttering Home. Hidden when empty.
@@ -54,8 +55,10 @@ From top to bottom:
   2026-12-24). It uses that access only for this, and what it sees stays on the TV. Those
   reopen the app rather than the title, and only things at least ten minutes long are kept.
 - **Holding OK** on something in Continue watching offers **Follow series** (when a TMDB key is
-  set, looking up the show on TMDB) and **Remove** (until you watch it again). Holding OK on a
-  recommendation in **Up next** offers **Follow series** (for TV shows) and **Hide**.
+  set, looking up the show on TMDB), **Follow channel** on YouTube videos (when a YouTube key is
+  set, resolving the channel ID once via the YouTube Data API), and **Remove** (until you watch it
+  again). Holding OK on a recommendation in **Up next** offers **Follow series** (for TV shows) and
+  **Hide**.
 - **Following** surfaces:
   - **TV series** followed from Search, **Browse catalog**, or Home (Hold OK → **Follow** /
     **Follow series**), and manageable under Settings → **Services** → **Followed shows**.
@@ -63,6 +66,13 @@ From top to bottom:
     once every six hours (never shuffling Home while you're looking at it). Pressing OK opens the
     show in its best service (trying Wikidata direct links first, or via Tellyport if in another
     region); Hold OK offers **Unfollow**.
+  - **YouTube channels** followed from Home (Hold OK on a YouTube video → **Follow channel**), and
+    manageable under Settings → **Services** → **Followed shows**. Once followed, Tellypad refreshes
+    each channel's public Atom RSS feed (`www.youtube.com/feeds/videos.xml?channel_id=...`, 0 API
+    quota, no key needed) at most once per hour when Home opens, surfacing up to two unwatched
+    uploads per channel from the last 14 days in **Up next** (never shuffling Home while you're
+    looking at it). Pressing OK opens the video directly in YouTube (through Tellyport if mapped);
+    Hold OK offers **Open \<channel\>**, **Open YouTube**, **Unfollow \<channel\>**, and **Hide**.
   - **Sports teams and leagues** followed in Tellypad settings → **Services** → **Sports and
     leagues**, grouped by sport (Football, Cricket, Tennis including Grand Slams, ATP and WTA, Motorsport including Formula 1,
     IndyCar and NASCAR, Rugby including NRL, Six Nations, International Test Rugby, Premiership Rugby
@@ -413,7 +423,8 @@ The TV going to sleep on Home doesn't count as leaving it.
   to and a launcher may be able to read, with the user's permission. Netflix isn't expected
   to be in it, and YouTube may be patchy.
 - **Now playing.** Whether TVs let you turn on notification access, which apps give a title
-  and position while playing, and whether Tellypad can reopen that title or only the app.
+  and position while playing, whether Tellypad can reopen that title or only the app, and whether
+  YouTube TV opens `youtube.com/channel/<id>` links directly from followed channel cards.
 - **Opening a title.** Which services can be sent straight to a film or show. The fallback is
   a search inside the app, or just opening it. Netflix may ignore a `netflix.com` link and open
   its home screen unless the link ends in `&source=30`.

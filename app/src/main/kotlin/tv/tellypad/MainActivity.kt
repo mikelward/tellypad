@@ -123,6 +123,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                         tellyportInstalled = tellyportInstalled,
                         showAppLabels = state?.showAppLabels == true,
                         canFollowFromHome = state?.usableKey != null,
+                        canFollowYouTubeChannel = !state?.youtubeKey.isNullOrBlank(),
                     )
                 }
             }
@@ -193,6 +194,9 @@ class MainActivity : ComponentActivity(), HomeActions {
             launch {
                 val yt = app.youtube.filterNotNull().first()
                 app.home.refreshYouTubeThumbnails(yt)
+            }
+            launch {
+                app.home.refreshYouTubeChannels(app.youtubeFeeds)
             }
         }
         ButtonService.visitGoogle(false)
@@ -297,6 +301,70 @@ class MainActivity : ComponentActivity(), HomeActions {
             app.home.toggleFollow(series, source, watchable, app.episodeFallback)
             say(getString(R.string.following_show, match.name))
         }
+    }
+
+    private var followingChannel: Job? = null
+
+    override fun followYouTubeChannel(item: WatchItem) {
+        if (followingChannel?.isActive == true) return
+        followingChannel = lifecycleScope.launch {
+            val saved = app.home.state.first()
+            val key = saved.youtubeKey?.trim()?.takeIf { it.isNotEmpty() } ?: return@launch
+            val source = app.youtube.value ?: tv.tellypad.data.HttpYouTubeSource(key)
+            val fallbackLabel = item.channel?.trim()?.ifEmpty { null } ?: item.title
+            val resolved = try {
+                withContext(Dispatchers.IO) {
+                    val videoId = tv.tellypad.core.YouTubeVideos.extractVideoId(item.link)
+                        ?: tv.tellypad.core.YouTubeVideos.extractVideoId(item.art)
+                    videoId?.let { source.videoChannel(it) }
+                        ?: item.channel?.trim()?.ifEmpty { null }?.let { source.searchChannel(it) }
+                        ?: source.searchVideoChannel(item.title)
+                }
+            } catch (e: tv.tellypad.data.YouTubeQuotaExceededException) {
+                TellypadLog.failure(e, "youtube: channel lookup hit daily quota")
+                say(getString(R.string.could_not_open, fallbackLabel))
+                return@launch
+            } catch (e: tv.tellypad.data.KeyRefusedException) {
+                TellypadLog.failure(e, "youtube: channel lookup key refused")
+                say(getString(R.string.could_not_open, fallbackLabel))
+                return@launch
+            } catch (e: IOException) {
+                TellypadLog.failure(e, "youtube: couldn't resolve channel to follow")
+                say(getString(R.string.could_not_open, fallbackLabel))
+                return@launch
+            }
+            if (resolved == null) {
+                say(getString(R.string.no_youtube_channel_found, fallbackLabel))
+                return@launch
+            }
+            val current = app.home.state.first()
+            if (tv.tellypad.core.YouTubeChannels.isFollowed(current.followedYouTubeChannels, resolved.channelId)) {
+                say(getString(R.string.already_following_show, resolved.name))
+                return@launch
+            }
+            val channel = tv.tellypad.core.FollowedYouTubeChannel(
+                channelId = resolved.channelId,
+                name = resolved.name,
+            )
+            app.home.followYouTubeChannel(channel, app.youtubeFeeds)
+            say(getString(R.string.following_show, resolved.name))
+        }
+    }
+
+    override fun openYouTubeUpload(update: tv.tellypad.core.FollowedYouTubeUpdate) = opening(update.video.title) {
+        app.opener.openYouTubeVideo(update.toYouTubeVideo())
+    }
+
+    override fun openYouTubeChannel(channel: tv.tellypad.core.FollowedYouTubeChannel) = opening(channel.name) {
+        app.opener.openYouTubeChannel(channel.channelId)
+    }
+
+    override fun unfollowYouTubeChannel(channel: tv.tellypad.core.FollowedYouTubeChannel) {
+        app.home.unfollowYouTubeChannel(channel.channelId)
+    }
+
+    override fun hideYouTubeVideo(videoId: String) {
+        app.home.hideYouTubeVideo(videoId)
     }
 
     private var openingFollowed: Job? = null

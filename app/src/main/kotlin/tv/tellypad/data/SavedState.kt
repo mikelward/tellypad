@@ -88,6 +88,10 @@ data class SavedState(
     val settingsFieldUpdatedAt: Map<String, Long> = emptyMap(),
     /** TV series the user follows on this TV to surface new and upcoming episodes on Home. */
     val followedSeries: List<tv.tellypad.core.FollowedSeries> = emptyList(),
+    /** YouTube channels the user follows on this TV to surface recent uploads in Up next via RSS. */
+    val followedYouTubeChannels: List<tv.tellypad.core.FollowedYouTubeChannel> = emptyList(),
+    /** YouTube upload video IDs dismissed from Up next without unfollowing the channel. */
+    val hiddenYouTubeVideos: Set<String> = emptySet(),
     /** Sports teams and leagues the user follows on this TV to surface live and upcoming games. */
     val followedSports: List<tv.tellypad.core.FollowedSport> = emptyList(),
     /** Last fetched ESPN scoreboard events for followed leagues, drawn immediately when Home opens. */

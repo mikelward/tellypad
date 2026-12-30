@@ -42,6 +42,14 @@ class TestTellypadApp : TellypadApp() {
     override val sports: tv.tellypad.data.SportsSource
         get() = sportsSource
 
+    /** In-memory YouTube RSS feed source so tests never call youtube.com over the network. */
+    @Volatile var youtubeFeedSource: tv.tellypad.data.YouTubeFeedSource = object : tv.tellypad.data.YouTubeFeedSource {
+        override suspend fun feed(channelId: String) = null
+    }
+
+    override val youtubeFeeds: tv.tellypad.data.YouTubeFeedSource
+        get() = youtubeFeedSource
+
     /** What the listings' address answers, so no test asks a real one; null when it can't be reached. */
     @Volatile var listings: String? = null
 
