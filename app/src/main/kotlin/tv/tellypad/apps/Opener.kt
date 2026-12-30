@@ -181,6 +181,20 @@ class Opener(
         return start(Intent(Intent.ACTION_VIEW, Uri.parse(url)), "a YouTube video")
     }
 
+    /** Opens a YouTube channel directly in the installed YouTube app (through Tellyport if mapped to a region). */
+    suspend fun openYouTubeChannel(channelId: String): Boolean {
+        if (!tv.tellypad.core.YouTubeChannels.isValidChannelId(channelId)) return false
+        val url = "https://www.youtube.com/channel/$channelId"
+        val ytPackage = installed(YOUTUBE_PACKAGES)
+        if (ytPackage != null) {
+            val inRegion = tellyport.intentFor(ytPackage, url)
+            if (inRegion != null) return start(inRegion, "a YouTube channel in its region")
+            val direct = linkIntent(url, ytPackage)
+            if (direct != null && start(direct, "a YouTube channel")) return true
+        }
+        return start(Intent(Intent.ACTION_VIEW, Uri.parse(url)), "a YouTube channel")
+    }
+
     /** Opens Tellyport itself (for example from the top-bar active region badge). */
     suspend fun openTellyport(): Boolean {
         val pkg = withContext(dispatcher) { tellyport.installed()?.packageName } ?: return false

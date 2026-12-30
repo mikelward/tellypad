@@ -290,6 +290,11 @@ open class TellypadApp : Application() {
             .stateIn(appScope, SharingStarted.Eagerly, null)
     }
 
+    /** Public YouTube channel RSS feed reader (0 API quota, no key required). */
+    open val youtubeFeeds: tv.tellypad.data.YouTubeFeedSource by lazy {
+        tv.tellypad.data.HttpYouTubeFeedSource(io)
+    }
+
     private val streamingLinksLock = Any()
     private var cachedStreamingLinksKey: String? = null
     private var cachedStreamingLinks: tv.tellypad.data.StreamingLinksSource? = null

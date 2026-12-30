@@ -73,8 +73,13 @@ interface HomeActions {
     fun openChannel(item: WatchItem) {}
     fun hide(item: WatchItem)
     fun followWatching(item: WatchItem) {}
+    fun followYouTubeChannel(item: WatchItem) {}
     fun openFollowed(update: FollowedUpdate) {}
     fun unfollow(series: FollowedSeries) {}
+    fun openYouTubeUpload(update: tv.tellypad.core.FollowedYouTubeUpdate) {}
+    fun openYouTubeChannel(channel: tv.tellypad.core.FollowedYouTubeChannel) {}
+    fun unfollowYouTubeChannel(channel: tv.tellypad.core.FollowedYouTubeChannel) {}
+    fun hideYouTubeVideo(videoId: String) {}
     fun openGame(game: FollowedGame) {}
     fun unfollowSport(sport: FollowedSport) {}
     fun openRecommendation(item: RecommendedTitle) {}
@@ -133,6 +138,7 @@ fun HomeScreen(
     tellyportInstalled: Boolean = false,
     showAppLabels: Boolean = false,
     canFollowFromHome: Boolean = false,
+    canFollowYouTubeChannel: Boolean = false,
 ) {
     val scroll = rememberScrollState()
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
@@ -160,7 +166,7 @@ fun HomeScreen(
                 when (section) {
                     HomeSection.CONTINUE_WATCHING -> h.watching.map { it.key }
                     HomeSection.DOCK -> h.apps.dock.map { it.packageName }
-                    HomeSection.FOLLOWING -> followingGames.map { it.key } + h.following.map { it.key } + recommendations.map { it.key }
+                    HomeSection.FOLLOWING -> followingGames.map { it.key } + h.following.map { it.key } + h.youtubeUpdates.map { it.key } + recommendations.map { it.key }
                     HomeSection.RECOMMENDATIONS -> emptyList()
                     HomeSection.APPS -> buildList {
                         addAll(gridApps.map { it.packageName })
@@ -320,7 +326,7 @@ fun HomeScreen(
                         when (section) {
                             HomeSection.CONTINUE_WATCHING -> home.watching.isNotEmpty()
                             HomeSection.DOCK -> home.apps.dock.isNotEmpty()
-                            HomeSection.FOLLOWING -> followingGames.isNotEmpty() || home.following.isNotEmpty() || recommendations.isNotEmpty()
+                            HomeSection.FOLLOWING -> followingGames.isNotEmpty() || home.following.isNotEmpty() || home.youtubeUpdates.isNotEmpty() || recommendations.isNotEmpty()
                             HomeSection.RECOMMENDATIONS -> false
                             HomeSection.APPS -> true
                         }
@@ -379,7 +385,7 @@ fun HomeScreen(
                                     }
                                 }
                             }
-                            HomeSection.FOLLOWING -> if (followingGames.isNotEmpty() || home.following.isNotEmpty() || recommendations.isNotEmpty()) {
+                            HomeSection.FOLLOWING -> if (followingGames.isNotEmpty() || home.following.isNotEmpty() || home.youtubeUpdates.isNotEmpty() || recommendations.isNotEmpty()) {
                                 SectionHeading(stringResource(R.string.up_next))
                                 Row(
                                     Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = horizontalMargin),
@@ -422,7 +428,22 @@ fun HomeScreen(
                                             ) { actions.openFollowed(update) }
                                         }
                                     }
-                                    val recOffset = gameCount + home.following.size
+                                    val youtubeOffset = gameCount + home.following.size
+                                    val youtubeApp = appsByPackage.values.firstOrNull { tv.tellypad.core.YouTubeVideos.isYouTubePackage(it.packageName) }
+                                    home.youtubeUpdates.forEachIndexed { index, update ->
+                                        key(update.key) {
+                                            YouTubeUploadCard(
+                                                update = update,
+                                                nowMillis = home.snapshotAtMillis,
+                                                modifier = Modifier.focusRequester(requester(update.key)).then(upFromFirstRow(youtubeOffset + index)),
+                                                youtubePackage = youtubeApp?.packageName,
+                                                regionBadge = youtubeApp?.let { regionBadges[it.packageName] },
+                                                onLongClick = { menuFor = update },
+                                                onFocus = { onSelected(update.key) },
+                                            ) { actions.openYouTubeUpload(update) }
+                                        }
+                                    }
+                                    val recOffset = youtubeOffset + home.youtubeUpdates.size
                                     recommendations.forEachIndexed { index, item ->
                                         key(item.key) {
                                             val itemRegions = regions[item.packageName].orEmpty()
@@ -611,6 +632,14 @@ fun HomeScreen(
                             },
                         )
                     }
+                    if (canFollowYouTubeChannel && tv.tellypad.core.YouTubeVideos.isYouTubePackage(about.packageName)) {
+                        add(
+                            MenuItem(stringResource(R.string.follow_channel)) {
+                                menuFor = null
+                                actions.followYouTubeChannel(about)
+                            },
+                        )
+                    }
                     add(
                         MenuItem(stringResource(R.string.remove)) {
                             menuFor = null
@@ -640,6 +669,43 @@ fun HomeScreen(
                 },
                 onDismiss = { menuFor = null },
             )
+            is tv.tellypad.core.FollowedYouTubeUpdate -> {
+                val youtubeApp = appsByPackage.values.firstOrNull { tv.tellypad.core.YouTubeVideos.isYouTubePackage(it.packageName) }
+                SideMenu(
+                    about.video.title,
+                    buildList {
+                        about.channel.name.trim().ifEmpty { null }?.let { channelName ->
+                            add(
+                                MenuItem(stringResource(R.string.open_app_name, channelName)) {
+                                    menuFor = null
+                                    actions.openYouTubeChannel(about.channel)
+                                },
+                            )
+                        }
+                        youtubeApp?.let { targetApp ->
+                            add(
+                                MenuItem(stringResource(R.string.open_app_name, targetApp.label)) {
+                                    menuFor = null
+                                    actions.open(targetApp)
+                                },
+                            )
+                        }
+                        add(
+                            MenuItem(stringResource(R.string.unfollow_name, about.channel.name)) {
+                                menuFor = null
+                                actions.unfollowYouTubeChannel(about.channel)
+                            },
+                        )
+                        add(
+                            MenuItem(stringResource(R.string.hide)) {
+                                menuFor = null
+                                actions.hideYouTubeVideo(about.video.id)
+                            },
+                        )
+                    },
+                    onDismiss = { menuFor = null },
+                )
+            }
             is FollowedGame -> SideMenu(
                 about.event.title(gameTitleStyle).name,
                 listOf(

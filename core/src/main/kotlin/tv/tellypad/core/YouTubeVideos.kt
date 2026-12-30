@@ -15,6 +15,8 @@ data class YouTubeVideo(
     val viewCount: Long? = null,
     /** Public like count from `videos.list?part=statistics`, when known (creators can hide likes). */
     val likeCount: Long? = null,
+    /** YouTube channel ID (`UC...`) from `snippet.channelId`, when known. */
+    val channelId: String? = null,
 ) {
     val watchUrl: String get() = "https://www.youtube.com/watch?v=$id"
 }
@@ -109,12 +111,11 @@ object YouTubeVideos {
     }
 
     /**
-     * Picks the best 16:9 thumbnail URL from YouTube search results for a watched video [title].
-     * Requires an exact title match (or a prefix match only when [title] looks truncated at
-     * [TRUNCATED_TITLE_MIN_LENGTH]+ characters), so approximate word matches, trailers, or reuploads
-     * are never cached as artwork or used as a resume target.
+     * Picks the best matching [YouTubeVideo] for a watched video [title], requiring an exact title
+     * match (or a prefix match only when [title] looks truncated at [TRUNCATED_TITLE_MIN_LENGTH]+
+     * characters).
      */
-    fun pickThumbnail(title: String, videos: List<YouTubeVideo>): String? {
+    fun pickVideo(title: String, videos: List<YouTubeVideo>): YouTubeVideo? {
         val trimmed = title.trim()
         if (trimmed.isEmpty()) return null
         val words = Search.words(trimmed)
@@ -123,8 +124,28 @@ object YouTubeVideos {
             val rank = Search.rank(trimmed, video.title, allowFuzzy = false)
             rank == 0 || (rank == 1 && trimmed.length >= TRUNCATED_TITLE_MIN_LENGTH)
         }
-        val best = rank(trimmed, matching).visible.firstOrNull() ?: return null
+        return rank(trimmed, matching).visible.firstOrNull()
+    }
+
+    /**
+     * Picks the best 16:9 thumbnail URL from YouTube search results for a watched video [title].
+     * Requires an exact title match (or a prefix match only when [title] looks truncated at
+     * [TRUNCATED_TITLE_MIN_LENGTH]+ characters), so approximate word matches, trailers, or reuploads
+     * are never cached as artwork or used as a resume target.
+     */
+    fun pickThumbnail(title: String, videos: List<YouTubeVideo>): String? {
+        val best = pickVideo(title, videos) ?: return null
         return if (standardVideoId.matches(best.id)) thumbnailUrl(best.id) else normalizeArtUri(best.thumbnail)
+    }
+
+    /** Picks the YouTube channel matching [name] (exact normalized match first, then unique prefix). */
+    fun pickChannel(name: String, candidates: List<YouTubeChannelRef>): YouTubeChannelRef? {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return null
+        candidates.firstOrNull { Titles.sameName(it.name, trimmed) }?.let { return it }
+        val exactRank = candidates.filter { Search.rank(trimmed, it.name, allowFuzzy = false) == 0 }
+        if (exactRank.size == 1) return exactRank.single()
+        return null
     }
 
     private const val TRUNCATED_TITLE_MIN_LENGTH = 25
@@ -138,13 +159,47 @@ object YouTubeVideos {
             val title = decodeHtmlEntities(snippet.title.orEmpty()).trim()
             if (!isValidVideoId(id) || title.isEmpty() || !seen.add(id)) return@mapNotNull null
             val channel = decodeHtmlEntities(snippet.channelTitle.orEmpty()).trim()
+            val channelId = snippet.channelId?.trim()?.takeIf(YouTubeChannels::isValidChannelId)
             val thumbnail = listOfNotNull(
                 snippet.thumbnails?.high?.url,
                 snippet.thumbnails?.medium?.url,
                 snippet.thumbnails?.default?.url,
             ).map { it.trim() }.firstOrNull { it.startsWith("https://") }
             val publishedAt = ReleaseDates.normalizeIsoDate(snippet.publishedAt)
-            YouTubeVideo(id = id, title = title, channel = channel, thumbnail = thumbnail, publishedAt = publishedAt)
+            YouTubeVideo(
+                id = id,
+                title = title,
+                channel = channel,
+                thumbnail = thumbnail,
+                publishedAt = publishedAt,
+                channelId = channelId,
+            )
+        }
+    }
+
+    /** Parses a `videos.list?part=snippet` payload into the video's owning channel, if valid. */
+    fun parseVideoChannel(body: String): YouTubeChannelRef? {
+        val response = json.decodeFromString(VideoSnippetResponse.serializer(), body)
+        for (item in response.items) {
+            val snippet = item.snippet ?: continue
+            val channelId = snippet.channelId?.trim()?.takeIf(YouTubeChannels::isValidChannelId) ?: continue
+            val name = decodeHtmlEntities(snippet.channelTitle.orEmpty()).trim()
+            if (name.isNotEmpty()) return YouTubeChannelRef(channelId, name)
+        }
+        return null
+    }
+
+    /** Parses a `search.list?part=snippet&type=channel` payload into valid channel references. */
+    fun parseChannelSearch(body: String): List<YouTubeChannelRef> {
+        val response = json.decodeFromString(SearchResponse.serializer(), body)
+        val seen = LinkedHashSet<String>()
+        return response.items.mapNotNull { item ->
+            val snippet = item.snippet ?: return@mapNotNull null
+            val channelId = (item.id?.channelId ?: snippet.channelId)?.trim()?.takeIf(YouTubeChannels::isValidChannelId)
+                ?: return@mapNotNull null
+            val name = decodeHtmlEntities(snippet.channelTitle ?: snippet.title.orEmpty()).trim()
+            if (name.isEmpty() || !seen.add(channelId)) return@mapNotNull null
+            YouTubeChannelRef(channelId, name)
         }
     }
 
@@ -262,15 +317,22 @@ object YouTubeVideos {
     private data class Item(val id: VideoId? = null, val snippet: Snippet? = null)
 
     @Serializable
-    private data class VideoId(val videoId: String? = null)
+    private data class VideoId(val videoId: String? = null, val channelId: String? = null)
 
     @Serializable
     private data class Snippet(
         val title: String? = null,
+        val channelId: String? = null,
         val channelTitle: String? = null,
         val thumbnails: Thumbnails? = null,
         val publishedAt: String? = null,
     )
+
+    @Serializable
+    private data class VideoSnippetResponse(val items: List<VideoSnippetItem> = emptyList())
+
+    @Serializable
+    private data class VideoSnippetItem(val id: String? = null, val snippet: Snippet? = null)
 
     @Serializable
     private data class Thumbnails(

@@ -136,6 +136,10 @@ object Watching {
         return null
     }
 
+    /** True when [item] has a known duration and has been watched to completion (95%+). */
+    fun isFinished(item: WatchItem): Boolean =
+        item.durationMillis > 0 && item.positionMillis >= item.durationMillis * FINISHED
+
     /** [seen] after [item] was seen playing: updated, dropped once finished, or unchanged if it isn't worth keeping. */
     fun record(seen: List<WatchItem>, item: WatchItem): List<WatchItem> {
         if (item.title.isBlank() || item.durationMillis < MIN_DURATION_MILLIS) return seen
@@ -147,7 +151,7 @@ object Watching {
         )
         val others = seen.filter { it.key != item.key }
         return when {
-            merged.positionMillis >= merged.durationMillis * FINISHED -> others
+            isFinished(merged) -> others
             merged.positionMillis < MIN_WATCHED_MILLIS -> seen
             else -> (listOf(merged) + others).sortedByDescending { it.at }.take(MAX_ITEMS)
         }

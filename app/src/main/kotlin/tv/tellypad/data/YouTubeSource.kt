@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import kotlinx.serialization.SerializationException
 import tv.tellypad.core.TellypadLog
+import tv.tellypad.core.YouTubeChannelRef
 import tv.tellypad.core.YouTubeVideo
 import tv.tellypad.core.YouTubeVideos
 import java.io.IOException
@@ -17,12 +18,25 @@ import java.net.URL
 /** Thrown when the user's YouTube Data API v3 daily quota is exhausted. */
 class YouTubeQuotaExceededException : IOException("YouTube daily search quota exceeded")
 
-/** Searches YouTube videos for a query. */
+/** Searches YouTube videos and resolves channels for a query. */
 interface YouTubeSource {
     suspend fun search(query: String): List<YouTubeVideo>
 
     /** Looks up a single video thumbnail URL by title (skips statistics to save quota). */
     suspend fun searchThumbnail(title: String): String? = YouTubeVideos.pickThumbnail(title, search(title))
+
+    /** Resolves a video's owning channel via `videos.list?part=snippet` (1 quota unit). */
+    suspend fun videoChannel(videoId: String): YouTubeChannelRef? = null
+
+    /** Resolves a channel by display name via `search.list?type=channel`. */
+    suspend fun searchChannel(name: String): YouTubeChannelRef? = null
+
+    /** Resolves a channel from a watched video title when neither video ID nor channel name is known. */
+    suspend fun searchVideoChannel(title: String): YouTubeChannelRef? {
+        val video = YouTubeVideos.pickVideo(title, search(title)) ?: return null
+        val channelId = video.channelId ?: return null
+        return YouTubeChannelRef(channelId, video.channel.ifBlank { return null })
+    }
 }
 
 /**
@@ -120,6 +134,74 @@ open class HttpYouTubeSource(
         return YouTubeVideos.pickThumbnail(cleaned, videos)
     }
 
+    override suspend fun videoChannel(videoId: String): YouTubeChannelRef? {
+        val cleaned = videoId.trim()
+        if (!YouTubeVideos.isValidVideoId(cleaned)) return null
+        val address = Uri.parse(videosUrl).buildUpon()
+            .appendQueryParameter("part", "snippet")
+            .appendQueryParameter("id", cleaned)
+            .appendQueryParameter("key", key)
+            .build()
+            .toString()
+        return try {
+            runInterruptible(dispatcher) {
+                YouTubeVideos.parseVideoChannel(fetch(address))
+            }
+        } catch (e: SerializationException) {
+            throw IOException("YouTube response wasn't readable: ${e.javaClass.simpleName}")
+        }
+    }
+
+    override suspend fun searchChannel(name: String): YouTubeChannelRef? {
+        val cleaned = name.trim()
+        if (cleaned.isEmpty()) return null
+        val address = Uri.parse(baseUrl).buildUpon()
+            .appendQueryParameter("part", "snippet")
+            .appendQueryParameter("type", "channel")
+            .appendQueryParameter("maxResults", CHANNEL_RESULTS.toString())
+            .appendQueryParameter("q", cleaned)
+            .appendQueryParameter("key", key)
+            .build()
+            .toString()
+        val candidates = try {
+            runInterruptible(dispatcher) {
+                YouTubeVideos.parseChannelSearch(fetch(address))
+            }
+        } catch (e: SerializationException) {
+            throw IOException("YouTube response wasn't readable: ${e.javaClass.simpleName}")
+        }
+        return YouTubeVideos.pickChannel(cleaned, candidates)
+    }
+
+    override suspend fun searchVideoChannel(title: String): YouTubeChannelRef? {
+        val cleaned = title.trim()
+        if (cleaned.isEmpty()) return null
+        val cacheKey = cleaned.lowercase()
+        cache.get(cacheKey)?.let { found ->
+            val video = YouTubeVideos.pickVideo(cleaned, found.videos) ?: return null
+            val channelId = video.channelId ?: return null
+            return video.channel.takeIf { it.isNotBlank() }?.let { YouTubeChannelRef(channelId, it) }
+        }
+        val address = Uri.parse(baseUrl).buildUpon()
+            .appendQueryParameter("part", "snippet")
+            .appendQueryParameter("type", "video")
+            .appendQueryParameter("maxResults", THUMBNAIL_RESULTS.toString())
+            .appendQueryParameter("q", cleaned)
+            .appendQueryParameter("key", key)
+            .build()
+            .toString()
+        val videos = try {
+            runInterruptible(dispatcher) {
+                YouTubeVideos.parse(fetch(address))
+            }
+        } catch (e: SerializationException) {
+            throw IOException("YouTube response wasn't readable: ${e.javaClass.simpleName}")
+        }
+        val video = YouTubeVideos.pickVideo(cleaned, videos) ?: return null
+        val channelId = video.channelId ?: return null
+        return video.channel.takeIf { it.isNotBlank() }?.let { YouTubeChannelRef(channelId, it) }
+    }
+
     /**
      * [videos] with their view counts, saved under [cacheKey]. If those can't be fetched the videos are
      * saved without them, so that trying again costs 1 unit rather than another 100-unit search.
@@ -186,6 +268,7 @@ open class HttpYouTubeSource(
     private companion object {
         const val MAX_RESULTS = 10
         const val THUMBNAIL_RESULTS = 3
+        const val CHANNEL_RESULTS = 5
         const val CACHE_SIZE = 50
         const val TIMEOUT_MILLIS = 5_000
         const val MAX_BYTES = 256 * 1024

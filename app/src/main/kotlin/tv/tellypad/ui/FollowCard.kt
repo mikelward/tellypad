@@ -142,6 +142,103 @@ fun FollowCard(
     }
 }
 
+/** A recent upload from a followed YouTube channel, shown on Home's Up next row. */
+@Composable
+fun YouTubeUploadCard(
+    update: tv.tellypad.core.FollowedYouTubeUpdate,
+    nowMillis: Long,
+    modifier: Modifier = Modifier,
+    youtubePackage: String? = null,
+    regionBadge: String? = null,
+    onLongClick: (() -> Unit)? = null,
+    onFocus: () -> Unit = {},
+    width: Dp = FollowCardWidth,
+    onClick: () -> Unit,
+) {
+    val video = update.video
+    val channel = update.channel
+    val locale = LocalLocale.current.platformLocale
+    val isFresh = nowMillis - video.publishedAtMillis in 0..tv.tellypad.core.YouTubeChannels.FRESH_BADGE_MILLIS
+    val badge = if (isFresh) {
+        stringResource(R.string.new_episode)
+    } else {
+        formatPublishedDate(video.publishedAtMillis, locale)
+    }
+    val description = listOfNotNull(
+        video.title,
+        badge,
+        channel.name.ifBlank { null },
+    ).joinToString(", ")
+
+    Column(Modifier.width(width)) {
+        Box(
+            modifier
+                .fillMaxWidth()
+                .aspectRatio(163f / 92)
+                .selectable(TileCorner, onLongClick, onFocus, onClick)
+                .semantics { contentDescription = description }
+                .clip(RoundedCornerShape(TileCorner))
+                .background(TellypadColors.Surface),
+        ) {
+            val picture = followPicture(video.thumbnail, youtubePackage)
+            if (picture != null) {
+                Image(picture, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+            Text(
+                badge,
+                fontSize = TextSize.Badge,
+                fontWeight = if (isFresh) FontWeight.Bold else FontWeight.Medium,
+                color = if (isFresh) TellypadColors.Background else TellypadColors.Text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp)
+                    .background(
+                        if (isFresh) TellypadColors.Accent else Color.Black.copy(alpha = 0.72f),
+                        RoundedCornerShape(4.dp),
+                    )
+                    .padding(horizontal = 5.dp, vertical = 1.dp),
+            )
+            if (!regionBadge.isNullOrBlank()) {
+                Text(
+                    regionBadge,
+                    fontSize = TextSize.Badge,
+                    color = TellypadColors.Text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(4.dp)
+                        .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                )
+            }
+        }
+        Text(
+            video.title,
+            fontSize = TextSize.Body,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        Text(
+            channel.name,
+            fontSize = TextSize.Secondary,
+            color = TellypadColors.TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+internal fun formatPublishedDate(
+    publishedAtMillis: Long,
+    locale: Locale,
+    zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+): String = formatRecentDate(java.time.Instant.ofEpochMilli(publishedAtMillis).atZone(zone).toLocalDate(), locale)
+
 @Composable
 private fun followPicture(artUrl: String?, packageName: String?): ImageBitmap? {
     val art = LocalArt.current

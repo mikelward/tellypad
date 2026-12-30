@@ -57,6 +57,7 @@ data class HomeState(
     val searchesTitles: Boolean = false,
     val layout: tv.tellypad.core.HomeLayout = tv.tellypad.core.HomeLayout(),
     val following: List<FollowedUpdate> = emptyList(),
+    val youtubeUpdates: List<tv.tellypad.core.FollowedYouTubeUpdate> = emptyList(),
     val followedSports: List<FollowedSport> = emptyList(),
     val sportEvents: List<SportEvent> = emptyList(),
     val sportsCheckedAtMillis: Map<String, Long> = emptyMap(),
@@ -84,6 +85,7 @@ class HomeModel(
         val shared: List<WatchItem>,
         val seen: List<WatchItem>,
         val followed: List<FollowedSeries>,
+        val followedYouTubeChannels: List<tv.tellypad.core.FollowedYouTubeChannel>,
         val followedSports: List<FollowedSport>,
         val sportEvents: List<SportEvent>,
         val sportsCheckedAtMillis: Map<String, Long>,
@@ -98,6 +100,8 @@ class HomeModel(
         val layout: tv.tellypad.core.HomeLayout,
         val appSort: AppSort,
         val followedIds: Set<String>,
+        val followedYouTubeChannelIds: Set<String>,
+        val hiddenYouTubeVideos: Set<String>,
         val followedSportKeys: Set<String>,
         val shownApps: Set<String>,
         val hiddenApps: Set<String>,
@@ -131,6 +135,8 @@ class HomeModel(
             it.homeLayout,
             it.appSort,
             it.followedSeries.mapTo(HashSet()) { s -> s.tmdbId },
+            it.followedYouTubeChannels.mapTo(HashSet()) { c -> c.channelId },
+            it.hiddenYouTubeVideos,
             it.followedSports.mapTo(HashSet()) { s -> s.key },
             it.shownApps,
             it.hiddenApps,
@@ -146,8 +152,9 @@ class HomeModel(
     val home: StateFlow<HomeState?> = combine(apps, choices, snapshot, mappedPackages) { apps, choices, snapshot, mapped ->
         if (snapshot == null) return@combine null
         val todayIso = Instant.ofEpochMilli(snapshot.at).atZone(ZoneId.systemDefault()).toLocalDate().toString()
+        val watching = Watching.row(snapshot.shared, snapshot.seen, apps.mapTo(HashSet()) { it.packageName }, choices.hidden)
         HomeState(
-            Watching.row(snapshot.shared, snapshot.seen, apps.mapTo(HashSet()) { it.packageName }, choices.hidden),
+            watching,
             Home.arrange(
                 builtIn + apps,
                 choices.dock,
@@ -161,6 +168,12 @@ class HomeModel(
             choices.searchesTitles,
             choices.layout,
             Following.updates(snapshot.followed.filter { it.tmdbId in choices.followedIds }, todayIso),
+            tv.tellypad.core.YouTubeChannels.updates(
+                snapshot.followedYouTubeChannels.filter { it.channelId in choices.followedYouTubeChannelIds },
+                snapshot.at,
+                watching = watching,
+                hiddenVideoIds = choices.hiddenYouTubeVideos,
+            ),
             snapshot.followedSports.filter { it.key in choices.followedSportKeys },
             snapshot.sportEvents,
             snapshot.sportsCheckedAtMillis,
@@ -191,6 +204,7 @@ class HomeModel(
                 withTimeoutOrNull(LONGEST_WAIT_MILLIS) { asked.await() } ?: last.shared,
                 seen,
                 last.followedSeries,
+                last.followedYouTubeChannels,
                 last.followedSports,
                 last.cachedSportEvents,
                 last.sportsCheckedAtMillis,
@@ -222,7 +236,19 @@ class HomeModel(
                     } else {
                         item
                     }
-                    it.copy(seen = Watching.record(it.seen, enriched))
+                    val previous = it.seen.find { existing -> existing.key == enriched.key }
+                    val completed = tv.tellypad.core.YouTubeChannels.completedVideoIds(
+                        item = enriched,
+                        followed = it.followedYouTubeChannels,
+                        previous = previous,
+                    )
+                    it.copy(
+                        seen = Watching.record(it.seen, enriched),
+                        hiddenYouTubeVideos = tv.tellypad.core.YouTubeChannels.rememberHiddenVideos(
+                            existing = it.hiddenYouTubeVideos,
+                            adding = completed,
+                        ),
+                    )
                 }
             }
         }
@@ -911,6 +937,93 @@ class HomeModel(
         val room = (maxEntries - kept.size).coerceAtLeast(0)
         extras.takeLast(room).forEach { kept[it.key] = it.value }
         return kept
+    }
+
+    /** Follows a YouTube channel and immediately refreshes its public RSS feed when newly followed. */
+    fun followYouTubeChannel(
+        channel: tv.tellypad.core.FollowedYouTubeChannel,
+        feedSource: tv.tellypad.data.YouTubeFeedSource? = null,
+        dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
+    ) {
+        scope.launch {
+            var added = false
+            update("followed YouTube channels") { current ->
+                val wasFollowed = tv.tellypad.core.YouTubeChannels.isFollowed(current.followedYouTubeChannels, channel.channelId)
+                added = !wasFollowed
+                current.copy(
+                    followedYouTubeChannels = tv.tellypad.core.YouTubeChannels.follow(current.followedYouTubeChannels, channel),
+                )
+            }
+            if (added && feedSource != null) {
+                refreshYouTubeChannels(feedSource, forceId = channel.channelId, dispatcher = dispatcher)
+            }
+        }
+    }
+
+    fun unfollowYouTubeChannel(channelId: String) {
+        scope.launch {
+            update("followed YouTube channels") { current ->
+                current.copy(
+                    followedYouTubeChannels = tv.tellypad.core.YouTubeChannels.unfollow(current.followedYouTubeChannels, channelId),
+                )
+            }
+        }
+    }
+
+    /** Dismisses one YouTube upload from Up next without unfollowing its channel. */
+    fun hideYouTubeVideo(videoId: String) {
+        if (!tv.tellypad.core.YouTubeVideos.isValidVideoId(videoId)) return
+        scope.launch {
+            update("hidden YouTube uploads") { current ->
+                current.copy(
+                    hiddenYouTubeVideos = tv.tellypad.core.YouTubeChannels.rememberHiddenVideos(
+                        existing = current.hiddenYouTubeVideos,
+                        adding = listOf(videoId),
+                    ),
+                )
+            }
+        }
+    }
+
+    private var youtubeChannelsRefresh: Job? = null
+
+    /**
+     * Fetches YouTube's public Atom RSS feeds (0 API quota) for any followed channels due for a
+     * refresh, saving updated uploads for the next Home visit so nothing on Home moves in view.
+     */
+    fun refreshYouTubeChannels(
+        feedSource: tv.tellypad.data.YouTubeFeedSource,
+        forceId: String? = null,
+        dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
+    ) {
+        youtubeChannelsRefresh?.cancel()
+        youtubeChannelsRefresh = scope.launch(dispatcher) {
+            val current = state.first().followedYouTubeChannels
+            if (current.isEmpty()) return@launch
+            val at = now()
+            val due = current.filter { it.channelId == forceId || tv.tellypad.core.YouTubeChannels.needsRefresh(it, at) }
+            if (due.isEmpty()) return@launch
+            val refreshed = HashMap<String, tv.tellypad.core.FollowedYouTubeChannel>(due.size)
+            for (channel in due) {
+                refreshed[channel.channelId] = try {
+                    val feed = feedSource.feed(channel.channelId)
+                    if (feed != null) {
+                        tv.tellypad.core.YouTubeChannels.applyFeed(channel, feed, at)
+                    } else {
+                        tv.tellypad.core.YouTubeChannels.markChecked(channel, at)
+                    }
+                } catch (e: IOException) {
+                    TellypadLog.failure(e, "youtube-feed: couldn't refresh a followed channel")
+                    tv.tellypad.core.YouTubeChannels.markChecked(channel, at)
+                }
+            }
+            if (refreshed.isEmpty()) return@launch
+            update("followed YouTube channels") { savedState ->
+                savedState.copy(
+                    followedYouTubeChannels = savedState.followedYouTubeChannels.map { refreshed[it.channelId] ?: it },
+                )
+            }
+        }
     }
 
     /** Follows or unfollows a sports league or team; refreshes ESPN scoreboards when newly followed. */
