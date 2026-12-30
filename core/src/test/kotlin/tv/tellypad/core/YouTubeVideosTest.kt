@@ -156,11 +156,22 @@ class YouTubeVideosTest {
         val updated = Watching.record(listOf(initial), initial.copy(positionMillis = 180_000, at = 20, art = null))
         assertEquals(initial.art, updated.single().art)
 
-        // pickThumbnail rejects unrelated results (e.g. for unlisted/private videos) and accepts confident title matches.
+        // Video ID can be extracted from i.ytimg.com thumbnails to derive a direct resume watch URL.
+        assertEquals("dQw4w9WgXcQ", YouTubeVideos.extractVideoId("https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg"))
+        assertEquals("dQw4w9WgXcQ", YouTubeVideos.extractVideoId("https://i.ytimg.com/vi_webp/dQw4w9WgXcQ/hqdefault.webp"))
+        assertEquals("https://www.youtube.com/watch?v=dQw4w9WgXcQ", Watching.resumeLink(initial))
+        assertEquals(
+            "https://www.youtube.com/watch?v=abcdefghijk",
+            Watching.mediaLink("com.google.android.youtube.tv", listOf("https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg")),
+        )
+
+        // pickThumbnail rejects unrelated results, trailers/reuploads, and accepts exact title matches.
         val unrelated = listOf(YouTubeVideo("abcdefghijk", "Top 10 Rabbits of 2026", "Pets", "https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg"))
         assertEquals(null, YouTubeVideos.pickThumbnail("Private Unlisted Clip", unrelated))
         assertEquals(null, YouTubeVideos.pickThumbnail("Live", listOf(YouTubeVideo("abcdefghijk", "Live Music 24/7", "Radio", null))))
-        val matched = listOf(YouTubeVideo("dQw4w9WgXcQ", "Big Buck Bunny 4K (Official)", "Blender", null))
+        val reupload = listOf(YouTubeVideo("abcdefghijk", "Big Buck Bunny 4K (Official Trailer)", "Reuploads", null))
+        assertEquals(null, YouTubeVideos.pickThumbnail("Big Buck Bunny 4K", reupload))
+        val matched = listOf(YouTubeVideo("dQw4w9WgXcQ", "Big Buck Bunny 4K", "Blender", null))
         assertEquals("https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg", YouTubeVideos.pickThumbnail("Big Buck Bunny 4K", matched))
     }
 }

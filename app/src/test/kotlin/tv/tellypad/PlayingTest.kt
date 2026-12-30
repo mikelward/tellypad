@@ -169,10 +169,11 @@ class PlayingTest {
         )
         yt.state(state(PlaybackState.STATE_PLAYING, 120_000))
         assertEquals("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg", ytReported.last().art)
+        assertEquals("https://www.youtube.com/watch?v=dQw4w9WgXcQ", ytReported.last().link)
         assertEquals("Blender Studio", ytReported.last().channel)
         assertEquals(emptyList<String>(), savedBitmaps)
 
-        // 2. Switching to a video with only a media ID derives the 16:9 mqdefault thumbnail and clears prior channel.
+        // 2. Switching to a video with only a media ID derives the 16:9 mqdefault thumbnail and watch link, and clears prior channel.
         yt.metadata(
             MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, "Video With Id")
@@ -182,6 +183,7 @@ class PlayingTest {
         )
         yt.state(state(PlaybackState.STATE_PLAYING, 120_000))
         assertEquals("https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg", ytReported.last().art)
+        assertEquals("https://www.youtube.com/watch?v=abcdefghijk", ytReported.last().link)
         assertEquals(null, ytReported.last().channel)
 
         // 3. Switching to a video with only an in-memory Bitmap caches it once via saveBitmap.
