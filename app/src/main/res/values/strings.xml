@@ -305,6 +305,8 @@
     <string name="open_app_name">Open %1$s</string>
     <string name="following">Following</string>
     <string name="recommendations">Recommendations</string>
+    <string name="tmdb_recommendations">TMDB recommendations</string>
+    <string name="tmdb_recommendations_about">Suggest shows like the ones you follow, using TMDB.</string>
     <string name="following_about">Series, sports teams and leagues on Home.</string>
     <string name="follow">Follow</string>
     <string name="unfollow">Unfollow</string>

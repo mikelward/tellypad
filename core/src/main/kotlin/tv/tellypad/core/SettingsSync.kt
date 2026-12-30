@@ -68,6 +68,7 @@ object SettingsSync {
         shownApps = emptySet(),
         hiddenApps = emptySet(),
         showAppLabels = false,
+        tmdbRecommendations = false,
     )
 
     private val mediaServerFieldKeys = MediaServerKind.entries.associateWith { "mediaServers.${it.name}" }
@@ -325,6 +326,7 @@ object SettingsSync {
             shownApps = mergedShownApps,
             hiddenApps = mergedHiddenApps,
             showAppLabels = mergeField("showAppLabels", cleanLocal.showAppLabels, cleanRemote.showAppLabels, "showAppLabels" in cleanLocal.presentFields, "showAppLabels" in cleanRemote.presentFields),
+            tmdbRecommendations = mergeField("tmdbRecommendations", cleanLocal.tmdbRecommendations, cleanRemote.tmdbRecommendations, "tmdbRecommendations" in cleanLocal.presentFields, "tmdbRecommendations" in cleanRemote.presentFields),
             presentFields = present,
         ).normalized().copy(fieldUpdatedAt = null)
 
@@ -383,6 +385,7 @@ object SettingsSync {
             if (a.shownApps != b.shownApps) add("shownApps")
             if (a.hiddenApps != b.hiddenApps) add("hiddenApps")
             if (a.showAppLabels != b.showAppLabels) add("showAppLabels")
+            if (a.tmdbRecommendations != b.tmdbRecommendations) add("tmdbRecommendations")
         }
     }
 
@@ -415,6 +418,7 @@ object SettingsSync {
             if (!clean.shownApps.isNullOrEmpty()) add("shownApps")
             if (!clean.hiddenApps.isNullOrEmpty()) add("hiddenApps")
             if (clean.showAppLabels != null && clean.showAppLabels != defaultBundle.showAppLabels) add("showAppLabels")
+            if (clean.tmdbRecommendations != null && clean.tmdbRecommendations != defaultBundle.tmdbRecommendations) add("tmdbRecommendations")
         }
     }
 

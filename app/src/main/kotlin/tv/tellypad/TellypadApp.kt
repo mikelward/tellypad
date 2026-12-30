@@ -243,6 +243,13 @@ open class TellypadApp : Application() {
             .stateIn(appScope, SharingStarted.Eagerly, null)
     }
 
+    /** Null while opt-in TMDB recommendations are off, or no TMDB key is configured. */
+    open val recommendationTitles: StateFlow<TitleSource?> by lazy {
+        home.state.map { it.usableKey.takeIf { _ -> it.tmdbRecommendations } }.distinctUntilChanged()
+            .map { key -> key?.let { TmdbSource(it) } }
+            .stateIn(appScope, SharingStarted.Eagerly, null)
+    }
+
     /** Looks up direct streaming deep-links lazily from Wikidata when opening a TMDB title. */
     open val directLinks: tv.tellypad.data.DirectLinkSource by lazy { tv.tellypad.data.WikidataSource(io) }
 

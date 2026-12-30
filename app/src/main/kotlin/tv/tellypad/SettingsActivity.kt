@@ -696,6 +696,13 @@ class SettingsActivity : ComponentActivity() {
         SettingItem(stringResource(R.string.app_labels), stringResource(R.string.app_labels_about), onOff(state.showAppLabels)) {
             app.home.setShowAppLabels(!state.showAppLabels)
         },
+        SettingItem(
+            stringResource(R.string.tmdb_recommendations),
+            stringResource(R.string.tmdb_recommendations_about),
+            onOff(state.tmdbRecommendations && state.usableKey != null),
+        ) {
+            if (state.usableKey == null) go(Page.KEY) else app.home.setTmdbRecommendations(!state.tmdbRecommendations)
+        },
     )
 
     @Composable
@@ -1444,6 +1451,7 @@ class SettingsActivity : ComponentActivity() {
         "Default assistant" to isDefaultAssistant,
         "Sort apps by name" to (state.appSort == AppSort.NAME),
         "App labels" to state.showAppLabels,
+        "TMDB recommendations" to state.tmdbRecommendations,
         "Headphone battery" to showsBattery,
         "Personal library" to state.canSearchLibrary,
         "UK channels" to (state.listings(UkGuide) != null),

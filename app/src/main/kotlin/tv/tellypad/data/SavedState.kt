@@ -108,6 +108,12 @@ data class SavedState(
     val hiddenApps: Set<String> = emptySet(),
     /** Whether apps without a TV banner show text labels on their tiles. */
     val showAppLabels: Boolean = false,
+    /** Opt-in: blend TMDB recommendations seeded from Followed series into Home's Recommendations row. */
+    val tmdbRecommendations: Boolean = false,
+    /** Last fetched TMDB recommendations, drawn immediately when Home opens. */
+    val cachedTmdbRecommendations: List<tv.tellypad.core.RecommendedTitle> = emptyList(),
+    /** UTC epoch millis when TMDB recommendations were last successfully refreshed. */
+    val tmdbRecommendationsCheckedAtMillis: Long = 0L,
 ) {
     val channelChoices: ChannelChoices get() = ChannelChoices(favoriteChannels, channelOrder, hiddenChannels)
     val homeLayout: tv.tellypad.core.HomeLayout get() = tv.tellypad.core.HomeLayout(homeOrder, hiddenSections)
@@ -169,6 +175,7 @@ data class SavedState(
         shownApps = shownApps,
         hiddenApps = hiddenApps,
         showAppLabels = showAppLabels,
+        tmdbRecommendations = tmdbRecommendations,
         presentFields = tv.tellypad.core.SettingsBundle.KNOWN_SETTING_KEYS,
     )
 
@@ -183,15 +190,23 @@ data class SavedState(
             if (key in clean.presentFields) incoming else (incoming ?: current)
         val mergedShown = (clean.shownApps ?: shownApps) - clean.hiddenApps.orEmpty()
         val mergedHidden = ((clean.hiddenApps ?: hiddenApps) - mergedShown) - tv.tellypad.core.Home.LIVE_TV
+        val nextTmdbRecs = clean.tmdbRecommendations ?: tmdbRecommendations
+        val nextNotMyServices = clean.notMyServices ?: notMyServices
+        val nextMyChannels = clean.myChannels ?: myChannels
+        val nextMyPlans = clean.myPlans ?: myPlans
+        val keepTmdbCache = nextTmdbRecs &&
+            nextNotMyServices == notMyServices &&
+            nextMyChannels == myChannels &&
+            nextMyPlans == myPlans
         return copy(
             searchesTitles = clean.searchesTitles ?: searchesTitles,
             tmdbKey = pickNullable("tmdbKey", clean.tmdbKey, tmdbKey),
             omdbKey = pickNullable("omdbKey", clean.omdbKey, omdbKey),
             youtubeKey = pickNullable("youtubeKey", clean.youtubeKey, youtubeKey),
-            notMyServices = clean.notMyServices ?: notMyServices,
+            notMyServices = nextNotMyServices,
             serviceOrder = clean.serviceOrder ?: serviceOrder,
-            myChannels = clean.myChannels ?: myChannels,
-            myPlans = clean.myPlans ?: myPlans,
+            myChannels = nextMyChannels,
+            myPlans = nextMyPlans,
             dock = pickNullable("dock", clean.dock, dock),
             homeOrder = clean.homeOrder ?: homeOrder,
             hiddenSections = clean.hiddenSections ?: hiddenSections,
@@ -209,6 +224,9 @@ data class SavedState(
             shownApps = mergedShown,
             hiddenApps = mergedHidden,
             showAppLabels = clean.showAppLabels ?: showAppLabels,
+            tmdbRecommendations = nextTmdbRecs,
+            cachedTmdbRecommendations = if (keepTmdbCache) cachedTmdbRecommendations else emptyList(),
+            tmdbRecommendationsCheckedAtMillis = if (keepTmdbCache) tmdbRecommendationsCheckedAtMillis else 0L,
         )
     }
 }

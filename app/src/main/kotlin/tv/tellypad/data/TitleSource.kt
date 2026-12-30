@@ -48,6 +48,9 @@ interface TitleSource {
         sort: CatalogSort = CatalogSort.POPULAR,
         genre: tv.tellypad.core.CatalogGenre? = null,
     ): DiscoveredCatalog = DiscoveredCatalog()
+
+    /** TMDB recommendations for a given title [id] (such as `tv/123`). @throws IOException as [search] does. */
+    suspend fun recommendations(id: String): List<Title> = emptyList()
 }
 
 class KeyRefusedException : IOException("The key was refused")
@@ -104,6 +107,11 @@ open class TmdbSource(
         mapOf("append_to_response" to if (id.startsWith("movie/")) "watch/providers,release_dates,external_ids" else "watch/providers,content_ratings,external_ids"),
         Tmdb::details,
     ).also { known.put(id, it) }
+
+    override suspend fun recommendations(id: String): List<Title> {
+        val read = if (id.startsWith("movie/")) Tmdb::searchMovies else Tmdb::searchShows
+        return get("$id/recommendations", emptyMap(), read).take(tv.tellypad.core.Titles.MAX_RESULTS)
+    }
 
     override suspend fun discover(
         serviceId: String,

@@ -807,6 +807,27 @@ class SettingsActivityTest {
     }
 
     @Test
+    fun `TMDB recommendations opens key entry when no key is saved, and toggles on and off with a key`() {
+        val app = compose.activity.application as TellypadApp
+        compose.openGroup("Home screen", 6)
+        compose.onNodeWithText("TMDB recommendations").assertIsFocused()
+        // Without a TMDB key, activating opens the TMDB key screen.
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithContentDescription("Type or paste your TMDB key").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.waitFor { compose.onAllNodesWithText("TMDB recommendations").fetchSemanticsNodes().isNotEmpty() }
+
+        // With a key saved, D-Pad OK toggles TMDB recommendations on and off.
+        app.home.setTmdbKey("test-tmdb-key")
+        compose.waitFor { runBlocking { app.home.state.first().usableKey == "test-tmdb-key" } }
+        compose.onNodeWithText("TMDB recommendations").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { app.home.state.first().tmdbRecommendations } }
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { !app.home.state.first().tmdbRecommendations } }
+    }
+
+    @Test
     fun `opens More apps, toggles hidden apps on and off, and returns with Back`() {
         val app = compose.activity.application as TellypadApp
         val packages = shadowOf(app.packageManager)
