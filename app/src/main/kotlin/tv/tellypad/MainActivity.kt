@@ -299,18 +299,21 @@ class MainActivity : ComponentActivity(), HomeActions {
         }
         if (openingFollowed?.isActive == true) return
         openingFollowed = lifecycleScope.launch {
-            val link = if (WikidataLinks.supportsPackage(pkg)) {
-                withContext(Dispatchers.IO) {
-                    val qid = series.wikidataId ?: try {
-                        app.titles.value?.details(series.tmdbId)?.wikidataId
-                    } catch (e: IOException) {
-                        TellypadLog.failure(e, "following: couldn't look up direct link")
+            val link = withContext(Dispatchers.IO) {
+                val country = series.regionCountry ?: tv.tellypad.apps.homeCountry()
+                app.streamingLinksSource()?.deepLink(series.tmdbId, pkg, country)
+                    ?.takeIf { app.opener.takesLink(pkg, it) }
+                    ?: if (WikidataLinks.supportsPackage(pkg)) {
+                        val qid = series.wikidataId ?: try {
+                            app.titles.value?.details(series.tmdbId)?.wikidataId
+                        } catch (e: IOException) {
+                            TellypadLog.failure(e, "following: couldn't look up direct link")
+                            null
+                        }
+                        qid?.let { app.directLinks.deepLink(it, pkg, isMovie = false) }
+                    } else {
                         null
                     }
-                    qid?.let { app.directLinks.deepLink(it, pkg, isMovie = false) }
-                }
-            } else {
-                null
             }
             val opened = app.opener.openTitle(pkg, series.name, link, series.profileId)
             if (opened) {
@@ -346,13 +349,18 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     override fun openRecommendationInRegion(item: tv.tellypad.core.RecommendedTitle, profileId: String?) =
         opening(item.title) {
-            val link = item.directLink ?: if (item.wikidataId != null && WikidataLinks.supportsPackage(item.packageName)) {
-                val isMovie = item.tmdbId?.startsWith("movie/") == true
-                withContext(Dispatchers.IO) {
-                    app.directLinks.deepLink(item.wikidataId!!, item.packageName, isMovie = isMovie)
+            val link = item.directLink ?: withContext(Dispatchers.IO) {
+                val country = item.regionCountry ?: tv.tellypad.apps.homeCountry()
+                val streamingLink = item.tmdbId?.let { id ->
+                    app.streamingLinksSource()?.deepLink(id, item.packageName, country)
+                        ?.takeIf { app.opener.takesLink(item.packageName, it) }
                 }
-            } else {
-                null
+                streamingLink ?: if (item.wikidataId != null && WikidataLinks.supportsPackage(item.packageName)) {
+                    val isMovie = item.tmdbId?.startsWith("movie/") == true
+                    app.directLinks.deepLink(item.wikidataId!!, item.packageName, isMovie = isMovie)
+                } else {
+                    null
+                }
             }
             app.opener.openTitle(item.packageName, item.title, link, profileId)
                 .also { if (it) app.home.opened(item.packageName) }

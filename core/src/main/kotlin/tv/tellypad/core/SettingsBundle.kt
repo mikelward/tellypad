@@ -18,6 +18,7 @@ data class SettingsBundle(
     val tmdbKey: String? = null,
     val omdbKey: String? = null,
     val youtubeKey: String? = null,
+    val streamingAvailabilityKey: String? = null,
     val notMyServices: Set<String>? = null,
     val serviceOrder: List<String>? = null,
     val myChannels: Set<String>? = null,
@@ -55,6 +56,7 @@ data class SettingsBundle(
             "tmdbKey",
             "omdbKey",
             "youtubeKey",
+            "streamingAvailabilityKey",
             "notMyServices",
             "serviceOrder",
             "myChannels",
@@ -124,6 +126,7 @@ data class SettingsBundle(
             tmdbKey != null ||
             omdbKey != null ||
             youtubeKey != null ||
+            streamingAvailabilityKey != null ||
             notMyServices != null ||
             serviceOrder != null ||
             myChannels != null ||
@@ -176,6 +179,7 @@ data class SettingsBundle(
             tmdbKey = tmdbKey?.trim()?.ifEmpty { null },
             omdbKey = omdbKey?.trim()?.ifEmpty { null },
             youtubeKey = youtubeKey?.trim()?.ifEmpty { null },
+            streamingAvailabilityKey = streamingAvailabilityKey?.trim()?.ifEmpty { null },
             ukListings = ukListings?.let(ListedGuide::address),
             australianListings = australianListings?.let(ListedGuide::address),
             moreListings = moreListings?.mapNotNull { (id, address) -> ListedGuide.address(address)?.let { id to it } }?.toMap(),

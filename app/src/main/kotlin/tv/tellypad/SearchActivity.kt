@@ -239,11 +239,14 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
         if (openingTitle?.isActive == true) return
         openingTitle = lifecycleScope.launch {
             val qid = title.details?.wikidataId
-            val link = option.directLink ?: if (qid != null && tv.tellypad.core.WikidataLinks.supportsPackage(option.packageName)) {
-                app.directLinks.deepLink(qid, option.packageName, isMovie = title.id.startsWith("movie/"))
-            } else {
-                null
-            }
+            val link = option.directLink
+                ?: app.streamingLinksSource()?.deepLink(title.id, option.packageName, option.country.ifBlank { tv.tellypad.apps.homeCountry() })
+                    ?.takeIf { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.opener.takesLink(option.packageName, it) } }
+                ?: if (qid != null && tv.tellypad.core.WikidataLinks.supportsPackage(option.packageName)) {
+                    app.directLinks.deepLink(qid, option.packageName, isMovie = title.id.startsWith("movie/"))
+                } else {
+                    null
+                }
             val opened = app.opener.openTitle(option.packageName, title.name, link, option.profileId)
             if (opened) {
                 app.home.opened(option.packageName)
@@ -254,16 +257,35 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
     }
 
     override suspend fun opensDirectly(title: Title, options: List<WatchOption>): Set<WatchOption> {
-        val unknown = options.filter { it.directLink == null }.mapTo(HashSet()) { it.packageName }
-        val qid = title.details?.wikidataId
-        val linked = if (qid == null || unknown.isEmpty()) {
+        val unknownOptions = options.filter { it.directLink == null }
+        val streamingLinkedOptions = if (unknownOptions.isEmpty()) {
             emptySet()
         } else {
-            app.directLinks.deepLinks(qid, unknown, isMovie = title.id.startsWith("movie/"))
+            val source = app.streamingLinksSource()
+            if (source == null) {
+                emptySet()
+            } else {
+                unknownOptions.groupBy { it.country.ifBlank { tv.tellypad.apps.homeCountry() } }
+                    .flatMap { (country, group) ->
+                        val pkgs = group.mapTo(HashSet()) { it.packageName }
+                        val found = source.deepLinks(title.id, pkgs, country)
+                            .filter { (packageName, link) -> app.opener.takesLink(packageName, link) }
+                        group.filter { it.packageName in found }
+                    }
+                    .toSet()
+            }
+        }
+        val remaining = unknownOptions.filterNot { it in streamingLinkedOptions }.mapTo(HashSet()) { it.packageName }
+        val qid = title.details?.wikidataId
+        val wikidataLinked = if (qid == null || remaining.isEmpty()) {
+            emptySet()
+        } else {
+            app.directLinks.deepLinks(qid, remaining, isMovie = title.id.startsWith("movie/"))
                 .filter { (packageName, link) -> app.opener.takesLink(packageName, link) }.keys
         }
         return options.filterTo(HashSet()) { option ->
-            option.directLink?.let { app.opener.takesLink(option.packageName, it) } ?: (option.packageName in linked)
+            option.directLink?.let { app.opener.takesLink(option.packageName, it) }
+                ?: (option in streamingLinkedOptions || option.packageName in wikidataLinked)
         }
     }
 

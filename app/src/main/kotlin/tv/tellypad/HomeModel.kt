@@ -287,6 +287,12 @@ class HomeModel(
         scope.launch { update("the YouTube key") { it.copy(youtubeKey = cleaned) } }
     }
 
+    /** Saves or clears the user's Streaming Availability API key for direct links. */
+    fun setStreamingAvailabilityKey(key: String?) {
+        val cleaned = key?.trim()?.takeIf { it.isNotEmpty() }
+        scope.launch { update("the Streaming Availability key") { it.copy(streamingAvailabilityKey = cleaned) } }
+    }
+
     /** Saves where to get [guide]'s listings from, or null for none of its channels. */
     suspend fun setListings(guide: ListedGuide, address: String?) = update("where listings come from") { it.withListings(guide, address) }
 

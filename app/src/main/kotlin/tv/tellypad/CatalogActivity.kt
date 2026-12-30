@@ -100,15 +100,21 @@ class CatalogActivity : ComponentActivity(), CatalogActions {
             val title = entry.title
             val option = entry.option
             var link = option.directLink
-            if (link == null && WikidataLinks.supportsPackage(option.packageName) && !title.id.startsWith("shared/")) {
+            if (link == null && !title.id.startsWith("shared/")) {
                 link = kotlinx.coroutines.withContext(Dispatchers.IO) {
-                    val qid = title.details?.wikidataId ?: try {
-                        app.titles.value?.details(title.id)?.wikidataId
-                    } catch (e: IOException) {
-                        TellypadLog.failure(e, "catalog: couldn't look up direct link")
-                        null
-                    }
-                    qid?.let { app.directLinks.deepLink(it, option.packageName, isMovie = title.id.startsWith("movie/")) }
+                    app.streamingLinksSource()?.deepLink(title.id, option.packageName, option.country.ifBlank { tv.tellypad.apps.homeCountry() })
+                        ?.takeIf { app.opener.takesLink(option.packageName, it) }
+                        ?: if (WikidataLinks.supportsPackage(option.packageName)) {
+                            val qid = title.details?.wikidataId ?: try {
+                                app.titles.value?.details(title.id)?.wikidataId
+                            } catch (e: IOException) {
+                                TellypadLog.failure(e, "catalog: couldn't look up direct link")
+                                null
+                            }
+                            qid?.let { app.directLinks.deepLink(it, option.packageName, isMovie = title.id.startsWith("movie/")) }
+                        } else {
+                            null
+                        }
                 }
             }
             val opened = app.opener.openTitle(option.packageName, title.name, link, option.profileId)

@@ -149,8 +149,11 @@ what it would send off the TV before using it.
         lookup on open is implemented (Netflix, Disney+, Prime Video, Apple TV, Hulu, BBC iPlayer,
         MUBI, Crunchyroll); still need to verify on a real TV how many titles have an ID and which
         apps open their direct links cleanly.
-  - [ ] Watchmode and the Streaming Availability API, which sell links to titles. Compare their
-        cost, countries and free plans.
+  - [x] Compare Watchmode and the Streaming Availability API (Movie of the Night): Watchmode's free
+        tier is non-commercial with a 3-country cap and jumps to $349/mo; Streaming Availability API
+        allows commercial use even on its free tier (1,000 req/mo, 65+ countries including BBC
+        iPlayer, ITVX, Channel 4, ABC iview). Optional BYO-key Streaming Availability API support
+        is wired in for direct links by TMDB ID.
 - [x] Use what apps already share on the TV: their rows on Google's home screen
       (`TvContract.PreviewPrograms`), searched locally with direct app links (nothing leaves the TV).
       Still check on a real TV how many apps share enough and whether any expose `Searchable`
@@ -158,8 +161,9 @@ what it would send off the TV before using it.
 - [x] Search live TV: channels and programs from the TV's own tuner and guide, and apps with
       live channels such as Pluto TV and Plex.
 - [x] Search your own Plex, Jellyfin or Emby library.
-- [ ] Look for official listings from services TMDB covers thinly, starting with the free ones:
-      BBC iPlayer, ITVX, Channel 4 and ABC iview.
+- [x] Look for official listings from services TMDB covers thinly (BBC iPlayer, ITVX, Channel 4,
+      ABC iview): none offer a public catalog API and their terms forbid scraping; covered instead
+      via the optional Streaming Availability API key.
 - [ ] Try Trakt, TVmaze and TheTVDB for shows and episodes TMDB is missing.
 - [ ] Measure it: for a set list of titles in each country, count how many each source finds, and
       how many it says the right service for.
