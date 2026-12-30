@@ -99,7 +99,7 @@ class SettingsActivity : ComponentActivity() {
         refresh(advanceSetup = granted > 0)
     }
 
-    private enum class Page { MAIN, SETUP, HOME_GROUP, SERVICES_GROUP, SEARCH_GROUP, REMOTE_GROUP, ACCOUNT_GROUP, SERVICES, CHANNELS, OTHER_APPS, KEY, OMDB_KEY, YOUTUBE_KEY, STREAMING_AVAILABILITY_KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_CATEGORY, SPORT_LEAGUE, FOLLOWED_SHOWS, MORE_CHANNELS, GUIDE, GUIDE_GROUP, GUIDE_ADDRESS, LOCAL_TUNER, LOCAL_TUNER_URL, LOCAL_TUNER_TOKEN, TRANSFER, SYNC, ABOUT, BUG_REPORT }
+    private enum class Page { MAIN, SETUP, HOME_GROUP, SERVICES_GROUP, SEARCH_GROUP, REMOTE_GROUP, ACCOUNT_GROUP, SERVICES, CHANNELS, OTHER_APPS, KEY, OMDB_KEY, YOUTUBE_KEY, STREAMING_AVAILABILITY_KEY, PHONE_KEYS, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_CATEGORY, SPORT_LEAGUE, FOLLOWED_SHOWS, MORE_CHANNELS, GUIDE, GUIDE_GROUP, GUIDE_ADDRESS, LOCAL_TUNER, LOCAL_TUNER_URL, LOCAL_TUNER_TOKEN, TRANSFER, SYNC, ABOUT, BUG_REPORT }
 
     /** The page Settings opened on, which Back leaves from. */
     private var rootPage = Page.MAIN
@@ -195,7 +195,7 @@ class SettingsActivity : ComponentActivity() {
                             leftAbout = AboutScreenRows.BUG_REPORT
                             Page.ABOUT
                         }
-                        Page.HOME_GROUP, Page.SERVICES_GROUP, Page.SEARCH_GROUP, Page.REMOTE_GROUP, Page.ACCOUNT_GROUP -> Page.MAIN
+                        Page.HOME_GROUP, Page.SERVICES_GROUP, Page.SEARCH_GROUP, Page.REMOTE_GROUP, Page.ACCOUNT_GROUP, Page.SETUP -> Page.MAIN
                         else -> parent
                     }
                 }
@@ -207,11 +207,12 @@ class SettingsActivity : ComponentActivity() {
                     Page.REMOTE_GROUP -> GroupPage(R.string.settings_remote, remoteItems(state))
                     Page.ACCOUNT_GROUP -> GroupPage(R.string.settings_account, accountItems())
                     Page.SETUP -> {
-                        val rows = setupItems(state)
+                        val rows = setupItems(state, home)
+                        val titleRes = if (rootPage == Page.SETUP && !state.setupBannerDismissed) R.string.setup_welcome_title else R.string.setup_title
                         val about = setupHint?.let { stringResource(hintString(it)) } ?: stringResource(R.string.setup_about)
                         key(setupFocusVersion) {
                             SettingsScreen(
-                                stringResource(R.string.setup_title),
+                                stringResource(titleRes),
                                 rows,
                                 left.coerceIn(0, rows.lastIndex.coerceAtLeast(0)),
                                 about = about,
@@ -339,6 +340,7 @@ class SettingsActivity : ComponentActivity() {
                         checkSavedKey(tv.tellypad.data.ApiKeyKind.STREAMING_AVAILABILITY, key)
                         page = parent
                     }
+                    Page.PHONE_KEYS -> PhoneKeysSetup(state)
                     Page.MORE_CHANNELS -> {
                         val rows = moreChannelsItems(state)
                         SettingsScreen(
@@ -563,6 +565,7 @@ class SettingsActivity : ComponentActivity() {
                 icon = R.drawable.ic_settings_remote,
             ) { go(Page.REMOTE_GROUP) },
             SettingItem(stringResource(R.string.settings_account), null, account, icon = R.drawable.ic_person) { go(Page.ACCOUNT_GROUP) },
+            SettingItem(stringResource(R.string.settings_setup), null, setupSummary(state), icon = R.drawable.ic_tune) { go(Page.SETUP) },
             SettingItem(
                 stringResource(R.string.about),
                 null,
@@ -573,6 +576,33 @@ class SettingsActivity : ComponentActivity() {
                 go(Page.ABOUT)
             },
         ).returningTo { leftMain = it }
+    }
+
+    @Composable
+    private fun setupSummary(state: SavedState): String {
+        val progress = Setup.progress(
+            essentialsDone = buildList {
+                add(usesButtons && state.homeButton)
+                if (watchingAvailable) add(sharesWatching)
+                add(remembersPlaying)
+                add(showsBattery)
+                opensInRegion?.let { (_, allowed) -> add(allowed) }
+            },
+            optionalsDone = listOf(
+                !state.usableKey.isNullOrBlank(),
+                !state.streamingAvailabilityKey.isNullOrBlank(),
+                !state.omdbKey.isNullOrBlank(),
+                !state.youtubeKey.isNullOrBlank(),
+                state.mediaServer?.isReady == true,
+            ),
+        )
+        return when {
+            progress.isFinished -> stringResource(R.string.setup_progress_finished)
+            progress.essentialLeft > 0 && progress.optionalLeft > 0 ->
+                stringResource(R.string.setup_progress_both, progress.essentialLeft, progress.optionalLeft)
+            progress.essentialLeft > 0 -> stringResource(R.string.setup_progress_essential, progress.essentialLeft)
+            else -> stringResource(R.string.setup_progress_optional, progress.optionalLeft)
+        }
     }
 
     @Composable
@@ -802,6 +832,7 @@ class SettingsActivity : ComponentActivity() {
             stringResource(R.string.streaming_availability_key_about),
             stringResource(keyStatusLabel(state.streamingAvailabilityKey, keyStatus[tv.tellypad.data.ApiKeyKind.STREAMING_AVAILABILITY])),
         ) { go(Page.STREAMING_AVAILABILITY_KEY) },
+        phoneKeysItem(state),
     )
 
     @Composable
@@ -1119,7 +1150,18 @@ class SettingsActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun setupItems(state: SavedState): List<SettingItem> {
+    private fun phoneKeysItem(state: SavedState): SettingItem {
+        val count = listOf(state.usableKey, state.streamingAvailabilityKey, state.omdbKey, state.youtubeKey).count { !it.isNullOrBlank() }
+        val summary = if (count == 0) stringResource(R.string.open) else "$count / 4"
+        return SettingItem(
+            stringResource(R.string.phone_keys_title),
+            stringResource(R.string.phone_keys_about),
+            summary,
+        ) { go(Page.PHONE_KEYS) }
+    }
+
+    @Composable
+    private fun setupItems(state: SavedState, home: HomeState?): List<SettingItem> {
         val missing = missingRuntimePermissions()
         return buildList {
             if (missing.isNotEmpty()) {
@@ -1176,9 +1218,59 @@ class SettingsActivity : ComponentActivity() {
                     },
                 )
             }
+            add(
+                SettingItem(
+                    stringResource(R.string.your_services),
+                    stringResource(R.string.your_services_about),
+                    servicesChosen(state, home),
+                ) { go(Page.SERVICES) },
+            )
+            add(phoneKeysItem(state))
+            add(
+                SettingItem(
+                    stringResource(R.string.tmdb_key),
+                    stringResource(R.string.tmdb_key_about),
+                    stringResource(keyStatusLabel(state.usableKey, keyStatus[tv.tellypad.data.ApiKeyKind.TMDB])),
+                ) { go(Page.KEY) },
+            )
+            add(
+                SettingItem(
+                    stringResource(R.string.streaming_availability_key),
+                    stringResource(R.string.streaming_availability_key_about),
+                    stringResource(keyStatusLabel(state.streamingAvailabilityKey, keyStatus[tv.tellypad.data.ApiKeyKind.STREAMING_AVAILABILITY])),
+                ) { go(Page.STREAMING_AVAILABILITY_KEY) },
+            )
+            add(
+                SettingItem(
+                    stringResource(R.string.omdb_key),
+                    stringResource(R.string.omdb_key_about),
+                    stringResource(keyStatusLabel(state.omdbKey, keyStatus[tv.tellypad.data.ApiKeyKind.OMDB])),
+                ) { go(Page.OMDB_KEY) },
+            )
+            add(
+                SettingItem(
+                    stringResource(R.string.youtube_key),
+                    stringResource(R.string.youtube_key_about),
+                    stringResource(keyStatusLabel(state.youtubeKey, keyStatus[tv.tellypad.data.ApiKeyKind.YOUTUBE])),
+                ) { go(Page.YOUTUBE_KEY) },
+            )
+            add(
+                SettingItem(
+                    stringResource(R.string.personal_library),
+                    stringResource(R.string.personal_library_about),
+                    state.mediaServer?.kind?.label ?: stringResource(R.string.off),
+                ) {
+                    leftLibrary = 0
+                    go(Page.LIBRARY)
+                },
+            )
             if (app.sync.available) add(syncItem())
             add(transferItem())
-            add(SettingItem(stringResource(R.string.done), null, "") { finish() })
+            add(
+                SettingItem(stringResource(R.string.done), null, "") {
+                    if (rootPage == Page.SETUP) finish() else page = Page.MAIN
+                },
+            )
         }.returningTo { left = it }
     }
 
@@ -1200,6 +1292,13 @@ class SettingsActivity : ComponentActivity() {
             add(remembersPlaying)
             add(showsBattery)
             opensInRegion?.let { (_, allowed) -> add(allowed) }
+            add(true) // Your services (optional)
+            add(true) // Set up API keys on your phone (optional)
+            add(true) // TMDB key (optional)
+            add(true) // Streaming Availability key (optional)
+            add(true) // OMDb key (optional)
+            add(true) // YouTube key (optional)
+            add(true) // Personal library (optional)
             if (app.sync.available) add(true) // Sync settings (optional)
             add(true) // Transfer settings (optional)
         }
@@ -1429,6 +1528,95 @@ class SettingsActivity : ComponentActivity() {
             vpnOn = phone?.vpnOn == true,
             validate = validate,
             onSave = onSave,
+        )
+    }
+
+    /** Serves an all-in-one API key form to a phone while this screen is showing. */
+    @Composable
+    private fun PhoneKeysSetup(state: SavedState) {
+        val title = stringResource(R.string.phone_keys_title)
+        val tmdbStatus = stringResource(keyStatusLabel(state.usableKey, keyStatus[tv.tellypad.data.ApiKeyKind.TMDB]))
+        val saStatus = stringResource(keyStatusLabel(state.streamingAvailabilityKey, keyStatus[tv.tellypad.data.ApiKeyKind.STREAMING_AVAILABILITY]))
+        val omdbStatus = stringResource(keyStatusLabel(state.omdbKey, keyStatus[tv.tellypad.data.ApiKeyKind.OMDB]))
+        val youtubeStatus = stringResource(keyStatusLabel(state.youtubeKey, keyStatus[tv.tellypad.data.ApiKeyKind.YOUTUBE]))
+        val tmdbLabel = stringResource(R.string.tmdb_key)
+        val saLabel = stringResource(R.string.streaming_availability_key)
+        val omdbLabel = stringResource(R.string.omdb_key)
+        val youtubeLabel = stringResource(R.string.youtube_key)
+        val tmdbShort = stringResource(R.string.phone_keys_tmdb_short)
+        val saShort = stringResource(R.string.phone_keys_sa_short)
+        val omdbShort = stringResource(R.string.phone_keys_omdb_short)
+        val youtubeShort = stringResource(R.string.phone_keys_youtube_short)
+        val currentFields by androidx.compose.runtime.rememberUpdatedState(
+            listOf(
+                tv.tellypad.core.PhoneFormField(
+                    name = "tmdb",
+                    label = tmdbLabel,
+                    description = tmdbShort,
+                    signupUrl = "https://www.themoviedb.org/settings/api",
+                    status = tmdbStatus,
+                ),
+                tv.tellypad.core.PhoneFormField(
+                    name = "streaming_availability",
+                    label = saLabel,
+                    description = saShort,
+                    signupUrl = "https://www.movieofthenight.com/about/api",
+                    status = saStatus,
+                ),
+                tv.tellypad.core.PhoneFormField(
+                    name = "omdb",
+                    label = omdbLabel,
+                    description = omdbShort,
+                    signupUrl = "https://www.omdbapi.com/apikey.aspx",
+                    status = omdbStatus,
+                ),
+                tv.tellypad.core.PhoneFormField(
+                    name = "youtube",
+                    label = youtubeLabel,
+                    description = youtubeShort,
+                    signupUrl = "https://console.cloud.google.com/apis/library/youtube.googleapis.com",
+                    status = youtubeStatus,
+                ),
+            ),
+        )
+        val phone = tv.tellypad.ui.rememberPhonePage(title) { lan, ifShowing, onStopped ->
+            tv.tellypad.core.PhoneEntryServer(
+                bindAddress = lan,
+                title = title,
+                onSubmit = {},
+                onStopped = onStopped,
+                fields = { currentFields },
+                onSubmitFields = { submitted ->
+                    ifShowing {
+                        submitted["tmdb"]?.let { key ->
+                            app.home.setTmdbKey(key)
+                            checkSavedKey(tv.tellypad.data.ApiKeyKind.TMDB, key)
+                        }
+                        submitted["streaming_availability"]?.let { key ->
+                            app.home.setStreamingAvailabilityKey(key)
+                            checkSavedKey(tv.tellypad.data.ApiKeyKind.STREAMING_AVAILABILITY, key)
+                        }
+                        submitted["omdb"]?.let { key ->
+                            app.home.setOmdbKey(key)
+                            checkSavedKey(tv.tellypad.data.ApiKeyKind.OMDB, key)
+                        }
+                        submitted["youtube"]?.let { key ->
+                            app.home.setYoutubeKey(key)
+                            checkSavedKey(tv.tellypad.data.ApiKeyKind.YOUTUBE, key)
+                        }
+                    }
+                },
+            )
+        }
+        tv.tellypad.ui.PhoneKeysScreen(
+            keys = listOf(
+                tv.tellypad.ui.PhoneKeyStatus(tmdbLabel, tmdbShort, tmdbStatus),
+                tv.tellypad.ui.PhoneKeyStatus(saLabel, saShort, saStatus),
+                tv.tellypad.ui.PhoneKeyStatus(omdbLabel, omdbShort, omdbStatus),
+                tv.tellypad.ui.PhoneKeyStatus(youtubeLabel, youtubeShort, youtubeStatus),
+            ),
+            page = phone,
+            onDone = { page = parent },
         )
     }
 

@@ -199,6 +199,68 @@ class PhoneEntryServerTest {
         }
     }
 
+    @Test
+    fun `multi-field form serves signup links and statuses and delivers only non-blank known fields`() {
+        val received = java.util.concurrent.CompletableFuture<Map<String, String>>()
+        val server = PhoneEntryServer(
+            bindAddress = InetAddress.getLoopbackAddress(),
+            title = "Set up API keys on your phone",
+            onSubmit = {},
+            token = "multitoken",
+            fields = {
+                listOf(
+                    PhoneFormField(
+                        name = "tmdb",
+                        label = "TMDB key",
+                        description = "Search films and shows",
+                        signupUrl = "https://www.themoviedb.org/settings/api",
+                        status = "None",
+                    ),
+                    PhoneFormField(
+                        name = "omdb",
+                        label = "OMDb key",
+                        description = "Ratings",
+                        signupUrl = "javascript:alert(1)",
+                        status = "Working",
+                    ),
+                )
+            },
+            onSubmitFields = { received.complete(it) },
+        )
+        try {
+            server.start()
+            val get = (URL(server.url).openConnection() as HttpURLConnection).apply { requestMethod = "GET" }
+            assertEquals(200, get.responseCode)
+            val html = get.inputStream.bufferedReader().readText()
+            assertTrue(html.contains("Set up API keys on your phone"))
+            assertTrue(html.contains("https://www.themoviedb.org/settings/api"))
+            assertTrue(html.contains("Working"))
+            assertFalse("Non-https signup URL must be omitted", html.contains("javascript:"))
+
+            // All-blank submission returns 400 and does not call onSubmitFields.
+            val emptyPost = (URL(server.url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+            }
+            emptyPost.outputStream.use { it.write("tmdb=+++&omdb=".toByteArray(StandardCharsets.UTF_8)) }
+            assertEquals(400, emptyPost.responseCode)
+            assertFalse(received.isDone)
+
+            // Submitting one known field plus a blank field and an unknown field delivers only the non-blank known field.
+            val post = (URL(server.url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+            }
+            val body = "tmdb=${URLEncoder.encode("  tmdb-123  ", StandardCharsets.UTF_8.name())}&omdb=&unknown=ignored"
+            post.outputStream.use { it.write(body.toByteArray(StandardCharsets.UTF_8)) }
+            assertEquals(200, post.responseCode)
+            assertTrue(post.inputStream.bufferedReader().readText().contains("1 key sent to your TV"))
+            assertEquals(mapOf("tmdb" to "tmdb-123"), received.get(5, java.util.concurrent.TimeUnit.SECONDS))
+        } finally {
+            server.stop()
+        }
+    }
+
     private fun loopbackServer() = PhoneEntryServer(
         bindAddress = InetAddress.getLoopbackAddress(),
         title = "TMDB API key",

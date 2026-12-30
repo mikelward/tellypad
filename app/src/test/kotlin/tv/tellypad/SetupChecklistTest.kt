@@ -34,7 +34,7 @@ class SetupChecklistTest {
     @Test
     fun `setup checklist walks through permissions, recovery hint, Transfer settings, and Done`() {
         compose.waitForIdle()
-        compose.onNodeWithText("Set up Tellypad").assertIsDisplayed()
+        compose.onNodeWithText("Welcome to Tellypad").assertIsDisplayed()
         compose.onNodeWithText("Allow permissions").assertIsFocused()
         compose.captureNow("settings-setup")
 
@@ -45,7 +45,7 @@ class SetupChecklistTest {
         compose.onNodeWithText("Continue").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("Set up Tellypad").assertIsDisplayed()
+        compose.onNodeWithText("Welcome to Tellypad").assertIsDisplayed()
 
         // Continuing to Accessibility and returning with the service still off explains what's missing.
         val app = ApplicationProvider.getApplicationContext<Application>()
@@ -66,10 +66,10 @@ class SetupChecklistTest {
         // Recreating the activity (e.g. after returning from a permission screen) stays in Setup.
         compose.activityRule.scenario.recreate()
         compose.waitForIdle()
-        compose.onNodeWithText("Set up Tellypad").assertIsDisplayed()
+        compose.onNodeWithText("Welcome to Tellypad").assertIsDisplayed()
 
         // Move down to Transfer settings, open it, and verify Done returns to Setup (not Main).
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 7)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 14)
         compose.onNodeWithText("Transfer settings").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Done").assertIsFocused()

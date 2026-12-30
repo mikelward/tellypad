@@ -199,3 +199,86 @@ fun TransferScreen(
         }
     }
 }
+
+/** One API key row shown on [PhoneKeysScreen] with its live status. */
+data class PhoneKeyStatus(
+    val name: String,
+    val about: String,
+    val status: String,
+)
+
+/**
+ * Shows all optional API keys with their live status beside a single QR code so the user can open
+ * one mobile web page with signup links and paste boxes for every key at once.
+ */
+@Composable
+fun PhoneKeysScreen(
+    keys: List<PhoneKeyStatus>,
+    page: PhonePage,
+    onDone: () -> Unit,
+) {
+    val done = remember { FocusRequester() }
+    LaunchedEffect(Unit) { done.requestFocus() }
+    Row(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = Overscan.Horizontal, vertical = Overscan.Vertical),
+        horizontalArrangement = Arrangement.spacedBy(32.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Column(
+            Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(stringResource(R.string.phone_keys_title), fontSize = TextSize.Display)
+            Text(
+                stringResource(R.string.phone_keys_instructions),
+                fontSize = TextSize.Body,
+                color = TellypadColors.TextSecondary,
+            )
+            keys.forEach { item ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(TellypadColors.Surface, RoundedCornerShape(TileCorner))
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(item.name, fontSize = TextSize.Body, color = TellypadColors.Text)
+                        Text(item.about, fontSize = TextSize.Secondary, color = TellypadColors.TextSecondary)
+                    }
+                    Text(item.status, fontSize = TextSize.Body, color = TellypadColors.Accent)
+                }
+            }
+            if (page is PhonePage.Unavailable) {
+                Text(
+                    stringResource(R.string.phone_keys_no_wifi),
+                    fontSize = TextSize.Body,
+                    color = TellypadColors.TextSecondary,
+                )
+            }
+            Text(
+                stringResource(R.string.done),
+                fontSize = TextSize.Heading,
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .focusRequester(done)
+                    .selectable(TileCorner, onClick = onDone)
+                    .background(TellypadColors.Surface, RoundedCornerShape(TileCorner))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+        }
+        if (page is PhonePage.Showing) {
+            PhoneCard(
+                title = stringResource(R.string.phone_keys_qr_title),
+                description = stringResource(R.string.phone_keys_qr_about),
+                url = page.url,
+                qr = page.qr,
+                vpnOn = page.vpnOn,
+            )
+        }
+    }
+}

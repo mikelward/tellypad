@@ -68,4 +68,21 @@ object Setup {
     /** First unfinished setup step, or [fallback] (such as Done) once every step is complete. */
     fun nextFocusIndex(completed: List<Boolean>, fallback: Int): Int =
         completed.indexOfFirst { !it }.takeIf { it >= 0 } ?: fallback
+
+    /** Counts how many essential and optional setup steps remain. */
+    fun progress(
+        essentialsDone: List<Boolean>,
+        optionalsDone: List<Boolean>,
+    ): SetupProgress = SetupProgress(
+        essentialLeft = essentialsDone.count { !it },
+        optionalLeft = optionalsDone.count { !it },
+    )
+}
+
+/** Remaining setup steps, split into essential (permissions/Home button) and optional add-ons. */
+data class SetupProgress(
+    val essentialLeft: Int,
+    val optionalLeft: Int,
+) {
+    val isFinished: Boolean get() = essentialLeft == 0 && optionalLeft == 0
 }

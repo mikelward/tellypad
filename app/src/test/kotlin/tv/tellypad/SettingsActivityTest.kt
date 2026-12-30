@@ -73,10 +73,12 @@ class SettingsActivityTest {
     fun `the first screen says what's set in each group`() {
         val app = compose.activity.application as TellypadApp
         compose.onNodeWithText("Apps and settings").assertIsDisplayed()
+        compose.onNodeWithText("4 essential, 5 optional left").assertIsDisplayed()
         app.home.setTmdbKey("abc123")
         app.home.setSearchesTitles(true)
         app.home.setYoutubeKey("yt-key")
         compose.waitFor { compose.onAllNodesWithText("Films and shows, YouTube").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitFor { compose.onAllNodesWithText("4 essential, 3 optional left").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test
@@ -350,7 +352,7 @@ class SettingsActivityTest {
 
     @Test
     fun `Send bug report opens from About, and Back returns to it`() {
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 5)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 6)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 4)
         compose.onNodeWithText("Get Tellyport").assertIsFocused()
@@ -402,7 +404,7 @@ class SettingsActivityTest {
 
     @Test
     fun `credits TMDB and JustWatch in About, and Back returns to it`() {
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 5)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 6)
         compose.onNodeWithText("About Tellypad").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Version").assertIsFocused()
@@ -824,7 +826,7 @@ class SettingsActivityTest {
         activeSink.start(installCrashHandler = false)
         app.diagnosticSink = activeSink
 
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 5)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 6)
         compose.onNodeWithText("About Tellypad").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 5)
@@ -853,7 +855,7 @@ class SettingsActivityTest {
     @org.robolectric.annotation.Config(qualifiers = PHONE)
     fun `Send bug report on a phone falls back to the QR page when no share sheet opens`() {
         compose.activity.deliverBugReport = { com.mikelward.androidlog.android.ShareOutcome.COPIED_ONLY }
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 5)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 6)
         compose.onNodeWithText("About Tellypad").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 5)
@@ -1008,6 +1010,38 @@ class SettingsActivityTest {
         compose.onNodeWithText("None").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Followed shows").assertIsFocused()
+    }
+
+    @Test
+    fun `persistent Setup opens from Settings, opens Phone API key setup, and returns with Done and Back`() {
+        compose.openGroup("Setup")
+        compose.onNodeWithText("Set up Tellypad").assertIsDisplayed()
+        compose.onNodeWithText("Allow permissions").assertIsFocused()
+
+        // Navigate down to Set up API keys on your phone (row 8 when permissions are missing).
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 8)
+        compose.onNodeWithText("Set up API keys on your phone").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Done").assertIsFocused()
+        compose.onNodeWithText("TMDB key").assertIsDisplayed()
+        compose.onNodeWithText("Streaming Availability key").assertIsDisplayed()
+        compose.onNodeWithText("OMDb key").assertIsDisplayed()
+        compose.onNodeWithText("YouTube key").assertIsDisplayed()
+        compose.captureNow("settings-phone-keys")
+
+        // Done returns to Setup with focus on Set up API keys on your phone.
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Set up API keys on your phone").assertIsFocused()
+
+        // Back from PhoneKeysScreen also returns to Setup.
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Done").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithText("Set up API keys on your phone").assertIsFocused()
+
+        // Back from Setup returns to Settings main screen on Setup.
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithText("Setup").assertIsFocused()
     }
 
     @Test
