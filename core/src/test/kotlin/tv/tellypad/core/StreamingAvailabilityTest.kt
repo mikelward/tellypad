@@ -141,4 +141,61 @@ class StreamingAvailabilityTest {
         assertEquals(1, StreamingAvailability.watchOptions(itvxFree, itvxWatchable).size)
         assertEquals(1, StreamingAvailability.watchOptions(itvxSub, itvxWatchable.copy(plans = setOf("itvx-premium"))).size)
     }
+
+    @Test
+    fun `parses search filters catalog response into films, shows, and cached deep links`() {
+        assertEquals("iplayer", StreamingAvailability.apiCatalogId("iplayer"))
+        assertEquals("all4", StreamingAvailability.apiCatalogId("channel4"))
+        assertEquals("iplayer.subscription,iplayer.free", StreamingAvailability.apiCatalogFilter("iplayer"))
+        assertEquals("itvx.free", StreamingAvailability.apiCatalogFilter("itvx"))
+        assertEquals("itvx.subscription,itvx.free", StreamingAvailability.apiCatalogFilter("itvx", setOf("itvx-premium")))
+        assertEquals("popularity_1week", StreamingAvailability.apiOrderBy(CatalogSort.POPULAR))
+        assertEquals("scifi", StreamingAvailability.apiGenreId(CatalogGenre.SCI_FI_FANTASY))
+
+        val body = """
+            {
+              "shows": [
+                {
+                  "tmdbId": "tv/95396",
+                  "title": "Severance",
+                  "firstAirYear": 2022,
+                  "rating": 87,
+                  "imageSet": {
+                    "verticalPoster": { "w360": "https://cdn.example/sev.jpg" }
+                  },
+                  "streamingOptions": {
+                    "gb": [
+                      { "service": { "id": "iplayer" }, "type": "free", "link": "https://www.bbc.co.uk/iplayer/episodes/m001" }
+                    ]
+                  }
+                },
+                {
+                  "tmdbId": "movie/238",
+                  "title": "The Godfather",
+                  "releaseYear": 1972,
+                  "rating": 92,
+                  "imageSet": {
+                    "horizontalPoster": { "w480": "https://cdn.example/gf.jpg" }
+                  },
+                  "streamingOptions": {
+                    "gb": [
+                      { "service": { "id": "iplayer" }, "type": "free", "link": "https://www.bbc.co.uk/iplayer/episode/m002" }
+                    ]
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+        val catalog = StreamingAvailability.parseCatalog(body)
+        assertEquals(listOf("The Godfather"), catalog.films.map { it.name })
+        assertEquals("1972", catalog.films.single().year)
+        assertEquals(9.2, catalog.films.single().score!!, 0.01)
+        assertEquals("https://cdn.example/gf.jpg", catalog.films.single().art)
+        assertEquals(listOf("Severance"), catalog.shows.map { it.name })
+        assertEquals("https://cdn.example/sev.jpg", catalog.shows.single().art)
+        assertEquals(
+            "https://www.bbc.co.uk/iplayer/episodes/m001",
+            StreamingAvailability.bestLinkFor(catalog.linksByTmdbId["tv/95396"].orEmpty(), "bbc.iplayer.android", "GB"),
+        )
+    }
 }

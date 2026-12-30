@@ -288,12 +288,23 @@ open class TellypadApp : Application() {
             } else if (cachedStreamingLinksKey == key) {
                 cachedStreamingLinks
             } else {
-                tv.tellypad.data.StreamingAvailabilitySource(key, io).also {
+                tv.tellypad.data.StreamingAvailabilitySource(key, io, cacheDir = cacheDir).also {
                     cachedStreamingLinksKey = key
                     cachedStreamingLinks = it
                 }
             }
         }
+    }
+
+    /**
+     * Emits the current [tv.tellypad.data.StreamingLinksSource] whenever the saved Streaming
+     * Availability key changes, so screens like Browse catalog reload immediately after Settings.
+     */
+    open val streamingLinksFlow: Flow<tv.tellypad.data.StreamingLinksSource?> by lazy {
+        home.state
+            .map { it.streamingAvailabilityKey?.trim()?.takeIf { k -> k.isNotEmpty() } }
+            .distinctUntilChanged()
+            .map { streamingLinksSource() }
     }
 
     /** Checks a newly saved API key against its service without sending any user query. */
