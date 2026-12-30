@@ -350,6 +350,11 @@ Live TV is in Apps.
 - **Logos** are the ones the TV and its apps already have, so nothing more leaves the TV. A channel
   without one has its app's picture, if that app is on the TV. They go after the name, which stays in
   the same place with or without one.
+- **Shows a loading state while reading.** While channels and the first listings are being read,
+  Live TV shows **Loading…** at the top of the screen with shimmering skeleton rows instead of a
+  blank screen (2026-12-30). Once channels appear, rows whose own listings are still being fetched
+  show subtle shimmering skeleton placeholders (with **Loading…** shown once at the top when one is
+  selected) instead of repeating text on every row.
 - **Says why it's empty.** Not being allowed to read the listings, the TV failing to say, no
   channels, and hiding them all each have their own message and something to do about it. Allowing it also turns on Continue
   watching, which needs the same permission, so the message says so. A stretch

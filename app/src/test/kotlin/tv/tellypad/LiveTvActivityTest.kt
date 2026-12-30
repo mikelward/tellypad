@@ -189,6 +189,45 @@ class LiveTvActivityTest {
     }
 
     @Test
+    fun `shows a loading state while channels are read, then focuses the first program`() {
+        slowChannel = "1"
+        try {
+            allowed(channels = 2)
+            waitForText("Loading…")
+            compose.onNodeWithText("Live TV").assertIsDisplayed()
+            compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+            compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        } finally {
+            reading.countDown()
+        }
+        waitForText("Show 1")
+        compose.onNode(hasContentDescription("Show 1", substring = true)).assertIsFocused()
+    }
+
+    @Test
+    fun `added channels stay visible while retrying an unreadable TV guide`() {
+        testApp.listings = ukListings("The Harbour")
+        broken = true
+        runBlocking { app.home.setListings(UkGuide, "https://example.com/epg.xml") }
+        allowed(channels = 1)
+        waitForText("The Harbour")
+        assertEquals(GuideState.Unreadable, app.guide.value)
+
+        broken = false
+        slowChannel = "1"
+        try {
+            comeBack()
+            compose.waitFor { app.lineup.value?.isLoading == true }
+            compose.onNodeWithText("BBC One").assertIsDisplayed()
+            compose.onNode(hasContentDescription("BBC One, The Harbour", substring = true)).assertIsDisplayed()
+            compose.onNodeWithText("Loading…").assertDoesNotExist()
+        } finally {
+            reading.countDown()
+        }
+        waitForText("Show 1")
+    }
+
+    @Test
     fun `coming back hours later shows the first channels while the rest are read`() {
         now -= 10 * 3_600_000L
         allowed(channels = 40)

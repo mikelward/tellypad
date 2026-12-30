@@ -57,6 +57,8 @@ class TestTellypadApp : TellypadApp() {
 
     override val updater by lazy { AppUpdater(this, isDebug = true, currentVersionCode = 15, fetchText = { checks.incrementAndGet(); releases }, memory = updateMemory) }
 
+    override val shimmerEnabled: Boolean = false
+
     override fun installDiagnosticLog() {
         TellypadLog.clearSinks()
     }

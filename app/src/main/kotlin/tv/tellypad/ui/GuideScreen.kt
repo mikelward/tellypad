@@ -1,6 +1,13 @@
 package tv.tellypad.ui
 
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +45,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -54,7 +65,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import tv.tellypad.R
 import tv.tellypad.core.ChannelArrangement
 import tv.tellypad.core.Guide
@@ -64,6 +77,9 @@ import tv.tellypad.core.GuideWindow
 import tv.tellypad.core.LiveChannel
 import tv.tellypad.core.OrderedChannels
 import tv.tellypad.data.LocalArt
+
+/** Whether guide loading placeholders animate their shimmer; off in tests so snapshots stay deterministic. */
+internal val LocalShimmerEnabled = compositionLocalOf { true }
 
 interface GuideActions {
 
@@ -108,6 +124,8 @@ fun GuideScreen(
     channelApps: Map<String, String> = emptyMap(),
     arrangement: ChannelArrangement,
     hasHidden: Boolean = false,
+    /** True while listings are still being read, so rows with null programs say so. */
+    loading: Boolean = true,
 ) {
     if (channels.size == 0) return
     // Over once the new order is saved and comes back in [channels].
@@ -119,7 +137,7 @@ fun GuideScreen(
     if (moving != null && moved == null) LaunchedEffect(channels) { moving = null }
     GuideRows(
         channels = remember(channels, from, moved?.to) { if (moved == null) channels else channels.moving(from, moved.to) },
-        cameUpAt, now, formatTime, actions, sources, channelApps, arrangement, hasHidden,
+        cameUpAt, now, formatTime, actions, sources, channelApps, arrangement, hasHidden, loading,
         moving = moved?.takeUnless { it.placed },
     ) { move ->
         val origin = moved
@@ -150,6 +168,7 @@ private fun GuideRows(
     channelApps: Map<String, String>,
     arrangement: ChannelArrangement,
     hasHidden: Boolean,
+    loading: Boolean,
     /** What's being moved, if anything is. The arrows and OK are then about that. */
     moving: Moving?,
     onMoving: (Moving?) -> Unit,
@@ -204,8 +223,12 @@ private fun GuideRows(
             if (menuFor == null) target.requestFocus()
         }
 
+        val lastVisible = minOf(shown.firstRow + visibleRows, channels.lastIndex)
+        val hasLoadingRow = loading && (shown.firstRow..lastVisible).any { channels[it].programs == null }
+        val shimmerPhase = rememberShimmerPhase(active = hasLoadingRow)
+
         Column(Modifier.fillMaxSize().padding(top = Overscan.Vertical)) {
-            if (moving != null) AboutMoving(selected, now, formatTime) else About(selected, cell, now, formatTime)
+            if (moving != null) AboutMoving(selected, now, formatTime) else About(selected, cell, now, formatTime, loading)
             Times(shown.startMillis, formatTime)
             Box(
                 Modifier
@@ -228,7 +251,7 @@ private fun GuideRows(
                 NowLine(now, shown.startMillis, visibleRows)
                 Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
                     // One more than fits, so that it's clear there's more below.
-                    for (index in shown.firstRow..minOf(shown.firstRow + visibleRows, channels.lastIndex)) {
+                    for (index in shown.firstRow..lastVisible) {
                         val channel = channels[index]
                         key(channel.channel.id) {
                             GuideRow(
@@ -244,6 +267,9 @@ private fun GuideRows(
                                 cameUpAt = cameUpAt,
                                 isFavorite = arrangement.isFavorite(channel),
                                 isMoving = moving != null && index == row,
+                                loading = loading,
+                                rowIndex = index,
+                                shimmerPhase = shimmerPhase,
                                 onHold = hold@{
                                     if (moving != null) return@hold
                                     // What's already selected stays put, wherever in it the guide is.
@@ -303,7 +329,7 @@ private fun AboutMoving(channel: GuideChannel, now: Long, formatTime: (Long) -> 
 
 /** What's selected. Always the same height, so moving about the guide doesn't move it. */
 @Composable
-private fun About(channel: GuideChannel, cell: GuideCell, now: Long, formatTime: (Long) -> String) {
+private fun About(channel: GuideChannel, cell: GuideCell, now: Long, formatTime: (Long) -> String, loading: Boolean) {
     val program = cell.program
     Row(
         Modifier.fillMaxWidth().height(85.dp).padding(horizontal = Overscan.Horizontal),
@@ -329,8 +355,8 @@ private fun About(channel: GuideChannel, cell: GuideCell, now: Long, formatTime:
                     "${formatTime(program.startMillis)}–${formatTime(program.endMillis)}",
                     if (program.isOn(now)) timeLeft(program.minutesLeft(now)) else null,
                 ).joinToString(" · ")
-                channel.programs != null -> stringResource(R.string.no_listings)
-                else -> ""
+                channel.programs == null && loading -> stringResource(R.string.loading)
+                else -> stringResource(R.string.no_listings)
             }
             Text(details, fontSize = TextSize.Body, color = TellypadColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             program?.description?.let {
@@ -381,6 +407,9 @@ private fun GuideRow(
     cameUpAt: Long,
     isFavorite: Boolean,
     isMoving: Boolean,
+    loading: Boolean,
+    rowIndex: Int,
+    shimmerPhase: Float,
     onHold: (GuideCell) -> Unit,
     onWatch: (GuideCell) -> Unit,
 ) {
@@ -417,6 +446,7 @@ private fun GuideRow(
             }
         }
         Box(Modifier.padding(start = 8.dp).weight(1f)) {
+            val isRowLoading = channel.programs == null && loading
             for (cell in cells) {
                 if (cell.endMillis <= from || cell.startMillis >= from + TIME_DRAWN) continue
                 key(cell.startMillis) {
@@ -428,10 +458,12 @@ private fun GuideRow(
                         cell,
                         label = when {
                             cell.program != null -> cell.program?.title.orEmpty()
-                            channel.programs != null -> stringResource(R.string.no_listings)
-                            // Still being read.
-                            else -> ""
+                            isRowLoading -> stringResource(R.string.loading)
+                            else -> stringResource(R.string.no_listings)
                         },
+                        isLoading = cell.program == null && isRowLoading,
+                        rowIndex = rowIndex,
+                        shimmerPhase = shimmerPhase,
                         channelName = channel.channel.name,
                         now = now,
                         formatTime = formatTime,
@@ -463,6 +495,9 @@ private fun Logo(channelId: Long, app: String?, cameUpAt: Long) {
 private fun Cell(
     cell: GuideCell,
     label: String,
+    isLoading: Boolean,
+    rowIndex: Int,
+    shimmerPhase: Float,
     channelName: String,
     now: Long,
     formatTime: (Long) -> String,
@@ -485,23 +520,28 @@ private fun Cell(
             .semantics { contentDescription = description }
             .then(
                 when {
+                    isLoading -> Modifier
                     program == null -> Modifier.background(TellypadColors.Background, shape).border(1.dp, TellypadColors.OnNow, shape)
                     isOn -> Modifier.background(TellypadColors.OnNow, shape)
                     else -> Modifier.background(TellypadColors.OnLater, shape)
                 },
             )
             .clip(shape)
-            .padding(horizontal = 8.dp),
+            .then(if (isLoading) Modifier else Modifier.padding(horizontal = 8.dp)),
         contentAlignment = Alignment.CenterStart,
     ) {
-        Text(
-            label,
-            fontSize = TextSize.Body,
-            fontWeight = if (isOn) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (program == null) TellypadColors.TextSecondary else TellypadColors.Text,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (isLoading) {
+            SkeletonRowCells(rowIndex = rowIndex, shimmerPhase = shimmerPhase, modifier = Modifier.fillMaxSize())
+        } else {
+            Text(
+                label,
+                fontSize = TextSize.Body,
+                fontWeight = if (isOn) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (program == null) TellypadColors.TextSecondary else TellypadColors.Text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -530,6 +570,136 @@ fun GuideMessage(title: String, about: String?, choices: List<MenuItem>) {
                         .background(TellypadColors.Surface, RoundedCornerShape(TileCorner))
                         .padding(horizontal = 24.dp, vertical = 12.dp),
                 )
+            }
+        }
+    }
+}
+
+/** Staggered placeholder cell widths (in half-hours) so loading rows mirror real guide rows. */
+private val LoadingCellSpans = listOf(
+    listOf(1f, 2f, 1.5f),
+    listOf(1.5f, 1.5f, 1.5f),
+    listOf(2f, 1f, 1.5f),
+    listOf(1f, 1.5f, 2f),
+)
+
+@Composable
+private fun rememberShimmerPhase(active: Boolean): Float {
+    if (!active || !LocalShimmerEnabled.current) return 0.35f
+    val context = LocalContext.current
+    val animationsOn by produceState(initialValue = false, context) {
+        value = withContext(Dispatchers.IO) {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
+        }
+    }
+    if (!animationsOn) return 0.35f
+    val transition = rememberInfiniteTransition(label = "guide-shimmer")
+    val phase by transition.animateFloat(
+        initialValue = -0.35f,
+        targetValue = 1.35f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "guide-shimmer-phase",
+    )
+    return phase
+}
+
+private fun shimmerBrush(phase: Float, base: Color, highlight: Color, spanPx: Float = 960f): Brush {
+    val center = phase * spanPx
+    val halfBand = spanPx * 0.22f
+    return Brush.linearGradient(
+        colors = listOf(base, highlight, base),
+        start = Offset(center - halfBand, 0f),
+        end = Offset(center + halfBand, 48f),
+    )
+}
+
+@Composable
+private fun SkeletonRowCells(rowIndex: Int, shimmerPhase: Float, modifier: Modifier = Modifier) {
+    val cellShape = RoundedCornerShape(6.dp)
+    val nowBrush = shimmerBrush(shimmerPhase, TellypadColors.Surface, TellypadColors.OnNow)
+    val laterBrush = shimmerBrush(shimmerPhase, TellypadColors.OnLater, TellypadColors.Surface)
+    val spans = LoadingCellSpans[rowIndex % LoadingCellSpans.size]
+    Box(modifier.clipToBounds()) {
+        var offsetHalfHours = 0f
+        spans.forEachIndexed { cellIndex, span ->
+            Box(
+                Modifier
+                    .offset(x = HalfHourWidth * offsetHalfHours)
+                    .width((HalfHourWidth * span - Gap).coerceAtLeast(2.dp))
+                    .height(RowHeight)
+                    .background(if (cellIndex == 0) nowBrush else laterBrush, cellShape),
+            )
+            offsetHalfHours += span
+        }
+    }
+}
+
+/** Shown while channels and the first listings are being read. */
+@Composable
+fun GuideLoading(cameUpAt: Long, now: Long, formatTime: (Long) -> String) {
+    val start = Guide.startAt(cameUpAt)
+    val labelShape = RoundedCornerShape(4.dp)
+    val shimmerPhase = rememberShimmerPhase(active = true)
+    val titleBrush = shimmerBrush(shimmerPhase, TellypadColors.Surface, TellypadColors.OnNow, spanPx = 280f)
+    val subBrush = shimmerBrush(shimmerPhase, TellypadColors.Panel, TellypadColors.Surface, spanPx = 280f)
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .onPreviewKeyEvent { event -> event.key in Arrows },
+    ) {
+        val visibleRows = if (LocalContext.current.isTv) {
+            Guide.ROWS
+        } else {
+            val rowsAreaHeight = (maxHeight - Overscan.Vertical - 85.dp - 42.dp).coerceAtLeast(RowHeight)
+            ((rowsAreaHeight + Gap) / (RowHeight + Gap)).toInt().coerceIn(1, Guide.ROWS)
+        }
+        Column(Modifier.fillMaxSize().padding(top = Overscan.Vertical)) {
+            Row(
+                Modifier.fillMaxWidth().height(85.dp).padding(horizontal = Overscan.Horizontal),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        stringResource(R.string.live_tv),
+                        fontSize = TextSize.Display,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        stringResource(R.string.loading),
+                        fontSize = TextSize.Body,
+                        color = TellypadColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(formatTime(now), fontSize = TextSize.Display, maxLines = 1, softWrap = false)
+            }
+            Times(start, formatTime)
+            Box(Modifier.fillMaxSize()) {
+                NowLine(now, start, visibleRows)
+                Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
+                    for (index in 0..visibleRows) {
+                        Row(Modifier.height(RowHeight), verticalAlignment = Alignment.CenterVertically) {
+                            Column(
+                                Modifier.padding(start = Overscan.Horizontal).width(ChannelWidth),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Box(Modifier.width(if (index % 2 == 0) 92.dp else 76.dp).height(12.dp).background(titleBrush, labelShape))
+                                Box(Modifier.width(40.dp).height(10.dp).background(subBrush, labelShape))
+                            }
+                            SkeletonRowCells(
+                                rowIndex = index,
+                                shimmerPhase = shimmerPhase,
+                                modifier = Modifier.padding(start = 8.dp).weight(1f),
+                            )
+                        }
+                    }
+                }
             }
         }
     }

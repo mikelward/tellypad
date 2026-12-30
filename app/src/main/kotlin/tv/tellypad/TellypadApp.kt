@@ -102,6 +102,7 @@ open class TellypadApp : Application() {
 
     open val appArt by lazy { AppArtLoader(this) }
     open val art by lazy { ArtLoader(this) }
+    open val shimmerEnabled: Boolean = true
     open val sharedWatching by lazy { SharedWatching(this) }
     open val sharedPrograms by lazy { tv.tellypad.apps.SharedPrograms(this) }
     open val liveTvGuide by lazy { tv.tellypad.apps.LiveTvGuide(this) }
@@ -145,6 +146,7 @@ open class TellypadApp : Application() {
     protected open fun listingsSource(guide: ListedGuide) = ListingsSource(this, guide, ListingsSource.nameFor(guide))
 
     private val _guide = kotlinx.coroutines.flow.MutableStateFlow<GuideState>(GuideState.Loading)
+    private val _readingGuide = kotlinx.coroutines.flow.MutableStateFlow(false)
 
     /** The TV guide as it was last read; never leaves the TV. */
     val guide: StateFlow<GuideState> get() = _guide
@@ -156,23 +158,41 @@ open class TellypadApp : Application() {
         addedGuides.forEach { it.refresh(io) }
         if (readingGuide?.isActive == true) return
         readingGuide = appScope.launch(io) {
-            val earlier = (_guide.value as? GuideState.Channels)?.let { Guide.stillKnown(it.channels, System.currentTimeMillis()) }
-            earlier?.let { _guide.value = GuideState.Channels(it) }
-            val read = liveTvGuide.loadGuide(home.state.first().channelChoices, earlier.orEmpty()) { _guide.value = it }
-            // Yesterday's answer is better than none, and what failed is in the log.
-            if (read != GuideState.Unreadable || _guide.value !is GuideState.Channels) _guide.value = read
+            if (!liveTvGuide.isAllowed()) {
+                _guide.value = GuideState.NotAllowed
+                return@launch
+            }
+            _readingGuide.value = true
+            try {
+                val earlier = (_guide.value as? GuideState.Channels)?.let { Guide.stillKnown(it.channels, System.currentTimeMillis()) }
+                earlier?.let { _guide.value = GuideState.Channels(it) }
+                val read = liveTvGuide.loadGuide(home.state.first().channelChoices, earlier.orEmpty()) { _guide.value = it }
+                // Yesterday's answer is better than none, and what failed is in the log.
+                if (read != GuideState.Unreadable || _guide.value !is GuideState.Channels) _guide.value = read
+            } finally {
+                _readingGuide.value = false
+            }
         }
     }
 
     /** The guide in the user's order, arranged off the main thread. Null until that order is known, so nothing moves once shown. */
     internal val lineup: StateFlow<Lineup?> by lazy {
+        val isReadingAny = combine(listOf(_readingGuide, addedLocalGuide.isReading) + addedGuides.map { it.isReading }) { flags ->
+            flags.any { it }
+        }
         combine(
             _guide,
             combine(listOf(addedLocalGuide.channels.filterNotNull()) + addedGuides.map { it.channels.filterNotNull() }) { it.toList().flatten() },
             home.state.map { it.channelChoices }.distinctUntilChanged().map(::ChannelArrangement),
-        ) { own, added, arrangement ->
+            isReadingAny,
+        ) { own, added, arrangement, readingAny ->
             val guide = own.with(added)
-            Lineup(guide, arrangement, OrderedChannels((guide as? GuideState.Channels)?.let { Guide.arrange(it.channels, arrangement.choices) }.orEmpty()))
+            Lineup(
+                guide,
+                arrangement,
+                OrderedChannels((guide as? GuideState.Channels)?.let { Guide.arrange(it.channels, arrangement.choices) }.orEmpty()),
+                isLoading = guide == GuideState.Loading || readingAny,
+            )
         }.stateIn(appScope, SharingStarted.WhileSubscribed(5_000), null)
     }
 
@@ -459,7 +479,12 @@ open class TellypadApp : Application() {
 }
 
 /** What Live TV shows: the [guide] as it was read, and its [channels] by the user's [arrangement]. */
-internal class Lineup(val guide: GuideState, val arrangement: ChannelArrangement, val channels: OrderedChannels)
+internal class Lineup(
+    val guide: GuideState,
+    val arrangement: ChannelArrangement,
+    val channels: OrderedChannels,
+    val isLoading: Boolean = false,
+)
 
 /** Registers logcat and the persisted file on [log]; the file's rotation runs before this run's writes. */
 internal fun installDiagnosticSinks(log: DebugLog, context: Context, installCrashHandler: Boolean = true): DebugFileSink {
