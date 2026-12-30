@@ -174,17 +174,20 @@ what it would send off the TV before using it.
 - [x] Use keyless TVmaze (`api.tvmaze.com`, CC BY-SA) as a fallback when TMDB is missing latest or
       next episode air dates for followed shows (by IMDb ID only). Trakt is skipped for now, and
       TheTVDB requires a paid license.
-- [ ] Measure it: for a set list of titles in each country, count how many each source finds, and
-      how many it says the right service for. Repeatable benchmark added in
-      `scripts/measure_coverage.py` (60 titles across GB, US, AU, NZ, DE, AT). Keyless baseline
-      measured 2026-12-30: Wikidata has direct-link IDs for 41/60 (68%) overall and 41/41 (100%)
-      on its 8 supported services (Netflix, Disney+, Prime Video, Apple TV, Hulu, BBC iPlayer,
-      MUBI, Crunchyroll), but claims are global deep links rather than country-scoped availability
-      and omit ITVX, Channel 4, 5, HBO Max, Peacock, Paramount+, PBS, ABC iview, SBS, Stan, TVNZ+,
-      ARD, ZDF, and ORF ON; TVmaze finds 47/60 (78% — TV shows only, 0% of films) and matches the
-      country's right service for 36/60 (60% — lists only the originating network/webChannel, not
-      international streaming rights). Still run with `TMDB_API_KEY` and
-      `STREAMING_AVAILABILITY_API_KEY` to compare TMDB and the Streaming Availability API.
+- [x] Measure it: for a set list of titles in each country, count how many each source finds, and
+      how many it says the right service for. Repeatable benchmark in `scripts/measure_coverage.py`
+      (60 titles across GB, US, AU, NZ, DE, AT). Measured 2026-12-30:
+      TMDB found 60/60 (100%) and matched the right included service for 55/60 (92%: GB 12/12,
+      US 11/12, AU 10/10, NZ 6/8, DE 8/10, AT 8/8);
+      Streaming Availability API v4 found 60/60 (100%) and matched 56/60 (93%, all 56 with direct
+      HTTPS links: GB 12/12, US 11/12, AU 10/10, NZ 7/8, DE 8/10, AT 8/8), catching NZ TVNZ+
+      (*Shortland Street*) where TMDB missed;
+      Wikidata had direct-link IDs for 41/60 (68%) overall and 41/41 (100%) on its 8 supported
+      services (global deep links, not country-scoped availability);
+      TVmaze found 47/60 (78%, TV only) and matched 36/60 (60%, originating network only).
+      Remaining gaps across both keyed sources: US PBS (TMDB splits into regional stations like
+      Thirteen/WETA+/KQED and PBS Masterpiece Amazon Channel), some NZ TVNZ+ titles, and free DE
+      ARD/ZDF Mediathek catalog entries (*Tatort*, *Bares für Rares*).
 
 ## Live TV
 

@@ -17,6 +17,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -418,6 +419,36 @@ def parse_streaming_api_country_services(show_payload: dict, country: str) -> tu
 
 FetchJson = Callable[[str, dict[str, str]], dict | None]
 VALID_SOURCES: tuple[str, ...] = ("tmdb", "streaming", "wikidata", "tvmaze")
+DEFAULT_HOST_INTERVALS: dict[str, float] = {
+    "api.themoviedb.org": 0.25,
+    "api.movieofthenight.com": 0.65,
+    "www.wikidata.org": 0.30,
+    "api.tvmaze.com": 0.60,
+}
+
+
+def paced_fetch_json(
+    fetch: FetchJson | None = None,
+    min_intervals: dict[str, float] | None = None,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+) -> FetchJson:
+    """Wraps fetch so consecutive requests to the same host respect a minimum interval."""
+    base_fetch = http_fetch_json if fetch is None else fetch
+    intervals = DEFAULT_HOST_INTERVALS if min_intervals is None else min_intervals
+    last_call: dict[str, float] = {}
+
+    def wrapped(url: str, headers: dict[str, str]) -> dict | None:
+        host = urllib.parse.urlsplit(url).netloc
+        gap = intervals.get(host, 0.0)
+        if gap > 0.0 and host in last_call:
+            wait = gap - (clock() - last_call[host])
+            if wait > 0.0:
+                sleep(wait)
+        last_call[host] = clock()
+        return base_fetch(url, headers)
+
+    return wrapped
 
 
 def http_fetch_json(url: str, headers: dict[str, str]) -> dict | None:
@@ -543,7 +574,7 @@ def evaluate_streaming_api(
     headers = {"X-API-Key": key}
     for entry in entries_list:
         if entry.tmdb_id not in by_tmdb:
-            url = f"https://api.movieofthenight.com/v4/shows/{entry.tmdb_id}"
+            url = f"https://api.movieofthenight.com/v4/shows/{entry.tmdb_id}?series_granularity=show"
             by_tmdb[entry.tmdb_id] = fetch(url, headers)
 
     results: dict[tuple[str, str], tuple[bool, set[str], set[str]]] = {}
@@ -712,6 +743,7 @@ def main(argv: list[str] | None = None) -> int:
             requested_sources=sources,
             tmdb_key=os.environ.get("TMDB_API_KEY", "").strip() or None,
             streaming_key=os.environ.get("STREAMING_AVAILABILITY_API_KEY", "").strip() or None,
+            fetch=paced_fetch_json(),
         )
     except (ValueError, RuntimeError) as err:
         print(f"error: {err}", file=sys.stderr)
