@@ -57,6 +57,7 @@ import tv.tellypad.core.Home
 import tv.tellypad.core.HomeApps
 import tv.tellypad.core.HomeSection
 import tv.tellypad.core.QuickTvSetting
+import tv.tellypad.core.RecommendedTitle
 import tv.tellypad.core.TvApp
 import tv.tellypad.core.TvSetting
 import tv.tellypad.core.WatchItem
@@ -74,6 +75,8 @@ interface HomeActions {
     fun unfollow(series: FollowedSeries) {}
     fun openGame(game: FollowedGame) {}
     fun unfollowSport(sport: FollowedSport) {}
+    fun openRecommendation(item: RecommendedTitle) {}
+    fun openRecommendationInRegion(item: RecommendedTitle, profileId: String?) = openRecommendation(item)
     fun openSettings()
     fun openSearch()
     fun openVoiceSearch()
@@ -119,6 +122,7 @@ fun HomeScreen(
     updateAvailable: Boolean = false,
     sharedCatalogPackages: Set<String> = emptySet(),
     followingGames: List<FollowedGame> = emptyList(),
+    recommendations: List<RecommendedTitle> = emptyList(),
     regionBadgeStyle: tv.tellypad.core.RegionBadgeStyle = tv.tellypad.core.RegionBadgeStyle.ICON,
     gameTitleStyle: GameTitleStyle = GameTitleStyle.AUTO,
     tvSettings: List<QuickTvSetting> = emptyList(),
@@ -145,13 +149,14 @@ fun HomeScreen(
     val visibleSections = remember(home) { home?.layout?.visible.orEmpty() }
     val showDock = HomeSection.DOCK in visibleSections
     val gridApps = remember(home, showDock) { home?.let { if (showDock) it.apps.others else it.apps.dock + it.apps.others }.orEmpty() }
-    val all = remember(home, visibleSections, gridApps, followingGames, hiddenApps, showMoreApps) {
+    val all = remember(home, visibleSections, gridApps, followingGames, recommendations, hiddenApps, showMoreApps) {
         home?.let { h ->
             visibleSections.flatMap { section ->
                 when (section) {
                     HomeSection.CONTINUE_WATCHING -> h.watching.map { it.key }
                     HomeSection.DOCK -> h.apps.dock.map { it.packageName }
                     HomeSection.FOLLOWING -> followingGames.map { it.key } + h.following.map { it.key }
+                    HomeSection.RECOMMENDATIONS -> recommendations.map { it.key }
                     HomeSection.APPS -> buildList {
                         addAll(gridApps.map { it.packageName })
                         if (hiddenApps.isNotEmpty()) {
@@ -310,6 +315,7 @@ fun HomeScreen(
                             HomeSection.CONTINUE_WATCHING -> home.watching.isNotEmpty()
                             HomeSection.DOCK -> home.apps.dock.isNotEmpty()
                             HomeSection.FOLLOWING -> followingGames.isNotEmpty() || home.following.isNotEmpty()
+                            HomeSection.RECOMMENDATIONS -> recommendations.isNotEmpty()
                             HomeSection.APPS -> true
                         }
                     }
@@ -408,6 +414,39 @@ fun HomeScreen(
                                                 onLongClick = { menuFor = update },
                                                 onFocus = { onSelected(update.key) },
                                             ) { actions.openFollowed(update) }
+                                        }
+                                    }
+                                }
+                            }
+                            HomeSection.RECOMMENDATIONS -> if (recommendations.isNotEmpty()) {
+                                SectionHeading(stringResource(R.string.recommendations))
+                                Row(
+                                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = horizontalMargin),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    recommendations.forEachIndexed { index, item ->
+                                        key(item.key) {
+                                            val itemRegions = regions[item.packageName].orEmpty()
+                                            val recBadge = if (item.regionName != null || item.regionIcon != null || item.regionCountry != null || item.profileId != null) {
+                                                val liveRegion = item.profileId?.let { profilesById[it] } ?: itemRegions.singleOrNull()
+                                                tv.tellypad.core.formatRegionBadge(
+                                                    liveRegion?.icon ?: item.regionIcon,
+                                                    liveRegion?.country ?: item.regionCountry,
+                                                    liveRegion?.name ?: item.regionName,
+                                                    regionBadgeStyle,
+                                                )
+                                            } else {
+                                                regionBadges[item.packageName]
+                                            }
+                                            val recRegionDesc = item.regionName ?: regionDescriptions[item.packageName]
+                                            RecommendationCard(
+                                                item,
+                                                Modifier.focusRequester(requester(item.key)).then(upFromFirstRow(index)),
+                                                regionBadge = recBadge,
+                                                regionDescription = recRegionDesc,
+                                                onLongClick = if (itemRegions.size > 1) ({ menuFor = item }) else null,
+                                                onFocus = { onSelected(item.key) },
+                                            ) { actions.openRecommendation(item) }
                                         }
                                     }
                                 }
@@ -577,6 +616,22 @@ fun HomeScreen(
                 ),
                 onDismiss = { menuFor = null },
             )
+            is RecommendedTitle -> {
+                val itemRegions = regions[about.packageName].orEmpty()
+                if (itemRegions.size > 1) {
+                    SideMenu(
+                        about.title,
+                        itemRegions.map { region ->
+                            val label = region.menuLabel() ?: region.name
+                            MenuItem(stringResource(R.string.open_in_region_name, label)) {
+                                menuFor = null
+                                actions.openRecommendationInRegion(about, region.profileId)
+                            }
+                        },
+                        onDismiss = { menuFor = null },
+                    )
+                }
+            }
         }
     }
 }

@@ -45,7 +45,10 @@ From top to bottom:
 4. **Following**: live and upcoming games (within 7 days) for sports teams and leagues you follow,
    and new and upcoming episodes (within 14 days) for TV series you follow. Hidden when nothing is
    live, new, or coming up.
-5. **Apps**: everything else, most used first.
+5. **Recommendations**: one scrolling row of unwatched films and shows from installed apps'
+   on-device `PreviewPrograms` rows (filtered to Your services and excluding Continue watching;
+   nothing leaves the TV). Hidden when empty.
+6. **Apps**: everything else, most used first.
 
 - **Continue watching** comes from the list apps share with Android TV. For apps that don't
   use it, Tellypad remembers what it saw playing, which needs notification access (maintainer,
@@ -136,8 +139,8 @@ From top to bottom:
 - **Multiple regions per app.** An app mapped to more than one Tellyport profile (such as Netflix
   in both London and New York) shows its regions on Home, offers **Open in \<region\>** in its
   Hold OK menu, and appears as separate per-region options in Search.
-- **Home sections.** Tellypad's settings let you reorder Continue watching, the dock, Following
-  and Apps, or hide Continue watching, the dock or Following (Apps always stays; hiding the dock
+- **Home sections.** Tellypad's settings let you reorder Continue watching, the dock, Following,
+  Recommendations and Apps, or hide Continue watching, the dock, Following or Recommendations (Apps always stays; hiding the dock
   moves its apps into Apps).
 - **Two kinds of settings.** "Tellypad settings" and "TV settings" are separate and named in
   full.

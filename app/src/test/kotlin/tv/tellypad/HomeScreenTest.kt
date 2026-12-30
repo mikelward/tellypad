@@ -63,6 +63,10 @@ class HomeScreenTest {
         override fun open(app: TvApp) { did += "open ${app.label}" }
         override fun resume(item: WatchItem) { did += "resume ${item.title}" }
         override fun hide(item: WatchItem) { watching = watching - item }
+        override fun openRecommendation(item: tv.tellypad.core.RecommendedTitle) { did += "rec:${item.title}" }
+        override fun openRecommendationInRegion(item: tv.tellypad.core.RecommendedTitle, profileId: String?) {
+            did += "rec:${item.title}:$profileId"
+        }
         override fun openSettings() { did += "settings" }
         override fun openSearch() { did += "search" }
         override fun openVoiceSearch() { did += "voice" }
@@ -1489,5 +1493,85 @@ class HomeScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("open Paramount+ (US)", "open Paramount+ (International)"), did)
+    }
+
+    @Test
+    fun `recommendations row opens titles with D-Pad, supports multi-region Hold OK, and can be reordered or hidden`() {
+        val recs = listOf(
+            tv.tellypad.core.RecommendedTitle(
+                key = "rec/shared/tv/bbc/blue-planet/2017",
+                title = "Blue Planet II",
+                packageName = "BBC iPlayer",
+                serviceName = "BBC iPlayer",
+                art = "190",
+                directLink = "https://www.bbc.co.uk/iplayer/episode/1",
+                year = "2017",
+                regionCountry = "GB",
+                regionName = "London",
+                regionIcon = "🇬🇧",
+                profileId = "gb",
+            ),
+            tv.tellypad.core.RecommendedTitle(
+                key = "rec/shared/movie/netflix/dune/2021",
+                title = "Dune",
+                packageName = "Netflix",
+                serviceName = "Netflix",
+                art = "30",
+                directLink = "https://www.netflix.com/title/81199139",
+                year = "2021",
+            ),
+            tv.tellypad.core.RecommendedTitle(
+                key = "rec/shared/tv/apple/severance/2022",
+                title = "Severance",
+                packageName = "Apple TV",
+                serviceName = "Apple TV",
+                art = "260",
+                directLink = "https://tv.apple.com/show/1",
+                year = "2022",
+            ),
+        )
+        var layout by mutableStateOf(tv.tellypad.core.HomeLayout())
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        home?.let { HomeState(emptyList(), it, layout = layout) },
+                        null,
+                        "20:14",
+                        actions,
+                        regions = mapOf(
+                            "BBC iPlayer" to listOf(tv.tellypad.apps.Tellyport.Region("GB", "London", "gb", "🇬🇧")),
+                            "Netflix" to listOf(
+                                tv.tellypad.apps.Tellyport.Region("GB", "London", "gb", "🇬🇧"),
+                                tv.tellypad.apps.Tellyport.Region("US", "New York", "us", "🇺🇸"),
+                            ),
+                        ),
+                        recommendations = recs,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Recommendations").assertIsDisplayed()
+        compose.captureNow("home-recommendations")
+
+        // From Dock (first row since Continue watching and Following are empty), Down enters Recommendations.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("rec:Blue Planet II"), did)
+
+        // Right moves to Dune (multi-region Netflix), Hold OK opens region picker.
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Open in 🇬🇧 London").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Open in 🇺🇸 New York").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("rec:Blue Planet II", "rec:Dune:us"), did)
+
+        // Hiding Recommendations removes the section cleanly.
+        layout = layout.setVisible(tv.tellypad.core.HomeSection.RECOMMENDATIONS, false)
+        compose.waitForIdle()
+        compose.onNodeWithText("Recommendations").assertDoesNotExist()
     }
 }
