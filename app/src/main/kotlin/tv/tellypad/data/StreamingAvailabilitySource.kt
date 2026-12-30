@@ -16,6 +16,7 @@ import java.net.URL
 
 /** Looks up direct streaming links by TMDB ID using an optional Streaming Availability API key. */
 interface StreamingLinksSource {
+    suspend fun links(tmdbId: String): List<StreamingLink> = emptyList()
     suspend fun deepLink(tmdbId: String, packageName: String, country: String? = null): String?
     suspend fun deepLinks(tmdbId: String, packageNames: Set<String>, country: String? = null): Map<String, String> =
         packageNames.mapNotNull { pkg -> deepLink(tmdbId, pkg, country)?.let { pkg to it } }.toMap()
@@ -51,6 +52,8 @@ open class StreamingAvailabilitySource(
             KeyCheckResult.UNREACHABLE
         }
     }
+
+    override suspend fun links(tmdbId: String): List<StreamingLink> = linksFor(tmdbId).orEmpty()
 
     override suspend fun deepLink(tmdbId: String, packageName: String, country: String?): String? {
         val links = linksFor(tmdbId) ?: return null
