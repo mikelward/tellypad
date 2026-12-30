@@ -155,8 +155,8 @@ fun HomeScreen(
                 when (section) {
                     HomeSection.CONTINUE_WATCHING -> h.watching.map { it.key }
                     HomeSection.DOCK -> h.apps.dock.map { it.packageName }
-                    HomeSection.FOLLOWING -> followingGames.map { it.key } + h.following.map { it.key }
-                    HomeSection.RECOMMENDATIONS -> recommendations.map { it.key }
+                    HomeSection.FOLLOWING -> followingGames.map { it.key } + h.following.map { it.key } + recommendations.map { it.key }
+                    HomeSection.RECOMMENDATIONS -> emptyList()
                     HomeSection.APPS -> buildList {
                         addAll(gridApps.map { it.packageName })
                         if (hiddenApps.isNotEmpty()) {
@@ -314,8 +314,8 @@ fun HomeScreen(
                         when (section) {
                             HomeSection.CONTINUE_WATCHING -> home.watching.isNotEmpty()
                             HomeSection.DOCK -> home.apps.dock.isNotEmpty()
-                            HomeSection.FOLLOWING -> followingGames.isNotEmpty() || home.following.isNotEmpty()
-                            HomeSection.RECOMMENDATIONS -> recommendations.isNotEmpty()
+                            HomeSection.FOLLOWING -> followingGames.isNotEmpty() || home.following.isNotEmpty() || recommendations.isNotEmpty()
+                            HomeSection.RECOMMENDATIONS -> false
                             HomeSection.APPS -> true
                         }
                     }
@@ -373,8 +373,8 @@ fun HomeScreen(
                                     }
                                 }
                             }
-                            HomeSection.FOLLOWING -> if (followingGames.isNotEmpty() || home.following.isNotEmpty()) {
-                                SectionHeading(stringResource(R.string.following))
+                            HomeSection.FOLLOWING -> if (followingGames.isNotEmpty() || home.following.isNotEmpty() || recommendations.isNotEmpty()) {
+                                SectionHeading(stringResource(R.string.up_next))
                                 Row(
                                     Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = horizontalMargin),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -416,14 +416,7 @@ fun HomeScreen(
                                             ) { actions.openFollowed(update) }
                                         }
                                     }
-                                }
-                            }
-                            HomeSection.RECOMMENDATIONS -> if (recommendations.isNotEmpty()) {
-                                SectionHeading(stringResource(R.string.recommendations))
-                                Row(
-                                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = horizontalMargin),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
+                                    val recOffset = gameCount + home.following.size
                                     recommendations.forEachIndexed { index, item ->
                                         key(item.key) {
                                             val itemRegions = regions[item.packageName].orEmpty()
@@ -441,7 +434,7 @@ fun HomeScreen(
                                             val recRegionDesc = item.regionName ?: regionDescriptions[item.packageName]
                                             RecommendationCard(
                                                 item,
-                                                Modifier.focusRequester(requester(item.key)).then(upFromFirstRow(index)),
+                                                Modifier.focusRequester(requester(item.key)).then(upFromFirstRow(recOffset + index)),
                                                 regionBadge = recBadge,
                                                 regionDescription = recRegionDesc,
                                                 onLongClick = if (itemRegions.size > 1) ({ menuFor = item }) else null,
@@ -451,6 +444,7 @@ fun HomeScreen(
                                     }
                                 }
                             }
+                            HomeSection.RECOMMENDATIONS -> Unit
                             HomeSection.APPS -> {
                                 SectionHeading(stringResource(R.string.apps))
                                 val mainTiles = buildList<@Composable () -> Unit> {

@@ -58,8 +58,8 @@ data class SavedState(
     /** Whether the Home and mic buttons open Tellypad, once the user also allows it in Android's settings. */
     val homeButton: Boolean = false,
     val micButton: Boolean = false,
-    /** Order of sections on Home; defaults to Continue watching, Dock, Apps. */
-    val homeOrder: List<tv.tellypad.core.HomeSection> = tv.tellypad.core.HomeSection.entries,
+    /** Order of sections on Home; defaults to Continue watching, Up next, Dock, Apps. */
+    val homeOrder: List<tv.tellypad.core.HomeSection> = tv.tellypad.core.HomeLayout.ACTIVE_SECTIONS,
     /** Sections the user chose to hide on Home (Apps can never be hidden). */
     val hiddenSections: Set<tv.tellypad.core.HomeSection> = emptySet(),
     val appSort: AppSort = AppSort.MOST_USED,
@@ -116,7 +116,13 @@ data class SavedState(
     val tmdbRecommendationsCheckedAtMillis: Long = 0L,
 ) {
     val channelChoices: ChannelChoices get() = ChannelChoices(favoriteChannels, channelOrder, hiddenChannels)
-    val homeLayout: tv.tellypad.core.HomeLayout get() = tv.tellypad.core.HomeLayout(homeOrder, hiddenSections)
+    val homeLayout: tv.tellypad.core.HomeLayout
+        get() = tv.tellypad.core.HomeLayout(homeOrder, hiddenSections).let { layout ->
+            tv.tellypad.core.HomeLayout(
+                order = layout.normalizedOrder,
+                hidden = layout.hidden - setOf(tv.tellypad.core.HomeSection.APPS, tv.tellypad.core.HomeSection.RECOMMENDATIONS),
+            )
+        }
     /** The user's key, or the one this build came with, if either exists. */
     val usableKey: String? get() = tmdbKey ?: BuildConfig.TMDB_API_KEY.ifEmpty { null }
     val canSearchTitles: Boolean get() = searchesTitles && usableKey != null
@@ -159,8 +165,8 @@ data class SavedState(
         myChannels = myChannels,
         myPlans = myPlans,
         dock = dock,
-        homeOrder = homeOrder,
-        hiddenSections = hiddenSections,
+        homeOrder = homeLayout.normalizedOrder,
+        hiddenSections = hiddenSections - setOf(tv.tellypad.core.HomeSection.APPS, tv.tellypad.core.HomeSection.RECOMMENDATIONS),
         appSort = appSort,
         activeMediaServer = activeMediaServer,
         mediaServers = mediaServers,

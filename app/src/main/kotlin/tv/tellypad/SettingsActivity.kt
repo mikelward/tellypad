@@ -972,13 +972,14 @@ class SettingsActivity : ComponentActivity() {
 
     @Composable
     private fun LayoutPage(layout: HomeLayout) {
-        val start = lastEditedSection?.let { layout.order.indexOf(it).takeIf { i -> i >= 0 } } ?: 0
+        val sections = layout.normalizedOrder
+        val start = lastEditedSection?.let { sections.indexOf(it).takeIf { i -> i >= 0 } } ?: 0
         Box(Modifier.fillMaxSize()) {
-            key(editingSection == null, layout.order) {
+            key(editingSection == null, sections) {
                 SettingsScreen(
                     stringResource(R.string.home_layout),
-                    layout.order.map { section ->
-                        val hidden = section in layout.hidden
+                    sections.map { section ->
+                        val hidden = !layout.isVisible(section)
                         SettingItem(
                             sectionName(section),
                             null,
@@ -992,8 +993,8 @@ class SettingsActivity : ComponentActivity() {
                 )
             }
             editingSection?.let { section ->
-                val index = layout.order.indexOf(section)
-                val hidden = section in layout.hidden
+                val index = sections.indexOf(section)
+                val hidden = !layout.isVisible(section)
                 fun action(label: String, run: () -> Unit) = MenuItem(label) {
                     editingSection = null
                     run()
@@ -1002,7 +1003,7 @@ class SettingsActivity : ComponentActivity() {
                     sectionName(section),
                     buildList {
                         if (index > 0) add(action(stringResource(R.string.move_up)) { app.home.moveHomeSection(section, -1) })
-                        if (index in 0 until layout.order.lastIndex) add(action(stringResource(R.string.move_down)) { app.home.moveHomeSection(section, 1) })
+                        if (index in 0 until sections.lastIndex) add(action(stringResource(R.string.move_down)) { app.home.moveHomeSection(section, 1) })
                         if (section != HomeSection.APPS) {
                             add(action(stringResource(if (hidden) R.string.show else R.string.hide)) { app.home.setHomeSectionVisible(section, hidden) })
                         }
@@ -1018,8 +1019,7 @@ class SettingsActivity : ComponentActivity() {
         when (section) {
             HomeSection.CONTINUE_WATCHING -> R.string.continue_watching
             HomeSection.DOCK -> R.string.dock
-            HomeSection.FOLLOWING -> R.string.following
-            HomeSection.RECOMMENDATIONS -> R.string.recommendations
+            HomeSection.FOLLOWING, HomeSection.RECOMMENDATIONS -> R.string.up_next
             HomeSection.APPS -> R.string.apps
         },
     )

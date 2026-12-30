@@ -6,10 +6,12 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class HomeSection {
     CONTINUE_WATCHING,
-    DOCK,
     FOLLOWING,
-    RECOMMENDATIONS,
+    DOCK,
     APPS,
+
+    /** Legacy value kept for JSON backwards compatibility; merged into [FOLLOWING]. */
+    RECOMMENDATIONS,
 }
 
 /**
@@ -17,11 +19,12 @@ enum class HomeSection {
  * can always reach their apps and settings.
  */
 data class HomeLayout(
-    val order: List<HomeSection> = HomeSection.entries,
+    val order: List<HomeSection> = ACTIVE_SECTIONS,
     val hidden: Set<HomeSection> = emptySet(),
 ) {
-    /** Every section once, in the user's order, filling in any missing ones in default order. */
-    val normalizedOrder: List<HomeSection> = (order.distinct() + HomeSection.entries).distinct()
+    /** Every active section once, in the user's order, filling in any missing ones in default order. */
+    val normalizedOrder: List<HomeSection> =
+        (order.filter { it != HomeSection.RECOMMENDATIONS }.distinct() + ACTIVE_SECTIONS).distinct()
 
     /** The sections to show on Home, in order. */
     val visible: List<HomeSection> = normalizedOrder.filter { it == HomeSection.APPS || it !in hidden }
@@ -41,7 +44,19 @@ data class HomeLayout(
 
     /** Shows or hides [section]. [HomeSection.APPS] cannot be hidden. */
     fun setVisible(section: HomeSection, visible: Boolean): HomeLayout {
-        if (section == HomeSection.APPS) return copy(hidden = hidden - HomeSection.APPS)
+        if (section == HomeSection.APPS || section == HomeSection.RECOMMENDATIONS) {
+            return copy(hidden = hidden - setOf(HomeSection.APPS, HomeSection.RECOMMENDATIONS))
+        }
         return copy(hidden = if (visible) hidden - section else hidden + section)
+    }
+
+    companion object {
+        /** Active Home sections in default display order. */
+        val ACTIVE_SECTIONS: List<HomeSection> = listOf(
+            HomeSection.CONTINUE_WATCHING,
+            HomeSection.FOLLOWING,
+            HomeSection.DOCK,
+            HomeSection.APPS,
+        )
     }
 }

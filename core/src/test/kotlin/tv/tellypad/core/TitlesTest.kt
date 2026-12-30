@@ -177,33 +177,41 @@ class TitlesTest {
         assertEquals(
             listOf(
                 HomeSection.CONTINUE_WATCHING,
-                HomeSection.DOCK,
                 HomeSection.FOLLOWING,
-                HomeSection.RECOMMENDATIONS,
+                HomeSection.DOCK,
                 HomeSection.APPS,
             ),
             defaultLayout.visible,
         )
 
-        val dockFirst = defaultLayout.move(HomeSection.DOCK, -1)
+        val dockUp = defaultLayout.move(HomeSection.DOCK, -1)
         assertEquals(
             listOf(
-                HomeSection.DOCK,
                 HomeSection.CONTINUE_WATCHING,
+                HomeSection.DOCK,
                 HomeSection.FOLLOWING,
-                HomeSection.RECOMMENDATIONS,
                 HomeSection.APPS,
             ),
-            dockFirst.visible,
+            dockUp.visible,
         )
 
-        val hidden = dockFirst.setVisible(HomeSection.CONTINUE_WATCHING, false).setVisible(HomeSection.APPS, false)
+        val hidden = dockUp.setVisible(HomeSection.CONTINUE_WATCHING, false).setVisible(HomeSection.APPS, false)
         assertEquals(
-            listOf(HomeSection.DOCK, HomeSection.FOLLOWING, HomeSection.RECOMMENDATIONS, HomeSection.APPS),
+            listOf(HomeSection.DOCK, HomeSection.FOLLOWING, HomeSection.APPS),
             hidden.visible,
         )
         assertTrue(hidden.isVisible(HomeSection.APPS))
         assertFalse(hidden.isVisible(HomeSection.CONTINUE_WATCHING))
+
+        // Legacy saved layouts containing RECOMMENDATIONS normalize cleanly without duplicating or crashing.
+        val legacy = HomeLayout(
+            order = listOf(HomeSection.CONTINUE_WATCHING, HomeSection.DOCK, HomeSection.FOLLOWING, HomeSection.RECOMMENDATIONS, HomeSection.APPS),
+            hidden = setOf(HomeSection.RECOMMENDATIONS),
+        )
+        assertEquals(
+            listOf(HomeSection.CONTINUE_WATCHING, HomeSection.DOCK, HomeSection.FOLLOWING, HomeSection.APPS),
+            legacy.visible,
+        )
     }
 
     @Test
