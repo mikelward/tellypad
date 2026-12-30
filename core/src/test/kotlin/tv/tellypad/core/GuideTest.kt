@@ -54,9 +54,15 @@ class GuideTest {
             row(1, null, "Play Movies", "TYPE_OTHER", "com.google.android.videos"),
             row(2, null, "Play Movies", type = null, app = "com.google.android.videos"),
             row(3, "1", "Films", "TYPE_OTHER", "pluto"),
+            row(4, "1-1", "Play Movies", "TYPE_ATSC_T", "com.tv.tuner"),
+            row(5, "1-1", "Play Movies & TV", "TYPE_OTHER", null),
+            row(6, "1-1", "Google Play Movies", "TYPE_OTHER", "com.google.android.tv"),
+            row(7, "1-1", "CBS", "TYPE_ATSC_T", "com.tv.tuner"),
+            row(8, "1-1", "Google Play Films", "TYPE_OTHER", "com.google.android.tv")
+                .copy(inputId = "com.google.android.videos/.tv.usecase.tvinput.playback.TvInputService"),
         )
-        assertEquals(listOf(3L), Guide.order(rows).map { it.id })
-        assertEquals(listOf(3L), LiveTv.build(rows, emptyList(), start).map { it.id })
+        assertEquals(listOf(7L, 3L), Guide.order(rows).map { it.id })
+        assertEquals(listOf(3L, 7L), LiveTv.build(rows, emptyList(), start).map { it.id })
     }
 
     @Test

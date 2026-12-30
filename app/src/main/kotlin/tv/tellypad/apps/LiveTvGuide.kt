@@ -108,6 +108,7 @@ open class LiveTvGuide(
                     type = row.string(Channels.COLUMN_TYPE),
                     packageName = row.string(Channels.COLUMN_PACKAGE_NAME),
                     link = row.string(Channels.COLUMN_APP_LINK_INTENT_URI),
+                    inputId = row.string(Channels.COLUMN_INPUT_ID),
                 )
             }.toList().also { read ->
                 // Why there are none to show, when there aren't.
@@ -180,6 +181,7 @@ open class LiveTvGuide(
             Channels.COLUMN_TYPE,
             Channels.COLUMN_PACKAGE_NAME,
             Channels.COLUMN_APP_LINK_INTENT_URI,
+            Channels.COLUMN_INPUT_ID,
         )
         val PROGRAM_PROJECTION = arrayOf(
             Programs.COLUMN_CHANNEL_ID,
