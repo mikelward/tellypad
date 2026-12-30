@@ -31,7 +31,7 @@ import tv.tellypad.R
 import tv.tellypad.core.WatchItem
 import tv.tellypad.data.LocalArt
 
-private val CardWidth = 163.dp
+private val CardWidth = 134.dp
 
 /**
  * Something to go back to: its picture and how far through it is. With [showDetails], a line under

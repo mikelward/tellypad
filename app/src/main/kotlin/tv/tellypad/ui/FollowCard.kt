@@ -43,7 +43,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeParseException
 import java.util.Locale
 
-private val FollowCardWidth = 163.dp
+private val FollowCardWidth = 134.dp
 
 /** A followed series with a new or upcoming episode, shown on Home's Following row. */
 @Composable
