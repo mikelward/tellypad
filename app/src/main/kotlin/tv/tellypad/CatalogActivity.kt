@@ -57,6 +57,7 @@ class CatalogActivity : ComponentActivity(), CatalogActions {
                 profiles = app.tellyport.profiles.map { list ->
                     list.map { region -> AppRegion(region.country, region.name, region.profileId, region.icon) }
                 },
+                streamingLinks = app.streamingLinksFlow,
             )
         }
     }

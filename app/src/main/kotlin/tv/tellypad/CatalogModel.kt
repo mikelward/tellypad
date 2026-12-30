@@ -35,6 +35,7 @@ data class CatalogUiState(
     val loading: Boolean = false,
     val needsKey: Boolean = false,
     val problem: TitleProblem? = null,
+    val problemFromStreaming: Boolean = false,
     val fromTmdb: Boolean = false,
 )
 
@@ -48,6 +49,7 @@ class CatalogModel(
     sharedCatalog: StateFlow<List<SharedProgram>>,
     scope: CoroutineScope,
     profiles: Flow<List<AppRegion>> = MutableStateFlow(emptyList()),
+    streamingLinks: Flow<tv.tellypad.data.StreamingLinksSource?> = MutableStateFlow(null),
 ) {
     private val sort = MutableStateFlow(CatalogSort.POPULAR)
     private val genre = MutableStateFlow<CatalogGenre?>(null)
@@ -63,6 +65,7 @@ class CatalogModel(
         val genre: CatalogGenre?,
         val chosenRegion: AppRegion?,
         val attempt: Int,
+        val streamingSource: tv.tellypad.data.StreamingLinksSource? = null,
     )
 
     private data class ViewKey(
@@ -90,6 +93,8 @@ class CatalogModel(
         req.copy(chosenRegion = region)
     }.combine(retries) { req, attempt ->
         req.copy(attempt = attempt)
+    }.combine(streamingLinks) { req, streaming ->
+        req.copy(streamingSource = streaming)
     }.transformLatest { req ->
         val mapped = req.watchable.appRegions[packageName].orEmpty().filter { it.country.isNotBlank() }
         val regions = ServiceCatalog.availableRegions(mapped, req.profiles, req.watchable.home)
@@ -151,33 +156,89 @@ class CatalogModel(
             emit(base)
             return@transformLatest
         }
+        val streamingSource = req.streamingSource
+        val supportsStreaming = streamingSource != null && tv.tellypad.core.StreamingAvailability.apiCatalogId(service.id) != null
         val source = req.source
-        if (source == null) {
+        if (source == null && !supportsStreaming) {
             shownKey = viewKey
             shownSections = retainedSections
             emit(base.copy(needsKey = true))
             return@transformLatest
         }
+        val savedCatalog = if (supportsStreaming) {
+            streamingSource.cachedCatalog(service.id, country, req.watchable.plans, req.sort, effectiveGenre)
+                ?.takeUnless { it.isEmpty }
+        } else {
+            null
+        }
+        val seededSections = if (savedCatalog != null) {
+            val builtSaved = ServiceCatalog.build(
+                packageName = packageName,
+                serviceName = appLabel,
+                country = country,
+                regionName = regionName,
+                profileId = profileId,
+                tmdbFilms = savedCatalog.films,
+                tmdbShows = savedCatalog.shows,
+                sharedPrograms = regionalShared,
+                sort = req.sort,
+                genre = effectiveGenre,
+                regionIcon = regionIcon,
+            )
+            ServiceCatalog.holdStill(retainedSections, builtSaved)
+        } else {
+            retainedSections
+        }
         shownKey = viewKey
-        shownSections = retainedSections
-        emit(base.copy(loading = true))
+        shownSections = seededSections
+        emit(base.copy(sections = seededSections, loading = true))
+        var failingFromStreaming = false
         try {
-            val discovered = source.discover(service.id, country, req.watchable.plans, req.sort, effectiveGenre)
+            val fromStreaming = if (supportsStreaming) {
+                try {
+                    streamingSource.catalog(service.id, country, req.watchable.plans, req.sort, effectiveGenre)
+                        ?.takeUnless { it.isEmpty }
+                } catch (e: KeyRefusedException) {
+                    if (source != null) {
+                        null
+                    } else {
+                        failingFromStreaming = true
+                        throw e
+                    }
+                } catch (e: IOException) {
+                    if (source != null) {
+                        null
+                    } else {
+                        failingFromStreaming = true
+                        throw e
+                    }
+                }
+            } else {
+                null
+            }
+            val (films, shows, partialFailure, usedTmdb) = if (fromStreaming != null) {
+                Quad(fromStreaming.films, fromStreaming.shows, fromStreaming.partialFailure, false)
+            } else if (source != null) {
+                val discovered = source.discover(service.id, country, req.watchable.plans, req.sort, effectiveGenre)
+                Quad(discovered.films, discovered.shows, discovered.partialFailure, discovered.films.isNotEmpty() || discovered.shows.isNotEmpty())
+            } else {
+                Quad(emptyList(), emptyList(), false, false)
+            }
             val merged = ServiceCatalog.build(
                 packageName = packageName,
                 serviceName = appLabel,
                 country = country,
                 regionName = regionName,
                 profileId = profileId,
-                tmdbFilms = discovered.films,
-                tmdbShows = discovered.shows,
+                tmdbFilms = films,
+                tmdbShows = shows,
                 sharedPrograms = regionalShared,
                 sort = req.sort,
                 genre = effectiveGenre,
                 regionIcon = regionIcon,
             )
-            val held = ServiceCatalog.holdStill(retainedSections, merged)
-            val hasTmdb = discovered.films.isNotEmpty() || discovered.shows.isNotEmpty() || shownFromTmdb
+            val held = ServiceCatalog.holdStill(seededSections, merged)
+            val hasTmdb = usedTmdb || shownFromTmdb
             shownKey = viewKey
             shownSections = held
             shownFromTmdb = hasTmdb
@@ -185,17 +246,39 @@ class CatalogModel(
                 base.copy(
                     sections = held,
                     loading = false,
-                    problem = if (discovered.partialFailure) TitleProblem.UNREACHABLE else null,
+                    problem = if (partialFailure) TitleProblem.UNREACHABLE else null,
+                    problemFromStreaming = partialFailure && fromStreaming != null,
                     fromTmdb = hasTmdb,
                 ),
             )
         } catch (_: KeyRefusedException) {
-            emit(base.copy(loading = false, problem = TitleProblem.KEY_REFUSED))
+            emit(
+                base.copy(
+                    sections = seededSections,
+                    loading = false,
+                    problem = TitleProblem.KEY_REFUSED,
+                    problemFromStreaming = failingFromStreaming,
+                ),
+            )
         } catch (e: IOException) {
             TellypadLog.failure(e, "catalog: couldn't load service catalog")
-            emit(base.copy(loading = false, problem = TitleProblem.UNREACHABLE))
+            emit(
+                base.copy(
+                    sections = seededSections,
+                    loading = false,
+                    problem = TitleProblem.UNREACHABLE,
+                    problemFromStreaming = failingFromStreaming,
+                ),
+            )
         }
     }.stateIn(scope, SharingStarted.Lazily, CatalogUiState(appLabel, packageName, loading = true))
+
+    private data class Quad(
+        val films: List<tv.tellypad.core.Title>,
+        val shows: List<tv.tellypad.core.Title>,
+        val partialFailure: Boolean,
+        val usedTmdb: Boolean,
+    )
 
     fun setSort(next: CatalogSort) {
         sort.value = next

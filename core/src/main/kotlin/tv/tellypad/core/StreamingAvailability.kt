@@ -194,6 +194,173 @@ object StreamingAvailability {
         )
     }
 
+    /** One page of titles returned by `/v4/shows/search/filters` for a streaming service catalog. */
+    data class StreamingCatalog(
+        val films: List<Title> = emptyList(),
+        val shows: List<Title> = emptyList(),
+        /** Parsed streaming links per TMDB ID so opening a catalog title needs no second lookup. */
+        val linksByTmdbId: Map<String, List<StreamingLink>> = emptyMap(),
+        /** True when one of the film/show requests failed while the other succeeded. */
+        val partialFailure: Boolean = false,
+    ) {
+        val isEmpty: Boolean get() = films.isEmpty() && shows.isEmpty()
+    }
+
+    /** Maps Tellypad's canonical [Service.id] to Movie of the Night's `catalogs` parameter value. */
+    fun apiCatalogId(serviceId: String): String? = when (serviceId.lowercase()) {
+        "netflix" -> "netflix"
+        "iplayer" -> "iplayer"
+        "prime" -> "prime"
+        "disney" -> "disney"
+        "appletv" -> "apple"
+        "hulu" -> "hulu"
+        "hbomax" -> "hbo"
+        "itvx" -> "itvx"
+        "channel4" -> "all4"
+        "channel5" -> "my5"
+        "u" -> "uktvplay"
+        "stv" -> "stv"
+        "skygo" -> "sky"
+        "paramount-us", "paramount-intl" -> "paramount"
+        "now" -> "now"
+        "mubi" -> "mubi"
+        "bfi" -> "bfi"
+        "rakuten" -> "rakuten"
+        "crunchyroll" -> "crunchyroll"
+        "iview" -> "iview"
+        "sbs" -> "sbs"
+        "7plus" -> "7plus"
+        "9now" -> "9now"
+        "tenplay" -> "10play"
+        "tvnz" -> "tvnz"
+        "threenow" -> "threenow"
+        "ard" -> "ard"
+        "zdf" -> "zdf"
+        "rtlplus" -> "rtlplus"
+        "joyn", "joyn-at" -> "joyn"
+        "orfon" -> "orf"
+        "servustv" -> "servustv"
+        "stan" -> "stan"
+        "binge" -> "binge"
+        "foxtel" -> "foxtel"
+        "peacock" -> "peacock"
+        "discovery" -> "discovery"
+        "fandango" -> "vudu"
+        "youtube" -> "youtube"
+        else -> null
+    }
+
+    /**
+     * Builds the `catalogs` filter value for [serviceId] so Browse catalog returns included
+     * (subscription/free) titles instead of rent/buy-only titles, respecting paid-plan selections
+     * (such as ITVX Premium and YouTube Premium).
+     */
+    fun apiCatalogFilter(serviceId: String, plans: Set<String> = emptySet()): String? {
+        val catalogId = apiCatalogId(serviceId) ?: return null
+        val service = Services.all.firstOrNull { it.id == serviceId }
+        val plan = service?.plan
+        return if (plan != null && plan.id !in plans) {
+            "$catalogId.free"
+        } else {
+            "$catalogId.subscription,$catalogId.free"
+        }
+    }
+
+    /** Maps [CatalogSort] to Movie of the Night's `order_by` parameter value. */
+    fun apiOrderBy(sort: CatalogSort): String = when (sort) {
+        CatalogSort.POPULAR -> "popularity_1week"
+        CatalogSort.NEW -> "release_date"
+        CatalogSort.TOP_RATED -> "rating"
+    }
+
+    /** Maps [CatalogGenre] to Movie of the Night's `genres` parameter value. */
+    fun apiGenreId(genre: CatalogGenre): String = when (genre) {
+        CatalogGenre.ACTION -> "action"
+        CatalogGenre.ANIMATION -> "animation"
+        CatalogGenre.COMEDY -> "comedy"
+        CatalogGenre.CRIME -> "crime"
+        CatalogGenre.DOCUMENTARY -> "documentary"
+        CatalogGenre.DRAMA -> "drama"
+        CatalogGenre.FAMILY -> "family"
+        CatalogGenre.HORROR -> "horror"
+        CatalogGenre.SCI_FI_FANTASY -> "scifi"
+        CatalogGenre.THRILLER -> "thriller"
+    }
+
+    /**
+     * Parses a `/v4/shows/search/filters` JSON response into films, shows, and per-title
+     * [StreamingLink]s.
+     *
+     * @throws kotlinx.serialization.SerializationException if [body] is not valid JSON.
+     */
+    fun parseCatalog(body: String): StreamingCatalog {
+        val root = json.parseToJsonElement(body) as? JsonObject ?: return StreamingCatalog()
+        val entries = root["shows"] as? JsonArray ?: return StreamingCatalog()
+        val films = mutableListOf<Title>()
+        val shows = mutableListOf<Title>()
+        val linksByTmdbId = LinkedHashMap<String, List<StreamingLink>>()
+        for (element in entries) {
+            val obj = element as? JsonObject ?: continue
+            val tmdbId = (obj["tmdbId"] as? JsonPrimitive)?.contentOrNull?.trim()
+                ?.takeIf(::isValidTmdbId) ?: continue
+            val name = (obj["title"] as? JsonPrimitive)?.contentOrNull?.trim()
+                ?.takeIf { it.isNotEmpty() } ?: continue
+            val isMovie = tmdbId.startsWith("movie/")
+            val yearInt = ((obj["releaseYear"] ?: obj["firstAirYear"]) as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
+            val year = yearInt?.takeIf { it in 1888..2100 }?.toString()
+            val rating = (obj["rating"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()
+            val score = rating?.takeIf { it in 1.0..100.0 }?.div(10.0)
+            val art = parsePosterUrl(obj["imageSet"] as? JsonObject)
+            val title = Title(id = tmdbId, name = name, year = year, art = art, score = score)
+            if (isMovie) films += title else shows += title
+            val links = parseLinksObject(obj["streamingOptions"] as? JsonObject)
+            if (links.isNotEmpty()) linksByTmdbId[tmdbId] = links
+        }
+        return StreamingCatalog(films = films, shows = shows, linksByTmdbId = linksByTmdbId)
+    }
+
+    private fun parsePosterUrl(imageSet: JsonObject?): String? {
+        if (imageSet == null) return null
+        val vertical = imageSet["verticalPoster"] as? JsonObject
+        val horizontal = imageSet["horizontalPoster"] as? JsonObject
+        val candidates = listOf(
+            vertical?.get("w360"),
+            vertical?.get("w240"),
+            vertical?.get("w480"),
+            horizontal?.get("w480"),
+            horizontal?.get("w360"),
+        )
+        return candidates
+            .mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim() }
+            .firstOrNull(::isSafeHttpsUrl)
+    }
+
+    private fun parseLinksObject(byCountry: JsonObject?): List<StreamingLink> {
+        if (byCountry == null) return emptyList()
+        val out = mutableListOf<StreamingLink>()
+        for ((rawCountry, value) in byCountry) {
+            val country = rawCountry.trim().uppercase()
+            if (country.length != 2) continue
+            val entries = value as? JsonArray ?: continue
+            for (element in entries) {
+                val obj = element as? JsonObject ?: continue
+                val service = obj["service"] as? JsonObject ?: continue
+                val apiId = (service["id"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                val mappedId = mapServiceId(apiId, country) ?: continue
+                val rawLink = (obj["link"] as? JsonPrimitive)?.contentOrNull?.trim()
+                    ?.takeIf(::isSafeHttpsUrl)
+                    ?: (obj["videoLink"] as? JsonPrimitive)?.contentOrNull?.trim()
+                        ?.takeIf(::isSafeHttpsUrl)
+                    ?: continue
+                val type = (obj["type"] as? JsonPrimitive)?.contentOrNull?.lowercase().orEmpty()
+                val isSubscription = type == "subscription"
+                val included = isSubscription || type == "free"
+                out += StreamingLink(mappedId, country, rawLink, included, requiresSubscription = isSubscription)
+            }
+        }
+        return out
+    }
+
     private fun isSafeHttpsUrl(url: String): Boolean =
         url.startsWith("https://", ignoreCase = true) && url.length > "https://".length && url.none { it.isWhitespace() }
 }

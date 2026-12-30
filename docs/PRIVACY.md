@@ -105,8 +105,10 @@ your server or tuner address, token or login.
   saving the key sends a one-off `api.movieofthenight.com/v4/genres` check (no user query,
   redirects disabled), and when you open a film or show from Search, **Browse catalog**, or
   **Up next**, Tellypad asks `api.movieofthenight.com/v4/shows/<tmdb-id>` for where it streams and
-  direct links into streaming apps using only its TMDB ID (never your search text). Movie of the Night sees your
-  TV's internet address, and its own privacy policy applies.
+  direct links into streaming apps using only its TMDB ID (never your search text). Opening
+  **Browse catalog** on a supported app also asks `api.movieofthenight.com/v4/shows/search/filters`
+  for that service's catalog in the chosen country (cached on the TV for 24 hours). Movie of the
+  Night sees your TV's internet address, and its own privacy policy applies.
 - When you open a film or show from TMDB search in a supported streaming app, or open its menu of
   where to watch it, and TMDB knows its Wikidata ID: Tellypad asks Wikidata (wikidata.org) for that
   title's direct links using only its Wikidata ID (never your search text). Wikidata sees your TV's

@@ -449,7 +449,11 @@ private fun CatalogStatus(
                 color = TellypadColors.TextSecondary,
             )
             state.problem == TitleProblem.KEY_REFUSED -> {
-                Text(stringResource(R.string.key_refused), fontSize = TextSize.Body, color = TellypadColors.TextSecondary)
+                Text(
+                    stringResource(if (state.problemFromStreaming) R.string.streaming_availability_key_refused else R.string.key_refused),
+                    fontSize = TextSize.Body,
+                    color = TellypadColors.TextSecondary,
+                )
                 CatalogChip(
                     label = stringResource(R.string.tellypad_settings),
                     active = false,
@@ -458,7 +462,11 @@ private fun CatalogStatus(
                 )
             }
             state.problem == TitleProblem.UNREACHABLE -> {
-                Text(stringResource(R.string.titles_unreachable), fontSize = TextSize.Body, color = TellypadColors.TextSecondary)
+                Text(
+                    stringResource(if (state.problemFromStreaming) R.string.streaming_availability_unreachable else R.string.titles_unreachable),
+                    fontSize = TextSize.Body,
+                    color = TellypadColors.TextSecondary,
+                )
                 CatalogChip(
                     label = stringResource(R.string.try_again),
                     active = false,

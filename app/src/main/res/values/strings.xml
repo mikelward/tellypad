@@ -250,6 +250,7 @@
     <string name="streaming_availability_key_about">Optional Movie of the Night API key for direct links into streaming apps (1,000 free lookups per month).</string>
     <string name="streaming_availability_key_enter">Type or paste your Streaming Availability API key (leave blank to clear)</string>
     <string name="streaming_availability_key_refused">Streaming Availability API didn\'t accept your key. Check Streaming Availability key in Tellypad settings.</string>
+    <string name="streaming_availability_unreachable">Can\'t reach Streaming Availability API right now</string>
     <string name="streaming_availability_quota_exceeded">Streaming Availability API\'s monthly lookup limit was reached</string>
     <string name="key_checking">Checking…</string>
     <string name="key_working">Working</string>
