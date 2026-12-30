@@ -42,6 +42,7 @@ class SettingsBundleTest {
             regionBadgeStyle = RegionBadgeStyle.ICON_AND_NAME,
             gameTitleStyle = GameTitleStyle.HOME_V_AWAY,
             showAppLabels = true,
+            tmdbRecommendations = true,
         )
         val json = SettingsBundle.encode(raw)
         val decoded = SettingsBundle.decode(json)
@@ -61,7 +62,9 @@ class SettingsBundleTest {
         assertEquals(RegionBadgeStyle.ICON_AND_NAME, decoded.regionBadgeStyle)
         assertEquals(GameTitleStyle.HOME_V_AWAY, decoded.gameTitleStyle)
         assertEquals(true, decoded.showAppLabels)
+        assertEquals(true, decoded.tmdbRecommendations)
         assertTrue(SettingsSync.hasConfiguredValues(SettingsBundle(showAppLabels = true)))
+        assertTrue(SettingsSync.hasConfiguredValues(SettingsBundle(tmdbRecommendations = true)))
         assertEquals("http://192.0.2.10:8096", decoded.mediaServers?.get(MediaServerKind.JELLYFIN)?.url)
         assertEquals("tok", decoded.mediaServers?.get(MediaServerKind.JELLYFIN)?.token)
     }

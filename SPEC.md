@@ -47,7 +47,9 @@ From top to bottom:
    live, new, or coming up.
 5. **Recommendations**: one scrolling row of unwatched films and shows from installed apps'
    on-device `PreviewPrograms` rows (filtered to Your services and excluding Continue watching;
-   nothing leaves the TV). Hidden when empty.
+   nothing leaves the TV). An opt-in **TMDB recommendations** setting under Home screen blends
+   TMDB recommendations seeded from your Followed series (filtered to Your services, refreshed at
+   most every six hours in the background) into the same row. Hidden when empty.
 6. **Apps**: everything else, most used first.
 
 - **Continue watching** comes from the list apps share with Android TV. For apps that don't

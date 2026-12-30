@@ -260,6 +260,18 @@ class HomeModel(
         scope.launch { update("app labels") { it.copy(showAppLabels = show) } }
     }
 
+    fun setTmdbRecommendations(on: Boolean) {
+        scope.launch {
+            update("TMDB recommendations") {
+                it.copy(
+                    tmdbRecommendations = on,
+                    cachedTmdbRecommendations = if (on) it.cachedTmdbRecommendations else emptyList(),
+                    tmdbRecommendationsCheckedAtMillis = if (on) it.tmdbRecommendationsCheckedAtMillis else 0L,
+                )
+            }
+        }
+    }
+
     suspend fun saveUpdates(change: (UpdateRecord) -> UpdateRecord) = update("the new version") { it.copy(updates = change(it.updates)) }
 
     /** Saves or clears the user's OMDb API key for IMDb/RT/Metacritic ratings. */
@@ -379,7 +391,16 @@ class HomeModel(
     }
 
     fun setMine(serviceId: String, mine: Boolean) {
-        scope.launch { update("your services") { it.copy(notMyServices = if (mine) it.notMyServices - serviceId else it.notMyServices + serviceId) } }
+        scope.launch {
+            update("your services") {
+                val next = if (mine) it.notMyServices - serviceId else it.notMyServices + serviceId
+                if (next == it.notMyServices) it else it.copy(
+                    notMyServices = next,
+                    cachedTmdbRecommendations = emptyList(),
+                    tmdbRecommendationsCheckedAtMillis = 0L,
+                )
+            }
+        }
     }
 
     /** Moves a service up (-1) or down (1) past the next of [shown], the services in the list. */
@@ -388,11 +409,29 @@ class HomeModel(
     }
 
     fun setChannel(channelId: String, mine: Boolean) {
-        scope.launch { update("your channels") { it.copy(myChannels = if (mine) it.myChannels + channelId else it.myChannels - channelId) } }
+        scope.launch {
+            update("your channels") {
+                val next = if (mine) it.myChannels + channelId else it.myChannels - channelId
+                if (next == it.myChannels) it else it.copy(
+                    myChannels = next,
+                    cachedTmdbRecommendations = emptyList(),
+                    tmdbRecommendationsCheckedAtMillis = 0L,
+                )
+            }
+        }
     }
 
     fun setHasPlan(planId: String, has: Boolean) {
-        scope.launch { update("your plans") { it.copy(myPlans = if (has) it.myPlans + planId else it.myPlans - planId) } }
+        scope.launch {
+            update("your plans") {
+                val next = if (has) it.myPlans + planId else it.myPlans - planId
+                if (next == it.myPlans) it else it.copy(
+                    myPlans = next,
+                    cachedTmdbRecommendations = emptyList(),
+                    tmdbRecommendationsCheckedAtMillis = 0L,
+                )
+            }
+        }
     }
 
     fun setActiveMediaServer(kind: tv.tellypad.core.MediaServerKind?) {
@@ -597,6 +636,86 @@ class HomeModel(
                 savedState.copy(
                     followedSeries = savedState.followedSeries.map { refreshed[it.tmdbId] ?: it },
                 )
+            }
+        }
+    }
+
+    private var tmdbRecommendationsRefresh: Job? = null
+
+    /**
+     * When the user opted into TMDB recommendations, fetches recommendations for up to
+     * [tv.tellypad.core.Recommendations.MAX_TMDB_SEEDS] followed series at most once every six
+     * hours and saves the filtered results for the next Home visit so nothing moves while in view.
+     */
+    fun refreshTmdbRecommendations(
+        source: TitleSource?,
+        watchable: Watchable,
+        force: Boolean = false,
+        dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
+    ) {
+        if (source == null) return
+        tmdbRecommendationsRefresh?.cancel()
+        tmdbRecommendationsRefresh = scope.launch(dispatcher) {
+            val savedState = state.first()
+            if (!savedState.tmdbRecommendations) return@launch
+            val seeds = savedState.followedSeries.take(tv.tellypad.core.Recommendations.MAX_TMDB_SEEDS)
+            if (seeds.isEmpty()) {
+                if (savedState.cachedTmdbRecommendations.isNotEmpty()) {
+                    update("TMDB recommendations") {
+                        it.copy(cachedTmdbRecommendations = emptyList(), tmdbRecommendationsCheckedAtMillis = 0L)
+                    }
+                }
+                return@launch
+            }
+            val at = now()
+            if (!force && !tv.tellypad.core.Recommendations.needsTmdbRefresh(savedState.tmdbRecommendationsCheckedAtMillis, at)) {
+                return@launch
+            }
+            val perSeed = mutableListOf<List<Title>>()
+            var anySucceeded = false
+            for (seed in seeds) {
+                try {
+                    perSeed += source.recommendations(seed.tmdbId)
+                    anySucceeded = true
+                } catch (e: IOException) {
+                    TellypadLog.failure(e, "recommendations: couldn't fetch TMDB recommendations")
+                }
+            }
+            if (!anySucceeded) return@launch
+            val followedIds = savedState.followedSeries.mapTo(HashSet()) { it.tmdbId }
+            val watching = savedState.shared + savedState.seen
+            val candidates = tv.tellypad.core.Recommendations.selectTmdbCandidates(
+                perSeed = perSeed,
+                followedIds = followedIds,
+                watching = watching,
+            )
+            val detailed = mutableListOf<Title>()
+            var anyDetailSucceeded = false
+            for (candidate in candidates) {
+                try {
+                    detailed += candidate.copy(details = source.freshDetails(candidate.id))
+                    anyDetailSucceeded = true
+                } catch (e: IOException) {
+                    TellypadLog.failure(e, "recommendations: couldn't look up a recommended title")
+                }
+            }
+            if (candidates.isNotEmpty() && !anyDetailSucceeded) return@launch
+            val resolved = tv.tellypad.core.Recommendations.fromTmdbCandidates(
+                detailed = detailed,
+                followedIds = followedIds,
+                watching = watching,
+                watchable = watchable,
+            )
+            update("TMDB recommendations") { latest ->
+                val choicesUnchanged = latest.tmdbRecommendations &&
+                    latest.notMyServices == savedState.notMyServices &&
+                    latest.myChannels == savedState.myChannels &&
+                    latest.myPlans == savedState.myPlans
+                if (!choicesUnchanged) {
+                    latest
+                } else {
+                    latest.copy(cachedTmdbRecommendations = resolved, tmdbRecommendationsCheckedAtMillis = at)
+                }
             }
         }
     }

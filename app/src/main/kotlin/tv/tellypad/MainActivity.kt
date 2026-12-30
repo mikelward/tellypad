@@ -139,16 +139,31 @@ class MainActivity : ComponentActivity(), HomeActions {
             val h = app.home.home.filterNotNull().first { it.visitId >= visitId }
             withTimeoutOrNull(RECOMMENDATIONS_WAIT_MILLIS) { guideRefresh.join() }
             val w = app.watchable.first()
+            val saved = app.home.state.first()
             val allApps = h.apps.dock + h.apps.others + h.apps.hidden
             val appNames = allApps.associate { it.packageName to it.label }
             val appOrder = (h.apps.dock + h.apps.others).map { it.packageName }
-            visitRecommendations = visitId to tv.tellypad.core.Recommendations.fromSharedCatalog(
+            val allowedServices = w.packages.values.toSet()
+            val localRecs = tv.tellypad.core.Recommendations.fromSharedCatalog(
                 programs = app.catalog.value,
                 watching = h.watching,
                 appNames = appNames,
-                allowedServicePackages = w.packages.values.toSet(),
+                allowedServicePackages = allowedServices,
                 appOrder = appOrder,
                 appRegions = w.appRegions,
+            )
+            val tmdbRecs = if (saved.tmdbRecommendations && saved.usableKey != null) {
+                saved.cachedTmdbRecommendations.filter { it.packageName in appNames }
+            } else {
+                emptyList()
+            }
+            visitRecommendations = visitId to tv.tellypad.core.Recommendations.blend(
+                local = localRecs,
+                tmdb = tmdbRecs,
+                watching = h.watching,
+                allowedTmdbPackages = allowedServices,
+                followedIds = saved.followedSeries.mapTo(HashSet()) { it.tmdbId },
+                watchable = w,
             )
             val resolved = if (h.followedSports.isEmpty() || h.sportEvents.isEmpty()) {
                 emptyList()
@@ -172,9 +187,16 @@ class MainActivity : ComponentActivity(), HomeActions {
         sportsJob = lifecycleScope.launch { app.home.keepSportsFresh(app.sports) }
         refreshFollowingJob?.cancel()
         refreshFollowingJob = lifecycleScope.launch(Dispatchers.IO) {
-            val source = app.titles.filterNotNull().first()
-            val watchable = app.watchable.firstOrNull() ?: return@launch
-            app.home.refreshFollowing(source, watchable)
+            launch {
+                val source = app.titles.filterNotNull().first()
+                val watchable = app.watchable.firstOrNull() ?: return@launch
+                app.home.refreshFollowing(source, watchable)
+            }
+            launch {
+                val recSource = app.recommendationTitles.filterNotNull().first()
+                val watchable = app.watchable.firstOrNull() ?: return@launch
+                app.home.refreshTmdbRecommendations(recSource, watchable)
+            }
         }
         ButtonService.visitGoogle(false)
         checkSetup()
@@ -293,7 +315,15 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     override fun openRecommendationInRegion(item: tv.tellypad.core.RecommendedTitle, profileId: String?) =
         opening(item.title) {
-            app.opener.openTitle(item.packageName, item.title, item.directLink, profileId)
+            val link = item.directLink ?: if (item.wikidataId != null && WikidataLinks.supportsPackage(item.packageName)) {
+                val isMovie = item.tmdbId?.startsWith("movie/") == true
+                withContext(Dispatchers.IO) {
+                    app.directLinks.deepLink(item.wikidataId!!, item.packageName, isMovie = isMovie)
+                }
+            } else {
+                null
+            }
+            app.opener.openTitle(item.packageName, item.title, link, profileId)
                 .also { if (it) app.home.opened(item.packageName) }
         }
 
