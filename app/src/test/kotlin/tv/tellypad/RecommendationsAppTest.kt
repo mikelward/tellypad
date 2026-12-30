@@ -197,5 +197,18 @@ class RecommendationsAppTest {
         scope.advanceUntilIdle()
         assertEquals(listOf("Slow Horses"), searched)
         assertEquals(2, trendingCalls)
+
+        // Hiding a recommendation removes it immediately and excludes it on subsequent refreshes.
+        val toHide = store.data.first().cachedTmdbRecommendations.first { it.title == "The Night Agent" }
+        model.hideRecommendation(toHide)
+        scope.advanceUntilIdle()
+        val afterHide = store.data.first()
+        assertEquals(listOf("Dune"), afterHide.cachedTmdbRecommendations.map { it.title })
+        assertTrue("tv/300" in afterHide.hiddenRecommendations)
+
+        currentTime += Recommendations.TMDB_REFRESH_MILLIS
+        model.refreshTmdbRecommendations(source, watchable, dispatcher = dispatcher)
+        scope.advanceUntilIdle()
+        assertEquals(listOf("Dune"), store.data.first().cachedTmdbRecommendations.map { it.title })
     }
 }

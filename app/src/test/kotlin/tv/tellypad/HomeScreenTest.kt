@@ -63,10 +63,13 @@ class HomeScreenTest {
         override fun open(app: TvApp) { did += "open ${app.label}" }
         override fun resume(item: WatchItem) { did += "resume ${item.title}" }
         override fun hide(item: WatchItem) { watching = watching - item }
+        override fun followWatching(item: WatchItem) { did += "follow-watch:${item.title}" }
         override fun openRecommendation(item: tv.tellypad.core.RecommendedTitle) { did += "rec:${item.title}" }
         override fun openRecommendationInRegion(item: tv.tellypad.core.RecommendedTitle, profileId: String?) {
             did += "rec:${item.title}:$profileId"
         }
+        override fun followRecommendation(item: tv.tellypad.core.RecommendedTitle) { did += "follow-rec:${item.title}" }
+        override fun hideRecommendation(item: tv.tellypad.core.RecommendedTitle) { did += "hide-rec:${item.title}" }
         override fun openSettings() { did += "settings" }
         override fun openSearch() { did += "search" }
         override fun openVoiceSearch() { did += "voice" }
@@ -1571,5 +1574,63 @@ class HomeScreenTest {
         layout = layout.setVisible(tv.tellypad.core.HomeSection.FOLLOWING, false)
         compose.waitForIdle()
         compose.onNodeWithText("Up next").assertDoesNotExist()
+    }
+
+    @Test
+    fun `Hold OK offers Follow series on Continue watching and Follow series plus Hide on Up next recommendations`() {
+        val watch = WatchItem("Netflix", "Slow Horses", positionMillis = 600_000L, durationMillis = 3_600_000L)
+        val recs = listOf(
+            tv.tellypad.core.RecommendedTitle(
+                key = "rec/tmdb/tv/95480",
+                title = "Dark",
+                packageName = "Netflix",
+                serviceName = "Netflix",
+                year = "2017",
+                tmdbId = "tv/95480",
+            ),
+            tv.tellypad.core.RecommendedTitle(
+                key = "rec/tmdb/movie/438631",
+                title = "Dune",
+                packageName = "Netflix",
+                serviceName = "Netflix",
+                year = "2021",
+                tmdbId = "movie/438631",
+            ),
+        )
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        home?.let { HomeState(listOf(watch), it) },
+                        null,
+                        "20:14",
+                        actions,
+                        recommendations = recs,
+                        canFollowFromHome = true,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        // Hold OK on Continue watching offers Follow series first, then Remove.
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Follow series").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("follow-watch:Slow Horses"), did)
+
+        // Down moves to Up next TV recommendation ("Dark"): Hold OK offers Follow series and Hide.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Follow series").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("follow-watch:Slow Horses", "follow-rec:Dark"), did)
+
+        // Right moves to movie recommendation ("Dune"): Hold OK offers Hide (not Follow series).
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Hide").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("follow-watch:Slow Horses", "follow-rec:Dark", "hide-rec:Dune"), did)
     }
 }

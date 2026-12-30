@@ -641,6 +641,21 @@ class HomeModel(
         }
     }
 
+    /** Permanently hides a recommendation from Home's Up next row. */
+    fun hideRecommendation(item: tv.tellypad.core.RecommendedTitle) {
+        val key = tv.tellypad.core.Recommendations.hideKey(item)
+        scope.launch {
+            update("hidden recommendations") { current ->
+                current.copy(
+                    hiddenRecommendations = current.hiddenRecommendations + key,
+                    cachedTmdbRecommendations = current.cachedTmdbRecommendations.filterNot {
+                        tv.tellypad.core.Recommendations.hideKey(it) == key || it.key == item.key
+                    },
+                )
+            }
+        }
+    }
+
     private var tmdbRecommendationsRefresh: Job? = null
 
     /**
@@ -701,11 +716,12 @@ class HomeModel(
                     TellypadLog.failure(e, "recommendations: couldn't fetch TMDB recommendations")
                 }
             }
+            val skipIds = seedIds + savedState.hiddenRecommendations
             val seedCandidates = tv.tellypad.core.Recommendations.selectTmdbCandidates(
                 perSeed = perSeed,
                 followedIds = followedIds,
                 watching = watching,
-                excludedIds = seedIds,
+                excludedIds = skipIds,
             )
             val trending = if (seedCandidates.size < tv.tellypad.core.Recommendations.MAX_TMDB_CANDIDATES) {
                 try {
@@ -723,7 +739,7 @@ class HomeModel(
                 followedIds = followedIds,
                 watching = watching,
                 trending = trending,
-                excludedIds = seedIds,
+                excludedIds = skipIds,
             )
             val detailed = mutableListOf<Title>()
             var anyDetailSucceeded = false
@@ -741,6 +757,7 @@ class HomeModel(
                 followedIds = followedIds + seedIds,
                 watching = watching,
                 watchable = watchable,
+                hiddenIds = savedState.hiddenRecommendations,
             )
             update("TMDB recommendations") { latest ->
                 val choicesUnchanged = latest.tmdbRecommendations &&
@@ -750,8 +767,11 @@ class HomeModel(
                 if (!choicesUnchanged) {
                     latest
                 } else {
+                    val kept = resolved.filterNot {
+                        tv.tellypad.core.Recommendations.hideKey(it) in latest.hiddenRecommendations
+                    }
                     latest.copy(
-                        cachedTmdbRecommendations = resolved,
+                        cachedTmdbRecommendations = kept,
                         tmdbRecommendationsCheckedAtMillis = at,
                         watchingTmdbIds = prunedWatchingIds,
                     )

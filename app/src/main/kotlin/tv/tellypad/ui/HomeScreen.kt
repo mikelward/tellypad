@@ -71,12 +71,15 @@ interface HomeActions {
     fun resume(item: WatchItem)
     fun resumeInRegion(item: WatchItem, profileId: String?) = resume(item)
     fun hide(item: WatchItem)
+    fun followWatching(item: WatchItem) {}
     fun openFollowed(update: FollowedUpdate) {}
     fun unfollow(series: FollowedSeries) {}
     fun openGame(game: FollowedGame) {}
     fun unfollowSport(sport: FollowedSport) {}
     fun openRecommendation(item: RecommendedTitle) {}
     fun openRecommendationInRegion(item: RecommendedTitle, profileId: String?) = openRecommendation(item)
+    fun followRecommendation(item: RecommendedTitle) {}
+    fun hideRecommendation(item: RecommendedTitle) {}
     fun openSettings()
     fun openSearch()
     fun openVoiceSearch()
@@ -128,6 +131,7 @@ fun HomeScreen(
     tvSettings: List<QuickTvSetting> = emptyList(),
     tellyportInstalled: Boolean = false,
     showAppLabels: Boolean = false,
+    canFollowFromHome: Boolean = false,
 ) {
     val scroll = rememberScrollState()
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
@@ -437,7 +441,7 @@ fun HomeScreen(
                                                 Modifier.focusRequester(requester(item.key)).then(upFromFirstRow(recOffset + index)),
                                                 regionBadge = recBadge,
                                                 regionDescription = recRegionDesc,
-                                                onLongClick = if (itemRegions.size > 1) ({ menuFor = item }) else null,
+                                                onLongClick = { menuFor = item },
                                                 onFocus = { onSelected(item.key) },
                                             ) { actions.openRecommendation(item) }
                                         }
@@ -581,6 +585,14 @@ fun HomeScreen(
                             )
                         }
                     }
+                    if (canFollowFromHome) {
+                        add(
+                            MenuItem(stringResource(R.string.follow_series)) {
+                                menuFor = null
+                                actions.followWatching(about)
+                            },
+                        )
+                    }
                     add(
                         MenuItem(stringResource(R.string.remove)) {
                             menuFor = null
@@ -612,19 +624,37 @@ fun HomeScreen(
             )
             is RecommendedTitle -> {
                 val itemRegions = regions[about.packageName].orEmpty()
-                if (itemRegions.size > 1) {
-                    SideMenu(
-                        about.title,
-                        itemRegions.map { region ->
-                            val label = region.menuLabel() ?: region.name
-                            MenuItem(stringResource(R.string.open_in_region_name, label)) {
-                                menuFor = null
-                                actions.openRecommendationInRegion(about, region.profileId)
+                SideMenu(
+                    about.title,
+                    buildList {
+                        if (itemRegions.size > 1) {
+                            itemRegions.forEach { region ->
+                                val label = region.menuLabel() ?: region.name
+                                add(
+                                    MenuItem(stringResource(R.string.open_in_region_name, label)) {
+                                        menuFor = null
+                                        actions.openRecommendationInRegion(about, region.profileId)
+                                    },
+                                )
                             }
-                        },
-                        onDismiss = { menuFor = null },
-                    )
-                }
+                        }
+                        if (about.tmdbId?.let { tv.tellypad.core.Following.canFollow(it) } == true) {
+                            add(
+                                MenuItem(stringResource(R.string.follow_series)) {
+                                    menuFor = null
+                                    actions.followRecommendation(about)
+                                },
+                            )
+                        }
+                        add(
+                            MenuItem(stringResource(R.string.hide)) {
+                                menuFor = null
+                                actions.hideRecommendation(about)
+                            },
+                        )
+                    },
+                    onDismiss = { menuFor = null },
+                )
             }
         }
     }

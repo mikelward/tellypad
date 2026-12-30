@@ -952,6 +952,32 @@ class SettingsActivityTest {
     }
 
     @Test
+    fun `Followed shows page lists followed series and lets you unfollow with the remote`() {
+        val app = compose.activity.application as TellypadApp
+        app.home.toggleFollow(
+            tv.tellypad.core.FollowedSeries(
+                tmdbId = "tv/95396",
+                name = "Severance",
+                serviceName = "Apple TV",
+            ),
+        )
+        compose.waitFor { runBlocking { app.home.state.first().followedSeries.size == 1 } }
+        compose.openGroup("Services", 4)
+        compose.onNodeWithText("Followed shows").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Severance").assertIsFocused()
+        compose.captureNow("settings-followed-shows")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Unfollow").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { app.home.state.first().followedSeries.isEmpty() } }
+        compose.waitFor { compose.onAllNodesWithText("None").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("None").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Followed shows").assertIsFocused()
+    }
+
+    @Test
     @org.robolectric.annotation.Config(qualifiers = PHONE)
     fun `Settings renders comfortably scaled on a phone`() {
         compose.onNodeWithText("Home screen").assertIsFocused()

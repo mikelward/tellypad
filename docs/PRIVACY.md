@@ -63,7 +63,8 @@ your server or tuner address, token or login.
   If you turn on **TMDB recommendations** in Home screen settings, Tellypad also asks TMDB at most
   once every six hours for recommendations based on the TMDB IDs of TV series you follow and the
   titles in Continue watching (caching their resolved TMDB IDs on the TV), falls back to TMDB's
-  weekly trending list, and checks where those titles stream.
+  weekly trending list, and checks where those titles stream. Choosing **Follow series** on a
+  Continue watching title also sends that title to TMDB to match the show.
   TMDB sees your TV's internet address, and its own privacy policy applies.
 - If you follow a sports team or league in **Sports and leagues** (or browse a league's teams there):
   Tellypad fetches that league's public scoreboard or team list from ESPN (`site.api.espn.com`,
