@@ -163,6 +163,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                 watching = h.watching,
                 allowedTmdbPackages = allowedServices,
                 followedIds = saved.followedSeries.mapTo(HashSet()) { it.tmdbId },
+                followedSeries = (saved.followedSeries + h.following.map { it.series }).distinctBy { it.tmdbId },
                 watchable = w,
             )
             val resolved = if (h.followedSports.isEmpty() || h.sportEvents.isEmpty()) {

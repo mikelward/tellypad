@@ -224,14 +224,27 @@ object Recommendations {
         watching: List<WatchItem> = emptyList(),
         allowedTmdbPackages: Set<String>? = null,
         followedIds: Set<String> = emptySet(),
+        followedSeries: List<FollowedSeries> = emptyList(),
         watchable: Watchable? = null,
         limit: Int = MAX_ITEMS,
     ): List<RecommendedTitle> {
         if (limit <= 0) return emptyList()
-        val keptLocal = local.filter { item -> watching.none { Titles.sameName(it.title, item.title) } }
+        val allFollowedIds = if (followedSeries.isEmpty()) {
+            followedIds
+        } else {
+            followedIds + followedSeries.map { it.tmdbId }
+        }
+        fun isFollowed(item: RecommendedTitle): Boolean {
+            val id = item.tmdbId
+            if (id != null) return id in allFollowedIds
+            return followedSeries.any { Titles.sameName(it.name, item.title) }
+        }
+        val keptLocal = local.filter { item ->
+            !isFollowed(item) && watching.none { Titles.sameName(it.title, item.title) }
+        }
         val keptTmdb = ArrayList<RecommendedTitle>(tmdb.size)
         for (item in tmdb) {
-            if (item.tmdbId != null && item.tmdbId in followedIds) continue
+            if (isFollowed(item)) continue
             if (allowedTmdbPackages != null && item.packageName !in allowedTmdbPackages) continue
             if (watchable != null && !matchesWatchableRegion(item, watchable)) continue
             if (watching.any { Titles.sameName(it.title, item.title) }) continue

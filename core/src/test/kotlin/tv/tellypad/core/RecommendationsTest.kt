@@ -226,5 +226,35 @@ class RecommendationsTest {
         assertTrue(Recommendations.blend(emptyList(), listOf(cachedUsRec), watchable = watchableGb).isEmpty())
         val watchableUs = watchableGb.copy(appRegions = mapOf("com.netflix.ninja" to listOf(AppRegion("US", "New York", "us-1"))))
         assertEquals(listOf("Dark"), Recommendations.blend(emptyList(), listOf(cachedUsRec), watchable = watchableUs).map { it.title })
+
+        // Deduplicating against followed series hides local same-name cards and matching TMDB IDs,
+        // but keeps distinct TMDB works that happen to share a title (e.g. film vs TV series).
+        val followedFargo = listOf(FollowedSeries(tmdbId = "tv/60622", name = "Fargo"))
+        val localFargo = RecommendedTitle(
+            key = "rec/shared/tv/bbc/fargo",
+            title = "Fargo",
+            packageName = "bbc.iplayer.android",
+            serviceName = "BBC iPlayer",
+        )
+        val tmdbFargoFilm = RecommendedTitle(
+            key = "rec/tmdb/movie/275",
+            title = "Fargo",
+            packageName = "com.netflix.ninja",
+            serviceName = "Netflix",
+            tmdbId = "movie/275",
+        )
+        val tmdbFargoSeries = RecommendedTitle(
+            key = "rec/tmdb/tv/60622",
+            title = "Fargo",
+            packageName = "com.netflix.ninja",
+            serviceName = "Netflix",
+            tmdbId = "tv/60622",
+        )
+        val afterFollowedSeries = Recommendations.blend(
+            local = listOf(localFargo),
+            tmdb = listOf(tmdbFargoFilm, tmdbFargoSeries),
+            followedSeries = followedFargo,
+        )
+        assertEquals(listOf("rec/tmdb/movie/275"), afterFollowedSeries.map { it.key })
     }
 }

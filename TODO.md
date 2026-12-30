@@ -96,7 +96,8 @@ These are wanted, but come later.
       services and excluding Continue watching (nothing leaves the TV).
 - [x] Add an opt-in setting to blend TMDB recommendations (seeded from Followed series, filtered to
       Your services) into the same scrolling Recommendations row.
-- [ ] Explore merging Following and Recommendations into a single row on Home.
+- [x] Merge Following and Recommendations into a single **Up next** row on Home (placed above the
+      Dock by default so the Dock stays visible above the fold).
 - [x] Follow favorite series to surface new or upcoming episodes (via TMDB) in a Following row on Home.
 - [x] Follow favorite sports teams and leagues to surface live or upcoming games (via ESPN public
       scoreboards with broadcaster-to-app mapping, per-country league defaults through Tellyport,

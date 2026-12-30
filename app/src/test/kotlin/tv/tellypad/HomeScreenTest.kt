@@ -1259,8 +1259,7 @@ class HomeScreenTest {
         followingGames = listOf(liveGame)
         compose.waitForIdle()
 
-        // Down from Dock lands on the live game first in Following row.
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        // Up next is above Dock by default, so initial focus is already on the live game.
         compose.onNodeWithContentDescription("Chelsea v Arsenal", substring = true).assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("Arsenal at Chelsea"), opened)
@@ -1552,11 +1551,10 @@ class HomeScreenTest {
             }
         }
         compose.waitForIdle()
-        compose.onNodeWithText("Recommendations").assertIsDisplayed()
+        compose.onNodeWithText("Up next").assertIsDisplayed()
         compose.captureNow("home-recommendations")
 
-        // From Dock (first row since Continue watching and Following are empty), Down enters Recommendations.
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        // With Continue watching empty, Up next is the first section so focus starts on Blue Planet II.
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("rec:Blue Planet II"), did)
 
@@ -1569,9 +1567,9 @@ class HomeScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("rec:Blue Planet II", "rec:Dune:us"), did)
 
-        // Hiding Recommendations removes the section cleanly.
-        layout = layout.setVisible(tv.tellypad.core.HomeSection.RECOMMENDATIONS, false)
+        // Hiding Up next (HomeSection.FOLLOWING) removes the merged section cleanly.
+        layout = layout.setVisible(tv.tellypad.core.HomeSection.FOLLOWING, false)
         compose.waitForIdle()
-        compose.onNodeWithText("Recommendations").assertDoesNotExist()
+        compose.onNodeWithText("Up next").assertDoesNotExist()
     }
 }

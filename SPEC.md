@@ -41,16 +41,13 @@ From top to bottom:
    only the TV pages this TV resolves (maintainer, 2026-12-25).
 2. **Continue watching**: what you were part-way through. Hidden when it's empty or not
    allowed yet.
-3. **The dock**: your main apps.
-4. **Following**: live and upcoming games (within 7 days) for sports teams and leagues you follow,
-   and new and upcoming episodes (within 14 days) for TV series you follow. Hidden when nothing is
-   live, new, or coming up.
-5. **Recommendations**: one scrolling row of unwatched films and shows from installed apps'
-   on-device `PreviewPrograms` rows (filtered to Your services and excluding Continue watching;
-   nothing leaves the TV). An opt-in **TMDB recommendations** setting under Home screen blends
-   TMDB recommendations seeded from your Followed series (filtered to Your services, refreshed at
-   most every six hours in the background) into the same row. Hidden when empty.
-6. **Apps**: everything else, most used first.
+3. **Up next**: one scrolling row combining **Following** (live and upcoming games within 7 days,
+   new and upcoming episodes within 14 days) first, followed by **Recommendations** (unwatched
+   films and shows from installed apps' on-device `PreviewPrograms` rows, plus optional opt-in TMDB
+   recommendations seeded from Followed series, filtered to Your services and excluding Continue
+   watching). Hidden when empty.
+4. **The dock**: your main apps.
+5. **Apps**: everything else, most used first.
 
 - **Continue watching** comes from the list apps share with Android TV. For apps that don't
   use it, Tellypad remembers what it saw playing, which needs notification access (maintainer,
@@ -141,8 +138,8 @@ From top to bottom:
 - **Multiple regions per app.** An app mapped to more than one Tellyport profile (such as Netflix
   in both London and New York) shows its regions on Home, offers **Open in \<region\>** in its
   Hold OK menu, and appears as separate per-region options in Search.
-- **Home sections.** Tellypad's settings let you reorder Continue watching, the dock, Following,
-  Recommendations and Apps, or hide Continue watching, the dock, Following or Recommendations (Apps always stays; hiding the dock
+- **Home sections.** Tellypad's settings let you reorder Continue watching, Up next, the dock
+  and Apps, or hide Continue watching, Up next or the dock (Apps always stays; hiding the dock
   moves its apps into Apps).
 - **Two kinds of settings.** "Tellypad settings" and "TV settings" are separate and named in
   full.
