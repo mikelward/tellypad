@@ -62,6 +62,7 @@ class HomeScreenTest {
     private val actions = object : HomeActions {
         override fun open(app: TvApp) { did += "open ${app.label}" }
         override fun resume(item: WatchItem) { did += "resume ${item.title}" }
+        override fun openChannel(item: WatchItem) { did += "channel:${item.channel}" }
         override fun hide(item: WatchItem) { watching = watching - item }
         override fun followWatching(item: WatchItem) { did += "follow-watch:${item.title}" }
         override fun openRecommendation(item: tv.tellypad.core.RecommendedTitle) { did += "rec:${item.title}" }
@@ -333,6 +334,7 @@ class HomeScreenTest {
         show()
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("Remove").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertSelected("The Long Way Round the Whole Planet, BBC iPlayer · 1 hr 13 min left")
@@ -1613,24 +1615,73 @@ class HomeScreenTest {
         }
         compose.waitForIdle()
 
-        // Hold OK on Continue watching offers Follow series first, then Remove.
+        // Hold OK on Continue watching offers Open Netflix first, then Follow series, then Remove.
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Open Netflix").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("Follow series").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("follow-watch:Slow Horses"), did)
 
-        // Down moves to Up next TV recommendation ("Dark"): Hold OK offers Follow series and Hide.
+        // Down moves to Up next TV recommendation ("Dark"): Hold OK offers Open Netflix, Follow series, and Hide.
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Open Netflix").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("Follow series").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("follow-watch:Slow Horses", "follow-rec:Dark"), did)
 
-        // Right moves to movie recommendation ("Dune"): Hold OK offers Hide (not Follow series).
+        // Right moves to movie recommendation ("Dune"): Hold OK offers Open Netflix and Hide (not Follow series).
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Open Netflix").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("Hide").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("follow-watch:Slow Horses", "follow-rec:Dark", "hide-rec:Dune"), did)
+    }
+
+    @Test
+    fun `Hold OK on YouTube Continue watching offers Open channel and Open YouTube without Follow series`() {
+        val youtubeApp = TvApp("com.google.android.youtube.tv", "YouTube")
+        val video = WatchItem(
+            packageName = youtubeApp.packageName,
+            title = "Big Buck Bunny 4K",
+            positionMillis = 120_000L,
+            durationMillis = 900_000L,
+            channel = "Blender Studio",
+        )
+        home = home!!.copy(dock = listOf(youtubeApp) + home!!.dock.drop(1))
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        home?.let { HomeState(listOf(video), it) },
+                        null,
+                        "20:14",
+                        actions,
+                        canFollowFromHome = true,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        // Hold OK offers Open Blender Studio, Open YouTube, and Remove (no Follow series on YouTube).
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Open Blender Studio").assertIsFocused()
+        compose.onNodeWithText("Open YouTube").assertIsDisplayed()
+        compose.onNodeWithText("Follow series").assertDoesNotExist()
+        compose.captureNow("home-youtube-menu")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("channel:Blender Studio"), did)
+
+        // Hold OK again -> Down -> OK opens YouTube itself.
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Open YouTube").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("channel:Blender Studio", "open YouTube"), did)
     }
 }

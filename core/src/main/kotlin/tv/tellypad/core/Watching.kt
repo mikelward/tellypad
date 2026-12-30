@@ -18,6 +18,8 @@ data class WatchItem(
     val art: String? = null,
     /** What the app says opens it, if it says. */
     val link: String? = null,
+    /** Channel or creator name (such as a YouTube channel), when the playback session provides one. */
+    val channel: String? = null,
 ) {
     /** The same show stays the same item as it's watched. */
     val key: String get() = "$packageName/$title"
@@ -112,6 +114,7 @@ object Watching {
         val merged = item.copy(
             art = item.art ?: previous?.art,
             link = item.link ?: previous?.link,
+            channel = item.channel ?: previous?.channel,
         )
         val others = seen.filter { it.key != item.key }
         return when {

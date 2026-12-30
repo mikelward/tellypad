@@ -88,9 +88,13 @@ These are wanted, but come later.
 - [ ] Filter by age for each profile, using age ratings. Decide what happens to titles with no
       rating, how to lock it (such as a PIN), and what to do about apps, which open without
       any filter of ours.
+- [ ] When profiles are added, offer **Move to `<profile name>`** in the Home Hold OK menu for
+      Continue watching, Up next, and similar items.
 
 ## Recommendations
 
+- [ ] Offer **Follow channel** in the Hold OK menu for YouTube videos on Home, surfacing new
+      uploads in **Up next** via YouTube's public channel RSS feeds (0 API quota once followed).
 - [x] Show an on-device Recommendations row on Home (between Following and Apps, reorderable and
       hideable in Home layout), built from installed apps' `PreviewPrograms` rows filtered to Your
       services and excluding Continue watching (nothing leaves the TV).

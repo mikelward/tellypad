@@ -252,6 +252,13 @@ class MainActivity : ComponentActivity(), HomeActions {
         app.opener.resume(item, profileId).also { if (it) app.home.opened(item.packageName) }
     }
 
+    override fun openChannel(item: WatchItem) {
+        val channel = item.channel?.trim()?.ifEmpty { null } ?: return
+        opening(channel) {
+            app.opener.searchIn(item.packageName, channel).also { if (it) app.home.opened(item.packageName) }
+        }
+    }
+
     override fun hide(item: WatchItem) = app.home.hide(item)
 
     private var followingWatching: Job? = null
