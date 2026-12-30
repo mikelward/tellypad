@@ -51,6 +51,9 @@ interface TitleSource {
 
     /** TMDB recommendations for a given title [id] (such as `tv/123`). @throws IOException as [search] does. */
     suspend fun recommendations(id: String): List<Title> = emptyList()
+
+    /** Weekly trending films and shows on TMDB. @throws IOException as [search] does. */
+    suspend fun trending(): List<Title> = emptyList()
 }
 
 class KeyRefusedException : IOException("The key was refused")
@@ -112,6 +115,8 @@ open class TmdbSource(
         val read = if (id.startsWith("movie/")) Tmdb::searchMovies else Tmdb::searchShows
         return get("$id/recommendations", emptyMap(), read).take(tv.tellypad.core.Titles.MAX_RESULTS)
     }
+
+    override suspend fun trending(): List<Title> = get("trending/all/week", emptyMap(), Tmdb::search)
 
     override suspend fun discover(
         serviceId: String,

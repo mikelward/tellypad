@@ -42,10 +42,10 @@ From top to bottom:
 2. **Continue watching**: what you were part-way through. Hidden when it's empty or not
    allowed yet.
 3. **Up next**: one scrolling row combining **Following** (live and upcoming games within 7 days,
-   new and upcoming episodes within 14 days) first, followed by **Recommendations** (unwatched
-   films and shows from installed apps' on-device `PreviewPrograms` rows, plus optional opt-in TMDB
-   recommendations seeded from Followed series, filtered to Your services and excluding Continue
-   watching). Hidden when empty.
+   new and upcoming episodes within 14 days) first, followed by opt-in **TMDB recommendations**
+   (seeded from followed series and Continue watching, falling back to TMDB trending, filtered to
+   Your services and excluding Continue watching and followed series). On-device `PreviewPrograms`
+   rows stay in Search and **Browse catalog** rather than cluttering Home. Hidden when empty.
 4. **The dock**: your main apps.
 5. **Apps**: everything else, most used first.
 

@@ -135,4 +135,67 @@ class RecommendationsAppTest {
         assertTrue(afterOff.cachedTmdbRecommendations.isEmpty())
         assertEquals(0L, afterOff.tmdbRecommendationsCheckedAtMillis)
     }
+
+    @Test
+    fun `refreshTmdbRecommendations seeds from Continue watching with cached IDs and falls back to trending`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = TestScope(dispatcher)
+        var currentTime = 50_000L
+        val store = MemoryStore(
+            SavedState(
+                shared = listOf(tv.tellypad.core.WatchItem("com.netflix.ninja", "Slow Horses", at = 200L, isNew = true)),
+                seen = listOf(
+                    tv.tellypad.core.WatchItem("com.netflix.ninja", "Stale Fallback Show", at = 100L),
+                    tv.tellypad.core.WatchItem("com.uninstalled.app", "Removed App Show", at = 150L),
+                ),
+                hidden = mapOf(tv.tellypad.core.WatchItem("com.netflix.ninja", "Slow Horses").key to 100L),
+                tmdbRecommendations = true,
+            ),
+        )
+        val model = HomeModel(
+            store,
+            flowOf(listOf(tv.tellypad.core.TvApp("com.netflix.ninja", "Netflix"))),
+            scope,
+            now = { currentTime },
+        )
+        val watchable = Watchable(
+            home = "GB",
+            packages = mapOf("netflix" to "com.netflix.ninja"),
+            names = mapOf("com.netflix.ninja" to "Netflix"),
+        )
+        val searched = mutableListOf<String>()
+        var trendingCalls = 0
+        val source = object : TitleSource {
+            override suspend fun search(query: String): List<Title> {
+                searched += query
+                return listOf(Title("tv/95480", "Slow Horses", "2022", popularity = 80.0))
+            }
+            override suspend fun details(id: String): TitleDetails = freshDetails(id)
+            override suspend fun freshDetails(id: String): TitleDetails =
+                TitleDetails(offers = listOf(Offer("Netflix", "GB", included = true)))
+            override suspend fun recommendations(id: String): List<Title> =
+                if (id == "tv/95480") listOf(Title("tv/300", "The Night Agent", "2023", popularity = 70.0)) else emptyList()
+            override suspend fun trending(): List<Title> {
+                trendingCalls++
+                return listOf(Title("movie/400", "Dune", "2021", popularity = 95.0))
+            }
+        }
+
+        // First refresh resolves only "Slow Horses" (restored because at=200 > hidden=100; ignores
+        // fallback seen for Netflix and uninstalled app), fetches its recommendations, and tops up with trending.
+        model.refreshTmdbRecommendations(source, watchable, dispatcher = dispatcher)
+        scope.advanceUntilIdle()
+        assertEquals(listOf("Slow Horses"), searched)
+        assertEquals(1, trendingCalls)
+        val afterFirst = store.data.first()
+        assertEquals(listOf("The Night Agent", "Dune"), afterFirst.cachedTmdbRecommendations.map { it.title })
+        assertEquals(mapOf("slow horses" to "tv/95480"), afterFirst.watchingTmdbIds)
+
+        // Second refresh after 6h reuses the cached Continue watching TMDB ID without calling search() again.
+        currentTime += Recommendations.TMDB_REFRESH_MILLIS
+        model.refreshTmdbRecommendations(source, watchable, dispatcher = dispatcher)
+        scope.advanceUntilIdle()
+        assertEquals(listOf("Slow Horses"), searched)
+        assertEquals(2, trendingCalls)
+    }
 }
