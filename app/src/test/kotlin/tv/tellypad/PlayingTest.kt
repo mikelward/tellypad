@@ -158,19 +158,21 @@ class PlayingTest {
             },
         ) { ytReported += it }
 
-        // 1. Explicit art URI is captured directly without touching saveBitmap.
+        // 1. Explicit art URI and channel name are captured directly without touching saveBitmap.
         yt.metadata(
             MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, "Video With Uri")
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, "Blender Studio")
                 .putLong(MediaMetadata.METADATA_KEY_DURATION, 900_000)
                 .putString(MediaMetadata.METADATA_KEY_ART_URI, "http://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg")
                 .build(),
         )
         yt.state(state(PlaybackState.STATE_PLAYING, 120_000))
         assertEquals("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg", ytReported.last().art)
+        assertEquals("Blender Studio", ytReported.last().channel)
         assertEquals(emptyList<String>(), savedBitmaps)
 
-        // 2. Switching to a video with only a media ID derives the 16:9 mqdefault thumbnail.
+        // 2. Switching to a video with only a media ID derives the 16:9 mqdefault thumbnail and clears prior channel.
         yt.metadata(
             MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, "Video With Id")
@@ -180,6 +182,7 @@ class PlayingTest {
         )
         yt.state(state(PlaybackState.STATE_PLAYING, 120_000))
         assertEquals("https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg", ytReported.last().art)
+        assertEquals(null, ytReported.last().channel)
 
         // 3. Switching to a video with only an in-memory Bitmap caches it once via saveBitmap.
         val bmp = android.graphics.Bitmap.createBitmap(320, 180, android.graphics.Bitmap.Config.ARGB_8888)

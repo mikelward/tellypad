@@ -70,6 +70,7 @@ interface HomeActions {
     fun setRegion(app: TvApp, profileId: String?) {}
     fun resume(item: WatchItem)
     fun resumeInRegion(item: WatchItem, profileId: String?) = resume(item)
+    fun openChannel(item: WatchItem) {}
     fun hide(item: WatchItem)
     fun followWatching(item: WatchItem) {}
     fun openFollowed(update: FollowedUpdate) {}
@@ -173,9 +174,10 @@ fun HomeScreen(
         }.orEmpty()
     }
     val allIndex = remember(all) { all.withIndex().associate { it.value to it.index } }
-    val appNames = remember(home) {
-        home?.apps?.let { (it.dock + it.others + it.hidden).associate { app -> app.packageName to app.label } }.orEmpty()
+    val appsByPackage = remember(home) {
+        home?.apps?.let { (it.dock + it.others + it.hidden).associateBy(TvApp::packageName) }.orEmpty()
     }
+    val appNames = remember(appsByPackage) { appsByPackage.mapValues { it.value.label } }
     val regionBadges = remember(regions, regionBadgeStyle) { regions.mapValues { it.value.badgeLabel(regionBadgeStyle) } }
     val regionDescriptions = remember(regions) { regions.mapValues { it.value.nameLabel() } }
     val profilesById = remember(profiles, regions) {
@@ -585,7 +587,23 @@ fun HomeScreen(
                             )
                         }
                     }
-                    if (canFollowFromHome) {
+                    about.channel?.trim()?.ifEmpty { null }?.let { channelName ->
+                        add(
+                            MenuItem(stringResource(R.string.open_app_name, channelName)) {
+                                menuFor = null
+                                actions.openChannel(about)
+                            },
+                        )
+                    }
+                    appsByPackage[about.packageName]?.let { targetApp ->
+                        add(
+                            MenuItem(stringResource(R.string.open_app_name, targetApp.label)) {
+                                menuFor = null
+                                actions.open(targetApp)
+                            },
+                        )
+                    }
+                    if (canFollowFromHome && !tv.tellypad.core.YouTubeVideos.isYouTubePackage(about.packageName)) {
                         add(
                             MenuItem(stringResource(R.string.follow_series)) {
                                 menuFor = null
@@ -604,12 +622,22 @@ fun HomeScreen(
             )
             is FollowedUpdate -> SideMenu(
                 about.series.name,
-                listOf(
-                    MenuItem(stringResource(R.string.unfollow)) {
-                        menuFor = null
-                        actions.unfollow(about.series)
-                    },
-                ),
+                buildList {
+                    about.series.packageName?.let(appsByPackage::get)?.let { targetApp ->
+                        add(
+                            MenuItem(stringResource(R.string.open_app_name, targetApp.label)) {
+                                menuFor = null
+                                actions.open(targetApp)
+                            },
+                        )
+                    }
+                    add(
+                        MenuItem(stringResource(R.string.unfollow)) {
+                            menuFor = null
+                            actions.unfollow(about.series)
+                        },
+                    )
+                },
                 onDismiss = { menuFor = null },
             )
             is FollowedGame -> SideMenu(
@@ -637,6 +665,14 @@ fun HomeScreen(
                                     },
                                 )
                             }
+                        }
+                        appsByPackage[about.packageName]?.let { targetApp ->
+                            add(
+                                MenuItem(stringResource(R.string.open_app_name, targetApp.label)) {
+                                    menuFor = null
+                                    actions.open(targetApp)
+                                },
+                            )
                         }
                         if (about.tmdbId?.let { tv.tellypad.core.Following.canFollow(it) } == true) {
                             add(

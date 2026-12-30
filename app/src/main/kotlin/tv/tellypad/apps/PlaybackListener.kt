@@ -111,6 +111,7 @@ internal class Playing(
     private var title: String? = null
     private var duration = 0L
     private var art: String? = null
+    private var channel: String? = null
     private var cachedBitmapForTitle: String? = null
     private var state: PlaybackState? = null
 
@@ -135,11 +136,19 @@ internal class Playing(
             }
             beforeJump = null
             art = null
+            channel = null
             cachedBitmapForTitle = null
         }
         title = newTitle
         duration = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0
         if (metadata != null) {
+            val foundChannel = listOf(
+                metadata.getString(MediaMetadata.METADATA_KEY_ARTIST),
+                metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE),
+                metadata.getString(MediaMetadata.METADATA_KEY_AUTHOR),
+            ).firstNotNullOfOrNull { it?.trim()?.ifEmpty { null } }
+            if (foundChannel != null) channel = foundChannel
+
             val uriArt = tv.tellypad.core.Watching.mediaArt(
                 packageName = packageName,
                 artUris = listOf(
@@ -195,7 +204,7 @@ internal class Playing(
         val isPlaying = state.state == PlaybackState.STATE_PLAYING
         val moved = if (isPlaying) (sinceUpdate(state) * state.playbackSpeed).toLong() else 0
         val position = (state.position + moved).let { if (duration > 0) it.coerceIn(0, duration) else it }
-        return WatchItem(packageName, title, position, duration, if (isPlaying) now() else stoppedAt, art = art)
+        return WatchItem(packageName, title, position, duration, if (isPlaying) now() else stoppedAt, art = art, channel = channel)
     }
 
     /** Some players leave out when they reported it, which reads as zero. */
