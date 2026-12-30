@@ -111,6 +111,7 @@ internal class Playing(
     private var title: String? = null
     private var duration = 0L
     private var art: String? = null
+    private var link: String? = null
     private var channel: String? = null
     private var cachedBitmapForTitle: String? = null
     private var state: PlaybackState? = null
@@ -136,6 +137,7 @@ internal class Playing(
             }
             beforeJump = null
             art = null
+            link = null
             channel = null
             cachedBitmapForTitle = null
         }
@@ -149,15 +151,21 @@ internal class Playing(
             ).firstNotNullOfOrNull { it?.trim()?.ifEmpty { null } }
             if (foundChannel != null) channel = foundChannel
 
+            val artUris = listOf(
+                metadata.getString(MediaMetadata.METADATA_KEY_ART_URI),
+                metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI),
+                metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI),
+            )
+            val mediaUri = metadata.getString(MediaMetadata.METADATA_KEY_MEDIA_URI)
+            val mediaId = metadata.getString(MediaMetadata.METADATA_KEY_MEDIA_ID)
+            val foundLink = tv.tellypad.core.Watching.mediaLink(packageName, artUris, mediaUri, mediaId)
+            if (foundLink != null) link = foundLink
+
             val uriArt = tv.tellypad.core.Watching.mediaArt(
                 packageName = packageName,
-                artUris = listOf(
-                    metadata.getString(MediaMetadata.METADATA_KEY_ART_URI),
-                    metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI),
-                    metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI),
-                ),
-                mediaUri = metadata.getString(MediaMetadata.METADATA_KEY_MEDIA_URI),
-                mediaId = metadata.getString(MediaMetadata.METADATA_KEY_MEDIA_ID),
+                artUris = artUris,
+                mediaUri = mediaUri,
+                mediaId = mediaId,
             )
             if (uriArt != null) {
                 art = uriArt
@@ -204,7 +212,7 @@ internal class Playing(
         val isPlaying = state.state == PlaybackState.STATE_PLAYING
         val moved = if (isPlaying) (sinceUpdate(state) * state.playbackSpeed).toLong() else 0
         val position = (state.position + moved).let { if (duration > 0) it.coerceIn(0, duration) else it }
-        return WatchItem(packageName, title, position, duration, if (isPlaying) now() else stoppedAt, art = art, channel = channel)
+        return WatchItem(packageName, title, position, duration, if (isPlaying) now() else stoppedAt, art = art, link = link, channel = channel)
     }
 
     /** Some players leave out when they reported it, which reads as zero. */

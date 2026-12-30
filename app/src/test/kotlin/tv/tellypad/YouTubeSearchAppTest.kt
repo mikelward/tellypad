@@ -207,5 +207,21 @@ class YouTubeSearchAppTest {
         assertEquals(Intent.ACTION_VIEW, launched.action)
         assertEquals(Uri.parse("https://www.youtube.com/watch?v=dQw4w9WgXcQ"), launched.data)
         assertEquals("com.google.android.youtube.tv", launched.`package`)
+
+        // Resuming a YouTube Continue watching item with a cached i.ytimg.com thumbnail (and no explicit link)
+        // opens that specific video directly instead of reopening YouTube's last screen.
+        val watchItem = WatchItem(
+            packageName = "com.google.android.youtube.tv",
+            title = "Test Video",
+            positionMillis = 120_000,
+            durationMillis = 900_000,
+            art = "https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg",
+            link = null,
+        )
+        assertTrue(opener.resume(watchItem))
+        val resumed = shadowOf(context).nextStartedActivity
+        assertEquals(Intent.ACTION_VIEW, resumed.action)
+        assertEquals(Uri.parse("https://www.youtube.com/watch?v=dQw4w9WgXcQ"), resumed.data)
+        assertEquals("com.google.android.youtube.tv", resumed.`package`)
     }
 }

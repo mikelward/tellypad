@@ -41,6 +41,7 @@ object YouTubeVideos {
     private val standardVideoId = Regex("^[A-Za-z0-9_-]{11}$")
     private val watchParam = Regex("[?&]v=([A-Za-z0-9_-]{11})(?:[&#]|$)")
     private val pathVideoId = Regex("^https?://(?:(?:www|m)\\.)?(?:youtu\\.be/|youtube\\.com/(?:shorts|live|embed)/)([A-Za-z0-9_-]{11})(?:[/?#]|$)", RegexOption.IGNORE_CASE)
+    private val thumbVideoId = Regex("^https?://(?:(?:i\\d*\\.)?ytimg\\.com|img\\.youtube\\.com)/vi(?:_webp)?/([A-Za-z0-9_-]{11})(?:/|$)", RegexOption.IGNORE_CASE)
     private val vndVideoId = Regex("^vnd\\.youtube:([A-Za-z0-9_-]{11})(?:[/?#]|$)", RegexOption.IGNORE_CASE)
     private val httpYouTubeArt = Regex("^http://((?:i\\d*\\.)?ytimg\\.com|img\\.youtube\\.com)/", RegexOption.IGNORE_CASE)
     private val htmlEntity = Regex("&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);")
@@ -60,6 +61,9 @@ object YouTubeVideos {
 
     fun isValidVideoId(id: String): Boolean = validVideoId.matches(id)
 
+    /** Standard YouTube watch URL for [videoId]. */
+    fun watchUrl(videoId: String): String = "https://www.youtube.com/watch?v=$videoId"
+
     /** Native 16:9 thumbnail (320x180, no black letterbox bars) guaranteed for every YouTube video. */
     fun thumbnailUrl(videoId: String): String = "https://i.ytimg.com/vi/$videoId/mqdefault.jpg"
 
@@ -68,7 +72,7 @@ object YouTubeVideos {
 
     /**
      * Extracts a standard 11-character YouTube video ID from a media URI (`watch?v=`, `youtu.be/`,
-     * `shorts/`, `live/`, `embed/`, `vnd.youtube:`) or a bare [mediaId].
+     * `shorts/`, `live/`, `embed/`, `vnd.youtube:`, `i.ytimg.com/vi/<id>/...`) or a bare [mediaId].
      */
     fun extractVideoId(mediaUri: String? = null, mediaId: String? = null): String? {
         val uri = mediaUri?.trim().orEmpty()
@@ -77,6 +81,7 @@ object YouTubeVideos {
                 watchParam.find(uri)?.groupValues?.getOrNull(1)?.let { return it }
             }
             pathVideoId.find(uri)?.groupValues?.getOrNull(1)?.let { return it }
+            thumbVideoId.find(uri)?.groupValues?.getOrNull(1)?.let { return it }
             vndVideoId.find(uri)?.groupValues?.getOrNull(1)?.let { return it }
         }
         val id = mediaId?.trim().orEmpty()
@@ -105,9 +110,9 @@ object YouTubeVideos {
 
     /**
      * Picks the best 16:9 thumbnail URL from YouTube search results for a watched video [title].
-     * Returns null when no candidate's title confidently matches [title] (for example, an unlisted
-     * or private video), so Home falls back to the YouTube app banner rather than showing another
-     * video's artwork.
+     * Requires an exact title match (or a prefix match only when [title] looks truncated at
+     * [TRUNCATED_TITLE_MIN_LENGTH]+ characters), so approximate word matches, trailers, or reuploads
+     * are never cached as artwork or used as a resume target.
      */
     fun pickThumbnail(title: String, videos: List<YouTubeVideo>): String? {
         val trimmed = title.trim()
@@ -116,11 +121,13 @@ object YouTubeVideos {
         if (words.isEmpty()) return null
         val matching = videos.filter { video ->
             val rank = Search.rank(trimmed, video.title, allowFuzzy = false)
-            if (words.size == 1) rank == 0 else rank != null && rank <= 2
+            rank == 0 || (rank == 1 && trimmed.length >= TRUNCATED_TITLE_MIN_LENGTH)
         }
         val best = rank(trimmed, matching).visible.firstOrNull() ?: return null
         return if (standardVideoId.matches(best.id)) thumbnailUrl(best.id) else normalizeArtUri(best.thumbnail)
     }
+
+    private const val TRUNCATED_TITLE_MIN_LENGTH = 25
 
     fun parse(body: String): List<YouTubeVideo> {
         val response = json.decodeFromString(SearchResponse.serializer(), body)

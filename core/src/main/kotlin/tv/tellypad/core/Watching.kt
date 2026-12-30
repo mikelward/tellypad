@@ -107,6 +107,35 @@ object Watching {
         return null
     }
 
+    /**
+     * Resolves a direct watch link for a YouTube playback session from [mediaUri], [mediaId], or
+     * any `i.ytimg.com` artwork URI.
+     */
+    fun mediaLink(
+        packageName: String,
+        artUris: List<String?>,
+        mediaUri: String? = null,
+        mediaId: String? = null,
+    ): String? {
+        if (!YouTubeVideos.isYouTubePackage(packageName)) return null
+        val id = YouTubeVideos.extractVideoId(mediaUri, mediaId)
+            ?: artUris.firstNotNullOfOrNull { YouTubeVideos.extractVideoId(it) }
+            ?: return null
+        return YouTubeVideos.watchUrl(id)
+    }
+
+    /**
+     * Best link to resume [item]: its explicit [WatchItem.link], or for YouTube items without one,
+     * a watch URL derived from its `i.ytimg.com` thumbnail address.
+     */
+    fun resumeLink(item: WatchItem): String? {
+        item.link?.trim()?.ifEmpty { null }?.let { return it }
+        if (YouTubeVideos.isYouTubePackage(item.packageName)) {
+            YouTubeVideos.extractVideoId(item.art)?.let { return YouTubeVideos.watchUrl(it) }
+        }
+        return null
+    }
+
     /** [seen] after [item] was seen playing: updated, dropped once finished, or unchanged if it isn't worth keeping. */
     fun record(seen: List<WatchItem>, item: WatchItem): List<WatchItem> {
         if (item.title.isBlank() || item.durationMillis < MIN_DURATION_MILLIS) return seen

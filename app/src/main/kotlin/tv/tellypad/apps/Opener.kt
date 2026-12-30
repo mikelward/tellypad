@@ -54,9 +54,10 @@ class Opener(
      * region go through Tellyport with the link so it switches region first.
      */
     suspend fun resume(item: WatchItem, profileId: String? = null): Boolean {
-        val inRegion = tellyport.intentFor(item.packageName, item.link, profileId)
+        val targetLink = tv.tellypad.core.Watching.resumeLink(item)
+        val inRegion = tellyport.intentFor(item.packageName, targetLink, profileId)
         if (inRegion != null) return start(inRegion, "something part-watched in its region")
-        val link = item.link?.let { linkIntent(it, item.packageName) }
+        val link = targetLink?.let { linkIntent(it, item.packageName) }
         return (link != null && start(link, "something part-watched")) || openApp(item.packageName, profileId)
     }
 
