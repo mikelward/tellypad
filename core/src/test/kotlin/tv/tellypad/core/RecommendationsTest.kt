@@ -176,5 +176,24 @@ class RecommendationsTest {
             followedSeries = followedFargo,
         )
         assertEquals(listOf("rec/tmdb/movie/275"), afterFollowedSeries.map { it.key })
+
+        // Hidden recommendations are excluded by hideKey (tmdbId or key).
+        assertEquals("movie/275", Recommendations.hideKey(tmdbFargoFilm))
+        assertEquals("rec/shared/tv/bbc/fargo", Recommendations.hideKey(localFargo))
+        assertTrue(
+            Recommendations.blend(
+                local = listOf(localFargo),
+                tmdb = listOf(tmdbFargoFilm),
+                hiddenIds = setOf("movie/275", "rec/shared/tv/bbc/fargo"),
+            ).isEmpty(),
+        )
+
+        // Following.matchShow matches only TV series with the same normalized name.
+        val candidates = listOf(
+            Title("movie/275", "Fargo", "1996", popularity = 80.0),
+            Title("tv/60622", "Fargo", "2014", popularity = 70.0),
+        )
+        assertEquals("tv/60622", Following.matchShow("Fargo!", candidates)?.id)
+        assertNull(Following.matchShow("Unknown Show", candidates))
     }
 }

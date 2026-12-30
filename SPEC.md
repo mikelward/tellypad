@@ -53,9 +53,12 @@ From top to bottom:
   use it, Tellypad remembers what it saw playing, which needs notification access (maintainer,
   2026-12-24). It uses that access only for this, and what it sees stays on the TV. Those
   reopen the app rather than the title, and only things at least ten minutes long are kept.
-- **Holding OK** on something in Continue watching removes it, until you watch it again.
+- **Holding OK** on something in Continue watching offers **Follow series** (when a TMDB key is
+  set, looking up the show on TMDB) and **Remove** (until you watch it again). Holding OK on a
+  recommendation in **Up next** offers **Follow series** (for TV shows) and **Hide**.
 - **Following** surfaces:
-  - **TV series** followed from Search or **Browse catalog** (Hold OK → **Follow** / **Unfollow**).
+  - **TV series** followed from Search, **Browse catalog**, or Home (Hold OK → **Follow** /
+    **Follow series**), and manageable under Settings → **Services** → **Followed shows**.
     When Home opens, Tellypad refreshes followed series' latest and next episodes from TMDB at most
     once every six hours (never shuffling Home while you're looking at it). Pressing OK opens the
     show in its best service (trying Wikidata direct links first, or via Tellyport if in another

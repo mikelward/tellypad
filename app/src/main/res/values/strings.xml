@@ -310,6 +310,13 @@
     <string name="tmdb_recommendations_about">Suggest films and shows from what you follow, Continue watching, and TMDB trending.</string>
     <string name="following_about">Series, sports teams and leagues on Home.</string>
     <string name="follow">Follow</string>
+    <string name="follow_series">Follow series</string>
+    <string name="following_show">Following %1$s</string>
+    <string name="already_following_show">Already following %1$s</string>
+    <string name="no_tv_series_found">No TV series found for %1$s</string>
+    <string name="followed_shows">Followed shows</string>
+    <string name="followed_shows_about">TV series you follow for new episodes on Home.</string>
+    <string name="no_followed_shows">No followed shows yet. Hold OK on a show in Search, Browse catalog, or Home to follow it.</string>
     <string name="unfollow">Unfollow</string>
     <string name="unfollow_name">Unfollow %1$s</string>
     <string name="live_now">Live</string>

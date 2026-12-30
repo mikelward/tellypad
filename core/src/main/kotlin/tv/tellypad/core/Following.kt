@@ -102,6 +102,10 @@ object Following {
         checkedAtMillis = nowMillis,
     )
 
+    /** Picks the best TV series in TMDB [results] whose name matches [title], or null if none. */
+    fun matchShow(title: String, results: List<Title>): Title? =
+        results.firstOrNull { canFollow(it.id) && Titles.sameName(it.name, title) }
+
     /**
      * Returns surfaced new and upcoming episodes as of [todayIso] (`YYYY-MM-DD`):
      * - [FollowedUpdate.Kind.NEW]: `lastEpisode` aired within the last [NEW_WINDOW_DAYS] days (or `nextEpisode` airs today), most recent first.

@@ -99,7 +99,7 @@ class SettingsActivity : ComponentActivity() {
         refresh(advanceSetup = granted > 0)
     }
 
-    private enum class Page { MAIN, SETUP, HOME_GROUP, SERVICES_GROUP, SEARCH_GROUP, REMOTE_GROUP, ACCOUNT_GROUP, SERVICES, CHANNELS, OTHER_APPS, KEY, OMDB_KEY, YOUTUBE_KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_CATEGORY, SPORT_LEAGUE, MORE_CHANNELS, GUIDE, GUIDE_GROUP, GUIDE_ADDRESS, LOCAL_TUNER, LOCAL_TUNER_URL, LOCAL_TUNER_TOKEN, TRANSFER, SYNC, ABOUT, BUG_REPORT }
+    private enum class Page { MAIN, SETUP, HOME_GROUP, SERVICES_GROUP, SEARCH_GROUP, REMOTE_GROUP, ACCOUNT_GROUP, SERVICES, CHANNELS, OTHER_APPS, KEY, OMDB_KEY, YOUTUBE_KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_CATEGORY, SPORT_LEAGUE, FOLLOWED_SHOWS, MORE_CHANNELS, GUIDE, GUIDE_GROUP, GUIDE_ADDRESS, LOCAL_TUNER, LOCAL_TUNER_URL, LOCAL_TUNER_TOKEN, TRANSFER, SYNC, ABOUT, BUG_REPORT }
 
     /** The page Settings opened on, which Back leaves from. */
     private var rootPage = Page.MAIN
@@ -108,6 +108,7 @@ class SettingsActivity : ComponentActivity() {
     /** The page that led to this one, which Back returns to. */
     private var parent = Page.MAIN
     private var editingSection by mutableStateOf<HomeSection?>(null)
+    private var unfollowingSeries by mutableStateOf<tv.tellypad.core.FollowedSeries?>(null)
 
     /** The service whose menu is showing, by ID, and the last one whose menu was. */
     private var movingService by mutableStateOf<String?>(null)
@@ -180,6 +181,7 @@ class SettingsActivity : ComponentActivity() {
                 val newVersion by app.newVersion.collectAsStateWithLifecycle()
                 BackHandler(page != rootPage) {
                     editingSection = null
+                    unfollowingSeries = null
                     movingService = null
                     page = when (page) {
                         Page.CHANNELS -> Page.SERVICES
@@ -256,6 +258,7 @@ class SettingsActivity : ComponentActivity() {
                         )
                     }
                     Page.SPORT_LEAGUE -> selectedLeague?.let { league -> SportLeaguePage(league, state) }
+                    Page.FOLLOWED_SHOWS -> FollowedShowsPage(state)
                     Page.LIBRARY_URL -> {
                         val invalidAddress = stringResource(R.string.media_server_address_invalid)
                         PhoneKeyEntry(
@@ -739,6 +742,13 @@ class SettingsActivity : ComponentActivity() {
             leftSports = 0
             go(Page.SPORTS)
         },
+        SettingItem(
+            stringResource(R.string.followed_shows),
+            stringResource(R.string.followed_shows_about),
+            state.followedSeries.joinToString { it.name }.ifEmpty { stringResource(R.string.none) },
+        ) {
+            go(Page.FOLLOWED_SHOWS)
+        },
     ) + (
         opensInRegion?.let { (install, allowed) ->
             val badgeValue = when (state.regionBadgeStyle) {
@@ -1009,6 +1019,51 @@ class SettingsActivity : ComponentActivity() {
                         }
                     },
                     onDismiss = { editingSection = null },
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun FollowedShowsPage(state: SavedState) {
+        val shows = state.followedSeries
+        val items = if (shows.isEmpty()) {
+            listOf(
+                SettingItem(
+                    stringResource(R.string.none),
+                    stringResource(R.string.no_followed_shows),
+                    "",
+                ) { page = parent },
+            )
+        } else {
+            shows.map { series ->
+                SettingItem(
+                    series.name,
+                    series.serviceName,
+                    stringResource(R.string.following),
+                ) {
+                    unfollowingSeries = series
+                }
+            }
+        }
+        Box(Modifier.fillMaxSize()) {
+            key(unfollowingSeries == null, shows.size) {
+                SettingsScreen(
+                    stringResource(R.string.followed_shows),
+                    items,
+                    about = stringResource(R.string.followed_shows_about),
+                )
+            }
+            unfollowingSeries?.let { series ->
+                SideMenu(
+                    series.name,
+                    listOf(
+                        MenuItem(stringResource(R.string.unfollow)) {
+                            unfollowingSeries = null
+                            app.home.unfollowSeries(series.tmdbId)
+                        },
+                    ),
+                    onDismiss = { unfollowingSeries = null },
                 )
             }
         }

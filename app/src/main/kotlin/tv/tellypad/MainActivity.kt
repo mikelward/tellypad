@@ -122,6 +122,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                         tvSettings = quickTvSettings,
                         tellyportInstalled = tellyportInstalled,
                         showAppLabels = state?.showAppLabels == true,
+                        canFollowFromHome = state?.usableKey != null,
                     )
                 }
             }
@@ -154,6 +155,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                 allowedTmdbPackages = allowedServices,
                 followedIds = saved.followedSeries.mapTo(HashSet()) { it.tmdbId },
                 followedSeries = (saved.followedSeries + h.following.map { it.series }).distinctBy { it.tmdbId },
+                hiddenIds = saved.hiddenRecommendations,
                 watchable = w,
             )
             val resolved = if (h.followedSports.isEmpty() || h.sportEvents.isEmpty()) {
@@ -248,6 +250,44 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     override fun hide(item: WatchItem) = app.home.hide(item)
 
+    private var followingWatching: Job? = null
+
+    override fun followWatching(item: WatchItem) {
+        if (followingWatching?.isActive == true) return
+        followingWatching = lifecycleScope.launch {
+            val saved = app.home.state.first()
+            val key = saved.usableKey ?: return@launch
+            val source = app.titles.value ?: tv.tellypad.data.TmdbSource(key)
+            val match = try {
+                withContext(Dispatchers.IO) {
+                    tv.tellypad.core.Following.matchShow(item.title, source.search(item.title))
+                }
+            } catch (e: IOException) {
+                TellypadLog.failure(e, "following: couldn't look up Continue watching show")
+                say(getString(R.string.could_not_open, item.title))
+                return@launch
+            }
+            if (match == null) {
+                say(getString(R.string.no_tv_series_found, item.title))
+                return@launch
+            }
+            val current = app.home.state.first()
+            if (tv.tellypad.core.Following.isFollowed(current.followedSeries, match.id)) {
+                say(getString(R.string.already_following_show, match.name))
+                return@launch
+            }
+            val watchable = app.watchable.firstOrNull()
+            val series = FollowedSeries(
+                tmdbId = match.id,
+                name = match.name,
+                art = match.art ?: item.art,
+                packageName = item.packageName,
+            )
+            app.home.toggleFollow(series, source, watchable)
+            say(getString(R.string.following_show, match.name))
+        }
+    }
+
     private var openingFollowed: Job? = null
 
     override fun openFollowed(update: FollowedUpdate) {
@@ -317,6 +357,44 @@ class MainActivity : ComponentActivity(), HomeActions {
             app.opener.openTitle(item.packageName, item.title, link, profileId)
                 .also { if (it) app.home.opened(item.packageName) }
         }
+
+    override fun followRecommendation(item: tv.tellypad.core.RecommendedTitle) {
+        val tmdbId = item.tmdbId ?: return
+        if (!tv.tellypad.core.Following.canFollow(tmdbId)) return
+        visitRecommendations = visitRecommendations?.let { (id, list) ->
+            id to list.filterNot { it.key == item.key }
+        }
+        lifecycleScope.launch {
+            val current = app.home.state.first()
+            if (tv.tellypad.core.Following.isFollowed(current.followedSeries, tmdbId)) {
+                say(getString(R.string.already_following_show, item.title))
+                return@launch
+            }
+            val source = app.titles.value ?: current.usableKey?.let { tv.tellypad.data.TmdbSource(it) }
+            val watchable = app.watchable.firstOrNull()
+            val series = FollowedSeries(
+                tmdbId = tmdbId,
+                name = item.title,
+                art = item.art,
+                packageName = item.packageName,
+                serviceName = item.serviceName,
+                regionName = item.regionName,
+                regionCountry = item.regionCountry,
+                regionIcon = item.regionIcon,
+                profileId = item.profileId,
+                wikidataId = item.wikidataId,
+            )
+            app.home.toggleFollow(series, source, watchable)
+            say(getString(R.string.following_show, item.title))
+        }
+    }
+
+    override fun hideRecommendation(item: tv.tellypad.core.RecommendedTitle) {
+        app.home.hideRecommendation(item)
+        visitRecommendations = visitRecommendations?.let { (id, list) ->
+            id to list.filterNot { it.key == item.key }
+        }
+    }
 
     override fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
 

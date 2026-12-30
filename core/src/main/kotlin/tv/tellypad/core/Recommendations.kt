@@ -110,6 +110,9 @@ object Recommendations {
         return ranked
     }
 
+    /** Stable identifier stored when a user hides a recommendation from Home. */
+    fun hideKey(item: RecommendedTitle): String = item.tmdbId ?: item.key
+
     /**
      * Converts detailed TMDB recommendation candidates into [RecommendedTitle]s, keeping only titles
      * included on at least one of the user's installed services in [watchable].
@@ -119,6 +122,7 @@ object Recommendations {
         followedIds: Set<String>,
         watching: List<WatchItem>,
         watchable: Watchable,
+        hiddenIds: Set<String> = emptySet(),
         limit: Int = MAX_ITEMS,
     ): List<RecommendedTitle> {
         if (detailed.isEmpty() || limit <= 0) return emptyList()
@@ -126,7 +130,7 @@ object Recommendations {
         val out = ArrayList<RecommendedTitle>(minOf(detailed.size, limit))
         for (title in detailed) {
             if (out.size >= limit) break
-            if (title.id in followedIds || !seenIds.add(title.id)) continue
+            if (title.id in followedIds || title.id in hiddenIds || !seenIds.add(title.id)) continue
             if (watching.any { Titles.sameName(it.title, title.name) }) continue
             val option = Titles.options(title, watchable).firstOrNull { it.included } ?: continue
             out += RecommendedTitle(
@@ -151,7 +155,7 @@ object Recommendations {
      * Blends on-device [local] recommendations and opt-in [tmdb] recommendations into one single
      * scrolling row, keeping [local] items (which carry direct links from the apps) first and
      * deduplicating any TMDB item that shares a name (and compatible year) with a local item or
-     * is already in [watching].
+     * is already in [watching] or [hiddenIds].
      */
     fun blend(
         local: List<RecommendedTitle>,
@@ -160,6 +164,7 @@ object Recommendations {
         allowedTmdbPackages: Set<String>? = null,
         followedIds: Set<String> = emptySet(),
         followedSeries: List<FollowedSeries> = emptyList(),
+        hiddenIds: Set<String> = emptySet(),
         watchable: Watchable? = null,
         limit: Int = MAX_ITEMS,
     ): List<RecommendedTitle> {
@@ -174,12 +179,14 @@ object Recommendations {
             if (id != null) return id in allFollowedIds
             return followedSeries.any { Titles.sameName(it.name, item.title) }
         }
+        fun isHidden(item: RecommendedTitle): Boolean =
+            hiddenIds.isNotEmpty() && (hideKey(item) in hiddenIds || item.key in hiddenIds)
         val keptLocal = local.filter { item ->
-            !isFollowed(item) && watching.none { Titles.sameName(it.title, item.title) }
+            !isFollowed(item) && !isHidden(item) && watching.none { Titles.sameName(it.title, item.title) }
         }
         val keptTmdb = ArrayList<RecommendedTitle>(tmdb.size)
         for (item in tmdb) {
-            if (isFollowed(item)) continue
+            if (isFollowed(item) || isHidden(item)) continue
             if (allowedTmdbPackages != null && item.packageName !in allowedTmdbPackages) continue
             if (watchable != null && !matchesWatchableRegion(item, watchable)) continue
             if (watching.any { Titles.sameName(it.title, item.title) }) continue

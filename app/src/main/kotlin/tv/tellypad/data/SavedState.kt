@@ -116,6 +116,8 @@ data class SavedState(
     val tmdbRecommendationsCheckedAtMillis: Long = 0L,
     /** On-device cache mapping normalized Continue watching titles to resolved TMDB IDs. */
     val watchingTmdbIds: Map<String, String> = emptyMap(),
+    /** Recommendation TMDB IDs (or keys) the user hid from Home's Up next row. */
+    val hiddenRecommendations: Set<String> = emptySet(),
 ) {
     val channelChoices: ChannelChoices get() = ChannelChoices(favoriteChannels, channelOrder, hiddenChannels)
     val homeLayout: tv.tellypad.core.HomeLayout
