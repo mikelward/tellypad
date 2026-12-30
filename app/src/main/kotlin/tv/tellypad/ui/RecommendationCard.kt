@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.dp
 import tv.tellypad.core.RecommendedTitle
 import tv.tellypad.data.LocalArt
 
-private val RecommendationCardWidth = 163.dp
+private val RecommendationCardWidth = 134.dp
 
 /** A recommended film or show on Home's Recommendations row. */
 @Composable
