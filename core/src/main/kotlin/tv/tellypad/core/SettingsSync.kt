@@ -305,6 +305,7 @@ object SettingsSync {
             tmdbKey = mergeField("tmdbKey", cleanLocal.tmdbKey, cleanRemote.tmdbKey, "tmdbKey" in cleanLocal.presentFields, "tmdbKey" in cleanRemote.presentFields),
             omdbKey = mergeField("omdbKey", cleanLocal.omdbKey, cleanRemote.omdbKey, "omdbKey" in cleanLocal.presentFields, "omdbKey" in cleanRemote.presentFields),
             youtubeKey = mergeField("youtubeKey", cleanLocal.youtubeKey, cleanRemote.youtubeKey, "youtubeKey" in cleanLocal.presentFields, "youtubeKey" in cleanRemote.presentFields),
+            streamingAvailabilityKey = mergeField("streamingAvailabilityKey", cleanLocal.streamingAvailabilityKey, cleanRemote.streamingAvailabilityKey, "streamingAvailabilityKey" in cleanLocal.presentFields, "streamingAvailabilityKey" in cleanRemote.presentFields),
             notMyServices = mergeField("notMyServices", cleanLocal.notMyServices, cleanRemote.notMyServices, "notMyServices" in cleanLocal.presentFields, "notMyServices" in cleanRemote.presentFields),
             serviceOrder = mergeField("serviceOrder", cleanLocal.serviceOrder, cleanRemote.serviceOrder, "serviceOrder" in cleanLocal.presentFields, "serviceOrder" in cleanRemote.presentFields),
             myChannels = mergeField("myChannels", cleanLocal.myChannels, cleanRemote.myChannels, "myChannels" in cleanLocal.presentFields, "myChannels" in cleanRemote.presentFields),
@@ -360,6 +361,7 @@ object SettingsSync {
             if (a.tmdbKey != b.tmdbKey) add("tmdbKey")
             if (a.omdbKey != b.omdbKey) add("omdbKey")
             if (a.youtubeKey != b.youtubeKey) add("youtubeKey")
+            if (a.streamingAvailabilityKey != b.streamingAvailabilityKey) add("streamingAvailabilityKey")
             if (a.notMyServices != b.notMyServices) add("notMyServices")
             if (a.serviceOrder != b.serviceOrder) add("serviceOrder")
             if (a.myChannels != b.myChannels) add("myChannels")
@@ -397,6 +399,7 @@ object SettingsSync {
             if (!clean.tmdbKey.isNullOrBlank()) add("tmdbKey")
             if (!clean.omdbKey.isNullOrBlank()) add("omdbKey")
             if (!clean.youtubeKey.isNullOrBlank()) add("youtubeKey")
+            if (!clean.streamingAvailabilityKey.isNullOrBlank()) add("streamingAvailabilityKey")
             if (!clean.notMyServices.isNullOrEmpty()) add("notMyServices")
             if (!clean.serviceOrder.isNullOrEmpty()) add("serviceOrder")
             if (!clean.myChannels.isNullOrEmpty()) add("myChannels")

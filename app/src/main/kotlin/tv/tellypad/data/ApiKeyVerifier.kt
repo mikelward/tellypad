@@ -5,6 +5,7 @@ enum class ApiKeyKind {
     TMDB,
     OMDB,
     YOUTUBE,
+    STREAMING_AVAILABILITY,
 }
 
 /** Result of checking a saved API key against its service. */

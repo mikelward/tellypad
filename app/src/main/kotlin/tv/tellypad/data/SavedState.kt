@@ -47,6 +47,8 @@ data class SavedState(
     val omdbKey: String? = null,
     /** The user's own key for YouTube Data API v3 video search. A secret: never logged or shown again. */
     val youtubeKey: String? = null,
+    /** The user's own key for Streaming Availability API (Movie of the Night). A secret: never logged or shown again. */
+    val streamingAvailabilityKey: String? = null,
     /** Installed services the user doesn't watch, by [tv.tellypad.core.Service.id]. */
     val notMyServices: Set<String> = emptySet(),
     /** The order of Your services, by service ID. Empty until the user moves one. */
@@ -164,6 +166,7 @@ data class SavedState(
         tmdbKey = tmdbKey,
         omdbKey = omdbKey,
         youtubeKey = youtubeKey,
+        streamingAvailabilityKey = streamingAvailabilityKey,
         notMyServices = notMyServices,
         serviceOrder = serviceOrder,
         myChannels = myChannels,
@@ -213,6 +216,7 @@ data class SavedState(
             tmdbKey = pickNullable("tmdbKey", clean.tmdbKey, tmdbKey),
             omdbKey = pickNullable("omdbKey", clean.omdbKey, omdbKey),
             youtubeKey = pickNullable("youtubeKey", clean.youtubeKey, youtubeKey),
+            streamingAvailabilityKey = pickNullable("streamingAvailabilityKey", clean.streamingAvailabilityKey, streamingAvailabilityKey),
             notMyServices = nextNotMyServices,
             serviceOrder = clean.serviceOrder ?: serviceOrder,
             myChannels = nextMyChannels,

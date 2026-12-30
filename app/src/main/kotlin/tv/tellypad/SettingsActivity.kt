@@ -99,7 +99,7 @@ class SettingsActivity : ComponentActivity() {
         refresh(advanceSetup = granted > 0)
     }
 
-    private enum class Page { MAIN, SETUP, HOME_GROUP, SERVICES_GROUP, SEARCH_GROUP, REMOTE_GROUP, ACCOUNT_GROUP, SERVICES, CHANNELS, OTHER_APPS, KEY, OMDB_KEY, YOUTUBE_KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_CATEGORY, SPORT_LEAGUE, FOLLOWED_SHOWS, MORE_CHANNELS, GUIDE, GUIDE_GROUP, GUIDE_ADDRESS, LOCAL_TUNER, LOCAL_TUNER_URL, LOCAL_TUNER_TOKEN, TRANSFER, SYNC, ABOUT, BUG_REPORT }
+    private enum class Page { MAIN, SETUP, HOME_GROUP, SERVICES_GROUP, SEARCH_GROUP, REMOTE_GROUP, ACCOUNT_GROUP, SERVICES, CHANNELS, OTHER_APPS, KEY, OMDB_KEY, YOUTUBE_KEY, STREAMING_AVAILABILITY_KEY, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_CATEGORY, SPORT_LEAGUE, FOLLOWED_SHOWS, MORE_CHANNELS, GUIDE, GUIDE_GROUP, GUIDE_ADDRESS, LOCAL_TUNER, LOCAL_TUNER_URL, LOCAL_TUNER_TOKEN, TRANSFER, SYNC, ABOUT, BUG_REPORT }
 
     /** The page Settings opened on, which Back leaves from. */
     private var rootPage = Page.MAIN
@@ -329,6 +329,14 @@ class SettingsActivity : ComponentActivity() {
                     ) { key ->
                         app.home.setYoutubeKey(key)
                         checkSavedKey(tv.tellypad.data.ApiKeyKind.YOUTUBE, key)
+                        page = parent
+                    }
+                    Page.STREAMING_AVAILABILITY_KEY -> PhoneKeyEntry(
+                        label = stringResource(R.string.streaming_availability_key_enter),
+                        secret = true,
+                    ) { key ->
+                        app.home.setStreamingAvailabilityKey(key)
+                        checkSavedKey(tv.tellypad.data.ApiKeyKind.STREAMING_AVAILABILITY, key)
                         page = parent
                     }
                     Page.MORE_CHANNELS -> {
@@ -789,6 +797,11 @@ class SettingsActivity : ComponentActivity() {
             stringResource(R.string.youtube_key_about),
             stringResource(keyStatusLabel(state.youtubeKey, keyStatus[tv.tellypad.data.ApiKeyKind.YOUTUBE])),
         ) { go(Page.YOUTUBE_KEY) },
+        SettingItem(
+            stringResource(R.string.streaming_availability_key),
+            stringResource(R.string.streaming_availability_key_about),
+            stringResource(keyStatusLabel(state.streamingAvailabilityKey, keyStatus[tv.tellypad.data.ApiKeyKind.STREAMING_AVAILABILITY])),
+        ) { go(Page.STREAMING_AVAILABILITY_KEY) },
     )
 
     @Composable
@@ -1485,6 +1498,7 @@ class SettingsActivity : ComponentActivity() {
         tv.tellypad.data.ApiKeyKind.TMDB -> R.string.key_refused
         tv.tellypad.data.ApiKeyKind.OMDB -> R.string.omdb_key_refused
         tv.tellypad.data.ApiKeyKind.YOUTUBE -> R.string.youtube_key_refused
+        tv.tellypad.data.ApiKeyKind.STREAMING_AVAILABILITY -> R.string.streaming_availability_key_refused
     }
 
     @androidx.annotation.StringRes
@@ -1492,6 +1506,7 @@ class SettingsActivity : ComponentActivity() {
         tv.tellypad.data.ApiKeyKind.TMDB -> null
         tv.tellypad.data.ApiKeyKind.OMDB -> R.string.omdb_limit_reached
         tv.tellypad.data.ApiKeyKind.YOUTUBE -> R.string.youtube_quota_exceeded
+        tv.tellypad.data.ApiKeyKind.STREAMING_AVAILABILITY -> R.string.streaming_availability_quota_exceeded
     }
 
     /** What's on, in English for whoever reads the report. */
@@ -1501,6 +1516,7 @@ class SettingsActivity : ComponentActivity() {
         "Search films and shows" to state.canSearchTitles,
         "OMDb key" to !state.omdbKey.isNullOrBlank(),
         "YouTube key" to !state.youtubeKey.isNullOrBlank(),
+        "Streaming Availability key" to !state.streamingAvailabilityKey.isNullOrBlank(),
         "Home button" to (usesButtons && state.homeButton),
         "Mic button" to (usesButtons && state.micButton),
         "Default assistant" to isDefaultAssistant,

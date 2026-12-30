@@ -168,6 +168,39 @@ class SettingsActivityTest {
         compose.waitFor { compose.onAllNodesWithText("Limit reached").fetchSemanticsNodes().isNotEmpty() }
     }
 
+    @Test
+    fun `saves and clears a Streaming Availability key from settings with remote keys`() {
+        val app = compose.activity.application as TestTellypadApp
+        app.keyVerifier = { kind, _ ->
+            if (kind == tv.tellypad.data.ApiKeyKind.STREAMING_AVAILABILITY) {
+                tv.tellypad.data.KeyCheckResult.WORKING
+            } else {
+                tv.tellypad.data.KeyCheckResult.UNREACHABLE
+            }
+        }
+        compose.openGroup("Search", 4)
+        compose.onNodeWithText("Streaming Availability key").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        val field = "Type or paste your Streaming Availability API key (leave blank to clear)"
+        compose.onNodeWithContentDescription(field).assertIsFocused()
+        // Back returns to the Streaming Availability row without saving.
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithText("Streaming Availability key").assertIsFocused()
+        // Save a key and verify focus returns to the row with Working status.
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithContentDescription(field).assertIsFocused().performTextInput(" sa-key-123 ")
+        compose.onNodeWithContentDescription(field).performImeAction()
+        compose.waitFor { runBlocking { app.home.state.first().streamingAvailabilityKey == "sa-key-123" } }
+        compose.waitFor { compose.onAllNodesWithText("Working").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Streaming Availability key").assertIsFocused()
+        // Clearing the key returns the row to None and keeps focus.
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithContentDescription(field).assertIsFocused().performImeAction()
+        compose.waitFor { runBlocking { app.home.state.first().streamingAvailabilityKey == null } }
+        compose.waitFor { compose.onAllNodesWithText("Working").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("Streaming Availability key").assertIsFocused()
+    }
+
     private val TellypadApp.saved get() = runBlocking { home.state.first() }
 
     private fun openMoreChannels(row: Int): TellypadApp {

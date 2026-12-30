@@ -96,6 +96,12 @@ your server or tuner address, token or login.
   internet address and, for Australia, the city you chose, and its own privacy policy applies. It's
   never told which PBS station you chose, or which channels or programs you look at, and programs'
   pictures aren't fetched. Choosing a channel opens it in its own app.
+- If you add a **Streaming Availability key** (from Movie of the Night) in Tellypad's settings:
+  saving the key sends a one-off `api.movieofthenight.com/v4/genres` check (no user query,
+  redirects disabled), and when you open a film or show from Search, **Browse catalog**, or
+  **Up next**, Tellypad asks `api.movieofthenight.com/v4/shows/<tmdb-id>` for direct links into
+  streaming apps using only its TMDB ID (never your search text). Movie of the Night sees your
+  TV's internet address, and its own privacy policy applies.
 - When you open a film or show from TMDB search in a supported streaming app, or open its menu of
   where to watch it, and TMDB knows its Wikidata ID: Tellypad asks Wikidata (wikidata.org) for that
   title's direct links using only its Wikidata ID (never your search text). Wikidata sees your TV's

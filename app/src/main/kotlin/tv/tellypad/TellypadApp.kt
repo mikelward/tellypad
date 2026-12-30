@@ -267,12 +267,39 @@ open class TellypadApp : Application() {
             .stateIn(appScope, SharingStarted.Eagerly, null)
     }
 
+    private val streamingLinksLock = Any()
+    private var cachedStreamingLinksKey: String? = null
+    private var cachedStreamingLinks: tv.tellypad.data.StreamingLinksSource? = null
+
+    /**
+     * Returns the Streaming Availability client for the currently saved key, reading saved state
+     * directly so the first lookup after startup doesn't miss a saved key.
+     */
+    open suspend fun streamingLinksSource(): tv.tellypad.data.StreamingLinksSource? {
+        val key = home.state.first().streamingAvailabilityKey?.trim()?.takeIf { it.isNotEmpty() }
+        return synchronized(streamingLinksLock) {
+            if (key == null) {
+                cachedStreamingLinksKey = null
+                cachedStreamingLinks = null
+                null
+            } else if (cachedStreamingLinksKey == key) {
+                cachedStreamingLinks
+            } else {
+                tv.tellypad.data.StreamingAvailabilitySource(key, io).also {
+                    cachedStreamingLinksKey = key
+                    cachedStreamingLinks = it
+                }
+            }
+        }
+    }
+
     /** Checks a newly saved API key against its service without sending any user query. */
     open suspend fun verifyApiKey(kind: tv.tellypad.data.ApiKeyKind, key: String): tv.tellypad.data.KeyCheckResult =
         when (kind) {
             tv.tellypad.data.ApiKeyKind.TMDB -> TmdbSource(key, io).verify()
             tv.tellypad.data.ApiKeyKind.OMDB -> tv.tellypad.data.OmdbSource(key, io).verify()
             tv.tellypad.data.ApiKeyKind.YOUTUBE -> tv.tellypad.data.HttpYouTubeSource(key, io).verify()
+            tv.tellypad.data.ApiKeyKind.STREAMING_AVAILABILITY -> tv.tellypad.data.StreamingAvailabilitySource(key, io).verify()
         }
 
     /** Null while no personal media server (Plex, Jellyfin, or Emby) is configured. */
