@@ -64,6 +64,8 @@ data class WatchOption(
     /** Direct Android intent URI shared by the app on this TV (for example from PreviewPrograms). */
     val directLink: String? = null,
     val regionIcon: String? = null,
+    /** True when the title is in the user's own personal media library (Plex, Jellyfin, or Emby). */
+    val owned: Boolean = false,
 )
 
 /** What this TV can watch things with. */

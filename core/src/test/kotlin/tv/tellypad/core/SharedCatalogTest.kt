@@ -321,4 +321,63 @@ class SharedCatalogTest {
         val keepsFirst = SharedCatalog.deduplicate(listOf(first, second))
         assertEquals("Trending on iPlayer", keepsFirst.single().rowName)
     }
+
+    @Test
+    fun `keeps owned personal-library option ahead of a higher-ranked streaming preview row`() {
+        val appNames = mapOf(
+            "com.netflix.ninja" to "Netflix",
+            MediaServerKind.JELLYFIN.packageName to "Jellyfin",
+            "bbc.iplayer.android" to "BBC iPlayer",
+        )
+        val appOrder = listOf("com.netflix.ninja", "bbc.iplayer.android", MediaServerKind.JELLYFIN.packageName)
+        val rank = { pkg: String -> appOrder.indexOf(pkg).let { if (it < 0) appOrder.size else it } }
+
+        val owned = PersonalLibrary.merge(
+            listOf(LibraryItem("jf-1", "Dune", "2021", MediaServerKind.JELLYFIN)),
+            emptyList(),
+            appNames,
+        )
+        val sharedNetflix = SharedProgram(
+            packageName = "com.netflix.ninja",
+            title = "Dune",
+            link = "https://www.netflix.com/title/81199139",
+            year = "2021",
+            included = true,
+            isMovie = true,
+        )
+
+        val mergedOwned = SharedCatalog.merge(
+            listOf(sharedNetflix),
+            owned,
+            appNames,
+            currentCountry = "GB",
+            rank = rank,
+        )
+        assertEquals(
+            listOf(MediaServerKind.JELLYFIN.packageName, "com.netflix.ninja"),
+            mergedOwned.single().options.map { it.packageName },
+        )
+        assertEquals(listOf(true, false), mergedOwned.single().options.map { it.owned })
+
+        // Non-owned options still sort by the user's app rank.
+        val unowned = listOf(
+            PersonalLibrary.MergedTitle(
+                title = Title("movie/438631", "Dune", year = "2021"),
+                age = "12A",
+                options = listOf(WatchOption("BBC iPlayer", "bbc.iplayer.android", "GB", included = true)),
+                locating = false,
+            ),
+        )
+        val mergedUnowned = SharedCatalog.merge(
+            listOf(sharedNetflix),
+            unowned,
+            appNames,
+            currentCountry = "GB",
+            rank = rank,
+        )
+        assertEquals(
+            listOf("com.netflix.ninja", "bbc.iplayer.android"),
+            mergedUnowned.single().options.map { it.packageName },
+        )
+    }
 }
