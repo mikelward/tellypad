@@ -73,7 +73,11 @@ class PlaybackListener : NotificationListenerService() {
         val known = watched.keys.mapTo(HashSet()) { it.sessionToken }
         for (controller in controllers) {
             if (controller.sessionToken in known || controller.packageName == packageName) continue
-            val playing = Playing(controller.packageName) { (application as TellypadApp).home.sawPlaying(it) }
+            val tellypad = application as TellypadApp
+            val playing = Playing(
+                packageName = controller.packageName,
+                saveBitmap = tellypad.art::cacheBitmap,
+            ) { tellypad.home.sawPlaying(it) }
             val callback = object : MediaController.Callback() {
                 override fun onMetadataChanged(metadata: MediaMetadata?) = playing.metadata(metadata)
                 override fun onPlaybackStateChanged(state: PlaybackState?) = playing.state(state)
@@ -101,10 +105,13 @@ internal class Playing(
     private val packageName: String,
     private val elapsed: () -> Long = SystemClock::elapsedRealtime,
     private val now: () -> Long = System::currentTimeMillis,
+    private val saveBitmap: (key: String, android.graphics.Bitmap) -> String? = { _, _ -> null },
     private val report: (WatchItem) -> Unit,
 ) {
     private var title: String? = null
     private var duration = 0L
+    private var art: String? = null
+    private var cachedBitmapForTitle: String? = null
     private var state: PlaybackState? = null
 
     /** When it last moved, while it isn't playing: sitting paused isn't watching. */
@@ -127,9 +134,34 @@ internal class Playing(
                 report(started.first)
             }
             beforeJump = null
+            art = null
+            cachedBitmapForTitle = null
         }
         title = newTitle
         duration = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0
+        if (metadata != null) {
+            val uriArt = tv.tellypad.core.Watching.mediaArt(
+                packageName = packageName,
+                artUris = listOf(
+                    metadata.getString(MediaMetadata.METADATA_KEY_ART_URI),
+                    metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI),
+                    metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI),
+                ),
+                mediaUri = metadata.getString(MediaMetadata.METADATA_KEY_MEDIA_URI),
+                mediaId = metadata.getString(MediaMetadata.METADATA_KEY_MEDIA_ID),
+            )
+            if (uriArt != null) {
+                art = uriArt
+            } else if (art == null && !newTitle.isNullOrBlank() && cachedBitmapForTitle != newTitle) {
+                val bitmap = metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
+                    ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                    ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+                if (bitmap != null) {
+                    cachedBitmapForTitle = newTitle
+                    art = saveBitmap("$packageName/$newTitle", bitmap)
+                }
+            }
+        }
         report()
     }
 
@@ -163,7 +195,7 @@ internal class Playing(
         val isPlaying = state.state == PlaybackState.STATE_PLAYING
         val moved = if (isPlaying) (sinceUpdate(state) * state.playbackSpeed).toLong() else 0
         val position = (state.position + moved).let { if (duration > 0) it.coerceIn(0, duration) else it }
-        return WatchItem(packageName, title, position, duration, if (isPlaying) now() else stoppedAt)
+        return WatchItem(packageName, title, position, duration, if (isPlaying) now() else stoppedAt, art = art)
     }
 
     /** Some players leave out when they reported it, which reads as zero. */

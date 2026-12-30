@@ -213,7 +213,17 @@ class HomeModel(
         scope.launch {
             for (item in reports) update("what was playing") {
                 // Asked as it's written, so a late report can't bring back what losing access cleared.
-                if (mayRememberPlaying()) it.copy(seen = Watching.record(it.seen, item)) else it
+                if (!mayRememberPlaying()) {
+                    it
+                } else {
+                    val enriched = if (item.art == null && tv.tellypad.core.YouTubeVideos.isYouTubePackage(item.packageName)) {
+                        val cached = it.watchingYouTubeThumbs[tv.tellypad.core.YouTubeVideos.watchingThumbnailCacheKey(item.title)]
+                        if (!cached.isNullOrBlank()) item.copy(art = cached) else item
+                    } else {
+                        item
+                    }
+                    it.copy(seen = Watching.record(it.seen, enriched))
+                }
             }
         }
     }
@@ -798,6 +808,109 @@ class HomeModel(
                 }
             }
         }
+    }
+
+    private var youtubeThumbnailsRefresh: Job? = null
+
+    /**
+     * Fills missing thumbnails for YouTube items in Continue watching using the user's YouTube API
+     * key, caching both hits and misses on disk in [SavedState.watchingYouTubeThumbs] so each video
+     * title is looked up at most once. Transient network or quota errors are not cached as misses.
+     */
+    fun refreshYouTubeThumbnails(
+        youtube: tv.tellypad.data.YouTubeSource?,
+        dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
+    ) {
+        if (youtube == null) return
+        youtubeThumbnailsRefresh?.cancel()
+        youtubeThumbnailsRefresh = scope.launch(dispatcher) {
+            val savedState = state.first()
+            val installedPackages = savedState.apps.mapTo(HashSet()) { it.packageName }
+            val watching = Watching.row(savedState.shared, savedState.seen, installedPackages, savedState.hidden)
+            val missing = watching.filter {
+                tv.tellypad.core.YouTubeVideos.isYouTubePackage(it.packageName) && it.art == null
+            }
+            if (missing.isEmpty()) return@launch
+
+            val updatedThumbs = LinkedHashMap(savedState.watchingYouTubeThumbs)
+            var cacheChanged = false
+            var anyArtResolved = false
+
+            for (item in missing) {
+                val key = tv.tellypad.core.YouTubeVideos.watchingThumbnailCacheKey(item.title)
+                if (key.isEmpty()) continue
+                val existing = updatedThumbs[key]
+                if (existing != null) {
+                    if (existing.isNotEmpty()) anyArtResolved = true
+                    continue
+                }
+                val resolved = try {
+                    youtube.searchThumbnail(item.title)
+                } catch (e: tv.tellypad.data.YouTubeQuotaExceededException) {
+                    TellypadLog.failure(e, "youtube: thumbnail lookup hit daily quota")
+                    break
+                } catch (e: tv.tellypad.data.KeyRefusedException) {
+                    TellypadLog.failure(e, "youtube: thumbnail lookup key refused")
+                    break
+                } catch (e: java.io.IOException) {
+                    TellypadLog.failure(e, "youtube: thumbnail lookup failed")
+                    continue
+                }
+                updatedThumbs[key] = resolved.orEmpty()
+                cacheChanged = true
+                if (!resolved.isNullOrEmpty()) anyArtResolved = true
+            }
+
+            if (!cacheChanged && !anyArtResolved) return@launch
+
+            val activeKeys = watching
+                .filter { tv.tellypad.core.YouTubeVideos.isYouTubePackage(it.packageName) }
+                .mapTo(HashSet()) { tv.tellypad.core.YouTubeVideos.watchingThumbnailCacheKey(it.title) }
+            val prunedThumbs = pruneThumbCache(updatedThumbs, activeKeys)
+
+            update("YouTube thumbnails") { latest ->
+                latest.copy(
+                    seen = applyCachedYouTubeThumbs(latest.seen, prunedThumbs),
+                    shared = applyCachedYouTubeThumbs(latest.shared, prunedThumbs),
+                    watchingYouTubeThumbs = prunedThumbs,
+                )
+            }
+            if (anyArtResolved) {
+                snapshot.value?.let { current ->
+                    val enrichedSeen = applyCachedYouTubeThumbs(current.seen, prunedThumbs)
+                    val enrichedShared = applyCachedYouTubeThumbs(current.shared, prunedThumbs)
+                    if (enrichedSeen != current.seen || enrichedShared != current.shared) {
+                        snapshot.value = current.copy(seen = enrichedSeen, shared = enrichedShared)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun applyCachedYouTubeThumbs(
+        items: List<WatchItem>,
+        thumbs: Map<String, String>,
+    ): List<WatchItem> = items.map { item ->
+        if (item.art != null || !tv.tellypad.core.YouTubeVideos.isYouTubePackage(item.packageName)) {
+            item
+        } else {
+            val url = thumbs[tv.tellypad.core.YouTubeVideos.watchingThumbnailCacheKey(item.title)]
+            if (!url.isNullOrBlank()) item.copy(art = url) else item
+        }
+    }
+
+    private fun pruneThumbCache(
+        cache: Map<String, String>,
+        activeKeys: Set<String>,
+        maxEntries: Int = 50,
+    ): Map<String, String> {
+        if (cache.size <= maxEntries) return cache
+        val kept = LinkedHashMap<String, String>()
+        cache.forEach { (k, v) -> if (k in activeKeys) kept[k] = v }
+        val extras = cache.entries.filter { it.key !in kept }
+        val room = (maxEntries - kept.size).coerceAtLeast(0)
+        extras.takeLast(room).forEach { kept[it.key] = it.value }
+        return kept
     }
 
     /** Follows or unfollows a sports league or team; refreshes ESPN scoreboards when newly followed. */

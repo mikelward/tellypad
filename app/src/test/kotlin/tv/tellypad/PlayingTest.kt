@@ -143,4 +143,55 @@ class PlayingTest {
         playing.metadata(null)
         assertEquals(emptyList<WatchItem>(), reported)
     }
+
+    @Test
+    fun `captures artwork URI, YouTube video ID thumbnail, and bitmap fallback from MediaMetadata`() {
+        val savedBitmaps = mutableListOf<String>()
+        val ytReported = mutableListOf<WatchItem>()
+        val yt = Playing(
+            packageName = "com.google.android.youtube.tv",
+            elapsed = { clock },
+            now = { clock },
+            saveBitmap = { key, _ ->
+                savedBitmaps += key
+                "tellypad-art://cached"
+            },
+        ) { ytReported += it }
+
+        // 1. Explicit art URI is captured directly without touching saveBitmap.
+        yt.metadata(
+            MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, "Video With Uri")
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, 900_000)
+                .putString(MediaMetadata.METADATA_KEY_ART_URI, "http://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg")
+                .build(),
+        )
+        yt.state(state(PlaybackState.STATE_PLAYING, 120_000))
+        assertEquals("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg", ytReported.last().art)
+        assertEquals(emptyList<String>(), savedBitmaps)
+
+        // 2. Switching to a video with only a media ID derives the 16:9 mqdefault thumbnail.
+        yt.metadata(
+            MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, "Video With Id")
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, 900_000)
+                .putString(MediaMetadata.METADATA_KEY_MEDIA_ID, "abcdefghijk")
+                .build(),
+        )
+        yt.state(state(PlaybackState.STATE_PLAYING, 120_000))
+        assertEquals("https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg", ytReported.last().art)
+
+        // 3. Switching to a video with only an in-memory Bitmap caches it once via saveBitmap.
+        val bmp = android.graphics.Bitmap.createBitmap(320, 180, android.graphics.Bitmap.Config.ARGB_8888)
+        yt.metadata(
+            MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, "Video With Bitmap")
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, 900_000)
+                .putBitmap(MediaMetadata.METADATA_KEY_ART, bmp)
+                .build(),
+        )
+        yt.state(state(PlaybackState.STATE_PLAYING, 120_000))
+        assertEquals("tellypad-art://cached", ytReported.last().art)
+        assertEquals(listOf("com.google.android.youtube.tv/Video With Bitmap"), savedBitmaps)
+    }
 }

@@ -88,14 +88,36 @@ object Watching {
             .take(MAX_ITEMS)
     }
 
+    /**
+     * Resolves artwork for a playback session from any explicit artwork URIs, falling back to a
+     * YouTube thumbnail derived from [mediaUri] or [mediaId] for YouTube apps.
+     */
+    fun mediaArt(
+        packageName: String,
+        artUris: List<String?>,
+        mediaUri: String? = null,
+        mediaId: String? = null,
+    ): String? {
+        artUris.firstNotNullOfOrNull { YouTubeVideos.normalizeArtUri(it) }?.let { return it }
+        if (YouTubeVideos.isYouTubePackage(packageName)) {
+            YouTubeVideos.extractVideoId(mediaUri, mediaId)?.let { return YouTubeVideos.thumbnailUrl(it) }
+        }
+        return null
+    }
+
     /** [seen] after [item] was seen playing: updated, dropped once finished, or unchanged if it isn't worth keeping. */
     fun record(seen: List<WatchItem>, item: WatchItem): List<WatchItem> {
         if (item.title.isBlank() || item.durationMillis < MIN_DURATION_MILLIS) return seen
+        val previous = seen.find { it.key == item.key }
+        val merged = item.copy(
+            art = item.art ?: previous?.art,
+            link = item.link ?: previous?.link,
+        )
         val others = seen.filter { it.key != item.key }
         return when {
-            item.positionMillis >= item.durationMillis * FINISHED -> others
-            item.positionMillis < MIN_WATCHED_MILLIS -> seen
-            else -> (listOf(item) + others).sortedByDescending { it.at }.take(MAX_ITEMS)
+            merged.positionMillis >= merged.durationMillis * FINISHED -> others
+            merged.positionMillis < MIN_WATCHED_MILLIS -> seen
+            else -> (listOf(merged) + others).sortedByDescending { it.at }.take(MAX_ITEMS)
         }
     }
 }

@@ -661,4 +661,71 @@ class HomeModelTest {
         assertTrue(netflix in model.home.value!!.apps.dock)
         assertFalse(netflix.packageName in memory.state.value.hiddenApps)
     }
+
+    @Test
+    fun `refreshYouTubeThumbnails fills missing YouTube art once and caches both hits and misses`() = runTest {
+        val youtubeApp = TvApp("com.google.android.youtube.tv", "YouTube")
+        val videoHit = WatchItem(youtubeApp.packageName, "Big Buck Bunny 4K", 120_000, 900_000, 200)
+        val videoMiss = WatchItem(youtubeApp.packageName, "Private Unlisted Clip", 120_000, 900_000, 100)
+        val memory = Memory(
+            SavedState(
+                apps = listOf(youtubeApp),
+                seen = listOf(videoHit, videoMiss),
+            ),
+        )
+        val installed = MutableStateFlow(listOf(youtubeApp))
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val model = HomeModel(memory, installed, backgroundScope, { emptyList() }, { true }, now = { 1000 })
+        backgroundScope.launch(dispatcher) { model.home.collect {} }
+        model.shown()
+        runCurrent()
+
+        val lookups = mutableListOf<String>()
+        val fakeYouTube = object : tv.tellypad.data.YouTubeSource {
+            override suspend fun search(query: String): List<tv.tellypad.core.YouTubeVideo> {
+                lookups += query
+                return if (query == videoHit.title) {
+                    listOf(tv.tellypad.core.YouTubeVideo("dQw4w9WgXcQ", query, "Blender", "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"))
+                } else {
+                    emptyList()
+                }
+            }
+        }
+
+        model.refreshYouTubeThumbnails(fakeYouTube, dispatcher)
+        runCurrent()
+
+        assertEquals(listOf(videoHit.title, videoMiss.title), lookups)
+        val thumbUrl = "https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg"
+        assertEquals(thumbUrl, model.home.value!!.watching.first { it.title == videoHit.title }.art)
+        assertEquals(null, model.home.value!!.watching.first { it.title == videoMiss.title }.art)
+        assertEquals(thumbUrl, memory.state.value.watchingYouTubeThumbs["big buck bunny 4k"])
+        assertEquals("", memory.state.value.watchingYouTubeThumbs["private unlisted clip"])
+
+        // A second refresh must not call the YouTube API again for either the hit or the cached miss.
+        model.refreshYouTubeThumbnails(fakeYouTube, dispatcher)
+        runCurrent()
+        assertEquals(2, lookups.size)
+    }
+
+    @Test
+    fun `refreshYouTubeThumbnails does not cache transient quota errors as misses`() = runTest {
+        val youtubeApp = TvApp("com.google.android.youtube.tv", "YouTube")
+        val video = WatchItem(youtubeApp.packageName, "Quota Test Video", 120_000, 900_000, 200)
+        val memory = Memory(SavedState(apps = listOf(youtubeApp), seen = listOf(video)))
+        val installed = MutableStateFlow(listOf(youtubeApp))
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val model = HomeModel(memory, installed, backgroundScope, { emptyList() }, { true }, now = { 1000 })
+        backgroundScope.launch(dispatcher) { model.home.collect {} }
+        model.shown()
+        runCurrent()
+
+        val quotaExceeded = object : tv.tellypad.data.YouTubeSource {
+            override suspend fun search(query: String): List<tv.tellypad.core.YouTubeVideo> =
+                throw tv.tellypad.data.YouTubeQuotaExceededException()
+        }
+        model.refreshYouTubeThumbnails(quotaExceeded, dispatcher)
+        runCurrent()
+        assertTrue(memory.state.value.watchingYouTubeThumbs.isEmpty())
+    }
 }

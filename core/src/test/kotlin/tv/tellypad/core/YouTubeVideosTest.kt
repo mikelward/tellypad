@@ -128,4 +128,39 @@ class YouTubeVideosTest {
         assertEquals(listOf("n2", "n1", "n3"), ranked.visible.map { it.id })
         assertEquals(emptyList<YouTubeVideo>(), ranked.more)
     }
+
+    @Test
+    fun `extracts YouTube video IDs and normalizes art URIs`() {
+        assertEquals("dQw4w9WgXcQ", YouTubeVideos.extractVideoId("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42"))
+        assertEquals("dQw4w9WgXcQ", YouTubeVideos.extractVideoId("https://youtu.be/dQw4w9WgXcQ"))
+        assertEquals("dQw4w9WgXcQ", YouTubeVideos.extractVideoId("https://www.youtube.com/shorts/dQw4w9WgXcQ"))
+        assertEquals("dQw4w9WgXcQ", YouTubeVideos.extractVideoId("https://www.youtube.com/live/dQw4w9WgXcQ"))
+        assertEquals("dQw4w9WgXcQ", YouTubeVideos.extractVideoId("vnd.youtube:dQw4w9WgXcQ"))
+        assertEquals("dQw4w9WgXcQ", YouTubeVideos.extractVideoId(mediaId = "dQw4w9WgXcQ"))
+        assertEquals(null, YouTubeVideos.extractVideoId("https://example.com/watch?v=dQw4w9WgXcQ", "not-11"))
+
+        assertEquals("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg", YouTubeVideos.normalizeArtUri("http://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"))
+        assertEquals("https://example.com/thumb.jpg", YouTubeVideos.normalizeArtUri("https://example.com/thumb.jpg"))
+        assertEquals(null, YouTubeVideos.normalizeArtUri("http://example.com/insecure.jpg"))
+
+        assertEquals(
+            "https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg",
+            Watching.mediaArt("com.google.android.youtube.tv", emptyList(), mediaId = "dQw4w9WgXcQ"),
+        )
+        assertEquals(
+            null,
+            Watching.mediaArt("com.example.other", emptyList(), mediaId = "dQw4w9WgXcQ"),
+        )
+
+        val initial = WatchItem("com.google.android.youtube.tv", "Demo", 120_000, 900_000, 10, art = "https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg")
+        val updated = Watching.record(listOf(initial), initial.copy(positionMillis = 180_000, at = 20, art = null))
+        assertEquals(initial.art, updated.single().art)
+
+        // pickThumbnail rejects unrelated results (e.g. for unlisted/private videos) and accepts confident title matches.
+        val unrelated = listOf(YouTubeVideo("abcdefghijk", "Top 10 Rabbits of 2026", "Pets", "https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg"))
+        assertEquals(null, YouTubeVideos.pickThumbnail("Private Unlisted Clip", unrelated))
+        assertEquals(null, YouTubeVideos.pickThumbnail("Live", listOf(YouTubeVideo("abcdefghijk", "Live Music 24/7", "Radio", null))))
+        val matched = listOf(YouTubeVideo("dQw4w9WgXcQ", "Big Buck Bunny 4K (Official)", "Blender", null))
+        assertEquals("https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg", YouTubeVideos.pickThumbnail("Big Buck Bunny 4K", matched))
+    }
 }

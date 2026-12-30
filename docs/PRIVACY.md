@@ -92,7 +92,10 @@ your server or tuner address, token or login.
   sends what you search for, as you type or say it,
   with your YouTube Data API v3 key, to Google (`www.googleapis.com/youtube/v3/search`, plus one
   batched `www.googleapis.com/youtube/v3/videos` call for the returned video IDs' view and like
-  counts, with redirects disabled). Video thumbnails are fetched from YouTube's image hosts (`i.ytimg.com`).
+  counts, with redirects disabled). If a YouTube video in **Continue watching** has no thumbnail
+  from the TV's playback session, Tellypad may also look up its thumbnail once by title using that
+  key and cache the result on the TV. Video thumbnails are fetched from YouTube's image hosts
+  (`i.ytimg.com`) and cached on the TV.
   Google sees your TV's internet address, and Google's privacy policy applies.
 - If you turn on a country, or PBS, under **More channels** in Tellypad's settings: a request for
   its listings when you open Live TV, at most once every twelve hours unless it fails. It goes to

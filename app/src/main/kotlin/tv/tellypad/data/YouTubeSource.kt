@@ -20,6 +20,9 @@ class YouTubeQuotaExceededException : IOException("YouTube daily search quota ex
 /** Searches YouTube videos for a query. */
 interface YouTubeSource {
     suspend fun search(query: String): List<YouTubeVideo>
+
+    /** Looks up a single video thumbnail URL by title (skips statistics to save quota). */
+    suspend fun searchThumbnail(title: String): String? = YouTubeVideos.pickThumbnail(title, search(title))
 }
 
 /**
@@ -92,6 +95,31 @@ open class HttpYouTubeSource(
         return withStatistics(cacheKey, videos)
     }
 
+    override suspend fun searchThumbnail(title: String): String? {
+        val cleaned = title.trim()
+        if (cleaned.isEmpty()) return null
+        val cacheKey = cleaned.lowercase()
+        cache.get(cacheKey)?.let { found ->
+            return YouTubeVideos.pickThumbnail(cleaned, found.videos)
+        }
+        val address = Uri.parse(baseUrl).buildUpon()
+            .appendQueryParameter("part", "snippet")
+            .appendQueryParameter("type", "video")
+            .appendQueryParameter("maxResults", THUMBNAIL_RESULTS.toString())
+            .appendQueryParameter("q", cleaned)
+            .appendQueryParameter("key", key)
+            .build()
+            .toString()
+        val videos = try {
+            runInterruptible(dispatcher) {
+                YouTubeVideos.parse(fetch(address))
+            }
+        } catch (e: SerializationException) {
+            throw IOException("YouTube response wasn't readable: ${e.javaClass.simpleName}")
+        }
+        return YouTubeVideos.pickThumbnail(cleaned, videos)
+    }
+
     /**
      * [videos] with their view counts, saved under [cacheKey]. If those can't be fetched the videos are
      * saved without them, so that trying again costs 1 unit rather than another 100-unit search.
@@ -157,6 +185,7 @@ open class HttpYouTubeSource(
 
     private companion object {
         const val MAX_RESULTS = 10
+        const val THUMBNAIL_RESULTS = 3
         const val CACHE_SIZE = 50
         const val TIMEOUT_MILLIS = 5_000
         const val MAX_BYTES = 256 * 1024

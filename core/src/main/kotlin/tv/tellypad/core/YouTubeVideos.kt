@@ -38,9 +38,89 @@ object YouTubeVideos {
 
     private val json = Json { ignoreUnknownKeys = true }
     private val validVideoId = Regex("^[A-Za-z0-9_-]{1,64}$")
+    private val standardVideoId = Regex("^[A-Za-z0-9_-]{11}$")
+    private val watchParam = Regex("[?&]v=([A-Za-z0-9_-]{11})(?:[&#]|$)")
+    private val pathVideoId = Regex("^https?://(?:(?:www|m)\\.)?(?:youtu\\.be/|youtube\\.com/(?:shorts|live|embed)/)([A-Za-z0-9_-]{11})(?:[/?#]|$)", RegexOption.IGNORE_CASE)
+    private val vndVideoId = Regex("^vnd\\.youtube:([A-Za-z0-9_-]{11})(?:[/?#]|$)", RegexOption.IGNORE_CASE)
+    private val httpYouTubeArt = Regex("^http://((?:i\\d*\\.)?ytimg\\.com|img\\.youtube\\.com)/", RegexOption.IGNORE_CASE)
     private val htmlEntity = Regex("&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);")
 
+    private val youtubePackages = setOf(
+        "com.google.android.youtube.tv",
+        "com.google.android.youtube",
+        "com.google.android.youtube.kids",
+        "com.google.android.apps.youtube.music",
+        "com.google.android.youtube.tvunplugged",
+        "com.google.android.apps.youtube.unplugged",
+        "com.liskovsoft.smarttubetv.beta",
+        "com.teamsmart.videomanager.tv",
+    )
+
+    fun isYouTubePackage(packageName: String): Boolean = packageName in youtubePackages
+
     fun isValidVideoId(id: String): Boolean = validVideoId.matches(id)
+
+    /** Native 16:9 thumbnail (320x180, no black letterbox bars) guaranteed for every YouTube video. */
+    fun thumbnailUrl(videoId: String): String = "https://i.ytimg.com/vi/$videoId/mqdefault.jpg"
+
+    /** Normalized cache key for a Continue watching YouTube video title. */
+    fun watchingThumbnailCacheKey(title: String): String = title.trim().lowercase()
+
+    /**
+     * Extracts a standard 11-character YouTube video ID from a media URI (`watch?v=`, `youtu.be/`,
+     * `shorts/`, `live/`, `embed/`, `vnd.youtube:`) or a bare [mediaId].
+     */
+    fun extractVideoId(mediaUri: String? = null, mediaId: String? = null): String? {
+        val uri = mediaUri?.trim().orEmpty()
+        if (uri.isNotEmpty()) {
+            if (uri.contains("youtube.com/", ignoreCase = true)) {
+                watchParam.find(uri)?.groupValues?.getOrNull(1)?.let { return it }
+            }
+            pathVideoId.find(uri)?.groupValues?.getOrNull(1)?.let { return it }
+            vndVideoId.find(uri)?.groupValues?.getOrNull(1)?.let { return it }
+        }
+        val id = mediaId?.trim().orEmpty()
+        if (standardVideoId.matches(id)) return id
+        return null
+    }
+
+    /**
+     * Accepts `https://`, `content://`, and `android.resource://` artwork URIs, upgrading known
+     * `http://` YouTube image hosts to `https://`.
+     */
+    fun normalizeArtUri(raw: String?): String? {
+        val cleaned = raw?.trim().orEmpty()
+        if (cleaned.isEmpty()) return null
+        if (cleaned.startsWith("https://", ignoreCase = true) ||
+            cleaned.startsWith("content://", ignoreCase = true) ||
+            cleaned.startsWith("android.resource://", ignoreCase = true)
+        ) {
+            return cleaned
+        }
+        if (httpYouTubeArt.containsMatchIn(cleaned)) {
+            return "https://" + cleaned.substringAfter("://")
+        }
+        return null
+    }
+
+    /**
+     * Picks the best 16:9 thumbnail URL from YouTube search results for a watched video [title].
+     * Returns null when no candidate's title confidently matches [title] (for example, an unlisted
+     * or private video), so Home falls back to the YouTube app banner rather than showing another
+     * video's artwork.
+     */
+    fun pickThumbnail(title: String, videos: List<YouTubeVideo>): String? {
+        val trimmed = title.trim()
+        if (trimmed.isEmpty()) return null
+        val words = Search.words(trimmed)
+        if (words.isEmpty()) return null
+        val matching = videos.filter { video ->
+            val rank = Search.rank(trimmed, video.title, allowFuzzy = false)
+            if (words.size == 1) rank == 0 else rank != null && rank <= 2
+        }
+        val best = rank(trimmed, matching).visible.firstOrNull() ?: return null
+        return if (standardVideoId.matches(best.id)) thumbnailUrl(best.id) else normalizeArtUri(best.thumbnail)
+    }
 
     fun parse(body: String): List<YouTubeVideo> {
         val response = json.decodeFromString(SearchResponse.serializer(), body)
