@@ -332,8 +332,10 @@ Live TV is in Apps.
     link for HDHomeRun and Tvheadend, falling back to the app or Google Play).
 - **An app's channels show even if the TV marks them as not for browsing.** Every app's channels
   start with that mark, and the app can't remove it. For channels the TV receives, it means they
-  were turned off, so those stay out. Google Play Movies' are left out too: they're rows of films,
-  though it doesn't always say so, and were two empty channels at the top (2026-12-26).
+  were turned off, so those stay out. Google Play Movies' are left out too—matched by package name,
+  TV input ID (`com.google.android.videos/...`), and its legacy `Play Movies` channel names—because
+  they're rows of films or the empty `1-1 Play Movies` channel rather than live TV (2026-12-26,
+  extended 2026-12-30).
 - **Channels down, time across**, for twelve hours from the current half hour. What's selected is
   described at the top. Up and down stay at the same time, and the guide doesn't move by itself
   while you're using it.
@@ -417,8 +419,10 @@ The TV going to sleep on Home doesn't count as leaving it.
   its home screen unless the link ends in `&source=30`.
 - **Live TV.** Which channels show: Android may limit what a home screen can read, and it isn't known
   which apps, such as YouTube TV or Freely, share theirs. Whether OK tunes to each kind, how long a
-  long channel list takes to read, and whether the guide keeps up with a held arrow key. How many channels have a logo, and whether dark
-  ones show up on the dark background.
+  long channel list takes to read, whether the loading skeleton shimmers smoothly and transitions
+  cleanly on a real TV, whether the empty `1-1 Play Movies` row stays filtered out, and whether the
+  guide keeps up with a held arrow key. How many channels have a logo, and whether dark ones show up
+  on the dark background.
 - **More channels.** Whether BBC iPlayer, ITVX, Channel 4 and 5 open at the live channel from their
   links, which come from other people's reports. Whether starting Channel 4 afresh is enough when it's
   already open. Whether iview, TVNZ+, MĀORI+, ZDF and RTL+ do from

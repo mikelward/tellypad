@@ -115,6 +115,46 @@ class LiveTvAppTest {
     }
 
     @Test
+    fun `LiveTvGuide filters out empty Play Movies 1-1 rows by input ID or legacy channel name`() {
+        val now = 1_000_000L
+        val info = ProviderInfo().apply { authority = TvContract.AUTHORITY }
+        val provider = Robolectric.buildContentProvider(FakeLiveTvProvider::class.java).create(info).get()
+        fun channelsCursor() = MatrixCursor(
+            arrayOf(
+                Channels._ID,
+                Channels.COLUMN_DISPLAY_NUMBER,
+                Channels.COLUMN_DISPLAY_NAME,
+                Channels.COLUMN_BROWSABLE,
+                Channels.COLUMN_TYPE,
+                Channels.COLUMN_PACKAGE_NAME,
+                Channels.COLUMN_INPUT_ID,
+            ),
+        ).apply {
+            addRow(arrayOf<Any?>(1L, "1-1", "Play Movies", 1L, Channels.TYPE_OTHER, "com.google.android.tv", "com.google.android.tv/.Input"))
+            addRow(arrayOf<Any?>(2L, "1-1", "Google Play Films", 1L, Channels.TYPE_OTHER, null, "com.google.android.videos/.tv.usecase.tvinput.playback.TvInputService"))
+            addRow(arrayOf<Any?>(3L, "101", "BBC One", 1L, Channels.TYPE_DVB_T, "com.tv.tuner", "com.tv.tuner/.Tuner"))
+        }
+        fun emptyProgramsCursor() = MatrixCursor(
+            arrayOf(
+                Programs.COLUMN_CHANNEL_ID,
+                Programs.COLUMN_TITLE,
+                Programs.COLUMN_START_TIME_UTC_MILLIS,
+                Programs.COLUMN_END_TIME_UTC_MILLIS,
+            ),
+        )
+        shadowOf(context).grantPermissions(SharedWatching.PERMISSION)
+
+        provider.channelsCursor = channelsCursor()
+        provider.programsCursor = emptyProgramsCursor()
+        val guide = LiveTvGuide(context, now = { now }).loadGuide() as tv.tellypad.apps.GuideState.Channels
+        assertEquals(listOf(3L), guide.channels.map { it.channel.id })
+
+        provider.channelsCursor = channelsCursor()
+        provider.programsCursor = emptyProgramsCursor()
+        assertEquals(listOf(3L), LiveTvGuide(context, now = { now }).load().map { it.id })
+    }
+
+    @Test
     fun `LiveTvGuide knows when the next program starts after a gap`() {
         val now = 1_000_000L
         val info = ProviderInfo().apply { authority = TvContract.AUTHORITY }

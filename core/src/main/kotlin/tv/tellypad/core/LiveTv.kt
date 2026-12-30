@@ -1,5 +1,7 @@
 package tv.tellypad.core
 
+import java.util.Locale
+
 /** Raw columns from Android TV's `TvContract.Channels` table for one channel. */
 data class ChannelRow(
     val id: Long,
@@ -10,7 +12,12 @@ data class ChannelRow(
     val packageName: String?,
     /** What the app that shares the channel says opens it. */
     val link: String? = null,
+    /** The TV input service that provides this channel (`TvContract.Channels.COLUMN_INPUT_ID`). */
+    val inputId: String? = null,
 ) {
+    /** Package name from [inputId] (`<package>/<service>`), when present. */
+    val inputPackage: String? get() = inputId?.substringBefore('/')?.orNull()
+
     /** From an app, rather than one the TV receives. */
     val isFromApp: Boolean get() = type == null || type == LiveTv.TYPE_OTHER
 
@@ -21,7 +28,11 @@ data class ChannelRow(
     val isHiddenByTv: Boolean get() = browsable == 0L && !isFromApp
 
     /** A row of films, which isn't a channel. [LiveTv.FILM_APPS] don't always say that theirs are. */
-    val isRowOfFilms: Boolean get() = type == LiveTv.TYPE_PREVIEW || packageName in LiveTv.FILM_APPS
+    val isRowOfFilms: Boolean
+        get() = type == LiveTv.TYPE_PREVIEW ||
+            packageName.orNull() in LiveTv.FILM_APPS ||
+            inputPackage in LiveTv.FILM_APPS ||
+            name.orNull()?.lowercase(Locale.ROOT)?.replace(LiveTv.WHITESPACE, " ") in LiveTv.FILM_CHANNEL_NAMES
 
     /** False for what the TV hides, rows of films that aren't channels, and channels with no name. */
     val isShown: Boolean get() = !isHiddenByTv && !isRowOfFilms && !name.isNullOrBlank()
@@ -73,6 +84,21 @@ object LiveTv {
 
     /** Apps with nothing live, whatever they share: Google Play Movies & TV. */
     internal val FILM_APPS = setOf("com.google.android.videos")
+
+    /**
+     * Legacy non-live Play Movies channel names (such as the empty "1-1 Play Movies" channel)
+     * that some TVs expose without `com.google.android.videos` in `COLUMN_PACKAGE_NAME`.
+     */
+    internal val FILM_CHANNEL_NAMES = setOf(
+        "play movies",
+        "play movies & tv",
+        "play movies and tv",
+        "google play movies",
+        "google play movies & tv",
+        "google play movies and tv",
+    )
+
+    internal val WHITESPACE = Regex("\\s+")
 
     /**
      * Combines [channels] with currently-airing [programs] at [nowMillis], dropping those
