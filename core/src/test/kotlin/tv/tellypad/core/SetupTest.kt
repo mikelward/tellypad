@@ -135,6 +135,25 @@ class SetupTest {
         assertEquals(3, Setup.nextFocusIndex(listOf(true, true, true), fallback = 3))
     }
 
+    @Test
+    fun `counts remaining essential and optional setup steps`() {
+        val initial = Setup.progress(
+            essentialsDone = listOf(false, false, true, false),
+            optionalsDone = listOf(false, true, false, false, false),
+        )
+        assertEquals(3, initial.essentialLeft)
+        assertEquals(4, initial.optionalLeft)
+        assertEquals(false, initial.isFinished)
+
+        val done = Setup.progress(
+            essentialsDone = listOf(true, true),
+            optionalsDone = listOf(true, true),
+        )
+        assertEquals(0, done.essentialLeft)
+        assertEquals(0, done.optionalLeft)
+        assertEquals(true, done.isFinished)
+    }
+
     private fun banner(home: Boolean, mic: Boolean, allowed: Boolean, lost: Boolean) = Setup.banner(
         homeButton = home,
         micButton = mic,

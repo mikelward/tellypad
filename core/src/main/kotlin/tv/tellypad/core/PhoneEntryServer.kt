@@ -19,6 +19,17 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicBoolean
 
+/** One field on a multi-field phone setup page (such as setting up all API keys at once). */
+data class PhoneFormField(
+    val name: String,
+    val label: String,
+    val description: String,
+    val signupUrl: String? = null,
+    val signupLabel: String = "Get a free key",
+    val status: String? = null,
+    val secret: Boolean = true,
+)
+
 /**
  * Tiny local HTTP server that runs only while a long-text entry screen (such as TMDB API key) is
  * open on the TV. Serves one mobile-friendly form under a random one-time path token (`/<token>`)
@@ -27,6 +38,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * keep the phone out.
  *
  * With a [report], the page shows that text to copy or download instead, and takes nothing.
+ * With [fields], the page shows a multi-field setup form (for entering multiple API keys at once).
  */
 class PhoneEntryServer(
     private val bindAddress: InetAddress,
@@ -43,6 +55,8 @@ class PhoneEntryServer(
     private val downloadFilename: String? = null,
     private val exportContent: (() -> String)? = null,
     private val multiline: Boolean = false,
+    private val fields: (() -> List<PhoneFormField>)? = null,
+    private val onSubmitFields: ((Map<String, String>) -> Unit)? = null,
 ) {
     private val stopped = AtomicBoolean(false)
     /** Open connections, oldest first. */
@@ -215,8 +229,12 @@ class PhoneEntryServer(
                 return
             }
 
+            val multiFields = fields
             when (method) {
-                "GET" -> writeResponse(socket, 200, "OK", "text/html; charset=utf-8", renderForm(error = null))
+                "GET" -> {
+                    val html = if (multiFields != null) renderMultiForm(multiFields.invoke(), error = null) else renderForm(error = null)
+                    writeResponse(socket, 200, "OK", "text/html; charset=utf-8", html)
+                }
                 "POST" -> {
                     val contentLength = headers["content-length"]?.toIntOrNull() ?: 0
                     if (contentLength < 0 || contentLength > maxBodyBytes) {
@@ -229,6 +247,25 @@ class PhoneEntryServer(
                         return
                     }
                     val body = rawBody.toString(StandardCharsets.UTF_8)
+                    if (multiFields != null) {
+                        val submitted = parseFormFields(body)
+                        if (submitted == null) {
+                            writeResponse(socket, 400, "Bad Request", "text/html; charset=utf-8", renderMultiForm(multiFields.invoke(), error = "Invalid form data."))
+                            return
+                        }
+                        val allowed = multiFields.invoke().mapTo(HashSet()) { it.name }
+                        val cleaned = submitted
+                            .filterKeys { it in allowed }
+                            .mapValues { (_, v) -> v.trim() }
+                            .filterValues { it.isNotEmpty() }
+                        if (cleaned.isEmpty()) {
+                            writeResponse(socket, 400, "Bad Request", "text/html; charset=utf-8", renderMultiForm(multiFields.invoke(), error = "Paste at least one key to send to your TV."))
+                            return
+                        }
+                        writeResponse(socket, 200, "OK", "text/html; charset=utf-8", renderMultiDone(cleaned.size))
+                        onSubmitFields?.invoke(cleaned)
+                        return
+                    }
                     val value = parseFormValue(body)?.trim()
                     if (value == null) {
                         writeResponse(socket, 400, "Bad Request", "text/html; charset=utf-8", renderForm(error = "Invalid form data."))
@@ -358,6 +395,88 @@ document.getElementById('copy').addEventListener('click', function () {
 </body>
 </html>"""
 
+    private fun renderMultiForm(items: List<PhoneFormField>, error: String?): String {
+        val escapedTitle = escapeHtml(title)
+        val errorHtml = error?.let { "<p class=\"err\">${escapeHtml(it)}</p>" }.orEmpty()
+        val cards = items.joinToString("\n") { field ->
+            val name = escapeHtml(field.name)
+            val label = escapeHtml(field.label)
+            val desc = escapeHtml(field.description)
+            val statusBadge = field.status?.takeIf { it.isNotBlank() }?.let {
+                """<span class="status">${escapeHtml(it)}</span>"""
+            }.orEmpty()
+            val signupLink = field.signupUrl?.trim()?.takeIf { it.startsWith("https://", ignoreCase = true) }?.let { url ->
+                """<a class="link" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(field.signupLabel)} &rarr;</a>"""
+            }.orEmpty()
+            val inputType = if (field.secret) "password" else "text"
+            """<section class="card">
+<div class="row"><h2>$label</h2>$statusBadge</div>
+<p>$desc</p>
+$signupLink
+<input name="$name" type="$inputType" placeholder="Paste key (leave blank to keep current)" autocomplete="off" autocapitalize="none" spellcheck="false">
+</section>"""
+        }
+        return """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tellypad</title>
+<style>
+body{font-family:system-ui,-apple-system,sans-serif;background:#10141c;color:#f3f6fb;margin:0;padding:24px;display:flex;justify-content:center}
+main{width:100%;max-width:480px}
+h1{font-size:1.35rem;margin:0 0 8px}
+h2{font-size:1.05rem;margin:0}
+p{color:#b6c0d2;margin:6px 0 12px;line-height:1.4;font-size:.95rem}
+.card{background:#161c28;border:1px solid #2b3648;border-radius:12px;padding:16px;margin-bottom:14px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.status{font-size:.82rem;font-weight:600;color:#4fa3ff;background:#1f2c40;padding:3px 9px;border-radius:999px}
+.link{display:inline-block;color:#4fa3ff;text-decoration:none;font-size:.9rem;font-weight:600;margin-bottom:10px}
+input{width:100%;box-sizing:border-box;padding:12px;font-size:1rem;border-radius:10px;border:1px solid #354156;background:#1b2230;color:#fff;font-family:inherit}
+button{display:block;width:100%;box-sizing:border-box;padding:14px;font-size:1rem;font-weight:600;border:0;border-radius:10px;background:#4fa3ff;color:#08121f;cursor:pointer;margin-top:6px}
+.err{color:#ff8a80}
+</style>
+</head>
+<body>
+<main>
+<h1>$escapedTitle</h1>
+<p>Paste any keys you want to add or update. Blank fields keep their current key.</p>
+$errorHtml
+<form method="post" action="/$token">
+$cards
+<button type="submit">Send keys to TV</button>
+</form>
+</main>
+</body>
+</html>"""
+    }
+
+    private fun renderMultiDone(count: Int): String {
+        val label = if (count == 1) "1 key sent to your TV" else "$count keys sent to your TV"
+        return """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tellypad</title>
+<style>
+body{font-family:system-ui,-apple-system,sans-serif;background:#10141c;color:#f3f6fb;margin:0;padding:24px;display:flex;justify-content:center}
+main{width:100%;max-width:440px}
+h1{font-size:1.35rem;margin:0 0 8px}
+p{color:#b6c0d2;margin:0 0 16px;line-height:1.4}
+a{display:block;width:100%;box-sizing:border-box;text-align:center;text-decoration:none;padding:14px;font-size:1rem;font-weight:600;border-radius:10px;background:#253145;color:#f3f6fb}
+</style>
+</head>
+<body>
+<main>
+<h1>$label</h1>
+<p>Tellypad is checking them on your TV now. You can close this tab or add more keys.</p>
+<a href="/$token">Add or change another key</a>
+</main>
+</body>
+</html>"""
+    }
+
     private fun renderDone(): String = """<!doctype html>
 <html lang="en">
 <head>
@@ -424,6 +543,21 @@ p{color:#b6c0d2;margin:0;line-height:1.4}
             found
         } catch (e: IllegalArgumentException) {
             TellypadLog.failure(e, "phone: invalid form encoding")
+            null
+        }
+
+        internal fun parseFormFields(body: String): Map<String, String>? = try {
+            val out = LinkedHashMap<String, String>()
+            for (pair in body.split('&')) {
+                val eq = pair.indexOf('=')
+                if (eq <= 0) continue
+                val key = URLDecoder.decode(pair.substring(0, eq), "UTF-8")
+                val value = URLDecoder.decode(pair.substring(eq + 1), "UTF-8")
+                out[key] = value
+            }
+            out
+        } catch (e: IllegalArgumentException) {
+            TellypadLog.failure(e, "phone: invalid multi-field form encoding")
             null
         }
 

@@ -118,8 +118,9 @@ your server or tuner address, token or login.
   settings: library searches and live TV channel/guide requests (with your API token or optional
   Tvheadend login in an HTTP header) are sent only to the server or tuner address you entered on
   your own network, and never logged.
-- If you open a key, server, or **Transfer settings** screen (such as **TMDB key**, **OMDb key**,
-  **YouTube key**, **Personal library**, or **Transfer settings**): Tellypad runs a temporary
+- If you open a key, server, or **Transfer settings** screen (such as **Set up API keys on your
+  phone**, **TMDB key**, **Streaming Availability key**, **OMDb key**, **YouTube key**, **Personal
+  library**, or **Transfer settings**): Tellypad runs a temporary
   plain-HTTP web page on your home Wi-Fi under a random one-time address so you can paste from your
   phone, or export/import a settings JSON file between TVs. Because it uses plain HTTP, what you
   download or submit crosses your local network unencrypted. It stops as soon as you leave that

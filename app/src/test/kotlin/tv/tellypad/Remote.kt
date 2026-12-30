@@ -13,7 +13,7 @@ internal fun AndroidComposeTestRule<*, out ComponentActivity>.press(keyCode: Int
 }
 
 /** The groups on Tellypad settings' first screen, in order. */
-internal val SettingsGroups = listOf("Home screen", "Services", "Search", "Remote and accessories", "Account and backup", "About Tellypad")
+internal val SettingsGroups = listOf("Home screen", "Services", "Search", "Remote and accessories", "Account and backup", "Setup", "About Tellypad")
 
 /** Opens a group from the first screen of Tellypad settings, and goes down to its [row]. */
 internal fun AndroidComposeTestRule<*, out ComponentActivity>.openGroup(group: String, row: Int = 0) {
