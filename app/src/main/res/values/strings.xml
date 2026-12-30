@@ -304,6 +304,7 @@
     <string name="catalog_empty">Nothing listed for this service in this region.</string>
     <string name="open_app_name">Open %1$s</string>
     <string name="following">Following</string>
+    <string name="recommendations">Recommendations</string>
     <string name="following_about">Series, sports teams and leagues on Home.</string>
     <string name="follow">Follow</string>
     <string name="unfollow">Unfollow</string>

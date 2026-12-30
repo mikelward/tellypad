@@ -8,6 +8,7 @@ enum class HomeSection {
     CONTINUE_WATCHING,
     DOCK,
     FOLLOWING,
+    RECOMMENDATIONS,
     APPS,
 }
 

@@ -1012,6 +1012,7 @@ class SettingsActivity : ComponentActivity() {
             HomeSection.CONTINUE_WATCHING -> R.string.continue_watching
             HomeSection.DOCK -> R.string.dock
             HomeSection.FOLLOWING -> R.string.following
+            HomeSection.RECOMMENDATIONS -> R.string.recommendations
             HomeSection.APPS -> R.string.apps
         },
     )

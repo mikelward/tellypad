@@ -63,6 +63,7 @@ class MainActivity : ComponentActivity(), HomeActions {
     private var sportsJob: Job? = null
     private var currentVisitId by mutableStateOf(0L)
     private var visitGames by mutableStateOf<Pair<Long, List<tv.tellypad.core.FollowedGame>>?>(null)
+    private var visitRecommendations by mutableStateOf<Pair<Long, List<tv.tellypad.core.RecommendedTitle>>?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,6 +85,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                         sharedCatalog.mapTo(HashSet()) { it.packageName }
                     }
                     val readyGames = visitGames?.takeIf { it.first == currentVisitId }?.second
+                    val readyRecommendations = visitRecommendations?.takeIf { it.first == currentVisitId }?.second
                     val followedSports = state?.followedSports.orEmpty()
                     val followingGames = androidx.compose.runtime.remember(readyGames, followedSports) {
                         tv.tellypad.core.Sports.retainFollowed(readyGames.orEmpty(), followedSports)
@@ -102,7 +104,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                     }
                     // The apps wait until it's known whether there's a banner, which would move them.
                     HomeScreen(
-                        home.takeIf { state != null && allowed != null && readyGames != null },
+                        home.takeIf { state != null && allowed != null && readyGames != null && readyRecommendations != null },
                         audio,
                         currentTime(),
                         this,
@@ -114,6 +116,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                         updateAvailable = newVersion != null,
                         sharedCatalogPackages = sharedCatalogPackages,
                         followingGames = followingGames,
+                        recommendations = readyRecommendations.orEmpty(),
                         regionBadgeStyle = state?.regionBadgeStyle ?: tv.tellypad.core.RegionBadgeStyle.ICON,
                         gameTitleStyle = state?.gameTitleStyle ?: tv.tellypad.core.GameTitleStyle.AUTO,
                         tvSettings = quickTvSettings,
@@ -134,16 +137,29 @@ class MainActivity : ComponentActivity(), HomeActions {
         resolveGamesJob?.cancel()
         resolveGamesJob = lifecycleScope.launch(Dispatchers.Default) {
             val h = app.home.home.filterNotNull().first { it.visitId >= visitId }
+            withTimeoutOrNull(RECOMMENDATIONS_WAIT_MILLIS) { guideRefresh.join() }
+            val w = app.watchable.first()
+            val allApps = h.apps.dock + h.apps.others + h.apps.hidden
+            val appNames = allApps.associate { it.packageName to it.label }
+            val appOrder = (h.apps.dock + h.apps.others).map { it.packageName }
+            visitRecommendations = visitId to tv.tellypad.core.Recommendations.fromSharedCatalog(
+                programs = app.catalog.value,
+                watching = h.watching,
+                appNames = appNames,
+                allowedServicePackages = w.packages.values.toSet(),
+                appOrder = appOrder,
+                appRegions = w.appRegions,
+            )
             val resolved = if (h.followedSports.isEmpty() || h.sportEvents.isEmpty()) {
                 emptyList()
             } else {
                 guideRefresh.join()
                 tellyportReady.join()
-                val w = app.watchable.first()
+                val latestWatchable = app.watchable.first()
                 tv.tellypad.core.Sports.games(
                     h.followedSports,
                     h.sportEvents,
-                    w,
+                    latestWatchable,
                     app.liveChannels.value,
                     h.snapshotAtMillis,
                     h.sportsCheckedAtMillis,
@@ -272,6 +288,15 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     override fun unfollowSport(sport: tv.tellypad.core.FollowedSport) = app.home.unfollowSport(sport.key)
 
+    override fun openRecommendation(item: tv.tellypad.core.RecommendedTitle) =
+        openRecommendationInRegion(item, item.profileId)
+
+    override fun openRecommendationInRegion(item: tv.tellypad.core.RecommendedTitle, profileId: String?) =
+        opening(item.title) {
+            app.opener.openTitle(item.packageName, item.title, item.directLink, profileId)
+                .also { if (it) app.home.opened(item.packageName) }
+        }
+
     override fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
 
     override fun openUpdate() = startActivity(SettingsActivity.updateIntent(this))
@@ -353,3 +378,6 @@ private const val MINUTE = 60_000L
 
 /** Long enough for Android to start an accessibility service, even just after the TV turns on. */
 internal const val SERVICE_START_MILLIS = 10_000L
+
+/** Same cap as Continue watching: if PreviewPrograms is slow, show what's cached and refresh next visit. */
+private const val RECOMMENDATIONS_WAIT_MILLIS = 300L

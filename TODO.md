@@ -91,8 +91,12 @@ These are wanted, but come later.
 
 ## Recommendations
 
-- [ ] Explore recommending what to watch: what to base it on, where it would go, and what
-      would have to leave the TV.
+- [x] Show an on-device Recommendations row on Home (between Following and Apps, reorderable and
+      hideable in Home layout), built from installed apps' `PreviewPrograms` rows filtered to Your
+      services and excluding Continue watching (nothing leaves the TV).
+- [ ] Add an opt-in setting to blend TMDB recommendations (seeded from Followed series, filtered to
+      Your services) into the same scrolling Recommendations row.
+- [ ] Explore merging Following and Recommendations into a single row on Home.
 - [x] Follow favorite series to surface new or upcoming episodes (via TMDB) in a Following row on Home.
 - [x] Follow favorite sports teams and leagues to surface live or upcoming games (via ESPN public
       scoreboards with broadcaster-to-app mapping, per-country league defaults through Tellyport,
