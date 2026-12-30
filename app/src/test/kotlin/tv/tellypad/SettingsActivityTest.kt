@@ -1021,6 +1021,7 @@ class SettingsActivityTest {
                 name = "Blender Studio",
             ),
         )
+        compose.waitFor { runBlocking { app.home.state.first().followedYouTubeChannels.size == 1 } }
         app.home.followYouTubeChannel(
             tv.tellypad.core.FollowedYouTubeChannel(
                 channelId = "UCBcRF18a7Qf58cCRy5xuWwQ",
