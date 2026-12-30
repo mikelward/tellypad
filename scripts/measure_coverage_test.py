@@ -95,6 +95,7 @@ class OfflineEvaluationTest(unittest.TestCase):
                 return {"results": {}}
             if parsed.netloc == "api.movieofthenight.com":
                 self.assertEqual(headers.get("X-API-Key"), "test-sa-key")
+                self.assertEqual(qs.get("series_granularity"), ["show"])
                 if parsed.path.endswith("/tv/57243"):
                     return {
                         "streamingOptions": {
@@ -146,6 +147,26 @@ class OfflineEvaluationTest(unittest.TestCase):
     def test_rejects_unknown_source_names(self):
         with self.assertRaises(ValueError):
             mc.run(countries=["GB"], requested_sources=["bogus"], fetch=lambda _u, _h: None)
+
+    def test_paced_fetch_enforces_per_host_minimum_interval(self):
+        now = [10.0]
+        slept: list[float] = []
+
+        def fake_sleep(seconds: float) -> None:
+            slept.append(round(seconds, 3))
+            now[0] += seconds
+
+        fetch = mc.paced_fetch_json(
+            fetch=lambda _u, _h: {"ok": True},
+            min_intervals={"api.movieofthenight.com": 0.65, "api.themoviedb.org": 0.25},
+            clock=lambda: now[0],
+            sleep=fake_sleep,
+        )
+        fetch("https://api.movieofthenight.com/v4/shows/tv/1", {})
+        now[0] += 0.20
+        fetch("https://api.movieofthenight.com/v4/shows/tv/2", {})
+        fetch("https://api.themoviedb.org/3/search/tv?query=a", {})
+        self.assertEqual(slept, [0.45])
 
     def test_skips_keyed_sources_cleanly_when_keys_are_absent(self):
         def fake_fetch(url: str, headers: dict[str, str]) -> dict | None:
