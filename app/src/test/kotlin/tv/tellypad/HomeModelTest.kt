@@ -393,6 +393,43 @@ class HomeModelTest {
     }
 
     @Test
+    fun `following refresh fills missing episode dates from TVmaze without overwriting TMDB`() = runTest {
+        val todayMillis = java.time.Instant.parse("2026-12-25T12:00:00Z").toEpochMilli()
+        val series = tv.tellypad.core.FollowedSeries(tmdbId = "tv/95396", name = "Severance")
+        val tmdbLast = tv.tellypad.core.EpisodeInfo(2, 4, "TMDB Last", "2026-12-24")
+        val tvmazeNext = tv.tellypad.core.EpisodeInfo(2, 5, "TVmaze Next", "2026-12-29")
+        val lookedUp = mutableListOf<String>()
+        val source = object : tv.tellypad.data.TitleSource {
+            override suspend fun search(query: String) = emptyList<tv.tellypad.core.Title>()
+            override suspend fun details(id: String) = tv.tellypad.core.TitleDetails(
+                imdbId = "tt11280740",
+                lastEpisode = tmdbLast,
+                nextEpisode = null,
+            )
+        }
+        val fallback = object : tv.tellypad.data.EpisodeFallbackSource {
+            override suspend fun episodes(imdbId: String): tv.tellypad.core.TvMazeEpisodes {
+                lookedUp += imdbId
+                return tv.tellypad.core.TvMazeEpisodes(
+                    lastEpisode = tv.tellypad.core.EpisodeInfo(2, 4, "TVmaze Last", "2026-12-23"),
+                    nextEpisode = tvmazeNext,
+                )
+            }
+        }
+        val model = HomeModel(memory, installed, backgroundScope, { emptyList() }, { true }, now = { todayMillis })
+        model.toggleFollow(series)
+        runCurrent()
+
+        model.refreshFollowing(source, tv.tellypad.core.Watchable(home = "US"), episodeFallback = fallback, dispatcher = UnconfinedTestDispatcher(testScheduler))
+        runCurrent()
+
+        assertEquals(listOf("tt11280740"), lookedUp)
+        val updated = memory.state.value.followedSeries.single()
+        assertEquals(tmdbLast, updated.lastEpisode)
+        assertEquals(tvmazeNext, updated.nextEpisode)
+    }
+
+    @Test
     fun `following a sport refreshes ESPN in background, holds Home still, and unfollow removes it`() = runTest {
         val nowMillis = java.time.Instant.parse("2026-12-25T15:30:00Z").toEpochMilli()
         val arsenal = tv.tellypad.core.FollowedSport("soccer/eng.1", "Premier League", teamId = "359", teamName = "Arsenal")

@@ -85,7 +85,11 @@ fun AboutScreen(
         )
         Text(stringResource(R.string.tmdb_notice), fontSize = TextSize.Secondary, color = TellypadColors.TextSecondary)
         // On one line, as the remote can't scroll to what doesn't fit.
-        val credits = listOfNotNull(R.string.justwatch_credit, R.string.openligadb_credit.takeIf { usesServer })
+        val credits = listOfNotNull(
+            R.string.justwatch_credit,
+            R.string.tvmaze_credit,
+            R.string.openligadb_credit.takeIf { usesServer },
+        )
         Text(
             credits.map { stringResource(it) }.joinToString(" "),
             fontSize = TextSize.Secondary,

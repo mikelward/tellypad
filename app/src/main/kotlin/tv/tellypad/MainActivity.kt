@@ -183,7 +183,7 @@ class MainActivity : ComponentActivity(), HomeActions {
             launch {
                 val source = app.titles.filterNotNull().first()
                 val watchable = app.watchable.firstOrNull() ?: return@launch
-                app.home.refreshFollowing(source, watchable)
+                app.home.refreshFollowing(source, watchable, episodeFallback = app.episodeFallback)
             }
             launch {
                 val recSource = app.recommendationTitles.filterNotNull().first()
@@ -283,7 +283,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                 art = match.art ?: item.art,
                 packageName = item.packageName,
             )
-            app.home.toggleFollow(series, source, watchable)
+            app.home.toggleFollow(series, source, watchable, app.episodeFallback)
             say(getString(R.string.following_show, match.name))
         }
     }
@@ -392,7 +392,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                 profileId = item.profileId,
                 wikidataId = item.wikidataId,
             )
-            app.home.toggleFollow(series, source, watchable)
+            app.home.toggleFollow(series, source, watchable, app.episodeFallback)
             say(getString(R.string.following_show, item.title))
         }
     }

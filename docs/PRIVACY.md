@@ -66,6 +66,11 @@ your server or tuner address, token or login.
   weekly trending list, and checks where those titles stream. Choosing **Follow series** on a
   Continue watching title also sends that title to TMDB to match the show.
   TMDB sees your TV's internet address, and its own privacy policy applies.
+- When TMDB is missing the latest or next episode air date for a TV series you follow, and TMDB
+  knows its IMDb ID: during the same six-hour refresh, Tellypad asks TVmaze (`api.tvmaze.com`, no
+  account or key, redirects restricted to `api.tvmaze.com`) for that show's previous and next
+  episode dates using only its IMDb ID (never your search text). TVmaze sees your TV's internet
+  address, and TVmaze's privacy policy applies.
 - If you follow a sports team or league in **Sports and leagues** (or browse a league's teams there):
   Tellypad fetches that league's public scoreboard or team list from ESPN (`site.api.espn.com`,
   when you follow it and then while Home is showing, at most once every 15 minutes, or every two

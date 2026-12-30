@@ -589,7 +589,12 @@ class HomeModel(
         changeDock { dock, shown -> Home.moveInDock(dock, shown, packageName, by) }
 
     /** Follows or unfollows [series]; when newly followed, refreshes its episode schedule in the background. */
-    fun toggleFollow(series: FollowedSeries, source: TitleSource? = null, watchable: Watchable? = null) {
+    fun toggleFollow(
+        series: FollowedSeries,
+        source: TitleSource? = null,
+        watchable: Watchable? = null,
+        episodeFallback: tv.tellypad.data.EpisodeFallbackSource? = null,
+    ) {
         scope.launch {
             var added = false
             update("followed series") { current ->
@@ -598,7 +603,7 @@ class HomeModel(
                 current.copy(followedSeries = Following.toggle(current.followedSeries, series))
             }
             if (added && source != null && watchable != null) {
-                refreshFollowing(source, watchable, forceId = series.tmdbId)
+                refreshFollowing(source, watchable, forceId = series.tmdbId, episodeFallback = episodeFallback)
             }
         }
     }
@@ -614,11 +619,14 @@ class HomeModel(
     /**
      * Checks TMDB in the background for any followed series due for a refresh, saving updated
      * episode air dates for the next Home visit so nothing on Home moves while in view.
+     * When TMDB is missing `lastEpisode` or `nextEpisode` and knows the show's IMDb ID, falls
+     * back to [episodeFallback] (TVmaze) to fill only the missing dates.
      */
     fun refreshFollowing(
         source: TitleSource?,
         watchable: Watchable,
         forceId: String? = null,
+        episodeFallback: tv.tellypad.data.EpisodeFallbackSource? = null,
         dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
     ) {
         if (source == null) return
@@ -631,7 +639,13 @@ class HomeModel(
             val refreshed = HashMap<String, FollowedSeries>(due.size)
             for (series in due) {
                 try {
-                    val details = source.freshDetails(series.tmdbId)
+                    val tmdbDetails = source.freshDetails(series.tmdbId)
+                    val imdbId = tmdbDetails.imdbId
+                    val details = if (episodeFallback != null && imdbId != null && (tmdbDetails.lastEpisode == null || tmdbDetails.nextEpisode == null)) {
+                        tv.tellypad.core.TvMaze.fillMissing(tmdbDetails, episodeFallback.episodes(imdbId))
+                    } else {
+                        tmdbDetails
+                    }
                     val option = Titles.options(Title(series.tmdbId, series.name, details = details), watchable).firstOrNull()
                     refreshed[series.tmdbId] = Following.applyDetails(series, details, option, at)
                 } catch (e: IOException) {

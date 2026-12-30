@@ -253,6 +253,9 @@ open class TellypadApp : Application() {
     /** Looks up direct streaming deep-links lazily from Wikidata when opening a TMDB title. */
     open val directLinks: tv.tellypad.data.DirectLinkSource by lazy { tv.tellypad.data.WikidataSource(io) }
 
+    /** Keyless TVmaze fallback for missing followed-series episode air dates (by IMDb ID only). */
+    open val episodeFallback: tv.tellypad.data.EpisodeFallbackSource by lazy { tv.tellypad.data.TvMazeSource(io) }
+
     /** Looks up IMDb, Rotten Tomatoes, and Metacritic ratings lazily when an OMDb key is configured. */
     open val ratings: StateFlow<tv.tellypad.data.RatingsSource?> by lazy {
         home.state.map { it.omdbKey?.takeIf { k -> k.isNotBlank() } }.distinctUntilChanged()
