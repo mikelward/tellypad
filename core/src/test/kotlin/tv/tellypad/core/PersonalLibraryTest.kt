@@ -128,7 +128,9 @@ class PersonalLibraryTest {
         val merged = PersonalLibrary.merge(listOf(owned2021), listOf(dune1984, dune2021), installed)
         assertEquals(listOf("movie/438631", "movie/841"), merged.map { it.title.id })
         assertEquals(listOf("Jellyfin", "HBO Max"), merged[0].options.map { it.serviceName })
+        assertEquals(listOf(true, false), merged[0].options.map { it.owned })
         assertEquals(listOf("Netflix"), merged[1].options.map { it.serviceName })
+        assertEquals(listOf(false), merged[1].options.map { it.owned })
 
         // Multiple library items with the same name & year never reuse the same TMDB ID.
         val dupMerged = PersonalLibrary.merge(listOf(owned2021, ownedDuplicate2021), listOf(dune2021), installed)

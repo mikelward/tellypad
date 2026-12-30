@@ -47,6 +47,7 @@ data class LibraryItem(
         packageName = server.packageName,
         country = "",
         included = true,
+        owned = true,
     )
 }
 

@@ -189,6 +189,7 @@ object SharedCatalog {
                 } else {
                     (current.options + option).sortedWith(
                         compareBy<WatchOption>(
+                            { !it.owned },
                             { !it.included },
                             { currentCountry != null && it.country.isNotEmpty() && it.country != currentCountry },
                             { currentProfileId != null && it.profileId != currentProfileId },
