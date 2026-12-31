@@ -29,9 +29,10 @@ Tellyport to update that app's profile. **Tellyport settings** in that menu tell
 app to show. Tellypad also tells Tellyport when its screens come up and
 go away, and which app it opened then, so Tellyport can turn a region off. All of this stays on your TV.
 
-**Nearby devices**, if you turn on Headphone battery in Tellypad's settings, is used only on the
-TV to show the battery level of connected Bluetooth headphones (and, where needed, open the TV's
-Pair accessory screen). It is never kept or sent. If you grant the optional ADB-only
+**Nearby devices**, if you allow it (in Tellypad's settings or from the Bluetooth audio menu), is
+used only on the TV to list paired Bluetooth audio devices, show connected headphone battery
+levels, connect or disconnect them from Home, and open the TV's Pair accessory screen. Device names
+and addresses are never logged, kept, or sent. If you grant the optional ADB-only
 `WRITE_SECURE_SETTINGS` permission (which `scripts/setup-tv.sh` does), Tellypad uses it only to
 open the TV's own **Remotes & Accessories** settings screen directly and never modifies any
 system setting.

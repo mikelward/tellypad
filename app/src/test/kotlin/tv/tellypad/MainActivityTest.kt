@@ -149,6 +149,90 @@ class MainActivityTest {
         compose.waitFor { count("Settings, update available") > 0 }
     }
 
+    @Test
+    fun `headphones button opens native TV media output dialog when available`() {
+        val app = compose.activity.application as TestTellypadApp
+        app.home.dismissSetupBanner()
+        app.tvMediaOutputIntentOverride = {
+            Intent(tv.tellypad.apps.ACTION_TV_MEDIA_OUTPUT_DIALOG)
+                .setComponent(ComponentName(tv.tellypad.apps.SYSTEM_UI_PACKAGE, "com.android.systemui.tv.media.TvMediaOutputDialogActivity"))
+        }
+        compose.waitFor { count("Tellypad settings") > 0 && count(FINISH) == 0 }
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 2)
+        compose.onNodeWithContentDescription("Headphones").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+
+        val shadowApp = shadowOf(compose.activity.application)
+        compose.waitFor { shadowApp.peekNextStartedActivity() != null }
+        assertEquals(tv.tellypad.apps.ACTION_TV_MEDIA_OUTPUT_DIALOG, shadowApp.nextStartedActivity.action)
+    }
+
+    @Test
+    fun `headphones button falls back to Bluetooth audio overlay when native output dialog is absent`() {
+        val app = compose.activity.application as TestTellypadApp
+        app.home.dismissSetupBanner()
+        app.tvMediaOutputIntentOverride = { null }
+        val toggles = mutableListOf<Pair<String, Boolean>>()
+        var acceptToggle = true
+        var devices = listOf(
+            tv.tellypad.core.PairedBluetoothAudio(
+                "AA:BB:CC:DD:EE:01",
+                "WH-1000XM5",
+                tv.tellypad.core.PairedBluetoothAudio.ConnectionState.CONNECTED,
+                batteryPercent = 80,
+            ),
+            tv.tellypad.core.PairedBluetoothAudio(
+                "AA:BB:CC:DD:EE:02",
+                "Pixel Buds Pro",
+                tv.tellypad.core.PairedBluetoothAudio.ConnectionState.DISCONNECTED,
+            ),
+        )
+        app.bluetoothAudioController = object : tv.tellypad.apps.BluetoothAudioController {
+            override fun hasPermission() = true
+            override suspend fun pairedDevices() = devices
+            override suspend fun setConnected(address: String, connect: Boolean): Boolean {
+                toggles += address to connect
+                if (acceptToggle) {
+                    devices = devices.map { d ->
+                        if (d.address == address) {
+                            d.copy(
+                                state = if (connect) {
+                                    tv.tellypad.core.PairedBluetoothAudio.ConnectionState.CONNECTED
+                                } else {
+                                    tv.tellypad.core.PairedBluetoothAudio.ConnectionState.DISCONNECTED
+                                },
+                                batteryPercent = if (connect) 75 else null,
+                            )
+                        } else {
+                            d
+                        }
+                    }
+                }
+                return acceptToggle
+            }
+            override fun changes() = kotlinx.coroutines.flow.emptyFlow<Unit>()
+        }
+
+        compose.waitFor { count("Tellypad settings") > 0 && count(FINISH) == 0 }
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 2)
+        compose.onNodeWithContentDescription("Headphones").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+
+        compose.waitFor { count("WH-1000XM5") > 0 && count("Connected · 80%") > 0 }
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { count("Connected · 75%") > 0 }
+        assertEquals(listOf("AA:BB:CC:DD:EE:02" to true), toggles)
+
+        // Refused disconnect surfaces a toast rather than failing silently.
+        acceptToggle = false
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { toggles.size == 2 }
+        assertEquals("Couldn't disconnect Pixel Buds Pro", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+    }
+
     /** The Home button is on and allowed; no service ever starts under Robolectric. */
     private fun setUp() {
         val app = compose.activity.application as TellypadApp

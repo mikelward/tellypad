@@ -22,6 +22,18 @@ class TestTellypadApp : TellypadApp() {
     override val sync: tv.tellypad.data.SettingsSyncClient
         get() = syncClient ?: super.sync
 
+    /** Optional fake Bluetooth audio controller for Home UI / MainActivity tests. */
+    @Volatile var bluetoothAudioController: tv.tellypad.apps.BluetoothAudioController? = null
+
+    override val bluetoothAudio: tv.tellypad.apps.BluetoothAudioController
+        get() = bluetoothAudioController ?: super.bluetoothAudio
+
+    /** Optional override for the TV media output switcher intent in tests. */
+    @Volatile var tvMediaOutputIntentOverride: (() -> android.content.Intent?)? = null
+
+    override fun tvMediaOutputIntent(): android.content.Intent? =
+        tvMediaOutputIntentOverride?.invoke() ?: super.tvMediaOutputIntent()
+
     /** Stubbed key verification for Settings UI tests so no test calls external APIs. */
     @Volatile var keyVerifier: suspend (tv.tellypad.data.ApiKeyKind, String) -> tv.tellypad.data.KeyCheckResult =
         { _, _ -> tv.tellypad.data.KeyCheckResult.WORKING }

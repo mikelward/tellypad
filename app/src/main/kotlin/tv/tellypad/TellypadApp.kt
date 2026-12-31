@@ -378,6 +378,15 @@ open class TellypadApp : Application() {
         audioDevice(this).stateIn(appScope, SharingStarted.WhileSubscribed(5_000), null)
     }
 
+    /** Paired Bluetooth audio devices and direct A2DP connect/disconnect (no Shizuku needed). */
+    open val bluetoothAudio: tv.tellypad.apps.BluetoothAudioController by lazy {
+        tv.tellypad.apps.AndroidBluetoothAudioController(this, io = io)
+    }
+
+    /** Native Android TV Audio output dialog intent (`TvMediaOutputDialogActivity`), or null when unavailable. */
+    open fun tvMediaOutputIntent(): android.content.Intent? =
+        tv.tellypad.apps.tvMediaOutputDialogIntent(this)
+
     /** Optional Google/Firebase settings sync; dormant in builds without `app/google-services.json`. */
     open val sync: tv.tellypad.data.SettingsSyncClient by lazy {
         tv.tellypad.data.FirebaseSettingsSync(this, home, appScope, io = io)

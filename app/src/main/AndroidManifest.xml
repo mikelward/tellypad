@@ -19,7 +19,13 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
-    <!-- Optional: read Bluetooth headphone battery level when turned on in Tellypad settings. -->
+    <!-- Optional: list/connect paired Bluetooth audio devices and show headphone battery. -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_ADMIN"
+        android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
     <!-- Optional (ADB-only): lets Tellypad open Google TV's Remotes & Accessories slice directly. -->
@@ -48,11 +54,15 @@
         </intent>
         <!-- The TV's settings pages, speech service, and the apps Search in offers. -->
         <package android:name="com.android.tv.settings" />
+        <package android:name="com.android.systemui" />
         <package android:name="com.google.android.tv.btservices" />
         <package android:name="tv.tellyport" />
         <package android:name="tv.tellyport.debug" />
         <package android:name="com.android.vending" />
         <package android:name="com.google.android.katniss" />
+        <intent>
+            <action android:name="com.android.systemui.TV_MEDIA_OUTPUT_DIALOG" />
+        </intent>
         <intent>
             <action android:name="com.android.tv.settings.CONNECTED_DEVICES" />
         </intent>

@@ -1754,4 +1754,185 @@ class HomeScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("yt-upload:aqz-KE-bpKQ", "unfollow-yt:Blender Studio"), did)
     }
+
+    @Test
+    fun `bluetooth audio overlay lists paired devices, toggles on OK without reordering, and restores focus on Back`() {
+        val sony = tv.tellypad.core.PairedBluetoothAudio(
+            "AA:BB:CC:DD:EE:01",
+            "WH-1000XM5",
+            tv.tellypad.core.PairedBluetoothAudio.ConnectionState.CONNECTED,
+            batteryPercent = 85,
+        )
+        val buds = tv.tellypad.core.PairedBluetoothAudio(
+            "AA:BB:CC:DD:EE:02",
+            "Pixel Buds Pro",
+            tv.tellypad.core.PairedBluetoothAudio.ConnectionState.DISCONNECTED,
+        )
+        var overlay by mutableStateOf(tv.tellypad.ui.AudioOverlayState())
+        val overlayActions = object : HomeActions by actions {
+            override fun openAudio() {
+                did += "open-audio"
+                overlay = tv.tellypad.ui.AudioOverlayState(visible = true, devices = listOf(buds, sony))
+            }
+
+            override fun closeAudio() {
+                did += "close-audio"
+                overlay = overlay.copy(visible = false)
+            }
+
+            override fun toggleBluetoothDevice(device: tv.tellypad.core.PairedBluetoothAudio) {
+                did += "toggle:${device.name}:${device.state}"
+                overlay = overlay.copy(
+                    devices = overlay.devices.map { d ->
+                        if (d.address == device.address) {
+                            d.copy(
+                                state = if (d.state == tv.tellypad.core.PairedBluetoothAudio.ConnectionState.CONNECTED) {
+                                    tv.tellypad.core.PairedBluetoothAudio.ConnectionState.DISCONNECTED
+                                } else {
+                                    tv.tellypad.core.PairedBluetoothAudio.ConnectionState.CONNECTED
+                                },
+                                batteryPercent = if (d.state == tv.tellypad.core.PairedBluetoothAudio.ConnectionState.CONNECTED) null else 70,
+                            )
+                        } else {
+                            d
+                        }
+                    },
+                )
+            }
+        }
+        watching = partWatched
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        home?.let { HomeState(watching, it) },
+                        AudioDevice(AudioDevice.Kind.BLUETOOTH, "WH-1000XM5", batteryPercent = 85),
+                        "20:14",
+                        overlayActions,
+                        audioOverlay = overlay,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        // Navigate with D-pad to Headphones and press OK to open the overlay.
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 2)
+        compose.onNodeWithText("WH-1000XM5 · 85%").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+
+        compose.onNodeWithText("Bluetooth audio").assertIsDisplayed()
+        compose.onNodeWithText("Connected · 85%").assertIsDisplayed()
+        compose.onNodeWithText("Not connected").assertIsDisplayed()
+        compose.onNode(androidx.compose.ui.test.hasText("WH-1000XM5") and androidx.compose.ui.test.isFocused()).assertExists()
+        compose.captureNow("home-audio-menu")
+
+        // Move down to Pixel Buds Pro and press OK to connect: it updates in place without jumping above WH-1000XM5.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNode(androidx.compose.ui.test.hasText("Pixel Buds Pro") and androidx.compose.ui.test.isFocused()).assertExists()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Connected · 70%").assertIsDisplayed()
+        compose.onNode(androidx.compose.ui.test.hasText("Pixel Buds Pro") and androidx.compose.ui.test.isFocused()).assertExists()
+
+        // Down reaches Pair new device and TV settings at the bottom.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Pair new device").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNode(androidx.compose.ui.test.hasText("TV settings") and androidx.compose.ui.test.isFocused()).assertExists()
+
+        // Back closes the overlay and returns focus to the Headphones button.
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithText("Bluetooth audio").assertDoesNotExist()
+        compose.onNodeWithText("WH-1000XM5 · 85%").assertIsFocused()
+
+        // Opening again and choosing Pair new device closes the overlay and opens PAIR.
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.onNodeWithText("Pair new device").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(
+            listOf("open-audio", "toggle:Pixel Buds Pro:DISCONNECTED", "close-audio", "open-audio", "close-audio", "setting PAIR"),
+            did,
+        )
+    }
+
+    @Test
+    fun `bluetooth audio overlay asks for Nearby devices when ungranted and focuses Pair new device when empty`() {
+        var overlay by mutableStateOf(
+            tv.tellypad.ui.AudioOverlayState(visible = true, needsPermission = true),
+        )
+        val overlayActions = object : HomeActions by actions {
+            override fun requestBluetoothPermission() {
+                did += "request-bt"
+                overlay = tv.tellypad.ui.AudioOverlayState(visible = true, needsPermission = false, devices = emptyList())
+            }
+        }
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(home?.let { HomeState(watching, it) }, null, "20:14", overlayActions, audioOverlay = overlay)
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Allow Nearby devices").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("request-bt"), did)
+
+        // With permission granted and zero paired audio devices, note shows and Pair new device gets focus.
+        compose.onNodeWithText("No paired audio devices").assertIsDisplayed()
+        compose.onNodeWithText("Pair new device").assertIsFocused()
+    }
+
+    @Test
+    fun `bluetooth audio overlay pins devices discovered after initial snapshot so connecting them does not reorder rows`() {
+        val a = tv.tellypad.core.PairedBluetoothAudio(
+            "AA:BB:CC:DD:EE:01",
+            "Alpha Cans",
+            tv.tellypad.core.PairedBluetoothAudio.ConnectionState.CONNECTED,
+        )
+        val b = tv.tellypad.core.PairedBluetoothAudio(
+            "AA:BB:CC:DD:EE:02",
+            "Beta Buds",
+            tv.tellypad.core.PairedBluetoothAudio.ConnectionState.DISCONNECTED,
+        )
+        val c = tv.tellypad.core.PairedBluetoothAudio(
+            "AA:BB:CC:DD:EE:03",
+            "Gamma Speaker",
+            tv.tellypad.core.PairedBluetoothAudio.ConnectionState.DISCONNECTED,
+        )
+        var overlay by mutableStateOf(tv.tellypad.ui.AudioOverlayState(visible = true, devices = listOf(a)))
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(home?.let { HomeState(watching, it) }, null, "20:14", actions, audioOverlay = overlay)
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        // Refresh discovers Beta Buds and Gamma Speaker after the initial cached snapshot.
+        overlay = overlay.copy(devices = listOf(a, b, c))
+        compose.waitForIdle()
+
+        // Focus Gamma Speaker (3rd row), then connect it: it must stay below Beta Buds, not jump above it.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.onNode(androidx.compose.ui.test.hasText("Gamma Speaker") and androidx.compose.ui.test.isFocused()).assertExists()
+
+        overlay = overlay.copy(
+            devices = listOf(
+                a,
+                b,
+                c.copy(state = tv.tellypad.core.PairedBluetoothAudio.ConnectionState.CONNECTED, batteryPercent = 90),
+            ),
+        )
+        compose.waitForIdle()
+
+        compose.onNode(androidx.compose.ui.test.hasText("Gamma Speaker") and androidx.compose.ui.test.isFocused()).assertExists()
+        val betaTop = compose.onNodeWithText("Beta Buds").fetchSemanticsNode().boundsInRoot.top
+        val gammaTop = compose.onNodeWithText("Gamma Speaker").fetchSemanticsNode().boundsInRoot.top
+        org.junit.Assert.assertTrue("Expected Beta Buds ($betaTop) above Gamma Speaker ($gammaTop)", betaTop < gammaTop)
+    }
 }

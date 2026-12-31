@@ -1,11 +1,15 @@
 package tv.tellypad
 
+import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -19,6 +23,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.mikelward.androidlog.safe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -32,6 +37,7 @@ import tv.tellypad.apps.ButtonService
 import tv.tellypad.apps.label
 import tv.tellypad.core.FollowedSeries
 import tv.tellypad.core.FollowedUpdate
+import tv.tellypad.core.PairedBluetoothAudio
 import tv.tellypad.core.Setup
 import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.TvApp
@@ -39,6 +45,7 @@ import tv.tellypad.core.TvSetting
 import tv.tellypad.core.WatchItem
 import tv.tellypad.core.WikidataLinks
 import tv.tellypad.data.LocalArt
+import tv.tellypad.ui.AudioOverlayState
 import tv.tellypad.ui.HomeActions
 import tv.tellypad.ui.HomeScreen
 import tv.tellypad.ui.LocalAppArt
@@ -61,9 +68,43 @@ class MainActivity : ComponentActivity(), HomeActions {
     private var refreshFollowingJob: Job? = null
     private var resolveGamesJob: Job? = null
     private var sportsJob: Job? = null
+    private var audioLoadJob: Job? = null
+    private var audioChangesJob: Job? = null
     private var currentVisitId by mutableStateOf(0L)
     private var visitGames by mutableStateOf<Pair<Long, List<tv.tellypad.core.FollowedGame>>?>(null)
     private var visitRecommendations by mutableStateOf<Pair<Long, List<tv.tellypad.core.RecommendedTitle>>?>(null)
+    private var audioOverlay by mutableStateOf(AudioOverlayState())
+    private var tvMediaOutputUnavailable = false
+    private var tvMediaOutputLaunchedAt = 0L
+
+    internal var elapsedRealtime: () -> Long = SystemClock::elapsedRealtime
+
+    private val openTvMediaOutput = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val elapsed = elapsedRealtime() - tvMediaOutputLaunchedAt
+        if (elapsed < TV_MEDIA_OUTPUT_MIN_OPEN_MS) {
+            TellypadLog.event("audio: TV media output dialog exited immediately (%sms), falling back", safe(elapsed))
+            tvMediaOutputUnavailable = true
+            showAudioOverlay()
+        }
+    }
+
+    private val askForBluetooth = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        val fallback = !allowed && !shouldShowRequestPermissionRationale(Manifest.permission.BLUETOOTH_CONNECT)
+        TellypadLog.event(
+            "audio: BLUETOOTH_CONNECT %s (fallbackAppInfo=%s)",
+            safe(if (allowed) "granted" else "denied"),
+            safe(fallback),
+        )
+        if (allowed) {
+            if (audioOverlay.visible) {
+                refreshAudioOverlay(showLoading = true)
+                observeAudioChanges()
+            }
+        } else if (fallback) {
+            opening(getString(R.string.app_info)) { app.opener.openAppInfo(packageName) }
+            say(getString(R.string.app_info_bluetooth))
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -124,6 +165,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                         showAppLabels = state?.showAppLabels == true,
                         canFollowFromHome = state?.usableKey != null,
                         canFollowYouTubeChannel = !state?.youtubeKey.isNullOrBlank(),
+                        audioOverlay = audioOverlay,
                     )
                 }
             }
@@ -202,11 +244,21 @@ class MainActivity : ComponentActivity(), HomeActions {
         ButtonService.visitGoogle(false)
         checkSetup()
         app.checkForUpdate()
+        if (audioOverlay.visible) {
+            if (app.bluetoothAudio.hasPermission()) {
+                refreshAudioOverlay(showLoading = audioOverlay.devices.isEmpty())
+                observeAudioChanges()
+            } else {
+                audioOverlay = AudioOverlayState(visible = true, needsPermission = true)
+            }
+        }
     }
 
     override fun onStop() {
         sportsJob?.cancel()
         resolveGamesJob?.cancel()
+        audioLoadJob?.cancel()
+        audioChangesJob?.cancel()
         super.onStop()
     }
 
@@ -507,7 +559,122 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     override fun openTvSetting(setting: TvSetting) = opening(getString(setting.label)) { app.opener.open(setting) }
 
-    override fun openAudio() = opening(getString(R.string.tv_settings)) { app.opener.open(TvSetting.BLUETOOTH) }
+    override fun openAudio() {
+        lifecycleScope.launch {
+            val nativeIntent = if (tvMediaOutputUnavailable) {
+                null
+            } else {
+                withContext(app.io) { app.tvMediaOutputIntent() }
+            }
+            if (nativeIntent != null) {
+                try {
+                    tvMediaOutputLaunchedAt = elapsedRealtime()
+                    openTvMediaOutput.launch(nativeIntent)
+                    TellypadLog.event("audio: opened TV media output dialog")
+                    return@launch
+                } catch (e: ActivityNotFoundException) {
+                    TellypadLog.failure(e, "audio: TV media output dialog missing")
+                    tvMediaOutputUnavailable = true
+                } catch (e: SecurityException) {
+                    TellypadLog.failure(e, "audio: TV media output dialog not permitted")
+                    tvMediaOutputUnavailable = true
+                }
+            }
+            showAudioOverlay()
+        }
+    }
+
+    override fun closeAudio() {
+        audioLoadJob?.cancel()
+        audioChangesJob?.cancel()
+        audioOverlay = audioOverlay.copy(visible = false, loading = false)
+    }
+
+    override fun requestBluetoothPermission() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            askForBluetooth.launch(Manifest.permission.BLUETOOTH_CONNECT)
+        } else {
+            refreshAudioOverlay(showLoading = true)
+            observeAudioChanges()
+        }
+    }
+
+    override fun toggleBluetoothDevice(device: PairedBluetoothAudio) {
+        if (device.state == PairedBluetoothAudio.ConnectionState.CONNECTING ||
+            device.state == PairedBluetoothAudio.ConnectionState.DISCONNECTING
+        ) {
+            return
+        }
+        val connect = device.state != PairedBluetoothAudio.ConnectionState.CONNECTED
+        val pendingState = if (connect) {
+            PairedBluetoothAudio.ConnectionState.CONNECTING
+        } else {
+            PairedBluetoothAudio.ConnectionState.DISCONNECTING
+        }
+        audioOverlay = audioOverlay.copy(
+            devices = audioOverlay.devices.map { existing ->
+                if (existing.address == device.address) {
+                    existing.copy(state = pendingState, batteryPercent = null)
+                } else {
+                    existing
+                }
+            },
+        )
+        lifecycleScope.launch {
+            val accepted = app.bluetoothAudio.setConnected(device.address, connect)
+            if (!accepted) {
+                val message = if (connect) R.string.could_not_connect_device else R.string.could_not_disconnect_device
+                say(getString(message, device.name))
+            }
+            if (audioOverlay.visible) {
+                refreshAudioOverlay(showLoading = false)
+            }
+        }
+    }
+
+    private fun showAudioOverlay() {
+        if (!app.bluetoothAudio.hasPermission()) {
+            audioLoadJob?.cancel()
+            audioChangesJob?.cancel()
+            audioOverlay = AudioOverlayState(visible = true, needsPermission = true)
+            return
+        }
+        audioOverlay = audioOverlay.copy(
+            visible = true,
+            needsPermission = false,
+            loading = audioOverlay.devices.isEmpty(),
+        )
+        refreshAudioOverlay(showLoading = audioOverlay.devices.isEmpty())
+        observeAudioChanges()
+    }
+
+    private fun refreshAudioOverlay(showLoading: Boolean) {
+        audioLoadJob?.cancel()
+        if (showLoading) {
+            audioOverlay = audioOverlay.copy(needsPermission = false, loading = true)
+        }
+        audioLoadJob = lifecycleScope.launch {
+            val devices = app.bluetoothAudio.pairedDevices()
+            if (audioOverlay.visible) {
+                audioOverlay = audioOverlay.copy(
+                    needsPermission = !app.bluetoothAudio.hasPermission(),
+                    loading = false,
+                    devices = devices,
+                )
+            }
+        }
+    }
+
+    private fun observeAudioChanges() {
+        audioChangesJob?.cancel()
+        audioChangesJob = lifecycleScope.launch {
+            app.bluetoothAudio.changes().collect {
+                if (audioOverlay.visible && app.bluetoothAudio.hasPermission()) {
+                    refreshAudioOverlay(showLoading = false)
+                }
+            }
+        }
+    }
 
     override fun openTellyport() = opening(getString(R.string.tellyport)) { app.opener.openTellyport() }
 
@@ -561,6 +728,9 @@ internal fun currentMinute(): Long {
 }
 
 private const val MINUTE = 60_000L
+
+/** If `TvMediaOutputDialogActivity` exits faster than this, its firmware flag is likely off. */
+internal const val TV_MEDIA_OUTPUT_MIN_OPEN_MS = 350L
 
 /** Long enough for Android to start an accessibility service, even just after the TV turns on. */
 internal const val SERVICE_START_MILLIS = 10_000L

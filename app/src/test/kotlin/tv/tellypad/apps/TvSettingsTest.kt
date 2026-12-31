@@ -212,4 +212,32 @@ class TvSettingsTest {
             quickTvSettings(context),
         )
     }
+
+    @Test
+    fun `tvMediaOutputDialogIntent resolves only exported SystemUI dialog`() {
+        assertNull(tvMediaOutputDialogIntent(context))
+
+        registerActivity("com.untrusted.app", "com.untrusted.app.FakeOutput", ACTION_TV_MEDIA_OUTPUT_DIALOG, system = false)
+        assertNull(tvMediaOutputDialogIntent(context))
+
+        registerActivity(
+            SYSTEM_UI_PACKAGE,
+            "$SYSTEM_UI_PACKAGE.tv.media.TvMediaOutputDialogActivity",
+            ACTION_TV_MEDIA_OUTPUT_DIALOG,
+            system = true,
+            exported = false,
+        )
+        assertNull(tvMediaOutputDialogIntent(context))
+
+        registerActivity(
+            SYSTEM_UI_PACKAGE,
+            "$SYSTEM_UI_PACKAGE.tv.media.TvMediaOutputDialogActivity",
+            ACTION_TV_MEDIA_OUTPUT_DIALOG,
+            system = true,
+            exported = true,
+        )
+        val resolved = tvMediaOutputDialogIntent(context)
+        assertEquals(ACTION_TV_MEDIA_OUTPUT_DIALOG, resolved?.action)
+        assertEquals(SYSTEM_UI_PACKAGE, resolved?.component?.packageName)
+    }
 }

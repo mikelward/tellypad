@@ -30,9 +30,10 @@ import java.util.concurrent.ConcurrentHashMap
 internal const val ACTION_BATTERY_LEVEL_CHANGED = "android.bluetooth.device.action.BATTERY_LEVEL_CHANGED"
 internal const val EXTRA_BATTERY_LEVEL = "android.bluetooth.device.extra.BATTERY_LEVEL"
 
-/** Whether the user allowed Tellypad to read connected Bluetooth device info (such as battery). */
+/** Whether Tellypad can read and manage paired Bluetooth audio devices (including battery). */
 fun hasBluetoothPermission(context: Context): Boolean =
-    context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+        context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
 internal data class RawAudioOutput(
     val kind: AudioDevice.Kind,
@@ -130,9 +131,7 @@ internal fun bluetoothDeviceFrom(intent: Intent): BluetoothDevice? =
 internal fun normalizeAddress(raw: String?): String? =
     raw?.trim()?.uppercase(Locale.US)?.takeIf { it.isNotEmpty() && it != "00:00:00:00:00:00" }
 
-private fun readBluetoothBattery(context: Context, address: String): Int? = try {
-    val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return null
-    val device = adapter.getRemoteDevice(address)
+internal fun readBluetoothBattery(device: BluetoothDevice): Int? = try {
     val level = device.javaClass.getMethod("getBatteryLevel").invoke(device) as? Int
     level?.takeIf { it in 0..100 }
 } catch (e: SecurityException) {
@@ -140,6 +139,14 @@ private fun readBluetoothBattery(context: Context, address: String): Int? = try 
     null
 } catch (e: ReflectiveOperationException) {
     TellypadLog.failure(e, "audio: Bluetooth battery method unavailable")
+    null
+}
+
+private fun readBluetoothBattery(context: Context, address: String): Int? = try {
+    val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return null
+    readBluetoothBattery(adapter.getRemoteDevice(address))
+} catch (e: SecurityException) {
+    TellypadLog.failure(e, "audio: Bluetooth battery query not permitted")
     null
 } catch (e: IllegalArgumentException) {
     TellypadLog.failure(e, "audio: invalid Bluetooth address for battery query")
