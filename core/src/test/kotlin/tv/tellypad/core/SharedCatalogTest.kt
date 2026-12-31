@@ -380,4 +380,65 @@ class SharedCatalogTest {
             mergedUnowned.single().options.map { it.packageName },
         )
     }
+
+    @Test
+    fun `reads AVAILABILITY_PURCHASED as owned and ranks purchased ahead of free and rent options in merge`() {
+        val purchased = SharedCatalog.read(
+            PreviewRow(
+                packageName = "com.google.android.videos",
+                title = "Dune",
+                browsable = 1L,
+                poster = null,
+                thumbnail = "https://example.invalid/dune.jpg",
+                link = "https://play.google.com/store/movies/details?id=dune",
+                releaseDate = "2021-10-22",
+                availability = SharedCatalog.AVAILABILITY_PURCHASED,
+                offerPrice = "£13.99",
+                type = SharedCatalog.TYPE_MOVIE,
+            ),
+        )!!
+        assertEquals(true, purchased.owned)
+        assertEquals(true, purchased.included)
+
+        val paidDuplicate = purchased.copy(owned = false, included = false, link = null)
+        val deduped = SharedCatalog.deduplicate(listOf(paidDuplicate, purchased))
+        assertEquals(1, deduped.size)
+        assertEquals(true, deduped.single().owned)
+        assertEquals(true, deduped.single().included)
+
+        // Google TV is registered in Services and matches TMDB's "Google Play Movies" provider name.
+        assertEquals(
+            listOf("googletv"),
+            Services.forProvider("Google Play Movies", "GB").map { it.id },
+        )
+
+        // Existing TMDB result has Netflix (free/included) first and Google TV (rent/buy) second.
+        // Merging the purchased PreviewPrograms row upgrades Google TV to owned and puts it first.
+        val tmdbResult = listOf(
+            PersonalLibrary.MergedTitle(
+                title = Title("movie/438631", "Dune", year = "2021"),
+                age = "12A",
+                options = listOf(
+                    WatchOption("Netflix", "com.netflix.ninja", "GB", included = true),
+                    WatchOption("Google TV", "com.google.android.videos", "GB", included = false),
+                ),
+                locating = false,
+            ),
+        )
+        val appNames = mapOf(
+            "com.netflix.ninja" to "Netflix",
+            "com.google.android.videos" to "Google TV",
+        )
+        val merged = SharedCatalog.merge(
+            listOf(purchased),
+            tmdbResult,
+            appNames,
+            currentCountry = "GB",
+        )
+        val options = merged.single().options
+        assertEquals(listOf("com.google.android.videos", "com.netflix.ninja"), options.map { it.packageName })
+        assertEquals(listOf(true, false), options.map { it.owned })
+        assertEquals(listOf(true, true), options.map { it.included })
+        assertEquals("https://play.google.com/store/movies/details?id=dune", options[0].directLink)
+    }
 }

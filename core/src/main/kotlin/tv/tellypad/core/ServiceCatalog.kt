@@ -291,6 +291,7 @@ object ServiceCatalog {
                     regionName = regionName,
                     profileId = profileId,
                     directLink = program.link,
+                    owned = program.owned,
                 ),
                 stableKey = "row/$rowName/$sharedId",
             )
@@ -334,8 +335,10 @@ object ServiceCatalog {
                     art = current.title.art ?: program.art,
                     year = current.title.year ?: program.year,
                 )
-                val updatedOption = if (current.option.directLink == null && program.link != null) {
-                    current.option.copy(directLink = program.link)
+                val nextLink = current.option.directLink ?: program.link
+                val nextOwned = current.option.owned || program.owned
+                val updatedOption = if (nextLink != current.option.directLink || nextOwned != current.option.owned) {
+                    current.option.copy(directLink = nextLink, owned = nextOwned)
                 } else {
                     current.option
                 }
@@ -363,6 +366,7 @@ object ServiceCatalog {
                         profileId = profileId,
                         directLink = program.link,
                         regionIcon = regionIcon,
+                        owned = program.owned,
                     ),
                 )
             }

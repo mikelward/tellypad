@@ -182,11 +182,12 @@ class RecommendationsAppTest {
         }
 
         // First refresh resolves only "Slow Horses" (restored because at=200 > hidden=100; ignores
-        // fallback seen for Netflix and uninstalled app), fetches its recommendations, and tops up with trending.
+        // fallback seen for Netflix and uninstalled app), fetches its recommendations, and tops up
+        // Shows and Movies pools separately with trending.
         model.refreshTmdbRecommendations(source, watchable, dispatcher = dispatcher)
         scope.advanceUntilIdle()
         assertEquals(listOf("Slow Horses"), searched)
-        assertEquals(1, trendingCalls)
+        assertEquals(2, trendingCalls)
         val afterFirst = store.data.first()
         assertEquals(listOf("The Night Agent", "Dune"), afterFirst.cachedTmdbRecommendations.map { it.title })
         assertEquals(mapOf("slow horses" to "tv/95480"), afterFirst.watchingTmdbIds)
@@ -196,7 +197,7 @@ class RecommendationsAppTest {
         model.refreshTmdbRecommendations(source, watchable, dispatcher = dispatcher)
         scope.advanceUntilIdle()
         assertEquals(listOf("Slow Horses"), searched)
-        assertEquals(2, trendingCalls)
+        assertEquals(4, trendingCalls)
 
         // Hiding a recommendation removes it immediately and excludes it on subsequent refreshes.
         val toHide = store.data.first().cachedTmdbRecommendations.first { it.title == "The Night Agent" }
@@ -210,5 +211,108 @@ class RecommendationsAppTest {
         model.refreshTmdbRecommendations(source, watchable, dispatcher = dispatcher)
         scope.advanceUntilIdle()
         assertEquals(listOf("Dune"), store.data.first().cachedTmdbRecommendations.map { it.title })
+    }
+
+    @Test
+    fun `followed shows do not starve Movies recommendations and recommendedOnHome blends PreviewPrograms`() = runTest {
+        val store = MemoryStore(
+            SavedState(
+                tmdbRecommendations = true,
+                tmdbKey = "test-key",
+                followedSeries = (1..5).map { idx ->
+                    FollowedSeries(tmdbId = "tv/$idx", name = "Followed Show $idx")
+                },
+            ),
+        )
+        val apps = listOf(
+            tv.tellypad.core.TvApp("com.netflix.ninja", "Netflix"),
+            tv.tellypad.core.TvApp("com.amazon.amazonvideo.livingroom", "Prime Video"),
+            tv.tellypad.core.TvApp("com.google.android.videos", "Google TV"),
+        )
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = TestScope(dispatcher)
+        val model = HomeModel(store, flowOf(apps), scope, now = { 10_000L })
+        val watchable = Watchable(
+            home = "GB",
+            packages = mapOf(
+                "netflix" to "com.netflix.ninja",
+                "prime" to "com.amazon.amazonvideo.livingroom",
+                "googletv" to "com.google.android.videos",
+            ),
+            names = mapOf(
+                "com.netflix.ninja" to "Netflix",
+                "com.amazon.amazonvideo.livingroom" to "Prime Video",
+                "com.google.android.videos" to "Google TV",
+            ),
+        )
+        val source = object : TitleSource {
+            override suspend fun search(query: String): List<Title> = emptyList()
+            override suspend fun details(id: String): TitleDetails = freshDetails(id)
+            override suspend fun freshDetails(id: String): TitleDetails =
+                TitleDetails(offers = listOf(Offer("Amazon Prime Video", "GB", included = true)))
+            override suspend fun recommendations(id: String): List<Title> =
+                (1..12).map { n -> Title("tv/${id.removePrefix("tv/")}0$n", "Rec Show $id-$n", "2024", popularity = 50.0) }
+            override suspend fun trendingShows(): List<Title> =
+                listOf(Title("tv/999", "Trending Show", "2025", popularity = 99.0))
+            override suspend fun trendingMovies(): List<Title> =
+                listOf(Title("movie/888", "Prime Movie", "2025", popularity = 95.0))
+        }
+
+        model.refreshTmdbRecommendations(source, watchable, dispatcher = dispatcher)
+        scope.advanceUntilIdle()
+        val saved = store.data.first()
+        val (movies, shows) = saved.cachedTmdbRecommendations.partition(Recommendations::isMovie)
+        assertEquals(Recommendations.MAX_ITEMS_PER_KIND, shows.size)
+        assertEquals(listOf("Prime Movie"), movies.map { it.title })
+
+        // recommendedOnHome blends on-device PreviewPrograms with purchased first, TMDB second, local after.
+        val home = HomeState(
+            watching = emptyList(),
+            apps = tv.tellypad.core.HomeApps(dock = apps, others = emptyList(), hidden = emptyList()),
+        )
+        val shared = listOf(
+            tv.tellypad.core.SharedProgram(
+                packageName = "com.google.android.videos",
+                title = "Owned Film",
+                art = "https://example.invalid/owned.jpg",
+                link = "play://owned",
+                year = "2023",
+                included = true,
+                owned = true,
+                isMovie = true,
+            ),
+            tv.tellypad.core.SharedProgram(
+                packageName = "com.amazon.amazonvideo.livingroom",
+                title = "Prime Local Film",
+                art = "https://example.invalid/prime.jpg",
+                link = "prime://local",
+                year = "2024",
+                included = true,
+                owned = false,
+                isMovie = true,
+            ),
+        )
+        val blendedMovies = recommendedOnHome(home, saved, watchable, shared)
+            .filter(Recommendations::isMovie)
+        assertEquals(listOf("Owned Film", "Prime Movie", "Prime Local Film"), blendedMovies.map { it.title })
+
+        // If the Movies pool fails on a subsequent refresh while Shows succeeds, cached Movies are preserved
+        // and the refresh timestamp is not advanced so Movies can retry on the next visit.
+        val failingMoviesSource = object : TitleSource {
+            override suspend fun search(query: String): List<Title> = emptyList()
+            override suspend fun details(id: String): TitleDetails = freshDetails(id)
+            override suspend fun freshDetails(id: String): TitleDetails =
+                TitleDetails(offers = listOf(Offer("Amazon Prime Video", "GB", included = true)))
+            override suspend fun recommendations(id: String): List<Title> =
+                listOf(Title("tv/777", "Fresh Show", "2026", popularity = 80.0))
+            override suspend fun trendingShows(): List<Title> = emptyList()
+            override suspend fun trendingMovies(): List<Title> = throw java.io.IOException("movies down")
+        }
+        model.refreshTmdbRecommendations(failingMoviesSource, watchable, force = true, dispatcher = dispatcher)
+        scope.advanceUntilIdle()
+        val afterPartialFailure = store.data.first()
+        val (keptMovies, updatedShows) = afterPartialFailure.cachedTmdbRecommendations.partition(Recommendations::isMovie)
+        assertEquals(listOf("Prime Movie"), keptMovies.map { it.title })
+        assertEquals(listOf("Fresh Show"), updatedShows.map { it.title })
     }
 }

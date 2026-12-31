@@ -113,7 +113,7 @@ private suspend fun TellypadApp.pickLineup(): PickLineup {
             watching = shown.watching,
             following = shown.following,
             videos = shown.youtubeUpdates,
-            recommendations = recommendedOnHome(shown, saved, watchable).filterNot { WatchLater.key(it) in shown.laterKeys },
+            recommendations = recommendedOnHome(shown, saved, watchable, catalog.value).filterNot { WatchLater.key(it) in shown.laterKeys },
             later = shown.later,
             watchingIds = saved.watchingTmdbIds,
         ),

@@ -48,10 +48,12 @@ From top to bottom:
      14 days in Shows, and live and upcoming games within 7 days in Sports.
    - Up to ten things from **Watch later**.
    - In Shows, episodes that aren't out yet, within 14 days.
-   - In Shows and Movies, opt-in **TMDB recommendations** (seeded from followed series and Continue
-     watching, falling back to TMDB trending, filtered to Your services and excluding Continue watching
-     and followed series). On-device `PreviewPrograms` rows stay in Search and **Browse catalog** rather
-     than cluttering Home.
+   - In Shows and Movies, opt-in **TMDB recommendations** (fetched separately for Shows and Movies
+     so followed shows don't crowd out Movies: Shows seeded from followed series and Continue watching;
+     Movies from Continue watching, each falling back to TMDB trending and filtered to Your services)
+     blended with on-device `PreviewPrograms` rows from Your services (purchased `AVAILABILITY_PURCHASED`
+     rows first, then TMDB recommendations boosted and linked when also featured on-device, then
+     quality-ranked local rows deduplicated across apps and capped per app).
 
    What's saved for later that no app says the kind of is in a last row, **Other**. These rows were one,
    Up next, which grew too long to look through.
@@ -323,8 +325,9 @@ That menu lists the services with a direct link to the title first, under **Open
 the rest under **Searches for it**, each in the order above (maintainer, 2026-12-26). With only one kind
 there are no headings. A link counts only if the installed app says it takes it, as an app's TV and
 phone versions can differ. The links are looked up once, when the menu opens, for up to a second.
-Tellypad can't tell what you've already bought: Android's shared rows only say whether something is
-free, in a subscription or paid for.
+When an app marks a title as already bought in Android's shared rows (`AVAILABILITY_PURCHASED`),
+Tellypad puts that purchased option ahead of free/subscription and rent/buy offers; otherwise
+Tellypad can't tell what you've bought in a store, since no storefront exposes a purchase API.
 
 Search covers every region Tellyport has a profile for, queries TMDB movies and shows together
 (up to 20 results) ranked by prefix/exact match boosted by popularity, votes, and viewer score.
@@ -595,6 +598,9 @@ The TV going to sleep on Home doesn't count as leaving it.
   `ACTION_DISPLAY_SETTINGS`, `ACTION_SOUND_SETTINGS`, `ACTION_APPLICATION_SETTINGS`) resolve on
   each Google TV and OEM model, and whether Display and Sound open separate pages or the same
   combined activity.
+- **Purchased rows and on-device recommendations.** Which apps on real Google TV hardware (Google
+  TV `com.google.android.videos`, Prime Video, Apple TV, YouTube) publish `PreviewPrograms` rows
+  and set `AVAILABILITY_PURCHASED`, and how well the quality-ranked local fallback looks on Home.
 
 ## Where movie and show data comes from
 

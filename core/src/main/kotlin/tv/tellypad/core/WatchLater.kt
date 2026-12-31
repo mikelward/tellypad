@@ -68,7 +68,7 @@ object WatchLater {
 
     fun key(item: WatchItem): String = "watching:${item.key}"
     fun key(update: FollowedUpdate): String = "episode:${update.series.tmdbId}:${update.episode.code}"
-    fun key(item: RecommendedTitle): String = titleKey(Recommendations.hideKey(item))
+    fun key(item: RecommendedTitle): String = titleKey(Recommendations.hideKey(item).removePrefix("rec/"))
     fun titleKey(id: String): String = "title:$id"
     fun videoKey(id: String): String = "video:$id"
 
@@ -191,10 +191,13 @@ object WatchLater {
     internal fun kind(item: LaterItem, tmdbId: String? = item.tmdbId): PickKind? {
         val isMovie = item.watching?.isMovie
         return when {
+            tmdbId?.startsWith("tv/") == true -> PickKind.SHOW
+            tmdbId?.startsWith("movie/") == true -> PickKind.MOVIE
+            item.key.startsWith("title:rec/shared/movie/") || item.key.startsWith("title:shared/movie/") -> PickKind.MOVIE
+            item.key.startsWith("title:rec/shared/tv/") || item.key.startsWith("title:shared/tv/") -> PickKind.SHOW
             isVideo(item) -> PickKind.VIDEO
             isMovie != null -> if (isMovie) PickKind.MOVIE else PickKind.SHOW
-            item.watching?.isNew == true || tmdbId?.startsWith("tv/") == true -> PickKind.SHOW
-            tmdbId?.startsWith("movie/") == true -> PickKind.MOVIE
+            item.watching?.isNew == true -> PickKind.SHOW
             else -> null
         }
     }
