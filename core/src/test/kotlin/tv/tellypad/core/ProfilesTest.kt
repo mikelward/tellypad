@@ -153,4 +153,43 @@ class ProfilesTest {
         val added2 = Profiles.add(deleted.profiles, deleted.activeProfileId, ProfileData(), "Kids")!!
         assertTrue(added1.added.id != added2.added.id)
     }
+
+    @Test
+    fun `moveLaterItem moves Watch later item to target profile and hides its underlying Continue watching key`() {
+        val watching = WatchItem("netflix", "Severance", 100_000, 3_600_000, at = 500L)
+        val later = WatchLater.from(watching).copy(savedAt = 600L)
+        val alexData = ProfileData(seen = listOf(watching), watchLater = listOf(later))
+        val alex = UserProfile(id = "alex", name = "Alex", data = alexData)
+        val sam = UserProfile(id = "sam", name = "Sam")
+
+        val moved = Profiles.moveLaterItem(
+            profiles = listOf(alex, sam),
+            activeId = "alex",
+            currentData = alexData,
+            item = later,
+            targetId = "sam",
+            nowMillis = 1000L,
+        )!!
+        assertTrue(moved.nextCurrentData.watchLater.isEmpty())
+        assertTrue(moved.nextCurrentData.seen.isEmpty())
+        assertEquals(1000L, moved.nextCurrentData.hidden[watching.key])
+        val samAfter = moved.profiles.first { it.id == "sam" }
+        assertEquals(listOf(later.key), samAfter.data.watchLater.map { it.key })
+        assertEquals(1000L, samAfter.data.watchLater.single().savedAt)
+        assertEquals(listOf(watching.key), samAfter.data.seen.map { it.key })
+
+        // Moving back to Alex clears Alex's hide marker and restores Alex's seen record so removing from Watch later can restore it.
+        val movedBack = Profiles.moveLaterItem(
+            profiles = moved.profiles,
+            activeId = "sam",
+            currentData = samAfter.data,
+            item = samAfter.data.watchLater.single(),
+            targetId = "alex",
+            nowMillis = 2000L,
+        )!!
+        val alexBack = movedBack.profiles.first { it.id == "alex" }
+        assertTrue(watching.key !in alexBack.data.hidden)
+        assertEquals(listOf(later.key), alexBack.data.watchLater.map { it.key })
+        assertEquals(listOf(watching.key), alexBack.data.seen.map { it.key })
+    }
 }

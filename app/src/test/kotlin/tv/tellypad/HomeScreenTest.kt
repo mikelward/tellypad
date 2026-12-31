@@ -2044,4 +2044,38 @@ class HomeScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("move:${partWatched.first().title}:sam", "switch:sam", "manage-profiles"), did)
     }
+
+    @Test
+    fun `Watch later Hold OK offers Move to profile when multiple profiles exist`() {
+        val alex = tv.tellypad.core.UserProfile(id = "alex", name = "Alex", colorIndex = 0)
+        val sam = tv.tellypad.core.UserProfile(id = "sam", name = "Sam", colorIndex = 1)
+        val dune = tv.tellypad.core.LaterItem("title:movie/1", "Dune", art = "30", packageName = "Netflix", serviceName = "Netflix")
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        HomeState(emptyList(), home!!, later = listOf(dune)),
+                        audio = null,
+                        time = "20:14",
+                        actions = object : HomeActions by actions {
+                            override fun moveLaterToProfile(item: tv.tellypad.core.LaterItem, profile: tv.tellypad.core.UserProfile) {
+                                did += "move-later:${item.title}:${profile.id}"
+                            }
+                        },
+                        userProfiles = listOf(alex, sam),
+                        activeUserProfile = alex,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Move to Sam").assertIsDisplayed()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Move to Sam").assertIsFocused()
+        compose.captureNow("home-watch-later-move-profile")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("move-later:Dune:sam"), did)
+    }
 }

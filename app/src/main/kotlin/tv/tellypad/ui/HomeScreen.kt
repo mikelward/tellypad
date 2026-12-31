@@ -132,6 +132,7 @@ interface HomeActions {
     fun openProfiles() {}
     fun switchUserProfile(profileId: String) {}
     fun moveWatchingToProfile(item: WatchItem, profile: tv.tellypad.core.UserProfile) {}
+    fun moveLaterToProfile(item: LaterItem, profile: tv.tellypad.core.UserProfile) {}
     fun openUpdate() {}
     fun openAccessibility() {}
     fun dismissSetup() {}
@@ -902,7 +903,8 @@ fun HomeScreen(
                 about,
                 regions = about.packageName?.let(regions::get).orEmpty(),
                 app = about.packageName?.let(appsByPackage::get),
-                actions,
+                otherUserProfiles = otherUserProfiles,
+                actions = actions,
                 close = { menuFor = null },
             )
             null -> if (audioOverlay.visible) {
@@ -917,6 +919,7 @@ private fun LaterMenu(
     item: LaterItem,
     regions: List<Tellyport.Region>,
     app: TvApp?,
+    otherUserProfiles: List<tv.tellypad.core.UserProfile>,
     actions: HomeActions,
     close: () -> Unit,
 ) {
@@ -933,6 +936,9 @@ private fun LaterMenu(
                 }
             }
             if (app != null) add(item(stringResource(R.string.open_app_name, app.label)) { actions.open(app) })
+            otherUserProfiles.forEach { target ->
+                add(item(stringResource(R.string.move_to_profile, target.name)) { actions.moveLaterToProfile(item, target) })
+            }
             add(item(stringResource(R.string.remove_from_watch_later)) { actions.removeFromWatchLater(item) })
         },
         onDismiss = close,

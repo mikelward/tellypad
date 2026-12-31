@@ -1378,6 +1378,30 @@ class HomeModel(
         }
     }
 
+    /** Moves a Watch later [item] from the active profile to [targetProfileId]. */
+    fun moveLaterToProfile(item: tv.tellypad.core.LaterItem, targetProfileId: String) {
+        val at = now()
+        scope.launch {
+            var moved = false
+            val ok = update("Watch later", sync = false) { current ->
+                val result = tv.tellypad.core.Profiles.moveLaterItem(
+                    profiles = current.profiles,
+                    activeId = current.activeProfileId,
+                    currentData = current.currentProfileData(),
+                    item = item,
+                    targetId = targetProfileId,
+                    nowMillis = at,
+                ) ?: return@update current
+                moved = true
+                current.withProfileData(result.nextCurrentData).copy(
+                    profiles = result.profiles,
+                    activeProfileId = result.activeProfileId,
+                )
+            }
+            if (ok && moved) TellypadLog.event("profiles: moved Watch later item to another profile")
+        }
+    }
+
     private fun cancelProfileRefreshes() {
         followingRefresh?.cancel()
         tmdbRecommendationsRefresh?.cancel()

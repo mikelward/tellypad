@@ -1293,4 +1293,35 @@ class HomeModelTest {
         assertTrue(memory.state.value.cachedTmdbRecommendations.isEmpty())
         assertEquals(0L, memory.state.value.tmdbRecommendationsCheckedAtMillis)
     }
+
+    @Test
+    fun `moveLaterToProfile moves Watch later item to target profile without returning it to active Continue watching`() = runTest {
+        installed.emit(listOf(vlc))
+        shared = listOf(film)
+        val later = WatchLater.from(film).copy(savedAt = 200L)
+        val alex = tv.tellypad.core.UserProfile(
+            id = "alex",
+            name = "Alex",
+            colorIndex = 0,
+            data = tv.tellypad.core.ProfileData(watchLater = listOf(later)),
+        )
+        val sam = tv.tellypad.core.UserProfile(id = "sam", name = "Sam", colorIndex = 1)
+        memory.state.value = SavedState(
+            watchLater = listOf(later),
+            profiles = listOf(alex, sam),
+            activeProfileId = "alex",
+        )
+        val model = model()
+        assertEquals(listOf("A Film"), model.home.value?.later?.map { it.title })
+
+        model.moveLaterToProfile(later, "sam")
+        runCurrent()
+        assertEquals(emptyList<Any>(), model.home.value?.later)
+        assertEquals(emptyList<Any>(), model.home.value?.watching)
+
+        assertTrue(model.switchProfileNow("sam"))
+        model.shown()
+        runCurrent()
+        assertEquals(listOf("A Film"), model.home.value?.later?.map { it.title })
+    }
 }
