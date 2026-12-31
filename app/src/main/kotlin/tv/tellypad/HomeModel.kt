@@ -117,6 +117,9 @@ class HomeModel(
         val visitId: Long,
         /** What in Watch later had been started by then. See [WatchLater.asOf]. */
         val startedLater: Set<Pair<String, Long>>,
+        val youtubePlaylistId: String? = null,
+        val youtubePlaylistName: String? = null,
+        val cachedPlaylistVideos: List<tv.tellypad.core.YouTubeChannelVideo> = emptyList(),
     )
 
     private data class Choices(
@@ -132,6 +135,7 @@ class HomeModel(
         val shownApps: Set<String>,
         val hiddenApps: Set<String>,
         val watchLater: List<tv.tellypad.core.LaterItem>,
+        val youtubePlaylistId: String?,
     )
 
     /**
@@ -168,6 +172,7 @@ class HomeModel(
             it.shownApps,
             it.hiddenApps,
             it.watchLater,
+            it.youtubePlaylistId,
         )
     }.distinctUntilChanged()
 
@@ -184,7 +189,19 @@ class HomeModel(
         val allWatching = Watching.row(snapshot.shared, snapshot.seen, installed, choices.hidden)
         val later = WatchLater.asOf(choices.watchLater, snapshot.startedLater)
         val watching = WatchLater.withoutPutOff(allWatching, later)
-        val laterKeys = choices.watchLater.mapTo(HashSet()) { it.key }
+        val playlistItems = if (choices.youtubePlaylistId != null && choices.youtubePlaylistId == snapshot.youtubePlaylistId) {
+            tv.tellypad.core.YouTubePlaylists.toLaterItems(
+                videos = snapshot.cachedPlaylistVideos,
+                playlistName = snapshot.youtubePlaylistName,
+                existingLater = later,
+                watching = allWatching,
+                hiddenVideoIds = choices.hiddenYouTubeVideos,
+            )
+        } else {
+            emptyList()
+        }
+        val waitingLater = WatchLater.waiting(later, watching, installed) + playlistItems
+        val laterKeys = choices.watchLater.mapTo(HashSet()) { it.key } + playlistItems.map { it.key }
         HomeState(
             watching,
             Home.arrange(
@@ -205,14 +222,14 @@ class HomeModel(
                 snapshot.followedYouTubeChannels.filter { it.channelId in choices.followedYouTubeChannelIds },
                 snapshot.at,
                 watching = allWatching,
-                hiddenVideoIds = choices.hiddenYouTubeVideos + choices.watchLater.mapNotNull { it.youTubeId },
+                hiddenVideoIds = choices.hiddenYouTubeVideos + choices.watchLater.mapNotNull { it.youTubeId } + playlistItems.mapNotNull { it.youTubeId },
             ),
             snapshot.followedSports.filter { it.key in choices.followedSportKeys },
             snapshot.sportEvents,
             snapshot.sportsCheckedAtMillis,
             snapshot.at,
             snapshot.visitId,
-            WatchLater.waiting(later, watching, installed),
+            waitingLater,
             laterKeys,
         )
     }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
@@ -256,6 +273,9 @@ class HomeModel(
                 now(),
                 visitId,
                 WatchLater.started(last.watchLater),
+                last.youtubePlaylistId,
+                last.youtubePlaylistName,
+                last.cachedPlaylistVideos,
             )
             val shared = asked.await()
             if (shared != null && shared != last.shared) update("Continue watching") { it.copy(shared = shared) }
@@ -291,6 +311,10 @@ class HomeModel(
                     val completed = tv.tellypad.core.YouTubeChannels.completedVideoIds(
                         item = enriched,
                         followed = it.followedYouTubeChannels,
+                        previous = previous,
+                    ) + tv.tellypad.core.YouTubePlaylists.completedVideoIds(
+                        item = enriched,
+                        videos = it.cachedPlaylistVideos,
                         previous = previous,
                     )
                     it.copy(
@@ -328,7 +352,22 @@ class HomeModel(
     fun watchLater(item: tv.tellypad.core.LaterItem) = changeWatchLater { WatchLater.save(it, item, now()) }
 
     /** Takes it out of Watch later. It goes back to the row it was in, if it's still there. */
-    fun removeFromWatchLater(key: String) = changeWatchLater { WatchLater.remove(it, key) }
+    fun removeFromWatchLater(key: String) {
+        scope.launch {
+            update("Watch later", sync = false) { current ->
+                val nextLater = WatchLater.remove(current.watchLater, key)
+                val playlistVideoId = current.cachedPlaylistVideos.firstOrNull { WatchLater.videoKey(it.id) == key }?.id
+                current.copy(
+                    watchLater = nextLater,
+                    hiddenYouTubeVideos = if (playlistVideoId != null) {
+                        tv.tellypad.core.YouTubeChannels.rememberHiddenVideos(current.hiddenYouTubeVideos, listOf(playlistVideoId))
+                    } else {
+                        current.hiddenYouTubeVideos
+                    },
+                )
+            }
+        }
+    }
 
     private fun changeWatchLater(change: (List<tv.tellypad.core.LaterItem>) -> List<tv.tellypad.core.LaterItem>) {
         scope.launch { update("Watch later") { it.copy(watchLater = change(it.watchLater)) } }
@@ -1128,6 +1167,70 @@ class HomeModel(
         }
     }
 
+    private var youtubePlaylistRefresh: Job? = null
+
+    /** Sets or clears the active profile's linked Unlisted/Public YouTube playlist for Watch later. */
+    fun setYouTubePlaylist(playlistId: String?, feedSource: tv.tellypad.data.YouTubeFeedSource? = null) {
+        val cleaned = playlistId?.trim()?.takeIf { tv.tellypad.core.YouTubePlaylists.isValidPlaylistId(it) }
+        scope.launch {
+            update("YouTube playlist", sync = false) { current ->
+                if (cleaned == current.youtubePlaylistId) {
+                    current
+                } else {
+                    current.copy(
+                        youtubePlaylistId = cleaned,
+                        youtubePlaylistName = null,
+                        cachedPlaylistVideos = emptyList(),
+                        youtubePlaylistCheckedAtMillis = 0L,
+                    )
+                }
+            }
+            if (cleaned != null && feedSource != null) {
+                refreshYouTubePlaylist(feedSource, force = true)
+            }
+        }
+    }
+
+    /**
+     * Fetches YouTube's public Atom RSS feed (0 API quota) for the active profile's linked
+     * playlist if due for a refresh, saving updated videos for the next Home visit.
+     */
+    fun refreshYouTubePlaylist(
+        feedSource: tv.tellypad.data.YouTubeFeedSource,
+        force: Boolean = false,
+        dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
+    ) {
+        youtubePlaylistRefresh?.cancel()
+        youtubePlaylistRefresh = scope.launch(dispatcher) {
+            val savedAtStart = state.first()
+            val originProfileId = savedAtStart.activeProfileId
+            val playlistId = savedAtStart.youtubePlaylistId ?: return@launch
+            val at = now()
+            if (!force && !tv.tellypad.core.YouTubePlaylists.needsRefresh(savedAtStart.youtubePlaylistCheckedAtMillis, at)) {
+                return@launch
+            }
+            val feed = try {
+                feedSource.playlistFeed(playlistId)
+            } catch (e: IOException) {
+                TellypadLog.failure(e, "youtube-playlist: couldn't refresh playlist feed")
+                null
+            }
+            update("YouTube playlist", sync = false) { savedState ->
+                if (savedState.activeProfileId != originProfileId || savedState.youtubePlaylistId != playlistId) {
+                    savedState
+                } else if (feed != null) {
+                    savedState.copy(
+                        youtubePlaylistName = feed.name?.trim()?.ifEmpty { null } ?: savedState.youtubePlaylistName,
+                        cachedPlaylistVideos = feed.videos.take(tv.tellypad.core.YouTubePlaylists.MAX_CACHED_VIDEOS),
+                        youtubePlaylistCheckedAtMillis = at,
+                    )
+                } else {
+                    savedState.copy(youtubePlaylistCheckedAtMillis = at)
+                }
+            }
+        }
+    }
+
     /** Follows or unfollows a sports league or team; refreshes ESPN scoreboards when newly followed. */
     fun toggleFollowSport(sport: FollowedSport, source: SportsSource? = null) {
         scope.launch {
@@ -1427,6 +1530,7 @@ class HomeModel(
         tmdbRecommendationsRefresh?.cancel()
         youtubeThumbnailsRefresh?.cancel()
         youtubeChannelsRefresh?.cancel()
+        youtubePlaylistRefresh?.cancel()
         sportsRefresh?.cancel()
         sportsAskedAtMillis.clear()
     }

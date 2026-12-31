@@ -392,6 +392,12 @@
     <string name="recommendations">Recommendations</string>
     <string name="tmdb_recommendations">TMDB recommendations</string>
     <string name="tmdb_recommendations_about">Suggest films and shows from what you follow, Continue watching, and TMDB trending.</string>
+    <string name="youtube_playlist">YouTube playlist</string>
+    <string name="youtube_playlist_about">Show videos from an Unlisted or Public YouTube playlist in Watch later for this profile.</string>
+    <string name="youtube_playlist_enter">Paste a YouTube playlist link or ID (leave empty to clear)</string>
+    <string name="youtube_playlist_wl_error">YouTube doesn\'t share the built-in Watch Later list. Make an Unlisted playlist and paste its link.</string>
+    <string name="youtube_playlist_invalid">Paste a YouTube playlist link or ID (starts with PL).</string>
+    <string name="youtube_playlist_linked">Linked</string>
     <string name="following_about">Series, sports teams and leagues on Home.</string>
     <string name="follow">Follow</string>
     <string name="follow_series">Follow series</string>

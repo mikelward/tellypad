@@ -128,6 +128,14 @@ data class SavedState(
     val hiddenRecommendations: Set<String> = emptySet(),
     /** What's been saved for later, and what's been dealt with since. It stays on this TV. */
     val watchLater: List<tv.tellypad.core.LaterItem> = emptyList(),
+    /** Optional Unlisted/Public YouTube playlist ID linked for this profile's Watch later row. */
+    val youtubePlaylistId: String? = null,
+    /** Display name of [youtubePlaylistId] read from its Atom feed. */
+    val youtubePlaylistName: String? = null,
+    /** Cached videos from [youtubePlaylistId]'s public Atom RSS feed (stays on-device). */
+    val cachedPlaylistVideos: List<tv.tellypad.core.YouTubeChannelVideo> = emptyList(),
+    /** Epoch ms when [youtubePlaylistId]'s Atom feed was last checked. */
+    val youtubePlaylistCheckedAtMillis: Long = 0L,
     /** What to remind the user of in Live TV. */
     val reminders: List<tv.tellypad.core.Reminder> = emptyList(),
     /** Whether the user said not now to reminders over other apps, so as not to ask each time. */
@@ -163,6 +171,10 @@ data class SavedState(
         shownApps = shownApps,
         hiddenApps = hiddenApps,
         watchLater = watchLater,
+        youtubePlaylistId = youtubePlaylistId,
+        youtubePlaylistName = youtubePlaylistName,
+        cachedPlaylistVideos = cachedPlaylistVideos,
+        youtubePlaylistCheckedAtMillis = youtubePlaylistCheckedAtMillis,
     )
 
     /** Applies [data] to the active profile's top-level fields while leaving device-level settings intact. */
@@ -186,6 +198,10 @@ data class SavedState(
         shownApps = data.shownApps,
         hiddenApps = data.hiddenApps,
         watchLater = data.watchLater,
+        youtubePlaylistId = data.youtubePlaylistId,
+        youtubePlaylistName = data.youtubePlaylistName,
+        cachedPlaylistVideos = data.cachedPlaylistVideos,
+        youtubePlaylistCheckedAtMillis = data.youtubePlaylistCheckedAtMillis,
     )
 
     /** Clears cached TMDB recommendations and freshness timestamps across active and inactive profiles. */

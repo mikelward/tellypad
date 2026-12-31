@@ -109,8 +109,11 @@ your server or tuner address, token or login.
   search if no video ID is present). Once followed, while Home opens (at most once per hour),
   Tellypad fetches each followed channel's public Atom RSS feed
   (`www.youtube.com/feeds/videos.xml?channel_id=<id>`, no account or API key, redirects disabled)
-  to surface recent uploads in **Up next**. Video thumbnails are fetched from YouTube's image hosts
-  (`i.ytimg.com`) and cached on the TV.
+  to surface recent uploads in **Up next**. If you link an Unlisted or Public YouTube playlist for a
+  profile under **Home screen → YouTube playlist**, Tellypad similarly fetches its public Atom RSS
+  feed (`www.youtube.com/feeds/videos.xml?playlist_id=<id>`, at most once per hour, no account or
+  API key) to surface those videos in **Watch later** (the playlist link and its videos stay on the
+  TV). Video thumbnails are fetched from YouTube's image hosts (`i.ytimg.com`) and cached on the TV.
   Google sees your TV's internet address, and Google's privacy policy applies.
 - If you turn on a country, or PBS, under **More channels** in Tellypad's settings: a request for
   its listings when you open Live TV, at most once every twelve hours unless it fails. It goes to

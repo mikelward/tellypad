@@ -1164,4 +1164,23 @@ class SettingsActivityTest {
         compose.onNodeWithText("Home screen").assertIsFocused()
         compose.captureNow("phone-settings")
     }
+
+    @Test
+    fun `Home screen YouTube playlist setting rejects WL and saves a valid playlist link`() {
+        val app = compose.activity.application as TellypadApp
+        compose.openGroup("Home screen", 7)
+        compose.onNodeWithText("YouTube playlist").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+
+        val fieldLabel = compose.activity.getString(R.string.youtube_playlist_enter)
+        compose.onNodeWithContentDescription(fieldLabel).assertIsFocused().performTextInput("https://www.youtube.com/playlist?list=WL")
+        compose.onNodeWithContentDescription(fieldLabel).performImeAction()
+        compose.onNodeWithText(compose.activity.getString(R.string.youtube_playlist_wl_error)).assertIsDisplayed()
+
+        compose.onNodeWithContentDescription(fieldLabel).performTextReplacement("https://www.youtube.com/playlist?list=PL1234567890abcdef")
+        compose.onNodeWithContentDescription(fieldLabel).performImeAction()
+        compose.waitFor { app.saved.youtubePlaylistId == "PL1234567890abcdef" }
+        compose.onNodeWithText("YouTube playlist").assertIsDisplayed()
+        compose.captureNow("settings-youtube-playlist")
+    }
 }

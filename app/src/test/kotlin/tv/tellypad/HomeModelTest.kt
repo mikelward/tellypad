@@ -1324,4 +1324,61 @@ class HomeModelTest {
         runCurrent()
         assertEquals(listOf("A Film"), model.home.value?.later?.map { it.title })
     }
+
+    @Test
+    fun `linked YouTube playlist surfaces in Watch later per profile and removing hides the video`() = runTest {
+        installed.emit(listOf(vlc))
+        val playlistId = "PL1234567890abcdef"
+        val feedSource = object : tv.tellypad.data.YouTubeFeedSource {
+            override suspend fun feed(channelId: String) = null
+            override suspend fun playlistFeed(playlistId: String) = tv.tellypad.core.YouTubeFeed(
+                channelId = playlistId,
+                name = "Alex Queue",
+                videos = listOf(
+                    tv.tellypad.core.YouTubeChannelVideo("aaaaaaaaaaa", "First Video", publishedAtMillis = 5000L),
+                    tv.tellypad.core.YouTubeChannelVideo("bbbbbbbbbbb", "Second Video", publishedAtMillis = 4000L),
+                ),
+            )
+        }
+        val alex = tv.tellypad.core.UserProfile(id = "alex", name = "Alex", colorIndex = 0)
+        val sam = tv.tellypad.core.UserProfile(id = "sam", name = "Sam", colorIndex = 1)
+        memory.state.value = SavedState(profiles = listOf(alex, sam), activeProfileId = "alex")
+        val model = model()
+
+        model.setYouTubePlaylist(playlistId)
+        runCurrent()
+        model.refreshYouTubePlaylist(feedSource, force = true, dispatcher = UnconfinedTestDispatcher(testScheduler))
+        runCurrent()
+        model.shown()
+        runCurrent()
+
+        assertEquals(listOf("First Video", "Second Video"), model.home.value?.later?.map { it.title })
+        assertEquals("Alex Queue", memory.state.value.youtubePlaylistName)
+
+        // Removing a playlist video hides it immediately from Alex's Watch later.
+        model.removeFromWatchLater(WatchLater.videoKey("aaaaaaaaaaa"))
+        runCurrent()
+        assertEquals(listOf("Second Video"), model.home.value?.later?.map { it.title })
+
+        // Finishing a playlist video remembers it so it doesn't reappear on the next Home visit.
+        model.sawPlaying(
+            WatchItem(
+                packageName = "com.google.android.youtube.tv",
+                title = "Second Video",
+                positionMillis = 60_000L,
+                durationMillis = 60_000L,
+                link = "https://www.youtube.com/watch?v=bbbbbbbbbbb",
+            ),
+        )
+        runCurrent()
+        model.shown()
+        runCurrent()
+        assertEquals(emptyList<Any>(), model.home.value?.later)
+
+        // Switching to Sam does not show Alex's playlist.
+        assertTrue(model.switchProfileNow("sam"))
+        model.shown()
+        runCurrent()
+        assertEquals(emptyList<Any>(), model.home.value?.later)
+    }
 }
