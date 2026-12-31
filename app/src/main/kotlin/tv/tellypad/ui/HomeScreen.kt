@@ -49,15 +49,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import tv.tellypad.core.OpeningRows
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.positionInRoot
@@ -156,6 +155,7 @@ private val PhoneMinGridTileWidth = 104.dp
 private val TileGap = 10.dp
 private val SectionTop = 14.dp
 private const val COLUMNS = 8
+private const val PAGE_SLIDE_MS = 250
 
 /** [homePresses] goes up each time Home is pressed while Home is showing: it returns to the top. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -179,7 +179,7 @@ fun HomeScreen(
     tvSettings: List<QuickTvSetting> = emptyList(),
     tellyportInstalled: Boolean = false,
     showAppLabels: Boolean = false,
-    /** Rows move to the top of the screen when they're selected, and end in More, which opens the rest of them. */
+    /** Rows move to the top of the screen when they're selected, and going right past the end opens the rest on a page of their own. */
     openingRows: Boolean = false,
     canFollowFromHome: Boolean = false,
     canFollowYouTubeChannel: Boolean = false,
@@ -231,9 +231,10 @@ fun HomeScreen(
             )
         }.orEmpty()
     }
-    // The rest of the apps are what the dock's More opens. Without a dock, they're a section as usual.
-    val dockOpens = openingRows && showDock && HomeSection.APPS in visibleSections && home?.apps?.dock?.isNotEmpty() == true
-    /** The keys of what's in each section, and of what its More opens. */
+    // The rest of the apps are what's past the end of the dock. Without one, or where there's no room beside it, they're a section as usual.
+    val isTv = LocalContext.current.isTv
+    val dockOpens = isTv && openingRows && showDock && HomeSection.APPS in visibleSections && home?.apps?.dock?.isNotEmpty() == true
+    /** The keys of what's in each section, and of what's on its page. */
     val sectionKeys = remember(home, kindRows, visibleSections, gridApps, hiddenApps, showMoreApps, openingRows, dockOpens) {
         val apps = buildList {
             addAll(gridApps.map { it.packageName })
@@ -252,16 +253,15 @@ fun HomeScreen(
             }
         }
     }
-    /** The rows showing what their More opens: the one that's in use, and any above it until they're off the screen. */
-    var openRows by remember { mutableStateOf(emptySet<HomeSection>()) }
     fun hasMore(section: HomeSection) = (section == HomeSection.DOCK && dockOpens) || sectionKeys[section]?.second?.isNotEmpty() == true
-    fun isOpen(section: HomeSection) = section in openRows && hasMore(section)
-    val all = remember(sectionKeys, openRows) {
-        sectionKeys.flatMap { (section, keys) ->
-            val (row, rest) = keys
-            row + listOfNotNull(OpeningRows.moreKey(section).takeIf { hasMore(section) }) + if (isOpen(section)) rest else emptyList()
-        }
-    }
+    var openPage by remember { mutableStateOf<HomeSection?>(null) }
+    /** The row whose page is in front of Home. It closes by itself once there's nothing left to go on it. */
+    val page = openPage?.takeIf(::hasMore)
+    /** The one that's showing, which is still sliding away for a moment after it closes. */
+    var lastPage by remember { mutableStateOf<HomeSection?>(null) }
+    val homeKeys = remember(sectionKeys) { sectionKeys.values.flatMap { it.first } }
+    /** Everything that can be selected now, in order. */
+    val all = remember(sectionKeys, page) { if (page == null) homeKeys else sectionKeys.getValue(page).second }
     val allIndex = remember(all) { all.withIndex().associate { it.value to it.index } }
     val appsByPackage = remember(home) {
         home?.apps?.let { (it.dock + it.others + it.hidden).associateBy(TvApp::packageName) }.orEmpty()
@@ -287,93 +287,53 @@ fun HomeScreen(
         else -> requester(key)
     }
     fun select(key: String?) = requesterFor(key).requestFocus()
-    val scope = rememberCoroutineScope()
     val placed = remember { mutableMapOf<String, LayoutCoordinates>() }
-    val restHeights = remember { mutableMapOf<HomeSection, Int>() }
-    /** Closes every row but [keep], now that something in [section] is selected, or in the top bar if that's null. */
-    fun closeRows(section: HomeSection?, keep: HomeSection? = null) {
-        selection.closing?.cancel()
-        val closing = openRows - setOfNotNull(keep)
-        if (closing.isEmpty()) return
-        val place = visibleSections.indexOf(section)
-        val above = closing.filterTo(HashSet()) { visibleSections.indexOf(it) < place }
-        // Nothing that's selected is below these, so nothing moves.
-        openRows = openRows - (closing - above)
-        if (above.isEmpty()) return
-        selection.closing = scope.launch {
-            // Those above go once they've scrolled off, with the page moved by as much, so it holds still.
-            repeat(2) { withFrameNanos {} }
-            snapshotFlow { scroll.isScrollInProgress }.first { !it }
-            withFrameNanos {
-                scroll.dispatchRawDelta(-above.sumOf { restHeights[it] ?: 0 }.toFloat())
-                openRows = openRows - above
-            }
-        }
-    }
-    fun openRow(section: HomeSection) {
-        openRows = openRows + section
-        closeRows(section, keep = section)
-    }
+    /** What's selected, if the next press of Left or Right goes to or from a page. */
+    val atEdge = remember { mutableStateOf<String?>(null) }
     fun onSelected(key: String) {
         selection.key = key
         selection.place = allIndex[key] ?: -1
-        val section = sectionKeys.entries.firstOrNull { (section, keys) -> key == OpeningRows.moreKey(section) || key in keys.first || key in keys.second }?.key
-        val isRow = section == null || key in sectionKeys.getValue(section).first
-        selection.section = section
-        if (!openingRows) return
-        selection.openRow = section.takeUnless { isRow }
-        if (section == null || isRow) closeRows(section) else openRow(section)
     }
-    /** Selects the first of what More opens. */
-    fun enterRow(section: HomeSection) {
-        openRow(section)
-        scope.launch {
-            repeat(2) { withFrameNanos {} }
-            sectionKeys[section]?.second?.firstOrNull()?.let(::select) ?: settings.requestFocus()
-        }
+    fun openPage(section: HomeSection) {
+        lastPage = section
+        openPage = section
     }
-    LaunchedEffect(home, menuFor, audioOverlay.visible, hasFocus, showMoreApps, showProfileSwitcher) {
+    fun closePage() {
+        val row = openPage?.let { sectionKeys[it] }?.first
+        openPage = null
+        select(row?.lastOrNull())
+    }
+    LaunchedEffect(home, menuFor, audioOverlay.visible, hasFocus, showMoreApps, showProfileSwitcher, page) {
         if (home == null || menuFor != null || audioOverlay.visible || hasFocus) return@LaunchedEffect
         val key = selection.key.takeIf { it == TOP_SETTINGS_KEY || it == TOP_AUDIO_KEY || (it == TOP_PROFILE_KEY && showProfileSwitcher) || it in allIndex }
+            // Its page has closed with it.
+            ?: openPage?.takeIf { page == null }?.let { sectionKeys[it]?.first?.lastOrNull() }
             ?: all.getOrNull(selection.place.coerceAtMost(all.lastIndex))
+        if (page == null) openPage = null
         select(key)
     }
 
-    LaunchedEffect(openingRows) {
-        if (openingRows) return@LaunchedEffect
-        selection.closing?.cancel()
-        selection.openRow = null
-        openRows = emptySet()
-    }
-
-    BackHandler {
-        val open = selection.openRow?.takeIf(::isOpen)
-        // Selecting something in the row itself closes it.
-        if (open != null) select(sectionKeys[open]?.first?.lastOrNull()) else toTop++
-    }
+    BackHandler { if (page != null) closePage() else toTop++ }
     LaunchedEffect(homePresses, toTop) {
         if (home == null || homePresses + toTop == 0) return@LaunchedEffect
         menuFor = null
         if (audioOverlay.visible) actions.closeAudio()
         showMoreApps = false
-        select(all.firstOrNull())
+        openPage = null
+        select(homeKeys.firstOrNull())
         scroll.animateScrollTo(0)
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().onFocusChanged { hasFocus = it.hasFocus }) {
-        val isTv = LocalContext.current.isTv
         val density = LocalDensity.current
         val horizontalMargin = Overscan.Horizontal
         val contentWidth = (maxWidth - horizontalMargin * 2).coerceAtLeast(1.dp)
         val contentWidthPx = with(density) { contentWidth.toPx().toInt() }.coerceAtLeast(1)
         val gapPx = with(density) { TileGap.roundToPx() }
-        val dockTiles = if (dockOpens) home?.apps?.dock.orEmpty().size + 1 else Home.DOCK_SIZE
         val dockTileModifier = if (isTv) {
-            // A full dock and its More are as wide as the grid.
-            if (dockTiles <= Home.DOCK_SIZE) DockTile else GridTile
+            DockTile
         } else {
-            val places = maxOf(dockTiles, Home.DOCK_SIZE)
-            val dockWidthPx = ((contentWidthPx - gapPx * (places - 1)) / places).coerceAtLeast(1)
+            val dockWidthPx = ((contentWidthPx - gapPx * (Home.DOCK_SIZE - 1)) / Home.DOCK_SIZE).coerceAtLeast(1)
             val dockWidth = with(density) { dockWidthPx.toDp() }
             Modifier.size(width = dockWidth, height = dockWidth * (63f / 115f))
         }
@@ -390,8 +350,6 @@ fun HomeScreen(
             Modifier.size(width = tileWidth, height = tileWidth * (55f / 99f))
         }
         val spec = with(density) { remember { KeepClearOfEdges(44.dp.toPx()) } }
-        // As far as the margins, so that a row that's scrolled to More lines up with what's under it.
-        val rowSpec = with(density) { remember(openingRows, horizontalMargin) { if (openingRows) KeepClearOfEdges(horizontalMargin.toPx()) else spec } }
         val pageSpec = remember(openingRows) { if (openingRows) ScreenfulsToTop(spec) else spec }
         val screen = with(density) { maxHeight.toPx() }
         val aboveSection = with(density) { (Overscan.Vertical - SectionTop).toPx() }
@@ -399,26 +357,24 @@ fun HomeScreen(
         val belowSelected = with(density) { 44.dp.toPx() }
         val perLine = ((contentWidth + CardGap) / (CardWidth + CardGap)).toInt().coerceAtLeast(1)
         // Each line of tiles from top to bottom, for Up and Down to go to the one that's next, however short it is.
-        val lines = remember(sectionKeys, openRows, gridApps, hiddenApps, showMoreApps, gridColumns, perLine) {
+        val lines = remember(sectionKeys, page, gridApps, hiddenApps, showMoreApps, gridColumns, perLine) {
             val appLines = buildList {
                 addAll(gridApps.map { it.packageName })
                 if (hiddenApps.isNotEmpty()) add(MORE_APPS_KEY)
                 add(TELLYPAD_SETTINGS_KEY)
                 add(TV_SETTINGS_KEY)
             }.chunked(gridColumns) + if (showMoreApps) hiddenApps.map { it.packageName }.chunked(gridColumns) else emptyList()
-            sectionKeys.flatMap { (section, keys) ->
-                val (row, rest) = keys
-                when {
-                    section == HomeSection.APPS -> if (dockOpens) emptyList() else appLines
-                    !isOpen(section) -> listOf(row)
-                    section == HomeSection.DOCK -> listOf(row) + appLines
-                    else -> listOf(row) + rest.chunked(perLine)
-                }
+            when (page) {
+                null -> sectionKeys.map { (section, keys) -> if (section == HomeSection.APPS) if (dockOpens) emptyList() else appLines else listOf(keys.first) }.flatten()
+                HomeSection.DOCK -> appLines
+                else -> sectionKeys.getValue(page).second.chunked(perLine)
             }.filter { it.isNotEmpty() }
         }
         val lineOf = remember(lines) { lines.flatMapIndexed { index, line -> line.map { it to index } }.toMap() }
-        /** The last tile of each row that has More after it. */
-        val beforeMore = remember(sectionKeys, dockOpens) { sectionKeys.filterKeys(::hasMore).values.mapNotNullTo(HashSet()) { it.first.lastOrNull() } }
+        /** The last tile of each row that has a page. */
+        val beforePage = remember(sectionKeys) {
+            sectionKeys.filterKeys(::hasMore).entries.mapNotNull { (section, keys) -> keys.first.lastOrNull()?.let { it to section } }.toMap()
+        }
         /** What's in [line] that's nearest to straight above or below [key]. */
         fun nearest(line: List<String>?, key: String): FocusRequester {
             fun middle(key: String) = placed[key]?.takeIf { it.isAttached }?.let { it.positionInRoot().x + it.size.width / 2 }
@@ -427,31 +383,216 @@ fun HomeScreen(
             return if (to == null) FocusRequester.Default else requesterFor(to)
         }
         /** Goes after what changes where it leads, as the first of those wins. */
-        fun tile(key: String): Modifier = Modifier
-            .focusRequester(requesterFor(key))
-            .onPlaced { placed[key] = it }
-            .focusProperties {
-                val line = lineOf[key] ?: return@focusProperties
-                // Up from the first is to the top bar.
-                if (line > 0) up = nearest(lines[line - 1], key)
-                if (line < lines.lastIndex) down = nearest(lines[line + 1], key)
-                // Left and Right stay in it, rather than go to a line that reaches further.
-                if (key == lines[line].first()) left = FocusRequester.Cancel
-                if (key == lines[line].last() && key !in beforeMore) right = FocusRequester.Cancel
+        fun tile(key: String): Modifier {
+            val line = lineOf[key]
+            val isStart = line != null && key == lines[line].first()
+            val isEnd = line != null && key == lines[line].last()
+            val next = if (page == null) beforePage[key] else null
+            val edge = when {
+                next != null -> Modifier.pastEdge(Key.DirectionRight, key, atEdge) { openPage(next) }
+                page != null && isStart -> Modifier.pastEdge(Key.DirectionLeft, key, atEdge, ::closePage)
+                else -> Modifier
             }
+            return Modifier
+                .focusRequester(requesterFor(key))
+                .onPlaced { placed[key] = it }
+                .then(edge)
+                .focusProperties {
+                    if (line == null) return@focusProperties
+                    // Up from the first is to the top bar, but there isn't one on a page.
+                    if (line > 0) up = nearest(lines[line - 1], key) else if (page != null) up = FocusRequester.Cancel
+                    if (line < lines.lastIndex) down = nearest(lines[line + 1], key) else if (page != null) down = FocusRequester.Cancel
+                    // Left and Right stay in it, rather than go to a line that reaches further.
+                    if (isStart) left = FocusRequester.Cancel
+                    if (isEnd) right = FocusRequester.Cancel
+                }
+        }
+        val watchCard: @Composable (WatchItem, Modifier) -> Unit = { item, modifier ->
+            WatchCard(
+                item,
+                appName = appNames[item.packageName].orEmpty(),
+                modifier,
+                regionName = regionBadges[item.packageName],
+                regionDescription = regionDescriptions[item.packageName],
+                onLongClick = { menuFor = item },
+                onFocus = { onSelected(item.key) },
+            ) { actions.resume(item) }
+        }
+        val youtubeApp = remember(appsByPackage) { appsByPackage.values.firstOrNull { tv.tellypad.core.YouTubeVideos.isYouTubePackage(it.packageName) } }
+        val upNextCard: @Composable (HomeSection, String, UpNext, Modifier) -> Unit = { section, rowName, card, cardModifier ->
+            val onFocus = { onSelected(card.key) }
+            when (card) {
+                is UpNext.Pick -> {
+                    PickCard(
+                        rowName,
+                        cardModifier,
+                        onFocus = onFocus,
+                    ) {
+                        val kind = UpNext.kind(section)
+                        if (kind != null) actions.pickForMe(kind) else menuFor = GamePick
+                    }
+                }
+                is UpNext.Game -> {
+                    val game = card.game
+                    GameCard(
+                        game,
+                        cardModifier,
+                        regionBadgeStyle = regionBadgeStyle,
+                        titleStyle = gameTitleStyle,
+                        onLongClick = { menuFor = game },
+                        onFocus = onFocus,
+                    ) { actions.openGame(game) }
+                }
+                is UpNext.Episode -> {
+                    val update = card.update
+                    val series = update.series
+                    val liveRegion = series.profileId?.let { profilesById[it] }
+                        ?: series.packageName?.let { regions[it]?.singleOrNull() }
+                    val followBadge = if (series.regionName != null || series.regionIcon != null || series.regionCountry != null || series.profileId != null) {
+                        tv.tellypad.core.formatRegionBadge(
+                            liveRegion?.icon ?: series.regionIcon,
+                            liveRegion?.country ?: series.regionCountry,
+                            liveRegion?.name ?: series.regionName,
+                            regionBadgeStyle,
+                        )
+                    } else {
+                        null
+                    }
+                    FollowCard(
+                        update,
+                        cardModifier,
+                        regionBadge = followBadge,
+                        onLongClick = { menuFor = update },
+                        onFocus = onFocus,
+                    ) { actions.openFollowed(update) }
+                }
+                is UpNext.Upload -> {
+                    val update = card.update
+                    YouTubeUploadCard(
+                        update = update,
+                        nowMillis = home?.snapshotAtMillis ?: 0,
+                        modifier = cardModifier,
+                        youtubePackage = youtubeApp?.packageName,
+                        regionBadge = youtubeApp?.let { regionBadges[it.packageName] },
+                        onLongClick = { menuFor = update },
+                        onFocus = onFocus,
+                    ) { actions.openYouTubeUpload(update) }
+                }
+                is UpNext.Later -> {
+                    val item = card.item
+                    LaterCard(
+                        item,
+                        laterLabels,
+                        cardModifier,
+                        isMarked = true,
+                        onLongClick = { menuFor = item },
+                        onFocus = onFocus,
+                    ) { actions.openLater(item) }
+                }
+                is UpNext.SeeAll -> {
+                    SeeAllCard(
+                        rowName,
+                        cardModifier,
+                        onFocus = onFocus,
+                    ) { actions.openWatchLater(section) }
+                }
+                is UpNext.Recommendation -> {
+                    val item = card.title
+                    val itemRegions = regions[item.packageName].orEmpty()
+                    val recBadge = if (item.regionName != null || item.regionIcon != null || item.regionCountry != null || item.profileId != null) {
+                        val liveRegion = item.profileId?.let { profilesById[it] } ?: itemRegions.singleOrNull()
+                        tv.tellypad.core.formatRegionBadge(
+                            liveRegion?.icon ?: item.regionIcon,
+                            liveRegion?.country ?: item.regionCountry,
+                            liveRegion?.name ?: item.regionName,
+                            regionBadgeStyle,
+                        )
+                    } else {
+                        regionBadges[item.packageName]
+                    }
+                    val recRegionDesc = item.regionName ?: regionDescriptions[item.packageName]
+                    RecommendationCard(
+                        item,
+                        cardModifier,
+                        regionBadge = recBadge,
+                        regionDescription = recRegionDesc,
+                        onLongClick = { menuFor = item },
+                        onFocus = onFocus,
+                    ) { actions.openRecommendation(item) }
+                }
+            }
+        }
+        val appGrid: @Composable ((Int) -> Modifier) -> Unit = { edge ->
+            val mainTiles = buildList<@Composable () -> Unit> {
+                gridApps.forEachIndexed { index, app ->
+                    add {
+                        key(app.packageName) {
+                            AppTile(
+                                app,
+                                gridTileModifier.then(edge(index)).then(tile(app.packageName)),
+                                regionName = regionBadges[app.packageName],
+                                regionDescription = regionDescriptions[app.packageName],
+                                showLabel = showAppLabels,
+                                onLongClick = { menuFor = app },
+                                onFocus = { onSelected(app.packageName) },
+                            ) { actions.open(app) }
+                        }
+                    }
+                }
+                if (hiddenApps.isNotEmpty()) {
+                    add {
+                        SettingTile(
+                            stringResource(if (showMoreApps) R.string.less else if (dockOpens) R.string.other_apps else R.string.more),
+                            gridTileModifier.then(edge(gridApps.size)).then(tile(MORE_APPS_KEY)),
+                            onFocus = { onSelected(MORE_APPS_KEY) },
+                            onClick = { showMoreApps = !showMoreApps },
+                        )
+                    }
+                }
+                val afterApps = gridApps.size + if (hiddenApps.isEmpty()) 0 else 1
+                add {
+                    SettingTile(stringResource(R.string.tellypad_settings), gridTileModifier.then(edge(afterApps)).then(tile(TELLYPAD_SETTINGS_KEY)), onClick = actions::openSettings)
+                }
+                add {
+                    SettingTile(stringResource(R.string.tv_settings), gridTileModifier.then(edge(afterApps + 1)).then(tile(TV_SETTINGS_KEY)), onClick = actions::openTvSettings)
+                }
+            }
+            TileGrid(isTv, gridColumns, horizontalMargin, mainTiles)
+            if (showMoreApps && hiddenApps.isNotEmpty()) {
+                SectionHeading(stringResource(R.string.other_apps))
+                val moreTiles = hiddenApps.map<TvApp, @Composable () -> Unit> { app ->
+                    {
+                        key(app.packageName) {
+                            AppTile(
+                                app,
+                                gridTileModifier.then(tile(app.packageName)),
+                                regionName = regionBadges[app.packageName],
+                                regionDescription = regionDescriptions[app.packageName],
+                                showLabel = showAppLabels,
+                                onLongClick = { menuFor = app },
+                                onFocus = { onSelected(app.packageName) },
+                            ) { actions.open(app) }
+                        }
+                    }
+                }
+                TileGrid(isTv, gridColumns, horizontalMargin, moreTiles)
+            }
+        }
+        val slide = animateFloatAsState(if (page != null) 1f else 0f, tween(PAGE_SLIDE_MS), label = "page")
+        val isSliding by remember { derivedStateOf { slide.value > 0f } }
         CompositionLocalProvider(LocalBringIntoViewSpec provides pageSpec) {
             Column(
-                Modifier.fillMaxSize().verticalScroll(scroll).padding(vertical = Overscan.Vertical),
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { translationX = -slide.value * size.width }
+                    // A screen reader reads only what's in front.
+                    .then(if (page != null) Modifier.clearAndSetSemantics {} else Modifier)
+                    .verticalScroll(scroll)
+                    .padding(vertical = Overscan.Vertical),
             ) {
                 val voiceSearch = remember { FocusRequester() }
                 Row(
-                    Modifier.fillMaxWidth().height(TopBarHeight).padding(horizontal = horizontalMargin).onFocusChanged {
-                        if (it.hasFocus) {
-                            selection.section = null
-                            selection.openRow = null
-                            closeRows(null)
-                        }
-                    },
+                    Modifier.fillMaxWidth().height(TopBarHeight).padding(horizontal = horizontalMargin),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -548,62 +689,6 @@ fun HomeScreen(
                         }
                     val firstVisibleSection = visibleSections.firstOrNull(::isShown)
                     val lastVisibleSection = visibleSections.lastOrNull(::isShown)
-                    val appGrid: @Composable ((Int) -> Modifier) -> Unit = { edge ->
-                        val mainTiles = buildList<@Composable () -> Unit> {
-                            gridApps.forEachIndexed { index, app ->
-                                add {
-                                    key(app.packageName) {
-                                        AppTile(
-                                            app,
-                                            gridTileModifier.then(edge(index)).then(tile(app.packageName)),
-                                            regionName = regionBadges[app.packageName],
-                                            regionDescription = regionDescriptions[app.packageName],
-                                            showLabel = showAppLabels,
-                                            onLongClick = { menuFor = app },
-                                            onFocus = { onSelected(app.packageName) },
-                                        ) { actions.open(app) }
-                                    }
-                                }
-                            }
-                            if (hiddenApps.isNotEmpty()) {
-                                add {
-                                    SettingTile(
-                                        stringResource(if (showMoreApps) R.string.less else if (dockOpens) R.string.other_apps else R.string.more),
-                                        gridTileModifier.then(edge(gridApps.size)).then(tile(MORE_APPS_KEY)),
-                                        onFocus = { onSelected(MORE_APPS_KEY) },
-                                        onClick = { showMoreApps = !showMoreApps },
-                                    )
-                                }
-                            }
-                            val afterApps = gridApps.size + if (hiddenApps.isEmpty()) 0 else 1
-                            add {
-                                SettingTile(stringResource(R.string.tellypad_settings), gridTileModifier.then(edge(afterApps)).then(tile(TELLYPAD_SETTINGS_KEY)), onClick = actions::openSettings)
-                            }
-                            add {
-                                SettingTile(stringResource(R.string.tv_settings), gridTileModifier.then(edge(afterApps + 1)).then(tile(TV_SETTINGS_KEY)), onClick = actions::openTvSettings)
-                            }
-                        }
-                        TileGrid(isTv, gridColumns, horizontalMargin, mainTiles)
-                        if (showMoreApps && hiddenApps.isNotEmpty()) {
-                            SectionHeading(stringResource(R.string.other_apps))
-                            val moreTiles = hiddenApps.map<TvApp, @Composable () -> Unit> { app ->
-                                {
-                                    key(app.packageName) {
-                                        AppTile(
-                                            app,
-                                            gridTileModifier.then(tile(app.packageName)),
-                                            regionName = regionBadges[app.packageName],
-                                            regionDescription = regionDescriptions[app.packageName],
-                                            showLabel = showAppLabels,
-                                            onLongClick = { menuFor = app },
-                                            onFocus = { onSelected(app.packageName) },
-                                        ) { actions.open(app) }
-                                    }
-                                }
-                            }
-                            TileGrid(isTv, gridColumns, horizontalMargin, moreTiles)
-                        }
-                    }
                     visibleSections.forEach { section -> key(section) {
                         fun upFromFirstRow(index: Int): Modifier = when {
                             section != firstVisibleSection -> Modifier
@@ -611,38 +696,14 @@ fun HomeScreen(
                             index == 0 -> Modifier.focusProperties { up = voiceSearch }
                             else -> Modifier
                         }
-                        val isOpen = isOpen(section)
-                        /** Left from the start of a line that More opened goes back to the row, which closes it. */
-                        fun backToRow(index: Int, columns: Int): Modifier {
-                            val last = sectionKeys[section]?.first?.lastOrNull()
-                            return if (last == null || index % columns != 0) Modifier else Modifier.focusProperties { left = requester(last) }
-                        }
-                        val more: (@Composable (String) -> Unit)? = if (hasMore(section)) {
+                        /** Shows that there's more past the end. */
+                        val chevron: (@Composable (String) -> Unit)? = if (hasMore(section)) {
                             { rowName ->
-                                val key = OpeningRows.moreKey(section)
-                                val modifier = Modifier
-                                    .focusRequester(requester(key))
-                                    // Only from beside it: Up or Down into the row stops at the card before, so it doesn't open by accident.
-                                    .focusProperties {
-                                        canFocus = selection.section == section
-                                        val above = lineOf[sectionKeys[section]?.first?.lastOrNull()]?.let { lines.getOrNull(it - 1) }
-                                        if (above != null) up = nearest(above, key)
-                                    }
-                                    .onPlaced { placed[key] = it }
-                                    .then(upFromFirstRow(sectionKeys[section]?.first.orEmpty().size))
-                                    .then(
-                                        if (isOpen) {
-                                            val first = requesterFor(sectionKeys[section]?.second?.firstOrNull())
-                                            Modifier.focusProperties { down = first; right = first }
-                                        } else {
-                                            Modifier
-                                        },
-                                    )
-                                if (section == HomeSection.DOCK) {
-                                    SettingTile(stringResource(R.string.more), dockTileModifier.then(modifier), onFocus = { onSelected(key) }) { enterRow(section) }
-                                } else {
-                                    MoreCard(rowName, modifier, onFocus = { onSelected(key) }) { enterRow(section) }
-                                }
+                                Chevron(
+                                    R.drawable.ic_chevron_right,
+                                    "${stringResource(R.string.more)}, $rowName",
+                                    isNext = { atEdge.value != null && atEdge.value == sectionKeys[section]?.first?.lastOrNull() },
+                                ) { openPage(section) }
                             }
                         } else {
                             null
@@ -659,37 +720,21 @@ fun HomeScreen(
                         } else {
                             Modifier
                         }
-                        CompositionLocalProvider(LocalBringIntoViewSpec provides rowSpec) { Column(sectionModifier) { when (section) {
+                        CompositionLocalProvider(LocalBringIntoViewSpec provides spec) { Column(sectionModifier) { when (section) {
                             HomeSection.CONTINUE_WATCHING -> if (home.watching.isNotEmpty()) {
                                 val rowName = stringResource(R.string.continue_watching)
                                 SectionHeading(rowName)
-                                val (cards, rest) = if (openingRows) OpeningRows.split(home.watching) else home.watching to emptyList()
-                                CardRow(
-                                    cards,
-                                    if (isOpen) rest else emptyList(),
-                                    WatchItem::key,
-                                    horizontalMargin,
-                                    perLine,
-                                    more?.let { { it(rowName) } },
-                                    onRestHeight = { restHeights[section] = it },
-                                ) { index, item ->
-                                    WatchCard(
-                                        item,
-                                        appName = appNames[item.packageName].orEmpty(),
-                                        (if (index < cards.size) upFromFirstRow(index) else backToRow(index - cards.size, perLine)).then(tile(item.key)),
-                                        regionName = regionBadges[item.packageName],
-                                        regionDescription = regionDescriptions[item.packageName],
-                                        onLongClick = { menuFor = item },
-                                        onFocus = { onSelected(item.key) },
-                                    ) { actions.resume(item) }
+                                val cards = if (openingRows) OpeningRows.split(home.watching).first else home.watching
+                                CardRow(cards, WatchItem::key, horizontalMargin, chevron?.let { { it(rowName) } }) { index, item ->
+                                    watchCard(item, upFromFirstRow(index).then(tile(item.key)))
                                 }
                             }
                             HomeSection.DOCK -> if (home.apps.dock.isNotEmpty()) {
-                                Row(
+                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { Row(
                                     Modifier
                                         .padding(top = 16.dp)
                                         .padding(horizontal = horizontalMargin - 12.dp)
-                                        .then(if (dockOpens) Modifier else Modifier.fillMaxWidth())
+                                        .fillMaxWidth()
                                         .background(TellypadColors.Surface.copy(alpha = 0.7f), RoundedCornerShape(16.dp))
                                         .padding(12.dp),
                                     horizontalArrangement = Arrangement.spacedBy(TileGap),
@@ -707,14 +752,8 @@ fun HomeScreen(
                                             ) { actions.open(app) }
                                         }
                                     }
-                                    more?.invoke("")
                                 }
-                                if (isOpen) {
-                                    Column(Modifier.onSizeChanged { restHeights[section] = it.height }) {
-                                        SectionHeading(stringResource(R.string.apps))
-                                        appGrid { backToRow(it, gridColumns) }
-                                    }
-                                }
+                                if (chevron != null) Box(Modifier.padding(top = 16.dp).width(horizontalMargin - 12.dp)) { chevron(stringResource(R.string.apps)) } }
                             }
                             HomeSection.APPS -> if (!dockOpens) {
                                 SectionHeading(stringResource(R.string.apps))
@@ -723,126 +762,43 @@ fun HomeScreen(
                             else -> kindRows[section]?.let { allCards ->
                                 val rowName = stringResource(section.kindName)
                                 SectionHeading(rowName)
-                                val (cards, rest) = if (openingRows) OpeningRows.split(allCards) else allCards to emptyList()
-                                val youtubeApp = appsByPackage.values.firstOrNull { tv.tellypad.core.YouTubeVideos.isYouTubePackage(it.packageName) }
-                                CardRow(
-                                    cards,
-                                    if (isOpen) rest else emptyList(),
-                                    UpNext::key,
-                                    horizontalMargin,
-                                    perLine,
-                                    more?.let { { it(rowName) } },
-                                    onRestHeight = { restHeights[section] = it },
-                                ) { index, card ->
-                                    val cardModifier = (if (index < cards.size) upFromFirstRow(index.coerceAtMost(1)) else backToRow(index - cards.size, perLine))
-                                        .then(tile(card.key))
-                                    val onFocus = { onSelected(card.key) }
-                                    when (card) {
-                                        is UpNext.Pick -> {
-                                            PickCard(
-                                                rowName,
-                                                cardModifier,
-                                                onFocus = onFocus,
-                                            ) {
-                                                val kind = UpNext.kind(section)
-                                                if (kind != null) actions.pickForMe(kind) else menuFor = GamePick
-                                            }
-                                        }
-                                        is UpNext.Game -> {
-                                            val game = card.game
-                                            GameCard(
-                                                game,
-                                                cardModifier,
-                                                regionBadgeStyle = regionBadgeStyle,
-                                                titleStyle = gameTitleStyle,
-                                                onLongClick = { menuFor = game },
-                                                onFocus = onFocus,
-                                            ) { actions.openGame(game) }
-                                        }
-                                        is UpNext.Episode -> {
-                                            val update = card.update
-                                            val series = update.series
-                                            val liveRegion = series.profileId?.let { profilesById[it] }
-                                                ?: series.packageName?.let { regions[it]?.singleOrNull() }
-                                            val followBadge = if (series.regionName != null || series.regionIcon != null || series.regionCountry != null || series.profileId != null) {
-                                                tv.tellypad.core.formatRegionBadge(
-                                                    liveRegion?.icon ?: series.regionIcon,
-                                                    liveRegion?.country ?: series.regionCountry,
-                                                    liveRegion?.name ?: series.regionName,
-                                                    regionBadgeStyle,
-                                                )
-                                            } else {
-                                                null
-                                            }
-                                            FollowCard(
-                                                update,
-                                                cardModifier,
-                                                regionBadge = followBadge,
-                                                onLongClick = { menuFor = update },
-                                                onFocus = onFocus,
-                                            ) { actions.openFollowed(update) }
-                                        }
-                                        is UpNext.Upload -> {
-                                            val update = card.update
-                                            YouTubeUploadCard(
-                                                update = update,
-                                                nowMillis = home.snapshotAtMillis,
-                                                modifier = cardModifier,
-                                                youtubePackage = youtubeApp?.packageName,
-                                                regionBadge = youtubeApp?.let { regionBadges[it.packageName] },
-                                                onLongClick = { menuFor = update },
-                                                onFocus = onFocus,
-                                            ) { actions.openYouTubeUpload(update) }
-                                        }
-                                        is UpNext.Later -> {
-                                            val item = card.item
-                                            LaterCard(
-                                                item,
-                                                laterLabels,
-                                                cardModifier,
-                                                isMarked = true,
-                                                onLongClick = { menuFor = item },
-                                                onFocus = onFocus,
-                                            ) { actions.openLater(item) }
-                                        }
-                                        is UpNext.SeeAll -> {
-                                            SeeAllCard(
-                                                rowName,
-                                                cardModifier,
-                                                onFocus = onFocus,
-                                            ) { actions.openWatchLater(section) }
-                                        }
-                                        is UpNext.Recommendation -> {
-                                            val item = card.title
-                                            val itemRegions = regions[item.packageName].orEmpty()
-                                            val recBadge = if (item.regionName != null || item.regionIcon != null || item.regionCountry != null || item.profileId != null) {
-                                                val liveRegion = item.profileId?.let { profilesById[it] } ?: itemRegions.singleOrNull()
-                                                tv.tellypad.core.formatRegionBadge(
-                                                    liveRegion?.icon ?: item.regionIcon,
-                                                    liveRegion?.country ?: item.regionCountry,
-                                                    liveRegion?.name ?: item.regionName,
-                                                    regionBadgeStyle,
-                                                )
-                                            } else {
-                                                regionBadges[item.packageName]
-                                            }
-                                            val recRegionDesc = item.regionName ?: regionDescriptions[item.packageName]
-                                            RecommendationCard(
-                                                item,
-                                                cardModifier,
-                                                regionBadge = recBadge,
-                                                regionDescription = recRegionDesc,
-                                                onLongClick = { menuFor = item },
-                                                onFocus = onFocus,
-                                            ) { actions.openRecommendation(item) }
-                                        }
-                                    }
+                                val cards = if (openingRows) OpeningRows.split(allCards).first else allCards
+                                CardRow(cards, UpNext::key, horizontalMargin, chevron?.let { { it(rowName) } }) { index, card ->
+                                    upNextCard(section, rowName, card, upFromFirstRow(index.coerceAtMost(1)).then(tile(card.key)))
                                 }
                             }
                         } } }
                     } }
                 }
             }
+        }
+        val shown = lastPage
+        if (home != null && shown != null && hasMore(shown) && (page != null || isSliding)) {
+            val rowName = when (shown) {
+                HomeSection.CONTINUE_WATCHING -> stringResource(R.string.continue_watching)
+                HomeSection.DOCK -> stringResource(R.string.apps)
+                else -> stringResource(shown.kindName)
+            }
+            CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
+                RowPage(
+                    rowName,
+                    isTv,
+                    Modifier.graphicsLayer { translationX = (1 - slide.value) * size.width },
+                    backIsNext = { atEdge.value != null },
+                    onBack = ::closePage,
+                ) {
+                    when (shown) {
+                        HomeSection.DOCK -> appGrid { Modifier }
+                        HomeSection.CONTINUE_WATCHING -> CardGrid(OpeningRows.split(home.watching).second, WatchItem::key, horizontalMargin, perLine) {
+                            watchCard(it, tile(it.key))
+                        }
+                        else -> CardGrid(OpeningRows.split(kindRows[shown].orEmpty()).second, UpNext::key, horizontalMargin, perLine) {
+                            upNextCard(shown, rowName, it, tile(it.key))
+                        }
+                    }
+                }
+            }
+            LaunchedEffect(page) { if (page != null) select(all.firstOrNull() ?: TELLYPAD_SETTINGS_KEY) }
         }
         when (val about = menuFor) {
             ProfileMenu -> if (showProfileSwitcher) {
@@ -1228,16 +1184,7 @@ private fun bluetoothDeviceSubtitle(device: PairedBluetoothAudio): String = when
     PairedBluetoothAudio.ConnectionState.DISCONNECTED -> stringResource(R.string.audio_not_connected)
 }
 
-private class Selection(var key: String? = null, var place: Int = 0) {
-    /** The section with what's selected in it, or null for the top bar. */
-    var section: HomeSection? = null
-
-    /** The row whose More is selected, or something it opened. */
-    var openRow: HomeSection? = null
-
-    /** Closes the rows above once they're off the screen. */
-    var closing: kotlinx.coroutines.Job? = null
-}
+private class Selection(var key: String? = null, var place: Int = 0)
 private data object SettingsMenu
 private data object GamePick
 private data object ProfileMenu

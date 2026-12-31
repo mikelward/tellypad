@@ -112,7 +112,7 @@ fun Modifier.selectable(
 
 private class KeyHold(var pressed: Boolean = false)
 
-private val KeyEvent.repeatCount: Int get() = nativeKeyEvent.repeatCount
+internal val KeyEvent.repeatCount: Int get() = nativeKeyEvent.repeatCount
 
 /** Scrolls just far enough to keep what's selected [margin] pixels clear of the edges. */
 @OptIn(ExperimentalFoundationApi::class)

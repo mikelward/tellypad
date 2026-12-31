@@ -35,13 +35,6 @@ internal fun SeeAllCard(row: String, modifier: Modifier = Modifier, onFocus: () 
     IconCard(R.drawable.ic_bookmark, label, modifier, "$label, ${stringResource(R.string.watch_later)}, $row", onFocus, onClick)
 }
 
-/** The end of what [row] shows until it's opened. */
-@Composable
-internal fun MoreCard(row: String, modifier: Modifier = Modifier, onFocus: () -> Unit = {}, onClick: () -> Unit) {
-    val label = stringResource(R.string.more)
-    IconCard(R.drawable.ic_expand_more, label, modifier, "$label, $row", onFocus, onClick)
-}
-
 /** A tile in a row that isn't something to watch: as big as the cards beside it. */
 @Composable
 private fun IconCard(
