@@ -4,9 +4,10 @@ Tellypad needs no account and has no ads or analytics. Optional Google sign-in f
 settings across TVs is off unless you turn it on.
 
 **On the TV only**: which apps you have and how often you open them from Tellypad, your dock,
-the TV channels you made favorites, moved or hid in Live TV, the TV series, YouTube channels and
-sports teams or leagues you follow, and, if you turn on Continue watching, the titles in it and how
-far through them you are.
+the TV channels you moved or hid in Live TV, and, if you turn on Continue watching, the titles in it and how
+far through them you are. The channels you made favorites, and the TV series, YouTube channels and
+sports teams or leagues you follow, also stay there unless you turn on **Sync settings** or export them
+with **Transfer settings**.
 Android's backup is turned off, so none of it is copied elsewhere. Clearing Tellypad's data in
 the TV's settings deletes it.
 
@@ -144,7 +145,9 @@ your server or tuner address, token or login.
   Firebase): Tellypad uses Firebase Authentication and Cloud Firestore to sync your portable
   settings bundle (API keys, Your services/channels/plans, dock, Home layout, app sort, region
   badge style, More channels choices, Personal library config, Home server or tuner address and
-  login, and update-check preference) across your TVs under your private user document
+  login, update-check preference, favorite Live TV channels, and the names and IDs of the TV series,
+  YouTube channels and sports teams or leagues you follow, with a record of the latest ones you stopped
+  following so that your other TVs do too) across your TVs under your private user document
   (`users/{uid}/settings/tellypad`, readable and writable only by your signed-in account). Your app
   usage, installed app list, Continue watching history, and debug log never sync and stay on the TV.
   Google's privacy policy applies, and you can sign out anytime.

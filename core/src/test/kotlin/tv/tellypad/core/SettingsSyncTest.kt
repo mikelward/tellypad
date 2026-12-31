@@ -389,4 +389,109 @@ class SettingsSyncTest {
         assertEquals(hdhr, merged.localTuners?.get(LocalTunerKind.HDHOMERUN))
         assertEquals(tvh, merged.localTuners?.get(LocalTunerKind.TVHEADEND))
     }
+
+    private val severance = SyncedFollow(SyncedFollow.Kind.SERIES, "tv/1", "Severance")
+    private val arsenal = SyncedFollow(SyncedFollow.Kind.SPORT, "eng.1", "Premier League", teamId = "359", teamName = "Arsenal")
+
+    private fun following(vararg follows: SyncedFollow) =
+        SettingsBundle(follows = follows.associateBy { it.key }, presentFields = setOf("follows"))
+
+    @Test
+    fun `what each TV follows is kept when they merge`() {
+        val decision = SettingsSync.reconcile(
+            following(severance), 100L,
+            CloudSettings(following(arsenal), 200L, mapOf(SettingsSync.followFieldKey(arsenal.key) to 200L)),
+            nowMillis = 300L,
+            localFieldUpdatedAt = mapOf(SettingsSync.followFieldKey(severance.key) to 100L),
+        ) as SyncDecision.Merge
+        assertEquals(following(severance, arsenal).follows, decision.bundle.follows)
+    }
+
+    @Test
+    fun `unfollowing on one TV unfollows on the others, and following again later brings it back`() {
+        val field = SettingsSync.followFieldKey(severance.key)
+        val unfollowed = CloudSettings(following(), 200L, mapOf(field to 200L))
+        val pulled = SettingsSync.reconcile(following(severance), 100L, unfollowed, 300L, mapOf(field to 100L)) as SyncDecision.Pull
+        assertEquals(emptyMap<String, SyncedFollow>(), pulled.bundle.follows)
+        assertEquals(200L, pulled.fieldUpdatedAt[field])
+
+        val again = SettingsSync.reconcile(following(severance), 400L, unfollowed, 500L, mapOf(field to 400L)) as SyncDecision.Push
+        assertEquals(following(severance).follows, again.bundle.follows)
+    }
+
+    @Test
+    fun `a new name or picture isn't a new follow, so it can't undo an unfollow on another TV`() {
+        val channel = SyncedFollow(SyncedFollow.Kind.YOUTUBE_CHANNEL, "UC1", "Old name")
+        val renamed = channel.copy(name = "New name", art = "https://example.com/a.jpg")
+        assertEquals(emptySet<String>(), SettingsSync.changedFields(following(channel), following(renamed)))
+
+        val stamps = mapOf(SettingsSync.followFieldKey(channel.key) to 100L)
+        assertEquals(
+            SyncDecision.NoChange,
+            SettingsSync.reconcile(following(renamed), 100L, CloudSettings(following(channel), 100L, stamps), 300L, stamps),
+        )
+
+        val known = Follows(youTubeChannels = listOf(FollowedYouTubeChannel("UC1", "New name")))
+        assertEquals(known, known.matching(following(channel).follows.orEmpty()))
+    }
+
+    @Test
+    fun `follows from before they synced are uploaded, and then both sides settle`() {
+        val local = following(severance).copy(tmdbKey = "k", presentFields = setOf("follows", "tmdbKey"))
+        val old = CloudSettings(SettingsBundle(tmdbKey = "k", presentFields = setOf("tmdbKey")), 100L, mapOf("tmdbKey" to 100L))
+        val merged = SettingsSync.reconcile(local, 100L, old, 300L, mapOf("tmdbKey" to 100L)) as SyncDecision.Merge
+        assertEquals(local.follows, merged.bundle.follows)
+
+        val stored = SettingsBundle.decode(SettingsBundle.encodeCompact(merged.bundle.copy(fieldUpdatedAt = merged.fieldUpdatedAt)))!!
+        assertEquals(
+            SyncDecision.NoChange,
+            SettingsSync.reconcile(merged.bundle, merged.updatedAtMillis, CloudSettings(stored, merged.updatedAtMillis), 900L, merged.fieldUpdatedAt),
+        )
+    }
+
+    @Test
+    fun `only the latest unfollowed things are remembered`() {
+        val stamps = (1..SettingsSync.MAX_UNFOLLOWED + 50).associate { SettingsSync.followFieldKey("follow:tv/9$it") to it.toLong() }
+        val decision = SettingsSync.reconcile(
+            following(severance), 5000L,
+            CloudSettings(following(), 1000L, stamps),
+            nowMillis = 6000L,
+            localFieldUpdatedAt = mapOf(SettingsSync.followFieldKey(severance.key) to 5000L),
+        ) as SyncDecision.Merge
+        assertEquals(SettingsSync.MAX_UNFOLLOWED + 1, decision.fieldUpdatedAt.size)
+        assertNull(decision.fieldUpdatedAt[SettingsSync.followFieldKey("follow:tv/92")])
+        assertEquals(250L, decision.fieldUpdatedAt[SettingsSync.followFieldKey("follow:tv/9250")])
+    }
+
+    @Test
+    fun `favorite channels from before they synced are joined, and later the newest list wins`() {
+        fun favorites(vararg keys: String) = SettingsBundle(favoriteChannels = keys.toList(), presentFields = setOf("favoriteChannels"))
+        val cloud = CloudSettings(favorites("one", "two"), 200L, mapOf("favoriteChannels" to 200L))
+        val joined = SettingsSync.reconcile(favorites("three", "one"), 0L, cloud, 300L) as SyncDecision.Merge
+        assertEquals(listOf("one", "two", "three"), joined.bundle.favoriteChannels)
+        assertTrue(joined.fieldUpdatedAt.getValue("favoriteChannels") > 200L)
+
+        // A TV that synced having no favorites doesn't clear them here.
+        val none = CloudSettings(favorites(), 200L, mapOf("favoriteChannels" to 200L))
+        val kept = SettingsSync.reconcile(favorites("three"), 0L, none, 300L)
+        assertEquals(listOf("three"), (kept as SyncDecision.Merge).bundle.favoriteChannels)
+        assertTrue(kept.fieldUpdatedAt.getValue("favoriteChannels") > 200L)
+
+        val newer = SettingsSync.reconcile(favorites("two"), 400L, cloud, 500L, mapOf("favoriteChannels" to 400L)) as SyncDecision.Push
+        assertEquals(listOf("two"), newer.bundle.favoriteChannels)
+    }
+
+    @Test
+    fun `the compact form keeps settings, cleared ones and timestamps`() {
+        val bundle = following(severance, arsenal).copy(
+            homeOrder = HomeLayout.ACTIVE_SECTIONS,
+            presentFields = setOf("follows", "homeOrder", "tmdbKey"),
+            fieldUpdatedAt = mapOf("tmdbKey" to 5L),
+        )
+        val decoded = SettingsBundle.decode(SettingsBundle.encodeCompact(bundle))!!
+        assertTrue(SettingsSync.sameContent(bundle, decoded))
+        assertTrue("tmdbKey" in decoded.presentFields)
+        assertTrue("omdbKey" !in decoded.presentFields)
+        assertEquals(mapOf("tmdbKey" to 5L), decoded.fieldUpdatedAt)
+    }
 }

@@ -44,6 +44,8 @@ sealed interface SyncDecision {
  *   merge cleanly instead of one whole bundle overwriting the other.
  * - Conflicting `shownApps` / `hiddenApps` entries are resolved by their timestamps before
  *   normalization so a newer hide beats an older show.
+ * - Each thing followed has its own timestamp, kept after it's unfollowed so that other TVs unfollow
+ *   it too. Following something on one TV never drops what another follows.
  * - When neither side has a timestamp for a field, a configured value wins over an unset/default
  *   one (so pre-sync keys aren't erased); equal timestamps with differing configured values prefer
  *   the remote (cloud) value.
@@ -69,7 +71,14 @@ object SettingsSync {
         hiddenApps = emptySet(),
         showAppLabels = false,
         tmdbRecommendations = false,
+        follows = emptyMap(),
+        favoriteChannels = emptyList(),
     )
+
+    private const val FOLLOW_PREFIX = "follows."
+
+    /** How many unfollowed things to remember, the latest first, so that the synced copy doesn't grow forever. */
+    const val MAX_UNFOLLOWED = 200
 
     private val mediaServerFieldKeys = MediaServerKind.entries.associateWith { "mediaServers.${it.name}" }
     private val localTunerFieldKeys = LocalTunerKind.entries.associateWith { "localTuners.${it.name}" }
@@ -80,6 +89,9 @@ object SettingsSync {
 
     /** Per-tuner timestamp key inside `fieldUpdatedAt` for [kind]. */
     fun localTunerFieldKey(kind: LocalTunerKind): String = localTunerFieldKeys.getValue(kind)
+
+    /** The timestamp key inside `fieldUpdatedAt` for the followed thing with this [SyncedFollow.key]. */
+    fun followFieldKey(key: String): String = FOLLOW_PREFIX + key
 
     fun reconcile(
         local: SettingsBundle,
@@ -270,6 +282,41 @@ object SettingsSync {
             else -> null
         }
 
+        // Merge what's followed one by one, so following something on one TV never drops what another follows.
+        val mergedFollows = LinkedHashMap<String, SyncedFollow>()
+        val followFields = (localStamps.keys + remoteStamps.keys).filter { it.startsWith(FOLLOW_PREFIX) }.map { it.removePrefix(FOLLOW_PREFIX) }
+        (cleanRemote.follows.orEmpty().keys + cleanLocal.follows.orEmpty().keys + followFields).forEach { key ->
+            val field = followFieldKey(key)
+            val localFollow = cleanLocal.follows?.get(key)
+            val remoteFollow = cleanRemote.follows?.get(key)
+            val lt = localStamps[field] ?: 0L
+            val rt = remoteStamps[field] ?: 0L
+            val chosen = when {
+                lt > rt -> localFollow
+                rt > 0L -> remoteFollow
+                else -> remoteFollow ?: localFollow
+            }
+            mergedStamps[field] = maxOf(lt, rt).takeIf { it > 0L } ?: fallbackStamp
+            if (chosen != null) mergedFollows[key] = chosen
+        }
+        mergedStamps.filterKeys { it.startsWith(FOLLOW_PREFIX) && it.removePrefix(FOLLOW_PREFIX) !in mergedFollows }
+            .entries.sortedByDescending { it.value }.drop(MAX_UNFOLLOWED).map { it.key }.forEach(mergedStamps::remove)
+        val hasFollows = cleanLocal.follows != null || cleanRemote.follows != null
+        if (hasFollows) present += "follows"
+
+        val mergedFavorites = if (
+            (localStamps["favoriteChannels"] ?: 0L) == 0L &&
+            !cleanLocal.favoriteChannels.isNullOrEmpty() &&
+            !cleanRemote.favoriteChannels.orEmpty().containsAll(cleanLocal.favoriteChannels)
+        ) {
+            // This TV's were chosen before favorites synced, so it can't be told which are newer: keep both.
+            mergedStamps["favoriteChannels"] = maxOf(fallbackStamp, (remoteStamps["favoriteChannels"] ?: 0L) + 1L)
+            present += "favoriteChannels"
+            (cleanRemote.favoriteChannels.orEmpty() + cleanLocal.favoriteChannels).distinct()
+        } else {
+            mergeField("favoriteChannels", cleanLocal.favoriteChannels, cleanRemote.favoriteChannels, "favoriteChannels" in cleanLocal.presentFields, "favoriteChannels" in cleanRemote.presentFields)
+        }
+
         var mergedShownApps = mergeField(
             "shownApps",
             cleanLocal.shownApps,
@@ -328,6 +375,8 @@ object SettingsSync {
             hiddenApps = mergedHiddenApps,
             showAppLabels = mergeField("showAppLabels", cleanLocal.showAppLabels, cleanRemote.showAppLabels, "showAppLabels" in cleanLocal.presentFields, "showAppLabels" in cleanRemote.presentFields),
             tmdbRecommendations = mergeField("tmdbRecommendations", cleanLocal.tmdbRecommendations, cleanRemote.tmdbRecommendations, "tmdbRecommendations" in cleanLocal.presentFields, "tmdbRecommendations" in cleanRemote.presentFields),
+            follows = mergedFollows.takeIf { hasFollows },
+            favoriteChannels = mergedFavorites,
             presentFields = present,
         ).normalized().copy(fieldUpdatedAt = null)
 
@@ -388,6 +437,12 @@ object SettingsSync {
             if (a.hiddenApps != b.hiddenApps) add("hiddenApps")
             if (a.showAppLabels != b.showAppLabels) add("showAppLabels")
             if (a.tmdbRecommendations != b.tmdbRecommendations) add("tmdbRecommendations")
+            // Only following and unfollowing count. A new name or picture, looked up in the background,
+            // mustn't outrank an unfollow on another TV.
+            val followedBefore = a.follows.orEmpty().keys
+            val followedAfter = b.follows.orEmpty().keys
+            ((followedBefore - followedAfter) + (followedAfter - followedBefore)).forEach { add(followFieldKey(it)) }
+            if (a.favoriteChannels.orEmpty() != b.favoriteChannels.orEmpty()) add("favoriteChannels")
         }
     }
 
@@ -422,6 +477,8 @@ object SettingsSync {
             if (!clean.hiddenApps.isNullOrEmpty()) add("hiddenApps")
             if (clean.showAppLabels != null && clean.showAppLabels != defaultBundle.showAppLabels) add("showAppLabels")
             if (clean.tmdbRecommendations != null && clean.tmdbRecommendations != defaultBundle.tmdbRecommendations) add("tmdbRecommendations")
+            clean.follows.orEmpty().keys.forEach { add(followFieldKey(it)) }
+            if (!clean.favoriteChannels.isNullOrEmpty()) add("favoriteChannels")
         }
     }
 
@@ -438,7 +495,7 @@ object SettingsSync {
     ): Map<String, Long> {
         val cleanMap = buildMap {
             fieldUpdatedAt.forEach { (k, v) ->
-                if (k in validTimestampKeys && v > 0L) put(k, v)
+                if ((k in validTimestampKeys || k.startsWith(FOLLOW_PREFIX)) && v > 0L) put(k, v)
             }
             val legacyMediaTs = remove("mediaServers")
             if (legacyMediaTs != null) {
@@ -461,8 +518,18 @@ object SettingsSync {
     }
 
     /** True if [a] and [b] represent the same portable settings (ignoring transient JSON/timestamp metadata). */
-    fun sameContent(a: SettingsBundle, b: SettingsBundle): Boolean =
-        a.copy(presentFields = emptySet(), fieldUpdatedAt = null) == b.copy(presentFields = emptySet(), fieldUpdatedAt = null)
+    fun sameContent(a: SettingsBundle, b: SettingsBundle): Boolean = comparable(a) == comparable(b)
+
+    /**
+     * Nothing followed is the same as a bundle from before follows synced, so there's nothing to upload.
+     * Each TV looks up names and pictures for itself, so those differing isn't a change either.
+     */
+    private fun comparable(bundle: SettingsBundle) = bundle.copy(
+        follows = bundle.follows.orEmpty().mapValues { (_, follow) -> follow.copy(name = "", art = null, teamName = null) },
+        favoriteChannels = bundle.favoriteChannels.orEmpty(),
+        presentFields = emptySet(),
+        fieldUpdatedAt = null,
+    )
 
     /** True if [bundle] carries any user-entered key, media server, custom dock, or non-default toggle. */
     fun hasConfiguredValues(bundle: SettingsBundle): Boolean =

@@ -5,8 +5,8 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
 /**
- * Portable snapshot of Tellypad's user settings (keys, services, layout, and personal library),
- * excluding device-local history such as app usage, installed apps, and Continue watching.
+ * Portable snapshot of Tellypad's user settings (keys, services, layout, personal library, what's
+ * followed and favorite Live TV channels), excluding device-local history such as app usage, installed apps, and Continue watching.
  *
  * Field names intentionally match `SavedState` so the same JSON file can be imported over the
  * phone QR page, pushed via `scripts/setup-tv.sh --config`, or synced via Firestore.
@@ -42,6 +42,10 @@ data class SettingsBundle(
     val hiddenApps: Set<String>? = null,
     val showAppLabels: Boolean? = null,
     val tmdbRecommendations: Boolean? = null,
+    /** Followed TV series, YouTube channels and sports, each by its own key, so two TVs' lists merge. */
+    val follows: Map<String, SyncedFollow>? = null,
+    /** Favorite Live TV channels in order, by [GuideChannel.key]. A TV without one of them just skips it. */
+    val favoriteChannels: List<String>? = null,
     /** Optional per-field last-modified timestamps carried inside the synced payload JSON. */
     val fieldUpdatedAt: Map<String, Long>? = null,
     /** JSON keys explicitly present in the decoded object, so explicit nulls clear destination fields while omitted keys keep them. */
@@ -79,6 +83,8 @@ data class SettingsBundle(
             "hiddenApps",
             "showAppLabels",
             "tmdbRecommendations",
+            "follows",
+            "favoriteChannels",
         )
 
         private val encodeJson = Json {
@@ -86,12 +92,26 @@ data class SettingsBundle(
             encodeDefaults = true
         }
 
+        private val compactJson = Json { encodeDefaults = false }
+
         private val decodeJson = Json {
             ignoreUnknownKeys = true
         }
 
         fun encode(bundle: SettingsBundle): String =
             encodeJson.encodeToString(serializer(), bundle.normalized())
+
+        /** As small as it goes, for the cloud, where there's a limit on size. Leaves out what isn't set. */
+        fun encodeCompact(bundle: SettingsBundle): String {
+            val normalized = bundle.normalized()
+            val set = compactJson.encodeToJsonElement(serializer(), normalized) as kotlinx.serialization.json.JsonObject
+            // An explicit null clears a setting on other TVs, so those stay.
+            val cleared = normalized.presentFields.filter { it in KNOWN_SETTING_KEYS && it !in set }
+            return kotlinx.serialization.json.JsonObject(
+                mapOf("version" to kotlinx.serialization.json.JsonPrimitive(normalized.version)) +
+                    set + cleared.associateWith { kotlinx.serialization.json.JsonNull },
+            ).toString()
+        }
 
         /** Parses and validates a JSON settings bundle, or returns null on invalid JSON / unsupported version. */
         fun decode(raw: String): SettingsBundle? {
@@ -148,7 +168,9 @@ data class SettingsBundle(
             shownApps != null ||
             hiddenApps != null ||
             showAppLabels != null ||
-            tmdbRecommendations != null
+            tmdbRecommendations != null ||
+            follows != null ||
+            favoriteChannels != null
 
     /** Trims API keys, normalizes media server URLs, and ensures HomeLayout invariants hold. */
     fun normalized(): SettingsBundle {
@@ -191,6 +213,8 @@ data class SettingsBundle(
             localTuners = cleanedTuners,
             shownApps = cleanedShownApps,
             hiddenApps = cleanedHiddenApps,
+            follows = follows?.filter { (key, follow) -> follow.key == key },
+            favoriteChannels = favoriteChannels?.filter { it.isNotBlank() }?.distinct(),
             fieldUpdatedAt = cleanedFieldUpdatedAt,
         )
     }

@@ -166,6 +166,21 @@ data class SavedState(
         else -> copy(moreListings = if (address == null) moreListings - guide.id else moreListings + (guide.id to address))
     }
 
+    val follows: tv.tellypad.core.Follows
+        get() = tv.tellypad.core.Follows(followedSeries, followedYouTubeChannels, followedSports)
+
+    /** Follows these instead, dropping games kept for leagues that aren't followed any more. */
+    fun withFollows(follows: tv.tellypad.core.Follows): SavedState {
+        val leagues = follows.sports.mapTo(HashSet()) { it.leagueId }
+        return copy(
+            followedSeries = follows.series,
+            followedYouTubeChannels = follows.youTubeChannels,
+            followedSports = follows.sports,
+            cachedSportEvents = cachedSportEvents.filter { it.leagueId in leagues },
+            sportsCheckedAtMillis = sportsCheckedAtMillis.filterKeys { it in leagues },
+        )
+    }
+
     /** Portable settings snapshot for QR transfer, ADB bootstrap, or cloud sync. */
     fun toSettingsBundle(): tv.tellypad.core.SettingsBundle = tv.tellypad.core.SettingsBundle(
         searchesTitles = searchesTitles,
@@ -195,6 +210,8 @@ data class SavedState(
         hiddenApps = hiddenApps,
         showAppLabels = showAppLabels,
         tmdbRecommendations = tmdbRecommendations,
+        follows = follows.toSynced(),
+        favoriteChannels = favoriteChannels,
         presentFields = tv.tellypad.core.SettingsBundle.KNOWN_SETTING_KEYS,
     )
 
@@ -248,7 +265,8 @@ data class SavedState(
             cachedTmdbRecommendations = if (keepTmdbCache) cachedTmdbRecommendations else emptyList(),
             tmdbRecommendationsCheckedAtMillis = if (keepTmdbCache) tmdbRecommendationsCheckedAtMillis else 0L,
             watchingTmdbIds = if (nextTmdbRecs) watchingTmdbIds else emptyMap(),
-        )
+            favoriteChannels = clean.favoriteChannels ?: favoriteChannels,
+        ).let { next -> clean.follows?.let { next.withFollows(follows.matching(it)) } ?: next }
     }
 }
 

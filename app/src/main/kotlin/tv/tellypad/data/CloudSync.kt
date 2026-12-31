@@ -122,7 +122,7 @@ class FirestoreSettingsStore(
                 is SyncDecision.Push -> tx.set(
                     ref,
                     mapOf(
-                        FIELD_PAYLOAD to SettingsBundle.encode(decision.bundle.copy(fieldUpdatedAt = decision.fieldUpdatedAt.ifEmpty { null })),
+                        FIELD_PAYLOAD to SettingsBundle.encodeCompact(decision.bundle.copy(fieldUpdatedAt = decision.fieldUpdatedAt.ifEmpty { null })),
                         FIELD_UPDATED_AT to decision.updatedAtMillis,
                         FIELD_VERSION to SettingsBundle.CURRENT_VERSION,
                     ),
@@ -130,7 +130,7 @@ class FirestoreSettingsStore(
                 is SyncDecision.Merge -> tx.set(
                     ref,
                     mapOf(
-                        FIELD_PAYLOAD to SettingsBundle.encode(decision.bundle.copy(fieldUpdatedAt = decision.fieldUpdatedAt.ifEmpty { null })),
+                        FIELD_PAYLOAD to SettingsBundle.encodeCompact(decision.bundle.copy(fieldUpdatedAt = decision.fieldUpdatedAt.ifEmpty { null })),
                         FIELD_UPDATED_AT to decision.updatedAtMillis,
                         FIELD_VERSION to SettingsBundle.CURRENT_VERSION,
                     ),

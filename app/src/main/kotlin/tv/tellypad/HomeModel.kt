@@ -348,7 +348,13 @@ class HomeModel(
     ): Boolean = try {
         saved.updateData { current ->
             val before = current.toSettingsBundle()
-            val next = current.applying(bundle)
+            // A file only adds to what's followed and favorite here, as it can't say what was taken out.
+            val next = current.applying(
+                bundle.copy(
+                    follows = bundle.follows?.let { before.follows.orEmpty() + it },
+                    favoriteChannels = bundle.favoriteChannels?.let { (before.favoriteChannels.orEmpty() + it).distinct() },
+                ),
+            )
             val changed = tv.tellypad.core.SettingsSync.changedFields(before, next.toSettingsBundle())
             val stamp = updatedAtMillis ?: maxOf(now(), current.settingsUpdatedAtMillis + 1L)
             val baseStamps = tv.tellypad.core.SettingsSync.effectiveTimestamps(
