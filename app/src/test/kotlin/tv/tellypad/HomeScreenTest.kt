@@ -2332,6 +2332,38 @@ class HomeScreenTest {
     }
 
     @Test
+    fun `with rows that open, the top bar is all on the screen from the first row up`() {
+        showOpeningRows()
+        val place = with(compose.density) { 27.dp.toPx() }
+        fun assertTopBarInPlace() = assertEquals(place, compose.onNodeWithContentDescription("Voice search").fetchSemanticsNode().positionInRoot.y, 1f)
+        assertTopBarInPlace()
+        compose.captureNow("home-open-rows-top")
+
+        // Back from a page, and up.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 6)
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        assertTopBarInPlace()
+        compose.press(KeyEvent.KEYCODE_DPAD_LEFT, 5)
+
+        // Without waiting for it to scroll to the first row.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.mainClock.autoAdvance = false
+        repeat(2) {
+            compose.runOnUiThread {
+                compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP))
+                compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_UP))
+            }
+            compose.mainClock.advanceTimeBy(50)
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Voice search").assertIsFocused()
+        assertTopBarInPlace()
+    }
+
+    @Test
     fun `Up and Down stop at a row that doesn't reach as far across`() {
         watching = partWatched
         compose.setContent {
