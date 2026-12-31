@@ -197,6 +197,8 @@ From top to bottom:
 - **Multiple regions per app.** An app mapped to more than one Tellyport profile (such as Netflix
   in both London and New York) shows its regions on Home, offers **Open in \<region\>** in its
   Hold OK menu, and appears as separate per-region options in Search.
+- **Up and Down** go to the next line, to what's nearest to straight above or below, however short that line is.
+  Left and Right stop at its ends.
 - **Home sections.** Tellypad's settings let you reorder Continue watching, Videos, Shows, Sports,
   Movies, Other, the dock and Apps, or hide any but Apps (Apps always stays; hiding the dock moves its
   apps into Apps). A layout saved when there was one Up next row has the new ones in its place, hidden if
