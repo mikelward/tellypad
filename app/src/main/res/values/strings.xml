@@ -163,6 +163,20 @@
     <string name="settings_section_tellypad" translatable="false">Tellypad</string>
     <string name="settings_section_tv">TV</string>
     <string name="headphones">Headphones</string>
+    <string name="bluetooth_audio">Bluetooth audio</string>
+    <string name="paired_devices">Paired devices</string>
+    <string name="allow_nearby_devices">Allow Nearby devices</string>
+    <string name="allow_nearby_devices_about">List and connect paired headphones</string>
+    <string name="checking_paired_devices">Checking paired devices…</string>
+    <string name="no_paired_audio_devices">No paired audio devices</string>
+    <string name="audio_connected">Connected</string>
+    <string name="audio_connected_battery">Connected · %1$d%%</string>
+    <string name="audio_connecting">Connecting…</string>
+    <string name="audio_disconnecting">Disconnecting…</string>
+    <string name="audio_not_connected">Not connected</string>
+    <string name="pair_new_device">Pair new device</string>
+    <string name="could_not_connect_device">Couldn\'t connect %1$s</string>
+    <string name="could_not_disconnect_device">Couldn\'t disconnect %1$s</string>
     <string name="add_to_dock">Add to dock</string>
     <string name="remove_from_dock">Remove from dock</string>
     <string name="move_left">Move left</string>

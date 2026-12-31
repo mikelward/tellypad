@@ -123,8 +123,16 @@ private fun bluetoothIntents(context: Context): List<Intent> = buildList {
     add(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
 }
 
-private fun systemIntentForAction(context: Context, action: String): Intent? {
-    val probe = Intent(action)
+/**
+ * Opens Android TV's native Audio output side panel (`TvMediaOutputDialogActivity`) when the TV's
+ * SystemUI exports it. Returns null when unavailable.
+ */
+@WorkerThread
+fun tvMediaOutputDialogIntent(context: Context): Intent? =
+    systemIntentForAction(context, ACTION_TV_MEDIA_OUTPUT_DIALOG, packageName = SYSTEM_UI_PACKAGE)
+
+private fun systemIntentForAction(context: Context, action: String, packageName: String? = null): Intent? {
+    val probe = Intent(action).apply { if (packageName != null) setPackage(packageName) }
     val match = context.packageManager
         .queryIntentActivities(probe, PackageManager.MATCH_DEFAULT_ONLY or PackageManager.MATCH_SYSTEM_ONLY)
         .firstOrNull { info ->
@@ -187,6 +195,8 @@ private val ALWAYS = setOf(TvSetting.BLUETOOTH, TvSetting.PAIR, TvSetting.TELLYP
 private val QUICK_CANDIDATES = listOf(TvSetting.NETWORK, TvSetting.DISPLAY, TvSetting.SOUND, TvSetting.APPS)
 
 internal const val TV_SETTINGS_PACKAGE = "com.android.tv.settings"
+internal const val SYSTEM_UI_PACKAGE = "com.android.systemui"
+internal const val ACTION_TV_MEDIA_OUTPUT_DIALOG = "com.android.systemui.TV_MEDIA_OUTPUT_DIALOG"
 internal const val ACTION_TV_DEVICES = "com.android.tv.settings.DEVICES"
 internal const val ACTION_TV_CONNECTED_DEVICES = "com.android.tv.settings.CONNECTED_DEVICES"
 internal const val ACTION_CONNECT_INPUT = "com.google.android.intent.action.CONNECT_INPUT"

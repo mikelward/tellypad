@@ -112,7 +112,12 @@ From top to bottom:
     shows only as half time, a cricket match's stumps, which isn't live, or that it's over (maintainer, 2026-12-27).
 - **The audio device** button shows a headphone icon on its own when none is connected, and
   expands to show the name (and battery when allowed) of the connected headphones, speaker or
-  soundbar. It opens the TV's Bluetooth settings.
+  soundbar. Pressing it tries Android TV's native Audio output switcher
+  (`com.android.systemui.TV_MEDIA_OUTPUT_DIALOG`) first when exported by SystemUI, and falls back
+  (if unavailable or if the system activity exits immediately) to an in-app **Bluetooth audio**
+  side overlay listing paired audio devices with connected state and battery %, 1-tap A2DP
+  connect/disconnect on OK (using only normal `BLUETOOTH_CONNECT`, no Shizuku), plus **Pair new
+  device** and **TV settings** at the bottom.
 - **The dock** starts with [Live TV](#live-tv) and the streaming apps you have, and holds up to
   seven. Hold OK on an app to add, move or remove it, open its **App info** or **Play Store** page,
   or **Browse catalog** on streaming services to see Popular, New, or Top rated films and shows
@@ -471,12 +476,16 @@ The TV going to sleep on Home doesn't count as leaving it.
   they do in tests, and whether the Google TV phone app can type into the search.
 - **Voice.** Whether the TV lets apps use its speech service and the remote's microphone.
 - **Audio device.** Whether Tellypad can always tell which device sound is going to, and its
-  battery level. Which Bluetooth settings intent opens **Remotes & Accessories** on each TV
-  (`com.android.tv.settings.DEVICES`, `com.android.tv.settings.CONNECTED_DEVICES`,
-  `android.settings.SLICE_SETTINGS` with `WRITE_SECURE_SETTINGS` for the connected-devices slice,
-  `ACTION_BLUETOOTH_SETTINGS`, or `com.google.android.intent.action.CONNECT_INPUT` for pairing).
-  Apps can't connect Bluetooth headphones themselves without shell/Shizuku privileges, so
-  connecting and pairing happen in the TV's settings.
+  battery level. Whether Android 14+ Google TV devices (including Google TV Streamer) export and
+  keep open `com.android.systemui.TV_MEDIA_OUTPUT_DIALOG` (`TvMediaOutputDialogActivity`), or
+  whether its firmware flag exits immediately and falls back to Tellypad's in-app Bluetooth audio
+  overlay. Whether `@UnsupportedAppUsage` `BluetoothA2dp.connect`/`disconnect` reflection works
+  reliably on real Google TV / OEM firmwares without Shizuku (and how LE Audio–only headsets or
+  `CONNECTION_POLICY_FORBIDDEN` devices behave). Which Bluetooth settings intent opens **Remotes &
+  Accessories** on each TV (`com.android.tv.settings.DEVICES`,
+  `com.android.tv.settings.CONNECTED_DEVICES`, `android.settings.SLICE_SETTINGS` with
+  `WRITE_SECURE_SETTINGS` for the connected-devices slice, `ACTION_BLUETOOTH_SETTINGS`, or
+  `com.google.android.intent.action.CONNECT_INPUT` for pairing).
 - **Tellyport profile icons.** Whether the TV's system emoji font renders regional-indicator country
   flags and custom emoji cleanly at chip sizes on tiles, cards, and the top bar, and whether live
   icon edits in Tellyport refresh Tellypad immediately via `ContentObserver`.

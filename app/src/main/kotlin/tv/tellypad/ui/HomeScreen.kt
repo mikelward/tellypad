@@ -48,6 +48,7 @@ import tv.tellypad.R
 import tv.tellypad.apps.Tellyport
 import tv.tellypad.apps.label
 import tv.tellypad.core.AudioDevice
+import tv.tellypad.core.BluetoothAudio
 import tv.tellypad.core.FollowedGame
 import tv.tellypad.core.FollowedSeries
 import tv.tellypad.core.FollowedSport
@@ -56,12 +57,21 @@ import tv.tellypad.core.GameTitleStyle
 import tv.tellypad.core.Home
 import tv.tellypad.core.HomeApps
 import tv.tellypad.core.HomeSection
+import tv.tellypad.core.PairedBluetoothAudio
 import tv.tellypad.core.QuickTvSetting
 import tv.tellypad.core.RecommendedTitle
 import tv.tellypad.core.TvApp
 import tv.tellypad.core.TvSetting
 import tv.tellypad.core.WatchItem
 import tv.tellypad.core.title
+
+/** State for Home's right-hand Bluetooth audio overlay. */
+data class AudioOverlayState(
+    val visible: Boolean = false,
+    val needsPermission: Boolean = false,
+    val loading: Boolean = false,
+    val devices: List<PairedBluetoothAudio> = emptyList(),
+)
 
 /** What the user can do on Home. */
 interface HomeActions {
@@ -92,6 +102,9 @@ interface HomeActions {
     fun openTvSettings()
     fun openTvSetting(setting: TvSetting) = openTvSettings()
     fun openAudio()
+    fun closeAudio() {}
+    fun requestBluetoothPermission() {}
+    fun toggleBluetoothDevice(device: PairedBluetoothAudio) {}
     fun openTellyport() {}
 
     /** Tellyport's own page for choosing [app]'s profile. */
@@ -139,11 +152,13 @@ fun HomeScreen(
     showAppLabels: Boolean = false,
     canFollowFromHome: Boolean = false,
     canFollowYouTubeChannel: Boolean = false,
+    audioOverlay: AudioOverlayState = AudioOverlayState(),
 ) {
     val scroll = rememberScrollState()
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
     val settings = remember { FocusRequester() }
     val moreAppsTile = remember { FocusRequester() }
+    val topAudio = remember { FocusRequester() }
     val topSettings = remember { FocusRequester() }
     val setupButton = remember { FocusRequester() }
     var menuFor by remember { mutableStateOf<Any?>(null) }
@@ -193,6 +208,7 @@ fun HomeScreen(
     val selection = remember { Selection() }
     var hasFocus by remember { mutableStateOf(false) }
     fun requesterFor(key: String?): FocusRequester = when (key) {
+        TOP_AUDIO_KEY -> topAudio
         TOP_SETTINGS_KEY -> topSettings
         MORE_APPS_KEY -> moreAppsTile
         null -> settings
@@ -203,9 +219,9 @@ fun HomeScreen(
         selection.key = key
         selection.place = allIndex[key] ?: -1
     }
-    LaunchedEffect(home, menuFor, hasFocus, showMoreApps) {
-        if (home == null || menuFor != null || hasFocus) return@LaunchedEffect
-        val key = selection.key.takeIf { it == TOP_SETTINGS_KEY || it in allIndex }
+    LaunchedEffect(home, menuFor, audioOverlay.visible, hasFocus, showMoreApps) {
+        if (home == null || menuFor != null || audioOverlay.visible || hasFocus) return@LaunchedEffect
+        val key = selection.key.takeIf { it == TOP_SETTINGS_KEY || it == TOP_AUDIO_KEY || it in allIndex }
             ?: all.getOrNull(selection.place.coerceAtMost(all.lastIndex))
         select(key)
     }
@@ -214,6 +230,7 @@ fun HomeScreen(
     LaunchedEffect(homePresses, toTop) {
         if (home == null || homePresses + toTop == 0) return@LaunchedEffect
         menuFor = null
+        if (audioOverlay.visible) actions.closeAudio()
         showMoreApps = false
         select(all.firstOrNull())
         scroll.animateScrollTo(0)
@@ -279,8 +296,9 @@ fun HomeScreen(
                         TopBarButton(
                             R.drawable.ic_headset,
                             audio?.label(),
-                            Modifier.weight(1f, fill = false),
+                            Modifier.weight(1f, fill = false).focusRequester(topAudio),
                             contentDescription = stringResource(R.string.headphones),
+                            onFocus = { selection.key = TOP_AUDIO_KEY },
                             onClick = actions::openAudio,
                         )
                         if (activeRegion != null) {
@@ -758,13 +776,102 @@ fun HomeScreen(
                     onDismiss = { menuFor = null },
                 )
             }
+            null -> if (audioOverlay.visible) {
+                AudioMenu(audioOverlay, actions)
+            }
         }
     }
+}
+
+@Composable
+private fun AudioMenu(
+    state: AudioOverlayState,
+    actions: HomeActions,
+) {
+    // Hold row order steady while the overlay is open so connecting or disconnecting updates in place,
+    // including devices discovered after the initial cached snapshot.
+    val pinnedAddresses = remember { mutableListOf<String>() }
+    val orderedDevices = remember(state.devices) {
+        BluetoothAudio.preserveOrder(pinnedAddresses, state.devices).also { ordered ->
+            val seen = pinnedAddresses.toHashSet()
+            ordered.forEach { if (seen.add(it.address)) pinnedAddresses += it.address }
+        }
+    }
+    val deviceSection = when {
+        state.needsPermission -> MenuSection(
+            heading = stringResource(R.string.paired_devices),
+            items = listOf(
+                MenuItem(
+                    label = stringResource(R.string.allow_nearby_devices),
+                    icon = R.drawable.ic_headset,
+                    accent = true,
+                    subtitle = stringResource(R.string.allow_nearby_devices_about),
+                    onClick = actions::requestBluetoothPermission,
+                ),
+            ),
+        )
+        orderedDevices.isNotEmpty() -> MenuSection(
+            heading = stringResource(R.string.paired_devices),
+            items = orderedDevices.map { device ->
+                MenuItem(
+                    label = device.name,
+                    icon = R.drawable.ic_headset,
+                    accent = device.state == PairedBluetoothAudio.ConnectionState.CONNECTED,
+                    subtitle = bluetoothDeviceSubtitle(device),
+                    onClick = { actions.toggleBluetoothDevice(device) },
+                )
+            },
+        )
+        state.loading -> MenuSection(
+            heading = stringResource(R.string.paired_devices),
+            items = emptyList(),
+            emptyNote = stringResource(R.string.checking_paired_devices),
+        )
+        else -> MenuSection(
+            heading = stringResource(R.string.paired_devices),
+            items = emptyList(),
+            emptyNote = stringResource(R.string.no_paired_audio_devices),
+        )
+    }
+    val moreSection = MenuSection(
+        heading = null,
+        items = listOf(
+            MenuItem(stringResource(R.string.pair_new_device), icon = R.drawable.ic_headset) {
+                actions.closeAudio()
+                actions.openTvSetting(TvSetting.PAIR)
+            },
+            MenuItem(stringResource(R.string.tv_settings), icon = R.drawable.ic_settings) {
+                actions.closeAudio()
+                actions.openTvSettings()
+            },
+        ),
+    )
+    SectionedSideMenu(
+        title = stringResource(R.string.bluetooth_audio),
+        sections = listOf(deviceSection, moreSection),
+        onDismiss = actions::closeAudio,
+    )
+}
+
+@Composable
+private fun bluetoothDeviceSubtitle(device: PairedBluetoothAudio): String = when (device.state) {
+    PairedBluetoothAudio.ConnectionState.CONNECTED -> {
+        val battery = device.validBatteryPercent
+        if (battery != null) {
+            stringResource(R.string.audio_connected_battery, battery)
+        } else {
+            stringResource(R.string.audio_connected)
+        }
+    }
+    PairedBluetoothAudio.ConnectionState.CONNECTING -> stringResource(R.string.audio_connecting)
+    PairedBluetoothAudio.ConnectionState.DISCONNECTING -> stringResource(R.string.audio_disconnecting)
+    PairedBluetoothAudio.ConnectionState.DISCONNECTED -> stringResource(R.string.audio_not_connected)
 }
 
 private class Selection(var key: String? = null, var place: Int = 0)
 private data object SettingsMenu
 private data class RegionPicker(val app: TvApp)
+private const val TOP_AUDIO_KEY = "top:audio"
 private const val TOP_SETTINGS_KEY = "top:settings"
 private const val MORE_APPS_KEY = "apps:more"
 

@@ -204,13 +204,14 @@ fun TopBarButton(
     color: Color = TellypadColors.Text,
     contentDescription: String? = null,
     compact: Boolean = false,
+    onFocus: () -> Unit = {},
     onClick: () -> Unit,
 ) {
     Row(
         modifier
             .height(TopBarHeight)
             .widthIn(min = TopBarHeight)
-            .selectable(TopBarHeight / 2, onClick = onClick)
+            .selectable(TopBarHeight / 2, onFocus = onFocus, onClick = onClick)
             .semantics {
                 if (contentDescription != null && (label == null || icon == null)) {
                     this.contentDescription = contentDescription
