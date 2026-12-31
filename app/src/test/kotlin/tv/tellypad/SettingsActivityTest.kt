@@ -264,7 +264,10 @@ class SettingsActivityTest {
         compose.onNodeWithText("Cumbria").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { app.saved.listings(UkGuide)?.endsWith("epg.xml#cumbria") == true }
-        compose.waitFor { compose.onAllNodesWithText("UK").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitFor {
+            compose.onAllNodesWithText("More channels").fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithText("Cumbria").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("UK").assertIsFocused()
         // It opens on what's chosen, so Off is above.
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -284,7 +287,10 @@ class SettingsActivityTest {
         compose.onNodeWithText("Melbourne").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { app.saved.listings(AustralianGuide) == "https://i.mjh.nz/au/Melbourne/epg.xml" }
-        compose.waitFor { compose.onAllNodesWithText("Melbourne").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitFor {
+            compose.onAllNodesWithText("More channels").fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithText("Melbourne").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("Australia").assertIsFocused()
         compose.captureNow("settings-more-channels")
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -308,7 +314,10 @@ class SettingsActivityTest {
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { app.saved.listings(PbsGuide) == "https://i.mjh.nz/PBS/all.xml#KUAT" }
-        compose.waitFor { compose.onAllNodesWithText("Tucson (KUAT)").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitFor {
+            compose.onAllNodesWithText("More channels").fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithText("Tucson (KUAT)").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("PBS (US)").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Arizona").assertIsFocused()
@@ -339,7 +348,10 @@ class SettingsActivityTest {
         compose.onNodeWithContentDescription(label).performTextReplacement(" https://example.com/epg.xml ")
         compose.onNodeWithContentDescription(label).performImeAction()
         compose.waitFor { app.saved.listings(NewZealandGuide) == "https://example.com/epg.xml" }
-        compose.waitFor { compose.onAllNodesWithText("Your own listings").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitFor {
+            compose.onAllNodesWithText("More channels").fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithText("Your own listings").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("New Zealand").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Your own listings").assertIsFocused()
