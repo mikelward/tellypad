@@ -1340,8 +1340,7 @@ class SettingsActivity : ComponentActivity() {
         when (section) {
             HomeSection.CONTINUE_WATCHING -> R.string.continue_watching
             HomeSection.DOCK -> R.string.dock
-            HomeSection.FOLLOWING, HomeSection.RECOMMENDATIONS -> R.string.up_next
-            HomeSection.WATCH_LATER -> R.string.watch_later
+            HomeSection.FOLLOWING, HomeSection.WATCH_LATER, HomeSection.RECOMMENDATIONS -> R.string.up_next
             HomeSection.APPS -> R.string.apps
         },
     )

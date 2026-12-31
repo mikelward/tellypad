@@ -376,6 +376,9 @@
     <string name="up_next">Up next</string>
     <string name="watch_later">Watch later</string>
     <string name="remove_from_watch_later">Remove from Watch later</string>
+    <string name="see_all">See all</string>
+    <string name="videos">Videos</string>
+    <string name="other">Other</string>
     <string name="pick_for_me">Pick for me</string>
     <string name="pick_anything">Anything</string>
     <string name="pick_video">Video</string>

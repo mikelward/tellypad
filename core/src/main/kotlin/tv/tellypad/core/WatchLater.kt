@@ -33,6 +33,9 @@ data class LaterItem(
 ) {
     val focusKey: String get() = "later:$key"
 
+    /** None of the user's apps had it when it was saved. One may by now, so opening it looks again. */
+    val needsSearch: Boolean get() = packageName == null && youTubeId == null
+
     fun toYouTubeVideo(): YouTubeVideo? =
         youTubeId?.let { YouTubeVideo(id = it, title = title, channel = detail.orEmpty(), thumbnail = art) }
 
@@ -56,6 +59,9 @@ data class LaterItem(
 /** Rules for things saved for later. */
 object WatchLater {
     const val MAX_ITEMS = 100
+
+    /** How many Up next shows. The rest are on Watch later's own page. */
+    const val MAX_UP_NEXT = 10
 
     /** How many started to remember. */
     const val MAX_DONE = 200
@@ -176,7 +182,28 @@ object WatchLater {
         return waiting.take(MAX_ITEMS) + done.take(MAX_DONE)
     }
 
-    /** The Watch later row, the latest saved first. Leaves out anything whose app is gone. */
+    internal fun isVideo(item: LaterItem): Boolean =
+        item.youTubeId != null || item.packageName?.let(YouTubeVideos::isYouTubePackage) == true
+
+    /** What [item] is, or null if that isn't known. */
+    internal fun kind(item: LaterItem, tmdbId: String? = item.tmdbId): PickKind? {
+        val isMovie = item.watching?.isMovie
+        return when {
+            isVideo(item) -> PickKind.VIDEO
+            isMovie != null -> if (isMovie) PickKind.MOVIE else PickKind.SHOW
+            item.watching?.isNew == true || tmdbId?.startsWith("tv/") == true -> PickKind.SHOW
+            tmdbId?.startsWith("movie/") == true -> PickKind.MOVIE
+            else -> null
+        }
+    }
+
+    /** [items] split into videos, shows, films and what isn't known to be any of them, without those there are none of. */
+    fun byKind(items: List<LaterItem>): List<Pair<PickKind?, List<LaterItem>>> {
+        val kinds = items.groupBy { kind(it) }
+        return listOf(PickKind.VIDEO, PickKind.SHOW, PickKind.MOVIE, null).mapNotNull { kind -> kinds[kind]?.let { kind to it } }
+    }
+
+    /** What's saved for later, the latest saved first. Leaves out anything whose app is gone. */
     fun waiting(items: List<LaterItem>, watching: List<WatchItem>, installed: Set<String>): List<LaterItem> = items
         .filter { !it.done && (it.packageName == null || it.packageName in installed) && !startedSince(it, watching) }
         .sortedByDescending { it.savedAt }

@@ -43,14 +43,15 @@ From top to bottom:
    allowed yet.
 3. **Up next**: one scrolling row combining **Following** (live and upcoming games within 7 days,
    new and upcoming episodes within 14 days, and recent uploads within 14 days from followed YouTube
-   channels) first, followed by opt-in **TMDB recommendations**
+   channels), what's in **Watch later**, and opt-in **TMDB recommendations**
    (seeded from followed series and Continue watching, falling back to TMDB trending, filtered to
    Your services and excluding Continue watching and followed series). On-device `PreviewPrograms`
    rows stay in Search and **Browse catalog** rather than cluttering Home. **Pick for me** is always
-   first. Hidden when there's nothing in it and nothing to pick from.
-4. **Watch later**: what you've saved for later. Hidden when it's empty.
-5. **The dock**: your main apps.
-6. **Apps**: everything else, most used first.
+   first. Then come games, what's new, up to ten things from Watch later, episodes that aren't out yet,
+   and recommendations last (maintainer, 2026-12-31). Hidden when there's nothing in it and nothing to
+   pick from.
+4. **The dock**: your main apps.
+5. **Apps**: everything else, most used first.
 
 - **Continue watching** comes from the list apps share with Android TV. For apps that don't
   use it, Tellypad remembers what it saw playing, which needs notification access (maintainer,
@@ -61,20 +62,24 @@ From top to bottom:
   set, resolving the channel ID once via the YouTube Data API), and **Remove** (until you watch it
   again). Holding OK on a recommendation in **Up next** offers **Follow series** (for TV shows) and
   **Hide**.
-- **Watch later** (maintainer, 2026-12-31) is one row for films, shows and YouTube videos.
+- **Watch later** (maintainer, 2026-12-31) is one list of films, shows and YouTube videos, in Up next.
   - **Holding OK** on anything in Continue watching or Up next, except a game, offers **Watch later**.
-    That moves it to the Watch later row.
+    That moves it to Watch later.
   - Search and **Browse catalog** offer it too. If none of your services has it, opening it
     searches again.
-  - Everything stays in Watch later until you start it or remove it. It's a list of its own
-    rather than part of Up next, to see how that works (maintainer, 2026-12-31).
+  - Everything stays in Watch later until you start it or remove it.
+  - Up next has the ten latest, each with a bookmark to tell it from what's new or recommended. What
+    you saved yourself comes before a linked playlist's videos. A row of its own was one more place to
+    look (maintainer, 2026-12-31).
+  - If there are more than ten, **See all** after them opens the whole list, with a row each for
+    videos, shows and films. Those that no app says the kind of are under **Other**.
   - **Remove from Watch later** puts something back where it was. Starting it takes it off the
     list the next time Home comes up. A new episode coming out doesn't.
   - The list, the row's place and whether it's hidden stay on this TV, and don't sync.
 - **Pick for me** (maintainer, 2026-12-31) is a dice in Up next that chooses something to watch.
   - It asks what kind of thing: **Anything**, **Video**, **Show** or **Movie**. It doesn't ask how
     long, as **Something shorter** does that job once there's a pick to compare with.
-  - It picks from your own lists first: Up next and Watch later, if they're on Home, but not games or
+  - It picks from your own lists first: Up next and everything in Watch later, but not games or
     episodes that aren't out yet. Once those run out it picks well-rated films and shows on your
     services, and then starts again. A video only ever comes from your lists.
   - It never picks what's in Continue watching, which you've already picked (maintainer, 2026-12-31).
@@ -188,7 +193,7 @@ From top to bottom:
   in both London and New York) shows its regions on Home, offers **Open in \<region\>** in its
   Hold OK menu, and appears as separate per-region options in Search.
 - **Home sections.** Tellypad's settings let you reorder Continue watching, Up next,
-  Watch later, the dock and Apps, or hide any but Apps (Apps always stays; hiding the dock
+  the dock and Apps, or hide any but Apps (Apps always stays; hiding the dock
   moves its apps into Apps).
 - **Two kinds of settings.** "Tellypad settings" and "TV settings" are separate and named in
   full.

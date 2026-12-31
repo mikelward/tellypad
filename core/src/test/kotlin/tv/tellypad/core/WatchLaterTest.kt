@@ -133,34 +133,32 @@ class WatchLaterTest {
     }
 
     @Test
-    fun `Watch later goes above the dock, also where the order was saved before it existed`() {
-        val old = HomeLayout(listOf(HomeSection.APPS, HomeSection.DOCK, HomeSection.CONTINUE_WATCHING, HomeSection.FOLLOWING))
-        assertEquals(
-            listOf(HomeSection.APPS, HomeSection.WATCH_LATER, HomeSection.DOCK, HomeSection.CONTINUE_WATCHING, HomeSection.FOLLOWING),
-            old.normalizedOrder,
+    fun `a layout saved when Watch later was a row of its own still works without it`() {
+        val old = HomeLayout(
+            listOf(HomeSection.DOCK, HomeSection.WATCH_LATER, HomeSection.FOLLOWING, HomeSection.CONTINUE_WATCHING, HomeSection.APPS),
+            setOf(HomeSection.WATCH_LATER, HomeSection.CONTINUE_WATCHING),
         )
+        assertEquals(listOf(HomeSection.DOCK, HomeSection.FOLLOWING, HomeSection.APPS), old.visible)
+        val sent = SettingsBundle.encodeCompact(SettingsBundle(homeOrder = old.order, hiddenSections = old.hidden).normalized())
+        assertFalse("WATCH_LATER" in sent)
     }
 
     @Test
-    fun `settings from another TV leave Watch later as it is here, and never name it`() {
-        val here = HomeLayout(hidden = setOf(HomeSection.WATCH_LATER)).move(HomeSection.WATCH_LATER, 1)
-        val synced = here.withSynced(
-            listOf(HomeSection.DOCK, HomeSection.FOLLOWING, HomeSection.CONTINUE_WATCHING, HomeSection.APPS),
-            setOf(HomeSection.DOCK),
-        )
+    fun `what's saved is split by kind, in the order it was in, without claiming what isn't known`() {
+        fun title(id: String) = WatchLater.from(Title(id, id), null)
+        val video = WatchLater.from(YouTubeVideo("abcdefghijk", "Clip", "Tom Scott", null))
+        val film = WatchLater.from(WatchItem("app", "Film", isMovie = true))
+        val unknown = WatchLater.from(WatchItem("app", "Unknown"))
+        val items = listOf(unknown, title("movie/1"), title("tv/1"), video, film, title("tv/2"))
         assertEquals(
-            listOf(HomeSection.DOCK, HomeSection.FOLLOWING, HomeSection.CONTINUE_WATCHING, HomeSection.WATCH_LATER, HomeSection.APPS),
-            synced.normalizedOrder,
+            listOf(
+                PickKind.VIDEO to listOf(video),
+                PickKind.SHOW to listOf(title("tv/1"), title("tv/2")),
+                PickKind.MOVIE to listOf(title("movie/1"), film),
+                null to listOf(unknown),
+            ),
+            WatchLater.byKind(items),
         )
-        assertEquals(setOf(HomeSection.DOCK, HomeSection.WATCH_LATER), synced.hidden)
-        assertEquals(here.normalizedOrder, here.withSynced(null, null).normalizedOrder)
-
-        // Above the dock is still above it, wherever the dock went, and last is still last.
-        val moved = listOf(HomeSection.DOCK, HomeSection.APPS, HomeSection.FOLLOWING, HomeSection.CONTINUE_WATCHING)
-        assertEquals(HomeSection.WATCH_LATER, HomeLayout().withSynced(moved, null).normalizedOrder.first())
-        assertEquals(HomeSection.WATCH_LATER, HomeLayout().move(HomeSection.WATCH_LATER, 2).withSynced(moved, null).normalizedOrder.last())
-
-        val sent = SettingsBundle.encodeCompact(SettingsBundle(homeOrder = here.normalizedOrder, hiddenSections = here.hidden).normalized())
-        assertFalse("WATCH_LATER" in sent)
+        assertEquals(listOf(PickKind.VIDEO), WatchLater.byKind(listOf(video)).map { it.first })
     }
 }

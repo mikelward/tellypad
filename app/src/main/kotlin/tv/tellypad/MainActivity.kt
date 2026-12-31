@@ -510,13 +510,14 @@ class MainActivity : ComponentActivity(), HomeActions {
     override fun removeFromWatchLater(item: tv.tellypad.core.LaterItem) = app.home.removeFromWatchLater(item.key)
 
     override fun openLater(item: tv.tellypad.core.LaterItem, profileId: String?) {
-        if (item.packageName == null && item.youTubeId == null) {
-            // None of the user's apps had it when it was saved. One may by now, so look again.
+        if (item.needsSearch) {
             startActivity(SearchActivity.intent(this, byVoice = false, query = item.title))
         } else {
             opening(item.title) { app.openSaved(item, profileId) }
         }
     }
+
+    override fun openWatchLater() = startActivity(Intent(this, WatchLaterActivity::class.java))
 
     override fun pickForMe(kind: tv.tellypad.core.PickKind) = startActivity(PickActivity.intent(this, kind))
 

@@ -34,7 +34,7 @@ import tv.tellypad.data.LocalArt
 private val CardWidth = 134.dp
 
 /**
- * Something to go back to: its picture and how far through it is. With [showDetails], a line under
+ * Something to go back to: its picture and how far through it is. With [isSaved], a bookmark says it's in Watch later. With [showDetails], a line under
  * its name says which app it's in, its region and how much is left; without, only a badge says the region.
  */
 @Composable
@@ -47,18 +47,20 @@ fun WatchCard(
     onLongClick: (() -> Unit)? = null,
     onFocus: () -> Unit = {},
     width: Dp = CardWidth,
+    isSaved: Boolean = false,
     showDetails: Boolean = false,
     onClick: () -> Unit,
 ) {
     val details = listOfNotNull(appName.ifEmpty { null }, regionName?.ifBlank { null }, status(item)).joinToString(" · ")
     val spokenDetails = listOfNotNull(appName.ifEmpty { null }, regionDescription?.ifBlank { null }, status(item)).joinToString(" · ")
+    val description = listOfNotNull("${item.title}, $spokenDetails", if (isSaved) stringResource(R.string.watch_later) else null).joinToString(", ")
     Column(Modifier.width(width)) {
         Box(
             modifier
                 .fillMaxWidth()
                 .aspectRatio(163f / 92)
                 .selectable(TileCorner, onLongClick, onFocus, onClick)
-                .semantics { contentDescription = "${item.title}, $spokenDetails" }
+                .semantics { contentDescription = description }
                 .clip(RoundedCornerShape(TileCorner))
                 .background(TellypadColors.Surface),
         ) {
@@ -69,6 +71,7 @@ fun WatchCard(
             item.progress?.let {
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(it).height(4.dp).background(TellypadColors.Accent))
             }
+            if (isSaved) SavedBadge()
             if (!showDetails && !regionName.isNullOrBlank()) {
                 Text(
                     regionName,

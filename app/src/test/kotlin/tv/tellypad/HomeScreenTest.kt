@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -1983,7 +1984,7 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `Hold OK puts something off to the Watch later row`() {
+    fun `Hold OK saves something for later, in Up next`() {
         val slowHorses = WatchItem("Apple TV", "Slow Horses", 600_000L, 3_600_000L, art = "260")
         val dune = tv.tellypad.core.LaterItem("title:movie/1", "Dune", art = "30", packageName = "Netflix", serviceName = "Netflix")
         var state by mutableStateOf(
@@ -2013,9 +2014,9 @@ class HomeScreenTest {
         compose.waitForIdle()
         assertEquals(listOf("later:Slow Horses"), did)
 
-        // Continue watching is empty now, so Pick for me is selected, and Watch later is below it.
+        // Continue watching is empty now, so Pick for me is selected, and what's saved is after it.
         assertSelected("Pick for me")
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.captureNow("home-watch-later")
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals("open-later:Slow Horses", did.last())
@@ -2092,6 +2093,51 @@ class HomeScreenTest {
     }
 
     @Test
+    fun `Up next goes from new episodes to what's saved, then what's coming`() {
+        fun update(name: String, kind: tv.tellypad.core.FollowedUpdate.Kind) = tv.tellypad.core.FollowedUpdate(
+            tv.tellypad.core.FollowedSeries("tv/$name", name, art = "200", packageName = "Netflix", serviceName = "Netflix"),
+            kind,
+            tv.tellypad.core.EpisodeInfo(1, 2, "Two", "2026-12-25"),
+        )
+        val later = (1..12).map { tv.tellypad.core.LaterItem("title:movie/$it", "Saved $it", art = "${it * 25}", packageName = "Netflix", serviceName = "Netflix") }
+        var state by mutableStateOf(
+            HomeState(
+                emptyList(),
+                home!!,
+                following = listOf(update("Soon", tv.tellypad.core.FollowedUpdate.Kind.UPCOMING), update("Out", tv.tellypad.core.FollowedUpdate.Kind.NEW)),
+                later = later.take(10),
+            ),
+        )
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(state, null, "20:14", object : HomeActions by actions {
+                        override fun openWatchLater() { did += "see-all" }
+                    })
+                }
+            }
+        }
+        compose.waitForIdle()
+        fun next(title: String) {
+            compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            compose.onNode(androidx.compose.ui.test.isFocused()).assert(androidx.compose.ui.test.hasContentDescription(title, substring = true))
+        }
+        assertSelected("Pick for me")
+        next("Out")
+        (1..10).forEach { next("Saved $it, Netflix, Watch later") }
+        next("Soon")
+
+        state = state.copy(later = later)
+        compose.waitForIdle()
+        compose.press(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertSelected("See all, Watch later")
+        compose.captureNow("home-up-next-see-all")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("see-all"), did)
+        compose.onNodeWithContentDescription("Saved 11", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `Watch later Hold OK offers Move to profile when multiple profiles exist`() {
         val alex = tv.tellypad.core.UserProfile(id = "alex", name = "Alex", colorIndex = 0)
         val sam = tv.tellypad.core.UserProfile(id = "sam", name = "Sam", colorIndex = 1)
@@ -2116,7 +2162,7 @@ class HomeScreenTest {
         }
         compose.waitForIdle()
 
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN) // Past Pick for me.
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT) // Past Pick for me.
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Move to Sam").assertIsDisplayed()
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)

@@ -13,7 +13,7 @@ class SettingsSyncTest {
             notMyServices = emptySet(),
             myChannels = emptySet(),
             myPlans = emptySet(),
-            homeOrder = HomeLayout.SYNCED_SECTIONS,
+            homeOrder = HomeLayout.ACTIVE_SECTIONS,
             hiddenSections = emptySet(),
             appSort = AppSort.MOST_USED,
             mediaServers = emptyMap(),
@@ -484,7 +484,7 @@ class SettingsSyncTest {
     @Test
     fun `the compact form keeps settings, cleared ones and timestamps`() {
         val bundle = following(severance, arsenal).copy(
-            homeOrder = HomeLayout.SYNCED_SECTIONS,
+            homeOrder = HomeLayout.ACTIVE_SECTIONS,
             presentFields = setOf("follows", "homeOrder", "tmdbKey"),
             fieldUpdatedAt = mapOf("tmdbKey" to 5L),
         )

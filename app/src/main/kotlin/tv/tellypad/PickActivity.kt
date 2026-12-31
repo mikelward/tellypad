@@ -23,7 +23,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
-import tv.tellypad.core.HomeSection
 import tv.tellypad.core.Pick
 import tv.tellypad.core.PickKind
 import tv.tellypad.core.Picks
@@ -104,7 +103,7 @@ class PickActivity : ComponentActivity(), PickActions {
     }
 }
 
-/** What's on Home to pick from, as it stands now. Rows the user has hidden are left out. */
+/** What's on Home to pick from, as it stands now. */
 private suspend fun TellypadApp.pickLineup(): PickLineup {
     val shown = home.home.filterNotNull().first()
     val saved = home.state.first()
@@ -115,7 +114,7 @@ private suspend fun TellypadApp.pickLineup(): PickLineup {
             following = shown.following,
             videos = shown.youtubeUpdates,
             recommendations = recommendedOnHome(shown, saved, watchable).filterNot { WatchLater.key(it) in shown.laterKeys },
-            later = shown.later.takeIf { shown.layout.isVisible(HomeSection.WATCH_LATER) }.orEmpty(),
+            later = shown.later,
             watchingIds = saved.watchingTmdbIds,
         ),
         watching = shown.watching,

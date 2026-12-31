@@ -70,6 +70,7 @@ import tv.tellypad.core.TvSetting
 import tv.tellypad.core.LaterItem
 import tv.tellypad.core.PickKind
 import tv.tellypad.core.WatchItem
+import tv.tellypad.core.UpNext
 import tv.tellypad.core.WatchLater
 import tv.tellypad.core.title
 
@@ -82,8 +83,7 @@ data class AudioOverlayState(
 )
 
 /** What the user can do on Home. */
-interface HomeActions {
-    fun open(app: TvApp)
+interface HomeActions : LaterActions {
     fun openInRegion(app: TvApp, profileId: String?) = open(app)
     fun setRegion(app: TvApp, profileId: String?) {}
     fun resume(item: WatchItem)
@@ -105,12 +105,8 @@ interface HomeActions {
     fun followRecommendation(item: RecommendedTitle) {}
     fun hideRecommendation(item: RecommendedTitle) {}
     fun watchLater(item: LaterItem) {}
-    fun openLater(item: LaterItem, profileId: String? = item.profileId) {}
-
+    fun openWatchLater() {}
     fun pickForMe(kind: PickKind) {}
-
-    /** Takes [item] out of Watch later, back to the row it was in. */
-    fun removeFromWatchLater(item: LaterItem) {}
     fun openSettings()
     fun openSearch()
     fun openVoiceSearch()
@@ -135,7 +131,6 @@ interface HomeActions {
     fun openProfiles() {}
     fun switchUserProfile(profileId: String) {}
     fun moveWatchingToProfile(item: WatchItem, profile: tv.tellypad.core.UserProfile) {}
-    fun moveLaterToProfile(item: LaterItem, profile: tv.tellypad.core.UserProfile) {}
     fun openUpdate() {}
     fun openAccessibility() {}
     fun dismissSetup() {}
@@ -203,15 +198,17 @@ fun HomeScreen(
     val showDock = HomeSection.DOCK in visibleSections
     val gridApps = remember(home, showDock) { home?.let { if (showDock) it.apps.others else it.apps.dock + it.apps.others }.orEmpty() }
     val canPick = home?.canPick == true || recommendations.isNotEmpty()
-    val all = remember(home, visibleSections, gridApps, followingGames, recommendations, hiddenApps, showMoreApps) {
+    val upNext = remember(home, followingGames, recommendations, canPick) {
+        home?.let { UpNext.row(canPick, followingGames, it.following, it.youtubeUpdates, it.later, recommendations) }.orEmpty()
+    }
+    val all = remember(home, upNext, visibleSections, gridApps, hiddenApps, showMoreApps) {
         home?.let { h ->
             visibleSections.flatMap { section ->
                 when (section) {
                     HomeSection.CONTINUE_WATCHING -> h.watching.map { it.key }
                     HomeSection.DOCK -> h.apps.dock.map { it.packageName }
-                    HomeSection.WATCH_LATER -> h.later.map { it.focusKey }
-                    HomeSection.FOLLOWING -> listOfNotNull(PICK_KEY.takeIf { canPick }) + followingGames.map { it.key } + h.following.map { it.key } + h.youtubeUpdates.map { it.key } + recommendations.map { it.key }
-                    HomeSection.RECOMMENDATIONS -> emptyList()
+                    HomeSection.FOLLOWING -> upNext.map { it.key }
+                    HomeSection.WATCH_LATER, HomeSection.RECOMMENDATIONS -> emptyList()
                     HomeSection.APPS -> buildList {
                         addAll(gridApps.map { it.packageName })
                         if (hiddenApps.isNotEmpty()) {
@@ -232,6 +229,9 @@ fun HomeScreen(
     val regionDescriptions = remember(regions) { regions.mapValues { it.value.nameLabel() } }
     val profilesById = remember(profiles, regions) {
         (profiles + regions.values.flatten()).filter { it.profileId != null }.associateBy { it.profileId }
+    }
+    val laterLabels = remember(appNames, regionBadges, regionDescriptions, profilesById, regionBadgeStyle) {
+        LaterLabels(appNames, regionBadges, regionDescriptions, profilesById, regionBadgeStyle)
     }
     // Plain holder (not snapshot state): focus moves must not recompose the entire Home screen.
     val selection = remember { Selection() }
@@ -391,30 +391,9 @@ fun HomeScreen(
                         when (section) {
                             HomeSection.CONTINUE_WATCHING -> home.watching.isNotEmpty()
                             HomeSection.DOCK -> home.apps.dock.isNotEmpty()
-                            HomeSection.WATCH_LATER -> home.later.isNotEmpty()
-                            HomeSection.FOLLOWING -> canPick || followingGames.isNotEmpty() || home.following.isNotEmpty() || home.youtubeUpdates.isNotEmpty() || recommendations.isNotEmpty()
-                            HomeSection.RECOMMENDATIONS -> false
+                            HomeSection.FOLLOWING -> upNext.isNotEmpty()
+                            HomeSection.WATCH_LATER, HomeSection.RECOMMENDATIONS -> false
                             HomeSection.APPS -> true
-                        }
-                    }
-                    @Composable
-                    fun LaterCard(item: LaterItem, modifier: Modifier) = key(item.focusKey) {
-                        val card = modifier.focusRequester(requester(item.focusKey))
-                        val open = { menuFor = item }
-                        val focused = { onSelected(item.focusKey) }
-                        val region = item.packageName?.let(regionBadges::get)
-                        val regionDescription = item.regionName ?: item.packageName?.let(regionDescriptions::get)
-                        val watching = item.watching
-                        if (watching != null) {
-                            WatchCard(watching, appNames[watching.packageName].orEmpty(), card, region, regionDescription, open, focused) { actions.openLater(item) }
-                        } else {
-                            val own = if (item.regionName != null || item.regionIcon != null || item.profileId != null) {
-                                val live = item.profileId?.let(profilesById::get)
-                                tv.tellypad.core.formatRegionBadge(live?.icon ?: item.regionIcon, live?.country ?: item.regionCountry, live?.name ?: item.regionName, regionBadgeStyle)
-                            } else {
-                                region
-                            }
-                            RecommendationCard(item.toRecommendedTitle(), card, own, regionDescription, open, focused) { actions.openLater(item) }
                         }
                     }
                     visibleSections.forEach { section ->
@@ -471,111 +450,118 @@ fun HomeScreen(
                                     }
                                 }
                             }
-                            HomeSection.WATCH_LATER -> if (home.later.isNotEmpty()) {
-                                SectionHeading(stringResource(R.string.watch_later))
-                                Row(
-                                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = horizontalMargin),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    home.later.forEachIndexed { index, item -> LaterCard(item, upFromFirstRow(index)) }
-                                }
-                            }
-                            HomeSection.FOLLOWING -> if (canPick || followingGames.isNotEmpty() || home.following.isNotEmpty() || home.youtubeUpdates.isNotEmpty() || recommendations.isNotEmpty()) {
+                            HomeSection.FOLLOWING -> if (upNext.isNotEmpty()) {
                                 SectionHeading(stringResource(R.string.up_next))
                                 Row(
                                     Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = horizontalMargin),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    if (canPick) {
-                                        key(PICK_KEY) {
-                                            PickCard(
-                                                Modifier.focusRequester(requester(PICK_KEY)).then(upFromFirstRow(0)),
-                                                onFocus = { onSelected(PICK_KEY) },
-                                            ) { menuFor = PickMenu }
-                                        }
-                                    }
-                                    val pickCount = if (canPick) 1 else 0
-                                    followingGames.forEachIndexed { index, game ->
-                                        key(game.key) {
-                                            GameCard(
-                                                game,
-                                                Modifier.focusRequester(requester(game.key)).then(upFromFirstRow(pickCount + index)),
-                                                regionBadgeStyle = regionBadgeStyle,
-                                                titleStyle = gameTitleStyle,
-                                                onLongClick = { menuFor = game },
-                                                onFocus = { onSelected(game.key) },
-                                            ) { actions.openGame(game) }
-                                        }
-                                    }
-                                    val gameCount = pickCount + followingGames.size
-                                    home.following.forEachIndexed { index, update ->
-                                        key(update.key) {
-                                            val series = update.series
-                                            val liveRegion = series.profileId?.let { profilesById[it] }
-                                                ?: series.packageName?.let { regions[it]?.singleOrNull() }
-                                            val followBadge = if (series.regionName != null || series.regionIcon != null || series.regionCountry != null || series.profileId != null) {
-                                                tv.tellypad.core.formatRegionBadge(
-                                                    liveRegion?.icon ?: series.regionIcon,
-                                                    liveRegion?.country ?: series.regionCountry,
-                                                    liveRegion?.name ?: series.regionName,
-                                                    regionBadgeStyle,
-                                                )
-                                            } else {
-                                                null
-                                            }
-                                            FollowCard(
-                                                update,
-                                                Modifier.focusRequester(requester(update.key)).then(upFromFirstRow(gameCount + index)),
-                                                regionBadge = followBadge,
-                                                onLongClick = { menuFor = update },
-                                                onFocus = { onSelected(update.key) },
-                                            ) { actions.openFollowed(update) }
-                                        }
-                                    }
-                                    val youtubeOffset = gameCount + home.following.size
                                     val youtubeApp = appsByPackage.values.firstOrNull { tv.tellypad.core.YouTubeVideos.isYouTubePackage(it.packageName) }
-                                    home.youtubeUpdates.forEachIndexed { index, update ->
-                                        key(update.key) {
-                                            YouTubeUploadCard(
-                                                update = update,
-                                                nowMillis = home.snapshotAtMillis,
-                                                modifier = Modifier.focusRequester(requester(update.key)).then(upFromFirstRow(youtubeOffset + index)),
-                                                youtubePackage = youtubeApp?.packageName,
-                                                regionBadge = youtubeApp?.let { regionBadges[it.packageName] },
-                                                onLongClick = { menuFor = update },
-                                                onFocus = { onSelected(update.key) },
-                                            ) { actions.openYouTubeUpload(update) }
-                                        }
-                                    }
-                                    val recOffset = youtubeOffset + home.youtubeUpdates.size
-                                    recommendations.forEachIndexed { index, item ->
-                                        key(item.key) {
-                                            val itemRegions = regions[item.packageName].orEmpty()
-                                            val recBadge = if (item.regionName != null || item.regionIcon != null || item.regionCountry != null || item.profileId != null) {
-                                                val liveRegion = item.profileId?.let { profilesById[it] } ?: itemRegions.singleOrNull()
-                                                tv.tellypad.core.formatRegionBadge(
-                                                    liveRegion?.icon ?: item.regionIcon,
-                                                    liveRegion?.country ?: item.regionCountry,
-                                                    liveRegion?.name ?: item.regionName,
-                                                    regionBadgeStyle,
-                                                )
-                                            } else {
-                                                regionBadges[item.packageName]
+                                    upNext.forEachIndexed { index, card ->
+                                        key(card.key) {
+                                            val cardModifier = Modifier.focusRequester(requester(card.key)).then(upFromFirstRow(index.coerceAtMost(1)))
+                                            val onFocus = { onSelected(card.key) }
+                                            when (card) {
+                                                UpNext.Pick -> {
+                                                    PickCard(
+                                                        cardModifier,
+                                                        onFocus = onFocus,
+                                                    ) { menuFor = PickMenu }
+                                                }
+                                                is UpNext.Game -> {
+                                                    val game = card.game
+                                                    GameCard(
+                                                        game,
+                                                        cardModifier,
+                                                        regionBadgeStyle = regionBadgeStyle,
+                                                        titleStyle = gameTitleStyle,
+                                                        onLongClick = { menuFor = game },
+                                                        onFocus = onFocus,
+                                                    ) { actions.openGame(game) }
+                                                }
+                                                is UpNext.Episode -> {
+                                                    val update = card.update
+                                                    val series = update.series
+                                                    val liveRegion = series.profileId?.let { profilesById[it] }
+                                                        ?: series.packageName?.let { regions[it]?.singleOrNull() }
+                                                    val followBadge = if (series.regionName != null || series.regionIcon != null || series.regionCountry != null || series.profileId != null) {
+                                                        tv.tellypad.core.formatRegionBadge(
+                                                            liveRegion?.icon ?: series.regionIcon,
+                                                            liveRegion?.country ?: series.regionCountry,
+                                                            liveRegion?.name ?: series.regionName,
+                                                            regionBadgeStyle,
+                                                        )
+                                                    } else {
+                                                        null
+                                                    }
+                                                    FollowCard(
+                                                        update,
+                                                        cardModifier,
+                                                        regionBadge = followBadge,
+                                                        onLongClick = { menuFor = update },
+                                                        onFocus = onFocus,
+                                                    ) { actions.openFollowed(update) }
+                                                }
+                                                is UpNext.Upload -> {
+                                                    val update = card.update
+                                                    YouTubeUploadCard(
+                                                        update = update,
+                                                        nowMillis = home.snapshotAtMillis,
+                                                        modifier = cardModifier,
+                                                        youtubePackage = youtubeApp?.packageName,
+                                                        regionBadge = youtubeApp?.let { regionBadges[it.packageName] },
+                                                        onLongClick = { menuFor = update },
+                                                        onFocus = onFocus,
+                                                    ) { actions.openYouTubeUpload(update) }
+                                                }
+                                                is UpNext.Later -> {
+                                                    val item = card.item
+                                                    LaterCard(
+                                                        item,
+                                                        laterLabels,
+                                                        cardModifier,
+                                                        isMarked = true,
+                                                        onLongClick = { menuFor = item },
+                                                        onFocus = onFocus,
+                                                    ) { actions.openLater(item) }
+                                                }
+                                                UpNext.SeeAll -> {
+                                                    SeeAllCard(
+                                                        cardModifier,
+                                                        onFocus = onFocus,
+                                                        onClick = actions::openWatchLater,
+                                                    )
+                                                }
+                                                is UpNext.Recommendation -> {
+                                                    val item = card.title
+                                                    val itemRegions = regions[item.packageName].orEmpty()
+                                                    val recBadge = if (item.regionName != null || item.regionIcon != null || item.regionCountry != null || item.profileId != null) {
+                                                        val liveRegion = item.profileId?.let { profilesById[it] } ?: itemRegions.singleOrNull()
+                                                        tv.tellypad.core.formatRegionBadge(
+                                                            liveRegion?.icon ?: item.regionIcon,
+                                                            liveRegion?.country ?: item.regionCountry,
+                                                            liveRegion?.name ?: item.regionName,
+                                                            regionBadgeStyle,
+                                                        )
+                                                    } else {
+                                                        regionBadges[item.packageName]
+                                                    }
+                                                    val recRegionDesc = item.regionName ?: regionDescriptions[item.packageName]
+                                                    RecommendationCard(
+                                                        item,
+                                                        cardModifier,
+                                                        regionBadge = recBadge,
+                                                        regionDescription = recRegionDesc,
+                                                        onLongClick = { menuFor = item },
+                                                        onFocus = onFocus,
+                                                    ) { actions.openRecommendation(item) }
+                                                }
                                             }
-                                            val recRegionDesc = item.regionName ?: regionDescriptions[item.packageName]
-                                            RecommendationCard(
-                                                item,
-                                                Modifier.focusRequester(requester(item.key)).then(upFromFirstRow(recOffset + index)),
-                                                regionBadge = recBadge,
-                                                regionDescription = recRegionDesc,
-                                                onLongClick = { menuFor = item },
-                                                onFocus = { onSelected(item.key) },
-                                            ) { actions.openRecommendation(item) }
                                         }
                                     }
                                 }
                             }
-                            HomeSection.RECOMMENDATIONS -> Unit
+                            HomeSection.WATCH_LATER, HomeSection.RECOMMENDATIONS -> Unit
                             HomeSection.APPS -> {
                                 SectionHeading(stringResource(R.string.apps))
                                 val mainTiles = buildList<@Composable () -> Unit> {
@@ -938,37 +924,6 @@ fun HomeScreen(
 }
 
 @Composable
-private fun LaterMenu(
-    item: LaterItem,
-    regions: List<Tellyport.Region>,
-    app: TvApp?,
-    otherUserProfiles: List<tv.tellypad.core.UserProfile>,
-    actions: HomeActions,
-    close: () -> Unit,
-) {
-    fun item(label: String, action: () -> Unit) = MenuItem(label) {
-        close()
-        action()
-    }
-    SideMenu(
-        item.title,
-        buildList {
-            if (regions.size > 1) {
-                regions.forEach { region ->
-                    add(item(stringResource(R.string.open_in_region_name, region.menuLabel() ?: region.name)) { actions.openLater(item, region.profileId) })
-                }
-            }
-            if (app != null) add(item(stringResource(R.string.open_app_name, app.label)) { actions.open(app) })
-            otherUserProfiles.forEach { target ->
-                add(item(stringResource(R.string.move_to_profile, target.name)) { actions.moveLaterToProfile(item, target) })
-            }
-            add(item(stringResource(R.string.remove_from_watch_later)) { actions.removeFromWatchLater(item) })
-        },
-        onDismiss = close,
-    )
-}
-
-@Composable
 private fun AudioMenu(
     state: AudioOverlayState,
     actions: HomeActions,
@@ -1062,7 +1017,6 @@ private const val TOP_AUDIO_KEY = "top:audio"
 private const val TOP_SETTINGS_KEY = "top:settings"
 private const val TOP_PROFILE_KEY = "top:profile"
 private const val MORE_APPS_KEY = "apps:more"
-private const val PICK_KEY = "pick"
 
 /** Compact top-right dropdown menu for switching household profiles without leaving Home. */
 @Composable
@@ -1178,7 +1132,7 @@ private fun QuickTvSetting.icon(): Int = when (this) {
     QuickTvSetting.APPS -> R.drawable.ic_apps
 }
 
-private fun List<Tellyport.Region>?.badgeLabel(style: tv.tellypad.core.RegionBadgeStyle): String? =
+internal fun List<Tellyport.Region>?.badgeLabel(style: tv.tellypad.core.RegionBadgeStyle): String? =
     this?.let { list ->
         tv.tellypad.core.formatRegionBadges(
             list.map { tv.tellypad.core.AppRegion(it.country, it.name, it.profileId, it.icon) },
@@ -1186,10 +1140,10 @@ private fun List<Tellyport.Region>?.badgeLabel(style: tv.tellypad.core.RegionBad
         )
     }
 
-private fun List<Tellyport.Region>?.nameLabel(): String? =
+internal fun List<Tellyport.Region>?.nameLabel(): String? =
     this?.map { it.name }?.distinct()?.joinToString(" · ")?.ifBlank { null }
 
-private fun Tellyport.Region.menuLabel(): String? =
+internal fun Tellyport.Region.menuLabel(): String? =
     tv.tellypad.core.formatRegionMenuLabel(icon, country, name)
 
 @Composable

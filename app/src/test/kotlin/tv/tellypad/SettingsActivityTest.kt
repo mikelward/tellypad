@@ -546,7 +546,6 @@ class SettingsActivityTest {
         assertEquals(
             listOf(
                 tv.tellypad.core.HomeSection.CONTINUE_WATCHING,
-                tv.tellypad.core.HomeSection.WATCH_LATER,
                 tv.tellypad.core.HomeSection.DOCK,
                 tv.tellypad.core.HomeSection.FOLLOWING,
                 tv.tellypad.core.HomeSection.APPS,

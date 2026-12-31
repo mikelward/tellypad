@@ -70,7 +70,7 @@ data class HomeState(
 ) {
     /** Whether **Pick for me** has anywhere to pick from, not counting recommendations. */
     val canPick: Boolean = searchesTitles || following.any { it.kind == tv.tellypad.core.FollowedUpdate.Kind.NEW } || youtubeUpdates.isNotEmpty() ||
-        (later.isNotEmpty() && layout.isVisible(tv.tellypad.core.HomeSection.WATCH_LATER))
+        later.isNotEmpty()
 }
 
 /** The recommendations in Up next. They don't leave out what's been saved for later since [home] came up. */

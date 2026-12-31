@@ -102,14 +102,11 @@ These are wanted, but come later.
 ## Watch later
 
 - [x] Save films, shows and YouTube videos for later, and move what's on Home there.
-- [ ] Decide whether Watch later stays a list of its own, once it's been tried, or whether what's saved
-      goes in Up next, or is hidden for a week instead (maintainer, 2026-12-31).
+- [x] Move Watch later into Up next, with a page of its own for the whole list, split by kind.
 - [ ] Sync Watch later between TVs. It's a list of what someone means to watch, so sending it is a
       product decision.
 - [ ] Show what apps share with Android TV as their own watchlist (`WATCH_NEXT_TYPE_WATCHLIST`), which
       `Watching.read` leaves out. Check on a real TV whether any app shares one.
-
-- [ ] Consider splitting Watch later by kind: videos, shows and films (maintainer, 2026-12-31).
 
 ## Pick for me
 

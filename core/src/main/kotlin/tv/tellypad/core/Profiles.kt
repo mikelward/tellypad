@@ -70,8 +70,8 @@ data class UserProfile(
         name = Profiles.sanitizeName(name).ifEmpty { Profiles.DEFAULT_NAME },
         colorIndex = colorSlot,
         dock = liveData.dock,
-        homeOrder = HomeLayout(liveData.homeOrder, liveData.hiddenSections).normalizedOrder - HomeSection.WATCH_LATER,
-        hiddenSections = liveData.hiddenSections - setOf(HomeSection.APPS, HomeSection.RECOMMENDATIONS, HomeSection.WATCH_LATER),
+        homeOrder = HomeLayout(liveData.homeOrder, liveData.hiddenSections).normalizedOrder,
+        hiddenSections = liveData.hiddenSections - HomeLayout.ALWAYS_SHOWN,
         appSort = liveData.appSort,
         shownApps = liveData.shownApps - liveData.hiddenApps,
         hiddenApps = (liveData.hiddenApps - liveData.shownApps) - Home.LIVE_TV,
@@ -86,7 +86,7 @@ data class SyncedProfile(
     val name: String,
     val colorIndex: Int = 0,
     val dock: List<String>? = null,
-    val homeOrder: List<HomeSection> = HomeLayout.SYNCED_SECTIONS,
+    val homeOrder: List<HomeSection> = HomeLayout.ACTIVE_SECTIONS,
     val hiddenSections: Set<HomeSection> = emptySet(),
     val appSort: AppSort = AppSort.MOST_USED,
     val shownApps: Set<String> = emptySet(),
@@ -104,8 +104,8 @@ data class SyncedProfile(
             name = cleanName,
             colorIndex = slot,
             dock = dock?.distinct(),
-            homeOrder = layout.normalizedOrder - HomeSection.WATCH_LATER,
-            hiddenSections = layout.hidden - setOf(HomeSection.APPS, HomeSection.RECOMMENDATIONS, HomeSection.WATCH_LATER),
+            homeOrder = layout.normalizedOrder,
+            hiddenSections = layout.hidden - HomeLayout.ALWAYS_SHOWN,
             shownApps = cleanShownApps,
             hiddenApps = cleanHiddenApps,
             follows = follows.filter { (key, follow) -> key.isNotBlank() && follow.key == key },
@@ -119,15 +119,14 @@ data class SyncedProfile(
         val existingFollows = Follows(base.followedSeries, base.followedYouTubeChannels, base.followedSports)
         val mergedFollows = existingFollows.matching(clean.follows)
         val activeLeagues = mergedFollows.sports.mapTo(HashSet()) { it.leagueId }
-        val nextLayout = HomeLayout(base.homeOrder, base.hiddenSections).withSynced(clean.homeOrder, clean.hiddenSections)
         return UserProfile(
             id = clean.id,
             name = clean.name,
             colorIndex = clean.colorIndex,
             data = base.copy(
                 dock = clean.dock,
-                homeOrder = nextLayout.order,
-                hiddenSections = nextLayout.hidden,
+                homeOrder = clean.homeOrder,
+                hiddenSections = clean.hiddenSections,
                 appSort = clean.appSort,
                 shownApps = clean.shownApps,
                 hiddenApps = clean.hiddenApps,
