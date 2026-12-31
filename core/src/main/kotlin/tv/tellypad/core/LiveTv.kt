@@ -47,6 +47,7 @@ data class ProgramRow(
     val poster: String? = null,
     val thumbnail: String? = null,
     val description: String? = null,
+    val genres: List<String> = emptyList(),
 ) {
     val art: String? get() = thumbnail.orNull() ?: poster.orNull()
 }

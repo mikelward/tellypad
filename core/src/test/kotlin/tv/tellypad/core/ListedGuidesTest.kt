@@ -83,4 +83,13 @@ class ListedGuidesTest {
         val states = PbsGuide.places.mapNotNull { it.group }.distinct()
         assertEquals(states.sorted(), states)
     }
+
+    @Test
+    fun `listings say what's a film`() {
+        fun programme(start: Int, categories: String) =
+            """<programme channel="ZDF.de" start="202612251${start}0000 +0000" stop="202612251${start + 1}0000 +0000"><title>T$start</title>$categories</programme>"""
+        val file = "<tv>${programme(5, "<category>Thriller</category><category lang='de'>Spielfilm</category>")}${programme(6, "<category>Sport</category>")}${programme(7, "")}</tv>"
+        val read = GermanGuide.read(file.byteInputStream(), "https://example.com/de.xml", java.time.Instant.parse("2026-12-25T15:00:00Z").toEpochMilli())
+        assertEquals(listOf(ProgramKind.FILM, ProgramKind.SPORT, null), read.programs.getValue("ZDF.de").map { it.kind })
+    }
 }

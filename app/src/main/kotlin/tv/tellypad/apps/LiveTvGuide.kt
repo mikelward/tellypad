@@ -160,6 +160,7 @@ open class LiveTvGuide(
         poster = string(Programs.COLUMN_POSTER_ART_URI),
         thumbnail = string(Programs.COLUMN_THUMBNAIL_URI),
         description = string(Programs.COLUMN_SHORT_DESCRIPTION),
+        genres = string(Programs.COLUMN_CANONICAL_GENRE)?.let(Programs.Genres::decode).orEmpty().toList(),
     )
 
     private fun Cursor.string(column: String): String? = getColumnIndex(column).takeIf { it >= 0 }?.let(::getString)
@@ -191,6 +192,6 @@ open class LiveTvGuide(
             Programs.COLUMN_POSTER_ART_URI,
             Programs.COLUMN_THUMBNAIL_URI,
         )
-        val SCHEDULE_PROJECTION = PROGRAM_PROJECTION + Programs.COLUMN_SHORT_DESCRIPTION
+        val SCHEDULE_PROJECTION = PROGRAM_PROJECTION + Programs.COLUMN_SHORT_DESCRIPTION + Programs.COLUMN_CANONICAL_GENRE
     }
 }

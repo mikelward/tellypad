@@ -175,6 +175,9 @@ open class TellypadApp : Application() {
         }
     }
 
+    /** Which channels Live TV shows, and when it came up, which is what's on is told by. */
+    internal val guideFilter = kotlinx.coroutines.flow.MutableStateFlow(tv.tellypad.core.GuideFilter.ALL to 0L)
+
     /** The guide in the user's order, arranged off the main thread. Null until that order is known, so nothing moves once shown. */
     internal val lineup: StateFlow<Lineup?> by lazy {
         val isReadingAny = combine(listOf(_readingGuide, addedLocalGuide.isReading) + addedGuides.map { it.isReading }) { flags ->
@@ -185,13 +188,17 @@ open class TellypadApp : Application() {
             combine(listOf(addedLocalGuide.channels.filterNotNull()) + addedGuides.map { it.channels.filterNotNull() }) { it.toList().flatten() },
             home.state.map { it.channelChoices }.distinctUntilChanged().map(::ChannelArrangement),
             isReadingAny,
-        ) { own, added, arrangement, readingAny ->
+            guideFilter,
+        ) { own, added, arrangement, readingAny, (filter, cameUpAt) ->
             val guide = own.with(added)
+            val arranged = (guide as? GuideState.Channels)?.let { Guide.arrange(it.channels, arrangement.choices) }.orEmpty()
             Lineup(
                 guide,
                 arrangement,
-                OrderedChannels((guide as? GuideState.Channels)?.let { Guide.arrange(it.channels, arrangement.choices) }.orEmpty()),
+                OrderedChannels(Guide.filter(arranged, arrangement, filter, cameUpAt)),
                 isLoading = guide == GuideState.Loading || readingAny,
+                filter = filter,
+                hasHidden = arranged.size < (guide as? GuideState.Channels)?.channels.orEmpty().size,
             )
         }.stateIn(appScope, SharingStarted.WhileSubscribed(5_000), null)
     }
@@ -492,12 +499,14 @@ open class TellypadApp : Application() {
     }
 }
 
-/** What Live TV shows: the [guide] as it was read, and its [channels] by the user's [arrangement]. */
+/** What Live TV shows: the [guide] as it was read, and its [channels] for [filter] by the user's [arrangement]. */
 internal class Lineup(
     val guide: GuideState,
     val arrangement: ChannelArrangement,
     val channels: OrderedChannels,
     val isLoading: Boolean = false,
+    val filter: tv.tellypad.core.GuideFilter = tv.tellypad.core.GuideFilter.ALL,
+    val hasHidden: Boolean = false,
 )
 
 /** Registers logcat and the persisted file on [log]; the file's rotation runs before this run's writes. */

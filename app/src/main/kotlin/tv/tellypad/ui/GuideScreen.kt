@@ -45,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -73,9 +74,12 @@ import tv.tellypad.core.ChannelArrangement
 import tv.tellypad.core.Guide
 import tv.tellypad.core.GuideCell
 import tv.tellypad.core.GuideChannel
+import tv.tellypad.core.GuideFilter
+import tv.tellypad.core.GuideProgram
 import tv.tellypad.core.GuideWindow
 import tv.tellypad.core.LiveChannel
 import tv.tellypad.core.OrderedChannels
+import tv.tellypad.core.ProgramKind
 import tv.tellypad.data.LocalArt
 
 /** Whether guide loading placeholders animate their shimmer; off in tests so snapshots stay deterministic. */
@@ -91,6 +95,10 @@ interface GuideActions {
     suspend fun move(channel: GuideChannel, beside: GuideChannel, after: Boolean): Boolean
     fun hide(channel: GuideChannel)
     fun showHidden()
+    fun filter(filter: GuideFilter)
+
+    /** Follows the series that [program] is an episode of. */
+    fun follow(program: GuideProgram)
 }
 
 private val ChannelWidth = 140.dp
@@ -126,6 +134,10 @@ fun GuideScreen(
     hasHidden: Boolean = false,
     /** True while listings are still being read, so rows with null programs say so. */
     loading: Boolean = true,
+    /** What [channels] were chosen by. */
+    filter: GuideFilter = GuideFilter.ALL,
+    /** Whether a series can be looked up to follow it. */
+    canFollow: Boolean = false,
 ) {
     if (channels.size == 0) return
     // Over once the new order is saved and comes back in [channels].
@@ -135,21 +147,24 @@ fun GuideScreen(
     val moved = moving?.takeIf { from >= 0 && it.to <= channels.lastIndex }
     // The channel went away while it was being moved.
     if (moving != null && moved == null) LaunchedEffect(channels) { moving = null }
-    GuideRows(
-        channels = remember(channels, from, moved?.to) { if (moved == null) channels else channels.moving(from, moved.to) },
-        cameUpAt, now, formatTime, actions, sources, channelApps, arrangement, hasHidden, loading,
-        moving = moved?.takeUnless { it.placed },
-    ) { move ->
-        val origin = moved
-        when {
-            move == null || !move.placed || origin == null -> moving = move
-            move.to == from -> moving = null
-            else -> {
-                moving = move
-                // Where it goes is known by what's there now.
-                saving.launch {
-                    val saved = actions.move(channels[from], beside = channels[move.to], after = move.to > from)
-                    if (!saved && moving === move) moving = null
+    // Another filter starts again from its first channel.
+    key(filter) {
+        GuideRows(
+            channels = remember(channels, from, moved?.to) { if (moved == null) channels else channels.moving(from, moved.to) },
+            cameUpAt, now, formatTime, actions, sources, channelApps, arrangement, hasHidden, loading, filter, canFollow,
+            moving = moved?.takeUnless { it.placed },
+        ) { move ->
+            val origin = moved
+            when {
+                move == null || !move.placed || origin == null -> moving = move
+                move.to == from -> moving = null
+                else -> {
+                    moving = move
+                    // Where it goes is known by what's there now.
+                    saving.launch {
+                        val saved = actions.move(channels[from], beside = channels[move.to], after = move.to > from)
+                        if (!saved && moving === move) moving = null
+                    }
                 }
             }
         }
@@ -169,6 +184,8 @@ private fun GuideRows(
     arrangement: ChannelArrangement,
     hasHidden: Boolean,
     loading: Boolean,
+    filter: GuideFilter,
+    canFollow: Boolean,
     /** What's being moved, if anything is. The arrows and OK are then about that. */
     moving: Moving?,
     onMoving: (Moving?) -> Unit,
@@ -176,12 +193,14 @@ private fun GuideRows(
     val start = Guide.startAt(cameUpAt)
     var selectedId by remember { mutableStateOf(channels[0].channel.id) }
     var lastRow by remember { mutableStateOf(0) }
-    // Coming back, however soon, starts again from what's on now.
-    var at by remember(cameUpAt) { mutableStateOf(cameUpAt) }
     var firstRow by remember { mutableStateOf(0) }
     var firstTime by remember(cameUpAt) { mutableStateOf(start) }
     var menuFor by remember { mutableStateOf<GuideChannel?>(null) }
     val target = remember { FocusRequester() }
+    var choosingFilter by remember { mutableStateOf(false) }
+    val filterButton = remember { FocusRequester() }
+    /** Whether the arrows are on the filter rather than the guide. */
+    var onFilter by remember { mutableStateOf(false) }
 
     // A channel that's hidden or gone leaves its place selected.
     val row = lastRow.takeIf { channels.getOrNull(it)?.channel?.id == selectedId }
@@ -189,6 +208,10 @@ private fun GuideRows(
     val selected = channels[row]
     val end = start + Guide.LENGTH
     val cells = remember(selected, start) { Guide.cells(selected.programs, start, end) }
+    // Coming back, however soon, starts again from what's on now.
+    var selectedAt by remember(cameUpAt) { mutableStateOf(Guide.landing(cells, filter.kind, cameUpAt, now)) }
+    // The channel that takes a gone one's place is at its own film or game.
+    val at = if (selected.channel.id == selectedId) selectedAt else Guide.landing(cells, filter.kind, selectedAt, now)
     val cellIndex = Guide.indexAt(cells, at)
     val cell = cells[cellIndex]
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -203,24 +226,34 @@ private fun GuideRows(
         fun select(newRow: Int, newAt: Long) {
             selectedId = channels[newRow].channel.id
             lastRow = newRow
-            at = newAt
+            selectedAt = newAt
         }
 
         /** To [next], taking along a channel that's being moved. Favorites stay together, so it stops where they end. */
         fun go(next: Int) {
             val beside = channels.getOrNull(next) ?: return
-            if (moving == null) return select(next, at)
+            if (moving == null) return select(next, Guide.landing(Guide.cells(beside.programs, start, end), filter.kind, at, now))
             if (arrangement.isFavorite(beside) != arrangement.isFavorite(selected)) return
             lastRow = next
             onMoving(moving.copy(to = next))
         }
 
-        LaunchedEffect(channels, row, cell.startMillis, menuFor, shown) {
+        /** A screenful up or down, if that's anywhere. */
+        fun page(by: Int) {
+            if (moving != null) return
+            val next = (row + by * visibleRows).coerceIn(0, channels.lastIndex)
+            if (next == row) return
+            firstRow = (shown.firstRow + by * visibleRows).coerceIn(0, (channels.size - visibleRows).coerceAtLeast(0))
+            go(next)
+        }
+
+        LaunchedEffect(channels, row, cell.startMillis, menuFor, choosingFilter, shown) {
             selectedId = selected.channel.id
+            selectedAt = at
             lastRow = row
             firstRow = shown.firstRow
             firstTime = shown.startMillis
-            if (menuFor == null) target.requestFocus()
+            if (menuFor == null && !choosingFilter) (if (onFilter) filterButton else target).requestFocus()
         }
 
         val lastVisible = minOf(shown.firstRow + visibleRows, channels.lastIndex)
@@ -229,16 +262,39 @@ private fun GuideRows(
 
         Column(Modifier.fillMaxSize().padding(top = Overscan.Vertical)) {
             if (moving != null) AboutMoving(selected, now, formatTime) else About(selected, cell, now, formatTime, loading)
-            Times(shown.startMillis, formatTime)
+            Box {
+                Times(shown.startMillis, formatTime)
+                if (moving == null) {
+                    FilterButton(
+                        filter,
+                        Modifier
+                            .focusRequester(filterButton)
+                            .onFocusChanged { if (it.isFocused) onFilter = true }
+                            .onPreviewKeyEvent { event ->
+                                if (event.key !in Arrows) return@onPreviewKeyEvent false
+                                if (event.type == KeyEventType.KeyDown && (event.key == Key.DirectionDown || event.key == Key.DirectionRight)) {
+                                    onFilter = false
+                                    target.requestFocus()
+                                }
+                                true
+                            },
+                    ) { choosingFilter = true }
+                }
+            }
             Box(
                 Modifier
                     .fillMaxSize()
+                    .onFocusChanged { if (it.hasFocus) onFilter = false }
                     .onPreviewKeyEvent { event ->
                         val move = event.key
+                        if (move in Pages) {
+                            if (event.type == KeyEventType.KeyDown) page(if (move == Key.ChannelUp || move == Key.PageUp) -1 else 1)
+                            return@onPreviewKeyEvent true
+                        }
                         if (move !in Arrows) return@onPreviewKeyEvent false
                         if (event.type == KeyEventType.KeyDown) {
                             when (move) {
-                                Key.DirectionUp -> go(row - 1)
+                                Key.DirectionUp -> if (row == 0 && moving == null) filterButton.requestFocus() else go(row - 1)
                                 Key.DirectionDown -> go(row + 1)
                                 Key.DirectionLeft -> if (moving == null) cells.getOrNull(cellIndex - 1)?.let { select(row, Guide.timeIn(it, now)) }
                                 else -> if (moving == null) cells.getOrNull(cellIndex + 1)?.let { select(row, Guide.timeIn(it, now)) }
@@ -268,6 +324,7 @@ private fun GuideRows(
                                 isFavorite = arrangement.isFavorite(channel),
                                 isMoving = moving != null && index == row,
                                 loading = loading,
+                                kind = filter.kind,
                                 rowIndex = index,
                                 shimmerPhase = shimmerPhase,
                                 onHold = hold@{
@@ -291,23 +348,76 @@ private fun GuideRows(
                 about.channel.name,
                 buildList {
                     add(item(stringResource(R.string.watch)) { actions.watch(about.channel, cell.program?.title) })
+                    cell.program?.takeIf { canFollow && it.kind == null }?.let { program ->
+                        add(item(stringResource(R.string.follow_series)) { actions.follow(program) })
+                    }
                     val favorite = arrangement.isFavorite(about)
                     add(
                         item(stringResource(if (favorite) R.string.remove_from_favorites else R.string.add_to_favorites)) {
                             actions.setFavorite(about, !favorite)
                         },
                     )
-                    add(item(stringResource(R.string.move)) { onMoving(Moving(about.channel.id, row)) })
+                    // Films and sport are in the order they start.
+                    if (filter.kind == null) add(item(stringResource(R.string.move)) { onMoving(Moving(about.channel.id, row)) })
                     add(item(stringResource(R.string.hide_channel)) { actions.hide(about) })
                     if (hasHidden) add(item(stringResource(R.string.show_hidden_channels), actions::showHidden))
+                    add(item(stringResource(R.string.filter_channels)) { choosingFilter = true })
                 },
                 onDismiss = { menuFor = null },
+            )
+        }
+        if (choosingFilter) {
+            SideMenu(
+                stringResource(R.string.filter_channels),
+                GuideFilter.entries.map {
+                    MenuItem(stringResource(it.label), accent = it == filter) {
+                        choosingFilter = false
+                        onFilter = false
+                        if (it != filter) actions.filter(it)
+                    }
+                },
+                onDismiss = { choosingFilter = false },
             )
         }
     }
 }
 
 private val Arrows = setOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight)
+private val Pages = setOf(Key.ChannelUp, Key.ChannelDown, Key.PageUp, Key.PageDown)
+
+private val GuideFilter.label: Int
+    get() = when (this) {
+        GuideFilter.ALL -> R.string.all_channels
+        GuideFilter.FAVORITES -> R.string.favorites
+        GuideFilter.FILMS -> R.string.films
+        GuideFilter.SPORT -> R.string.sport
+    }
+
+/** Over the channels' names, beside the times. */
+@Composable
+private fun FilterButton(filter: GuideFilter, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(6.dp)
+    Row(
+        // Level with the times, and its text with the channels' names.
+        Modifier
+            .padding(start = Overscan.Horizontal - 8.dp, top = 12.dp)
+            .then(modifier)
+            .height(24.dp)
+            .selectable(6.dp, onClick = onClick)
+            .background(TellypadColors.Surface, shape)
+            .padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.ic_filter_list), contentDescription = null, Modifier.size(16.dp), tint = if (filter == GuideFilter.ALL) TellypadColors.TextSecondary else TellypadColors.Accent)
+        Text(
+            stringResource(filter.label),
+            fontSize = TextSize.Secondary,
+            color = if (filter == GuideFilter.ALL) TellypadColors.TextSecondary else TellypadColors.Accent,
+            maxLines = 1,
+        )
+    }
+}
 
 /** What to press while [channel] is being moved. */
 @Composable
@@ -408,6 +518,8 @@ private fun GuideRow(
     isFavorite: Boolean,
     isMoving: Boolean,
     loading: Boolean,
+    /** The only programs wanted, if it's by kind. The rest are faint. */
+    kind: ProgramKind?,
     rowIndex: Int,
     shimmerPhase: Float,
     onHold: (GuideCell) -> Unit,
@@ -462,6 +574,7 @@ private fun GuideRow(
                             else -> stringResource(R.string.no_listings)
                         },
                         isLoading = cell.program == null && isRowLoading,
+                        isFaint = kind != null && cell.program?.kind != kind,
                         rowIndex = rowIndex,
                         shimmerPhase = shimmerPhase,
                         channelName = channel.channel.name,
@@ -496,6 +609,7 @@ private fun Cell(
     cell: GuideCell,
     label: String,
     isLoading: Boolean,
+    isFaint: Boolean,
     rowIndex: Int,
     shimmerPhase: Float,
     channelName: String,
@@ -521,7 +635,7 @@ private fun Cell(
             .then(
                 when {
                     isLoading -> Modifier
-                    program == null -> Modifier.background(TellypadColors.Background, shape).border(1.dp, TellypadColors.OnNow, shape)
+                    program == null || isFaint -> Modifier.background(TellypadColors.Background, shape).border(1.dp, TellypadColors.OnNow, shape)
                     isOn -> Modifier.background(TellypadColors.OnNow, shape)
                     else -> Modifier.background(TellypadColors.OnLater, shape)
                 },
@@ -537,7 +651,7 @@ private fun Cell(
                 label,
                 fontSize = TextSize.Body,
                 fontWeight = if (isOn) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (program == null) TellypadColors.TextSecondary else TellypadColors.Text,
+                color = if (program == null || isFaint) TellypadColors.TextSecondary else TellypadColors.Text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

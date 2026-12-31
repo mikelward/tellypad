@@ -289,6 +289,8 @@ object LocalLiveTv {
             val itemTitle = obj.string("title")
             val title = combineTitle(showTitle, itemTitle) ?: continue
             val description = obj.string("summary")?.take(MAX_DESCRIPTION)
+            val genres = (obj["Genre"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.string("tag") }
+            val kind = if (obj.string("type") == "movie") ProgramKind.FILM else ProgramKind.of(genres).takeIf { it == ProgramKind.SPORT }
             val mediaList = obj["Media"] as? JsonArray
             if (mediaList != null && mediaList.isNotEmpty()) {
                 for (mediaEl in mediaList) {
@@ -297,14 +299,14 @@ object LocalLiveTv {
                     val endMillis = media.long("endsAt")?.times(1_000L) ?: continue
                     if (endMillis <= maxOf(startMillis, fromMillis) || startMillis >= untilMillis) continue
                     val idx = matchPlexChannel(media, byId, byNumber, byName) ?: continue
-                    programsByIndex.getOrPut(idx) { mutableListOf() } += GuideProgram(title, startMillis, endMillis, description)
+                    programsByIndex.getOrPut(idx) { mutableListOf() } += GuideProgram(title, startMillis, endMillis, description, kind = kind, show = showTitle)
                 }
             } else {
                 val startMillis = obj.long("beginsAt")?.times(1_000L) ?: continue
                 val endMillis = obj.long("endsAt")?.times(1_000L) ?: continue
                 if (endMillis <= maxOf(startMillis, fromMillis) || startMillis >= untilMillis) continue
                 val idx = matchPlexChannel(obj, byId, byNumber, byName) ?: continue
-                programsByIndex.getOrPut(idx) { mutableListOf() } += GuideProgram(title, startMillis, endMillis, description)
+                programsByIndex.getOrPut(idx) { mutableListOf() } += GuideProgram(title, startMillis, endMillis, description, kind = kind, show = showTitle)
             }
         }
 
@@ -357,7 +359,12 @@ object LocalLiveTv {
             val endMillis = parseIsoMillis(obj.string("EndDate")) ?: continue
             if (endMillis <= maxOf(startMillis, fromMillis) || startMillis >= untilMillis) continue
             val description = obj.string("Overview")?.take(MAX_DESCRIPTION)
-            byChannel.getOrPut(channelId) { mutableListOf() } += GuideProgram(title, startMillis, endMillis, description)
+            val kind = when {
+                obj.bool("IsMovie") == true -> ProgramKind.FILM
+                obj.bool("IsSports") == true -> ProgramKind.SPORT
+                else -> null
+            }
+            byChannel.getOrPut(channelId) { mutableListOf() } += GuideProgram(title, startMillis, endMillis, description, kind = kind, show = obj.string("Name"))
         }
         return byChannel.mapValues { (_, list) -> list.sortedBy { it.startMillis } }
     }
@@ -415,9 +422,21 @@ object LocalLiveTv {
             val endMillis = obj.long("stop")?.times(1_000L) ?: continue
             if (endMillis <= maxOf(startMillis, fromMillis) || startMillis >= untilMillis) continue
             val description = (obj.string("description") ?: obj.string("summary") ?: obj.string("subtitle"))?.take(MAX_DESCRIPTION)
-            byChannel.getOrPut(channelUuid) { mutableListOf() } += GuideProgram(title, startMillis, endMillis, description)
+            byChannel.getOrPut(channelUuid) { mutableListOf() } += GuideProgram(title, startMillis, endMillis, description, kind = tvheadendKind(obj))
         }
         return byChannel.mapValues { (_, list) -> list.sortedBy { it.startMillis } }
+    }
+
+    /** By its broadcast genre, where 0x1? is films and drama alike, so one with an episode number isn't a film. */
+    private fun tvheadendKind(event: JsonObject): ProgramKind? {
+        val genres = (event["genre"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.intOrNull }
+        val isEpisode = event.int("episodeNumber") != null || event.int("seasonNumber") != null
+        return when {
+            genres.any { it in 0x40..0x4F } -> ProgramKind.SPORT
+            // 0x15 is soap.
+            genres.any { it in 0x10..0x1F && it != 0x15 } && !isEpisode -> ProgramKind.FILM
+            else -> null
+        }
     }
 
     /** Converts [data] into Live TV guide rows starting at [now]. */

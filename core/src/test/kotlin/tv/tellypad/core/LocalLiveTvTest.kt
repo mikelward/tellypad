@@ -265,4 +265,27 @@ class LocalLiveTvTest {
         )
         assertTrue(programs.isEmpty())
     }
+
+    @Test
+    fun `each server says what's a film or sport`() {
+        val on = """"beginsAt":100,"endsAt":200,"channelVcn":"1""""
+        val plex = """{"MediaContainer":{"Metadata":[
+            {"type":"movie","title":"Dune",$on},
+            {"type":"episode","grandparentTitle":"Match of the Day","title":"Final","Genre":[{"tag":"Sports"}],$on},
+            {"type":"episode","grandparentTitle":"Severance","title":"Cold Harbor","Genre":[{"tag":"Movie"}],$on}]}}"""
+        val plexPrograms = LocalLiveTv.attachPlexPrograms(listOf(LocalChannel("a", "1", "One")), plex, 0, 1_000_000).single().programs
+        assertEquals(listOf(ProgramKind.FILM, ProgramKind.SPORT, null), plexPrograms.map { it.kind })
+        assertEquals("Severance", plexPrograms.last().showName)
+
+        fun jellyfin(name: String, extra: String) = """{"ChannelId":"a","Name":"$name","StartDate":"1970-01-01T00:01:00Z","EndDate":"1970-01-01T00:02:00Z"$extra}"""
+        val items = listOf(jellyfin("Dune", ""","IsMovie":true"""), jellyfin("Final", ""","IsSports":true"""), jellyfin("Severance", ""","EpisodeTitle":"Cold Harbor""""))
+        val jellyfinPrograms = LocalLiveTv.parseJellyfinPrograms("""{"Items":${items.joinToString(",", "[", "]")}}""", 0, 1_000_000).getValue("a")
+        assertEquals(listOf(ProgramKind.FILM, ProgramKind.SPORT, null), jellyfinPrograms.map { it.kind })
+        assertEquals("Severance", jellyfinPrograms.last().showName)
+
+        fun event(genre: Int, extra: String = "") = """{"channelUuid":"a","title":"T","start":100,"stop":200,"genre":[$genre]$extra}"""
+        val events = listOf(event(0x11), event(0x40), event(0x11, ""","episodeNumber":3"""), event(0x15), event(0x20))
+        val tvheadend = LocalLiveTv.parseTvheadendPrograms("""{"entries":${events.joinToString(",", "[", "]")}}""", 0, 1_000_000).getValue("a")
+        assertEquals(listOf(ProgramKind.FILM, ProgramKind.SPORT, null, null, null), tvheadend.map { it.kind })
+    }
 }

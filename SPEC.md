@@ -368,10 +368,18 @@ Live TV is in Apps.
   extended 2026-12-30).
 - **Channels down, time across**, for twelve hours from the current half hour. What's selected is
   described at the top. Up and down stay at the same time, and the guide doesn't move by itself
-  while you're using it.
+  while you're using it. The remote's channel buttons move a screenful.
+- **Filter** (maintainer, 2026-12-31), above the channel names and in the Hold OK menu, shows only favorites,
+  films or sport.
+  - It's kept on coming back from a channel, but not the next time Live TV opens.
+  - Films and sport show the channels with one on in the next twelve hours, those already on first and then
+    in the order they start. Each channel is selected at its film or game, and its other programs are faint.
+  - They go by what the listings say, never by the title. The UK's listings mark films but not sport, and
+    PBS's mark neither.
 - **OK opens the channel**, on a later program too. A channel from an app with a region
   opens in that app through Tellyport.
-- **Hold OK** to add a channel to favorites, move it or hide it. **Show hidden channels**, in the
+- **Hold OK** to follow the selected series, or to add a channel to favorites, move it or hide it. **Follow
+  series** needs a TMDB key, and isn't offered for what's listed as a film or sport. **Show hidden channels**, in the
   same menu, brings them all back.
 - **Order**: favorites, marked with a star, then the channels the TV receives, then each app's, by
   channel number, until the user moves one. Favorites replaced **Move to top**, which did the same
@@ -454,6 +462,8 @@ The TV going to sleep on Home doesn't count as leaving it.
   cleanly on a real TV, whether the empty `1-1 Play Movies` row stays filtered out, and whether the
   guide keeps up with a held arrow key. How many channels have a logo, and whether dark ones show up
   on the dark background.
+- **Live TV's filters and channel buttons.** Whether channels from the TV's tuner and apps mark films and
+  sport (`COLUMN_CANONICAL_GENRE`), and whether the remote's channel buttons reach Tellypad.
 - **More channels.** Whether BBC iPlayer, ITVX, Channel 4 and 5 open at the live channel from their
   links, which come from other people's reports. Whether starting Channel 4 afresh is enough when it's
   already open. Whether iview, TVNZ+, MĀORI+, ZDF and RTL+ do from
