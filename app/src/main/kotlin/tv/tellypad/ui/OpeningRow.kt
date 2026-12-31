@@ -145,6 +145,8 @@ internal data class SectionToTop(
     val screen: Float,
     /** Space above the section. */
     val above: Float,
+    /** Space above everything, which the first section's place doesn't count. */
+    val margin: Float,
     /** Space below what's selected. */
     val below: Float,
 ) : ModifierNodeElement<SectionToTopNode>() {
@@ -160,7 +162,7 @@ internal class SectionToTopNode(var section: SectionToTop) : Modifier.Node(), Br
             if (selected == null || !isAttached || !childCoordinates.isAttached) return@bringIntoView null
             val here = requireLayoutCoordinates()
             val bottom = selected.bottom + here.localPositionOf(childCoordinates, Offset.Zero).y
-            val above = if (section.isFirst) here.positionInParent().y else section.above
+            val above = if (section.isFirst) here.positionInParent().y + section.margin else section.above
             val top = max(-above, bottom + section.below - section.screen)
             // A whole screen of it, which ScreenfulsToTop puts exactly there.
             Rect(0f, top, here.size.width.toFloat(), top + section.screen)

@@ -352,6 +352,7 @@ fun HomeScreen(
         val spec = with(density) { remember { KeepClearOfEdges(44.dp.toPx()) } }
         val pageSpec = remember(openingRows) { if (openingRows) ScreenfulsToTop(spec) else spec }
         val screen = with(density) { maxHeight.toPx() }
+        val topMargin = with(density) { Overscan.Vertical.toPx() }
         val aboveSection = with(density) { (Overscan.Vertical - SectionTop).toPx() }
         val lastSectionHeight = maxHeight - Overscan.Vertical * 2 + SectionTop
         val belowSelected = with(density) { 44.dp.toPx() }
@@ -714,7 +715,7 @@ fun HomeScreen(
                                 .onPlaced { place[0] = it.positionInParent().y }
                                 // What's above the row at the top would otherwise show through the gap.
                                 .graphicsLayer { alpha = ((place[0] + size.height - scroll.value - aboveSection) / belowSelected).coerceIn(0f, 1f) }
-                                .then(SectionToTop(section == firstVisibleSection, screen, aboveSection, belowSelected))
+                                .then(SectionToTop(section == firstVisibleSection, screen, aboveSection, topMargin, belowSelected))
                                 // Tall enough that the last one can be at the top too.
                                 .then(if (section == lastVisibleSection) Modifier.heightIn(min = lastSectionHeight) else Modifier)
                         } else {
