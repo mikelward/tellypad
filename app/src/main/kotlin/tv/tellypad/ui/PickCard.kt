@@ -23,21 +23,39 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import tv.tellypad.R
 
-/** The dice first in Up next: as big as the cards beside it. */
+/** The dice first in Up next. */
 @Composable
-internal fun PickCard(modifier: Modifier = Modifier, onFocus: () -> Unit = {}, onClick: () -> Unit) {
-    val label = stringResource(R.string.pick_for_me)
+internal fun PickCard(modifier: Modifier = Modifier, onFocus: () -> Unit = {}, onClick: () -> Unit) =
+    IconCard(R.drawable.ic_casino, stringResource(R.string.pick_for_me), modifier, onFocus = onFocus, onClick = onClick)
+
+/** The way to everything in Watch later, after what Up next shows of it. */
+@Composable
+internal fun SeeAllCard(modifier: Modifier = Modifier, onFocus: () -> Unit = {}, onClick: () -> Unit) {
+    val label = stringResource(R.string.see_all)
+    IconCard(R.drawable.ic_bookmark, label, modifier, "$label, ${stringResource(R.string.watch_later)}", onFocus, onClick)
+}
+
+/** A tile in Up next that isn't something to watch: as big as the cards beside it. */
+@Composable
+private fun IconCard(
+    icon: Int,
+    label: String,
+    modifier: Modifier,
+    description: String = label,
+    onFocus: () -> Unit,
+    onClick: () -> Unit,
+) {
     Column(Modifier.width(134.dp)) {
         Box(
             modifier
                 .fillMaxWidth()
                 .aspectRatio(163f / 92)
                 .selectable(TileCorner, onFocus = onFocus, onClick = onClick)
-                .semantics { contentDescription = label }
+                .semantics { contentDescription = description }
                 .background(TellypadColors.SettingTile, RoundedCornerShape(TileCorner)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(R.drawable.ic_casino), contentDescription = null, Modifier.size(40.dp), tint = TellypadColors.Accent)
+            Icon(painterResource(icon), contentDescription = null, Modifier.size(40.dp), tint = TellypadColors.Accent)
         }
         Text(
             label,

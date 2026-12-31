@@ -82,17 +82,11 @@ object Picks {
 
     private fun pick(item: LaterItem, source: PickSource, watchingIds: Map<String, String> = emptyMap()): Pick {
         val watching = item.watching
-        val isVideo = item.youTubeId != null || item.packageName?.let(YouTubeVideos::isYouTubePackage) == true
-        val tmdbId = item.tmdbId ?: watching?.takeUnless { isVideo }?.let { watchingIds[Recommendations.watchingSeedKey(it.title)] }
+        val tmdbId = item.tmdbId ?: watching?.takeUnless { WatchLater.isVideo(item) }?.let { watchingIds[Recommendations.watchingSeedKey(it.title)] }
         return Pick(
             item = item,
             source = source,
-            kind = when {
-                isVideo -> PickKind.VIDEO
-                watching?.isMovie != null -> if (watching.isMovie) PickKind.MOVIE else PickKind.SHOW
-                watching?.isNew == true -> PickKind.SHOW
-                else -> tmdbId?.let(::kindOf)
-            },
+            kind = WatchLater.kind(item, tmdbId),
             tmdbId = tmdbId,
             minutes = watching?.let { it.minutesLeft ?: minutes(it.durationMillis) },
             isTimeLeft = watching?.minutesLeft != null,
@@ -100,12 +94,6 @@ object Picks {
     }
 
     private fun minutes(millis: Long): Int? = if (millis <= 0) null else ((millis + 59_999) / 60_000).toInt()
-
-    private fun kindOf(tmdbId: String): PickKind? = when {
-        tmdbId.startsWith("movie/") -> PickKind.MOVIE
-        tmdbId.startsWith("tv/") -> PickKind.SHOW
-        else -> null
-    }
 
     /**
      * [pick] with what [details] say of it: how long it is, what it's about, and what opens it if

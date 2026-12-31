@@ -223,7 +223,7 @@ data class SavedState(
         get() = tv.tellypad.core.HomeLayout(homeOrder, hiddenSections).let { layout ->
             tv.tellypad.core.HomeLayout(
                 order = layout.normalizedOrder,
-                hidden = layout.hidden - setOf(tv.tellypad.core.HomeSection.APPS, tv.tellypad.core.HomeSection.RECOMMENDATIONS),
+                hidden = layout.hidden - tv.tellypad.core.HomeLayout.ALWAYS_SHOWN,
             )
         }
     /** The user's key, or the one this build came with, if either exists. */
@@ -290,8 +290,8 @@ data class SavedState(
             myChannels = myChannels,
             myPlans = myPlans,
             dock = if (primary != null) primary.dock else dock,
-            homeOrder = primary?.homeOrder ?: (homeLayout.normalizedOrder - tv.tellypad.core.HomeSection.WATCH_LATER),
-            hiddenSections = primary?.hiddenSections ?: (hiddenSections - setOf(tv.tellypad.core.HomeSection.APPS, tv.tellypad.core.HomeSection.RECOMMENDATIONS, tv.tellypad.core.HomeSection.WATCH_LATER)),
+            homeOrder = primary?.homeOrder ?: homeLayout.normalizedOrder,
+            hiddenSections = primary?.hiddenSections ?: (hiddenSections - tv.tellypad.core.HomeLayout.ALWAYS_SHOWN),
             appSort = primary?.appSort ?: appSort,
             activeMediaServer = activeMediaServer,
             mediaServers = mediaServers,
@@ -329,7 +329,7 @@ data class SavedState(
         val nextNotMyServices = clean.notMyServices ?: notMyServices
         val nextMyChannels = clean.myChannels ?: myChannels
         val nextMyPlans = clean.myPlans ?: myPlans
-        val nextLayout = tv.tellypad.core.HomeLayout(homeOrder, hiddenSections).withSynced(clean.homeOrder, clean.hiddenSections)
+        val nextLayout = tv.tellypad.core.HomeLayout(clean.homeOrder ?: homeOrder, clean.hiddenSections ?: hiddenSections)
         val keepTmdbCache = nextTmdbRecs &&
             nextNotMyServices == notMyServices &&
             nextMyChannels == myChannels &&

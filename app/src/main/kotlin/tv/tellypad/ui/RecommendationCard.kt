@@ -20,18 +20,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import tv.tellypad.R
 import tv.tellypad.core.RecommendedTitle
 import tv.tellypad.data.LocalArt
 
 private val RecommendationCardWidth = 134.dp
 
-/** A recommended film or show on Home's Recommendations row. */
+/** A recommended film or show in Home's Up next row, or one that [isSaved] for later, which a bookmark says. */
 @Composable
 fun RecommendationCard(
     item: RecommendedTitle,
@@ -41,6 +43,7 @@ fun RecommendationCard(
     onLongClick: (() -> Unit)? = null,
     onFocus: () -> Unit = {},
     width: Dp = RecommendationCardWidth,
+    isSaved: Boolean = false,
     onClick: () -> Unit,
 ) {
     val subtitle = listOfNotNull(
@@ -51,6 +54,7 @@ fun RecommendationCard(
         item.title,
         subtitle.ifBlank { null },
         regionDescription?.ifBlank { null },
+        if (isSaved) stringResource(R.string.watch_later) else null,
     ).joinToString(", ")
 
     Column(Modifier.width(width)) {
@@ -67,6 +71,7 @@ fun RecommendationCard(
             if (picture != null) {
                 Image(picture, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
+            if (isSaved) SavedBadge()
             if (!regionBadge.isNullOrBlank()) {
                 Text(
                     regionBadge,

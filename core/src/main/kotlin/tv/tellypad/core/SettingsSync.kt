@@ -59,7 +59,7 @@ object SettingsSync {
         serviceOrder = emptyList(),
         myChannels = emptySet(),
         myPlans = emptySet(),
-        homeOrder = HomeLayout.SYNCED_SECTIONS,
+        homeOrder = HomeLayout.ACTIVE_SECTIONS,
         hiddenSections = emptySet(),
         appSort = AppSort.MOST_USED,
         mediaServers = emptyMap(),
