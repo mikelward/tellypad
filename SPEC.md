@@ -6,7 +6,7 @@ the first version; `TODO.md` has what's still to build, and what comes later.
 ## Product
 
 A home screen for Google TV that gets you to something to watch in a few presses. It's quick
-with a remote, searches apps, settings, films and shows by voice or typing, and opens each
+with a remote, searches apps, settings, movies and shows by voice or typing, and opens each
 app in the right region through [Tellyport](https://github.com/mikelward/tellyport).
 
 ## Decisions
@@ -22,7 +22,7 @@ app in the right region through [Tellyport](https://github.com/mikelward/tellypo
   list rules: TV apps, known media apps, and Tellyport VPN-mapped apps show on Home by
   default, and everything else stays under **More**. Continue watching, live TV and
   the Home and mic buttons still need a TV.
-- **Film and show search is in the first version.** It covers all your services, not only what
+- **Movie and show search is in the first version.** It covers all your services, not only what
   you've already started (maintainer, 2026-12-24).
 - **Accessibility is allowed.** Tellypad may use an accessibility service for the Home and mic
   buttons if that's what it takes. Google Play then needs an in-app explanation, the user's
@@ -161,7 +161,7 @@ From top to bottom:
   device** and **TV settings** at the bottom.
 - **The dock** starts with [Live TV](#live-tv) and the streaming apps you have, and holds up to
   seven. Hold OK on an app to add, move or remove it, open its **App info** or **Play Store** page,
-  or **Browse catalog** on streaming services to see Popular, New, or Top rated films and shows
+  or **Browse catalog** on streaming services to see Popular, New, or Top rated movies and shows
   for that app (from TMDB and on-device `PreviewPrograms` rows, keeping the app's own named
   Android TV preview rows for its local or mapped region), with a genre filter and a region
   picker listing every configured Tellyport profile so you can browse another country's catalog and
@@ -240,7 +240,7 @@ Voice and typing share one page, so results are always in the same place.
 
 ![Search results after speaking](docs/mocks/search-voice.png)
 
-- **Results are in rows.** Apps and settings first, films and shows below. An empty row
+- **Results are in rows.** Apps and settings first, movies and shows below. An empty row
   isn't shown.
 - **Typing** uses a normal QWERTY keyboard below the results, which update with each letter.
   Matching supports prefixes, word-boundary/CamelCase acronyms (`yt` → YouTube, `atv` → Apple TV),
@@ -251,11 +251,11 @@ Voice and typing share one page, so results are always in the same place.
   view and Up goes to the best one, whichever keyboard the TV has. Left and Right go around the ends
   of a row, and holding Delete clears the search. **Use TV keyboard** swaps to the TV's, for other
   languages and typing from a phone. Back returns to Tellypad's.
-- **An exact match is always the best result**, whichever row it's in: "Hulk" is the film, not
+- **An exact match is always the best result**, whichever row it's in: "Hulk" is the movie, not
   Hulu. If two match exactly, the higher one on the page wins. Without one, it's the first result.
 - **Voice** opens the same page without the keyboard, with the best result already selected.
-  Without an exact match, a film or show comes before an app that's only a near miss. Unless an
-  app, setting or something part-watched matches exactly, it waits up to two seconds for films
+  Without an exact match, a movie or show comes before an app that's only a near miss. Unless an
+  app, setting or something part-watched matches exactly, it waits up to two seconds for movies
   and shows.
 - **The best result is one press away.** Up from the keyboard's top row goes to it. Moving
   into the results hides the keyboard and shows more; Back brings it back.
@@ -265,14 +265,14 @@ Voice and typing share one page, so results are always in the same place.
   shows when the keyboard is hidden, or when nothing matches.
 - **No Headphones button** on this page.
 
-- **Ratings** show on the selected film or show: its age rating in the TV's home country, and
+- **Ratings** show on the selected movie or show: its age rating in the TV's home country, and
   TMDB's viewer score out of 10. If either is missing, it's left out rather than guessed.
-- **What it's about**: Search shows the selected film or show's description and running time below
+- **What it's about**: Search shows the selected movie or show's description and running time below
   the row, in up to three lines. The space is kept while something else is selected, so the rows
   below hold still, and given to the keyboard while typing. A show whose episodes vary in length
   has no running time.
 
-### Opening a film or show
+### Opening a movie or show
 
 OK opens the best service, chosen in this order:
 
@@ -281,12 +281,12 @@ OK opens the best service, chosen in this order:
 3. Among those, one that doesn't need a region switch.
 4. Among those, the one highest under **Your services**. Holding OK on a service there moves it up or
    down. The order is separate from the dock's, so moving an app in the dock doesn't change where
-   films open (maintainer, 2026-12-26). It starts with the services Tellypad can most often link
+   movies open (maintainer, 2026-12-26). It starts with the services Tellypad can most often link
    straight to a title in, going by Wikidata, then those it can search, then the rest.
 
 Your services are a checklist in Tellypad's settings of the ones you have installed, all on
 to begin with. Tellypad can't tell what you subscribe to, so where a free app also has a paid
-plan, such as YouTube Premium or ITVX Premium, the plan has its own row, off to begin with. Films
+plan, such as YouTube Premium or ITVX Premium, the plan has its own row, off to begin with. Movies
 and shows that need a plan count only once it's on. An app that sells other services' channels,
 such as Prime Video or Apple TV, has one row that opens a page of them, all off to begin with.
 An app's plan and channels show only while the app is on.
@@ -295,12 +295,12 @@ Each result names the service OK opens (and its region if that means a switch) f
 release date when known, such as "Netflix · 2000" or "Hulu · New York · 2019", ellipsizing long
 service names so the date stays visible. Items released or aired within the past 6 months (using
 the latest episode air date for ongoing TV series, and publish date for YouTube videos) show
-locale-formatted day and month instead of the year, such as "Netflix · 14 Nov". Opening a film or
+locale-formatted day and month instead of the year, such as "Netflix · 14 Nov". Opening a movie or
 show tries its direct link from Wikidata first for supported services, falling back to searching in
 the app when no direct link is available. A title on none of your services shows its date, and OK
 offers to look for it in other apps. One that several of your services have, but only to rent or buy,
 says "Rent or buy", and OK lists those services, so you choose before paying. Otherwise holding OK lets
-you pick another service, and the selected film or show says "Hold OK for more" when there is one.
+you pick another service, and the selected movie or show says "Hold OK for more" when there is one.
 That menu lists the services with a direct link to the title first, under **Opens it directly**, then
 the rest under **Searches for it**, each in the order above (maintainer, 2026-12-26). With only one kind
 there are no headings. A link counts only if the installed app says it takes it, as an app's TV and
@@ -308,16 +308,16 @@ phone versions can differ. The links are looked up once, when the menu opens, fo
 Tellypad can't tell what you've already bought: Android's shared rows only say whether something is
 free, in a subscription or paid for.
 
-Search covers every region Tellyport has a profile for, queries TMDB films and shows together
+Search covers every region Tellyport has a profile for, queries TMDB movies and shows together
 (up to 20 results) ranked by prefix/exact match boosted by popularity, votes, and viewer score.
-When **Continue watching** is allowed (`READ_TV_LISTINGS`), Search also searches the films and
+When **Continue watching** is allowed (`READ_TV_LISTINGS`), Search also searches the movies and
 shows apps already publish to this TV's home screen rows (`PreviewPrograms`) and live TV channels
 and currently-airing programs (`Channels` and `Programs` from the TV's tuner/guide and live-channel
 apps such as Pluto TV and Plex) locally — nothing leaves the TV, matching titles work even without
-a TMDB key, and their direct app or channel links are used first when opening. If you add your own **OMDb key** in Tellypad's settings, focusing a film or
+a TMDB key, and their direct app or channel links are used first when opening. If you add your own **OMDb key** in Tellypad's settings, focusing a movie or
 show lazily fetches its IMDb, Rotten Tomatoes and Metacritic scores from OMDb and shows them beside
-the **Films and shows** heading. If you configure a **Personal library** server (Plex, Jellyfin or
-Emby) in Tellypad's settings, Search also queries your server and puts matching films and shows you
+the **Movies and shows** heading. If you configure a **Personal library** server (Plex, Jellyfin or
+Emby) in Tellypad's settings, Search also queries your server and puts matching movies and shows you
 own first, opening them in the Plex, Jellyfin or Emby app. If you add your own **YouTube key**
 (YouTube Data API v3, about 100 searches per day on the free 10,000-unit quota) in Tellypad's
 settings, Search also shows a **YouTube** row of matching videos that open directly in YouTube
@@ -397,22 +397,22 @@ Live TV is in Apps.
   start with that mark, and the app can't remove it. For channels the TV receives, it means they
   were turned off, so those stay out. Google Play Movies' are left out too—matched by package name,
   TV input ID (`com.google.android.videos/...`), and its legacy `Play Movies` channel names—because
-  they're rows of films or the empty `1-1 Play Movies` channel rather than live TV (2026-12-26,
+  they're rows of movies or the empty `1-1 Play Movies` channel rather than live TV (2026-12-26,
   extended 2026-12-30).
 - **Channels down, time across**, for twelve hours from the current half hour. What's selected is
   described at the top. Up and down stay at the same time, and the guide doesn't move by itself
   while you're using it. The remote's channel buttons move a screenful.
 - **Filter** (maintainer, 2026-12-31), above the channel names and in the Hold OK menu, shows only favorites,
-  films or sport.
+  movies or sport.
   - It's kept on coming back from a channel, but not the next time Live TV opens.
-  - Films and sport show the channels with one on in the next twelve hours, those already on first and then
-    in the order they start. Each channel is selected at its film or game, and its other programs are faint.
-  - They go by what the listings say, never by the title. The UK's listings mark films but not sport, and
+  - Movies and sport show the channels with one on in the next twelve hours, those already on first and then
+    in the order they start. Each channel is selected at its movie or game, and its other programs are faint.
+  - They go by what the listings say, never by the title. The UK's listings mark movies but not sport, and
     PBS's mark neither.
 - **OK opens the channel**, on a later program too. A channel from an app with a region
   opens in that app through Tellyport.
 - **Hold OK** to follow the selected series, or to add a channel to favorites, move it or hide it. **Follow
-  series** needs a TMDB key, and isn't offered for what's listed as a film or sport. **Show hidden channels**, in the
+  series** needs a TMDB key, and isn't offered for what's listed as a movie or sport. **Show hidden channels**, in the
   same menu, brings them all back.
 - **Remind me** (maintainer, 2026-12-31), in the same menu for something that starts more than ten minutes
   from now, puts a bell on it in the guide. **Cancel reminder** takes it off.
@@ -497,7 +497,7 @@ The TV going to sleep on Home doesn't count as leaving it.
 - **Now playing.** Whether TVs let you turn on notification access, which apps give a title
   and position while playing, whether Tellypad can reopen that title or only the app, and whether
   YouTube TV opens `youtube.com/channel/<id>` links directly from followed channel cards.
-- **Opening a title.** Which services can be sent straight to a film or show. The fallback is
+- **Opening a title.** Which services can be sent straight to a movie or show. The fallback is
   a search inside the app, or just opening it. Netflix may ignore a `netflix.com` link and open
   its home screen unless the link ends in `&source=30`.
 - **Live TV.** Which channels show: Android may limit what a home screen can read, and it isn't known
@@ -506,7 +506,7 @@ The TV going to sleep on Home doesn't count as leaving it.
   cleanly on a real TV, whether the empty `1-1 Play Movies` row stays filtered out, and whether the
   guide keeps up with a held arrow key. How many channels have a logo, and whether dark ones show up
   on the dark background.
-- **Live TV's filters and channel buttons.** Whether channels from the TV's tuner and apps mark films and
+- **Live TV's filters and channel buttons.** Whether channels from the TV's tuner and apps mark movies and
   sport (`COLUMN_CANONICAL_GENRE`), and whether the remote's channel buttons reach Tellypad.
 - **Reminders.** Whether the TV has a **Display over other apps** screen, whether the banner shows over
   video in other apps, including protected video, and whether a notification shows without opening the TV's list of them. How
@@ -523,13 +523,13 @@ The TV going to sleep on Home doesn't count as leaving it.
   work cleanly, and whether the HDHomeRun (`com.silicondust.view`) and TVHClient
   (`org.tvheadend.tvhclient`) apps accept direct stream URLs or open their main screen.
 - **Pick for me.** Which apps say whether something moved from Continue watching to Watch
-  later is a film or a show (`COLUMN_TYPE`), so it can be picked by kind, and how long **Something shorter** takes.
+  later is a movie or a show (`COLUMN_TYPE`), so it can be picked by kind, and how long **Something shorter** takes.
 - **Search in.** Which apps take a search, and whether they show results or just open
   (in particular Prime Video's mobile app `com.amazon.avod.thirdpartyclient` with `ACTION_SEARCH`
   or `www.primevideo.com/search?phrase=`, and TV `com.amazon.amazonvideo.livingroom` with
   `app.primevideo.com/search?phrase=`). Whether Apple TV shows results for
   `tv.apple.com/search?term=`: it takes no `ACTION_SEARCH`, and Wikidata has its ID for only
-  about a third of films from 2015 and a seventh of those from 2025.
+  about a third of movies from 2015 and a seventh of those from 2025.
 - **Keys from a phone.** Whether a VPN on the TV keeps the phone from opening Tellypad's page.
   The entry, bug report, and transfer screens say so while a VPN carries everything. **Transfer
   settings** uses the same local-Wi-Fi QR page to download a `tellypad-settings.json` bundle (keys,
@@ -574,7 +574,7 @@ The TV going to sleep on Home doesn't count as leaving it.
   each Google TV and OEM model, and whether Display and Sound open separate pages or the same
   combined activity.
 
-## Where film and show data comes from
+## Where movie and show data comes from
 
 TMDB: titles, artwork, ratings and which service has what in each country. It's free for
 non-commercial use, and gets availability from JustWatch, which must be credited. One request
@@ -590,6 +590,6 @@ app. If opening titles directly becomes essential, compare Watchmode (paid plans
 month in December 2026) with the Streaming Availability API (has a free plan; limits not
 checked).
 
-**What leaves the TV.** Searching films and shows sends the search to TMDB, and voice may send
-audio to the TV's speech service. With film and show search off, or no key, Tellypad still
+**What leaves the TV.** Searching movies and shows sends the search to TMDB, and voice may send
+audio to the TV's speech service. With movie and show search off, or no key, Tellypad still
 searches apps, settings and Continue watching, and still offers "Search in".

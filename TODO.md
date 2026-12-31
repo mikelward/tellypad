@@ -7,11 +7,11 @@
 - [x] Home: the dock, apps by use, the audio device and the time.
 - [x] Continue watching, including what was playing in apps that don't share it.
 - [x] Search: apps and settings, by typing and by voice, and "Search in".
-- [x] Film and show search.
+- [x] Movie and show search.
 - [x] Regions through Tellyport.
   - [x] Open apps with a region through Tellyport.
-  - [x] Show each app's region and the current one, and find films and shows in every region.
-  - [x] Open a particular film or show in its region.
+  - [x] Show each app's region and the current one, and find movies and shows in every region.
+  - [x] Open a particular movie or show in its region.
 - [x] The Home and mic buttons, and Tellypad's settings.
 
 ## Decisions needing review
@@ -28,7 +28,7 @@ Made while building without asking (maintainer, 2026-12-24: "on autopilot").
   takes over 0.3 seconds to answer, the change shows the next time.
 - **Voice** uses the TV's own speech service, usually Google's, so what you say goes to it.
 - **Search in** offers only apps that say they take a search, so some may be missing.
-- **Film and show data** comes from TMDB, with a key each person adds in settings. A build can
+- **Movie and show data** comes from TMDB, with a key each person adds in settings. A build can
   carry one (`TMDB_API_KEY`), but anyone could read it out of the APK.
 - **Holding Home** opens the TV's settings, not Google's quick settings panel, which Android
   gives apps no sure way to open.
@@ -38,7 +38,7 @@ Made while building without asking (maintainer, 2026-12-24: "on autopilot").
   default digital assistant (which replaces Google Assistant / Gemini when enabled).
 - **The TV's country** is where its time zone is, since many people keep a TV in US English.
 - **Your services** lists only the ones installed, all on to begin with.
-- **Opening a film or show** searches for it in the service's app, or just opens the app:
+- **Opening a movie or show** searches for it in the service's app, or just opens the app:
   TMDB doesn't say how to go straight to a title.
 - **Banners.** Tiles show each app's own banner, so they won't match the mocks' plain tiles.
 
@@ -101,7 +101,7 @@ These are wanted, but come later.
 
 ## Watch later
 
-- [x] Save films, shows and YouTube videos for later, and move what's on Home there.
+- [x] Save movies, shows and YouTube videos for later, and move what's on Home there.
 - [x] Move Watch later into Up next, with a page of its own for the whole list, split by kind.
 - [ ] Sync Watch later between TVs. It's a list of what someone means to watch, so sending it is a
       product decision.
@@ -163,14 +163,14 @@ These are wanted, but come later.
 
 ## Fuller coverage
 
-Ways to find more films and shows, and to open them directly. Check each one's terms, cost and
+Ways to find more movies and shows, and to open them directly. Check each one's terms, cost and
 what it would send off the TV before using it.
 
 - [x] Add services TMDB already lists but Tellypad doesn't know: 5, U (UKTV Play), STV Player,
       Sky Go, MUBI, BFI Player, Rakuten TV and Crunchyroll in the UK; 7plus, 9Now, 10, SBS On
       Demand and Foxtel Now in Australia; Fandango at Home, Philo, fuboTV, AMC+ and PBS in the
       US. Check each app's package name first.
-- [x] Offer films to rent, buy or watch free on YouTube. TMDB lists them.
+- [x] Offer movies to rent, buy or watch free on YouTube. TMDB lists them.
 - [x] Count channels bought inside another service, such as HBO Max through Prime Video. TMDB
       lists them, and Tellypad lets you opt in under Your services.
 - [x] Browse on-demand catalogs by service (such as NOW, HBO Max, Paramount+, Peacock, fuboTV,
@@ -223,7 +223,7 @@ what it would send off the TV before using it.
 - [x] Favorite channels, added from the Hold OK menu and shown first. They replace **Move to top**.
 - [x] Move a channel to any place.
 - [x] Channel logos beside the names, from the ones the TV and its apps already have.
-- [x] Show only favorites, films or sport, follow a series from the guide, and move a screenful with the
+- [x] Show only favorites, movies or sport, follow a series from the guide, and move a screenful with the
       channel buttons.
 - [x] **Remind me** when a program starts, in a small banner over other apps, or a notification.
 - [ ] Check on a real TV how many channels have a logo (`TvContract.Channels.Logo`), and whether dark
@@ -267,7 +267,7 @@ use. Anything online is a product decision: say what it would send off the TV, a
       need approval before shipping).
 - [x] TVmaze's schedule (<https://www.tvmaze.com/api>), by country. Checked 2026-12-30: CC BY-SA
       4.0 (free, keyless, requires attribution back to `tvmaze.com`; >=20 calls/10s per IP, cached
-      60 min). Lists only tracked TV series episodes, not whole channels (omits films, repeats,
+      60 min). Lists only tracked TV series episodes, not whole channels (omits movies, repeats,
       local news, and daytime/overnight slots — a regular weekday sample returned 32 GB episodes
       across 16 networks and 102 US episodes across 34 networks), so it cannot drive a
       whole-channel Live TV guide; keep it in its current role as the keyless episode air-date

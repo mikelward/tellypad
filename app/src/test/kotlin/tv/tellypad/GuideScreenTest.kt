@@ -611,7 +611,8 @@ class GuideScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
         compose.captureNow("live-tv-guide-filter-menu")
-        compose.onNodeWithText("Films").assertIsFocused()
+        // A channel is called that too.
+        compose.onNode(androidx.compose.ui.test.hasText("Movies") and androidx.compose.ui.test.hasClickAction()).assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertSelected("Movies, The Last Ferry, 19:00–21:00")
         compose.captureNow("live-tv-guide-films")

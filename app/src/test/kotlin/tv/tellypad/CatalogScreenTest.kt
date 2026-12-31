@@ -107,7 +107,7 @@ class CatalogScreenTest {
         }
 
         compose.onNodeWithText("HBO Max · 🇺🇸").assertIsDisplayed()
-        compose.onNodeWithText("Films").assertIsDisplayed()
+        compose.onNodeWithText("Movies").assertIsDisplayed()
         compose.onNodeWithText("Shows").assertIsDisplayed()
         compose.onNodeWithText("From TMDB and JustWatch").assertIsDisplayed()
 
@@ -173,7 +173,7 @@ class CatalogScreenTest {
                 )
             }
         }
-        compose.onNodeWithText("Turn on Search films and shows with a TMDB key in Tellypad settings to browse this catalog.").assertIsDisplayed()
+        compose.onNodeWithText("Turn on Search movies and shows with a TMDB key in Tellypad settings to browse this catalog.").assertIsDisplayed()
         compose.onNodeWithText("Tellypad settings").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(1, actions.openedSettings)

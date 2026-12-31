@@ -64,7 +64,7 @@ a secret, and nobody should treat these as more than test builds.
 
 ## A TMDB key in the build (optional)
 
-Film and show search needs a TMDB key, normally added on each TV in Tellypad's settings. To
+Movie and show search needs a TMDB key, normally added on each TV in Tellypad's settings. To
 build one in, add it as `TMDB_API_KEY` in the `production` environment's secrets (below).
 Releases here are public, and anyone can read the key out of the APK, so do this only with a
 key you accept being used by others.

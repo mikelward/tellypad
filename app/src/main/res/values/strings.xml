@@ -32,8 +32,8 @@
     <string name="remember_playing_about">Remembers what was playing in other apps. Needs notification access. Tellypad doesn\'t read your notifications, and what you watch stays on this TV.</string>
     <string name="notification_access">notification access</string>
     <string name="search_hint">Search apps and settings</string>
-    <string name="search_hint_titles">Search apps, films and shows</string>
-    <string name="films_and_shows">Films and shows</string>
+    <string name="search_hint_titles">Search apps, movies and shows</string>
+    <string name="movies_and_shows">Movies and shows</string>
     <string name="live_tv">Live TV</string>
     <string name="no_listings">No listings</string>
     <string name="loading">Loading…</string>
@@ -67,7 +67,7 @@
     <string name="sport">Sport</string>
     <string name="show_all_channels">Show all channels</string>
     <string name="no_favorite_channels">No favorite channels</string>
-    <string name="no_films_listed">No films listed</string>
+    <string name="no_movies_listed">No movies listed</string>
     <string name="no_sport_listed">No sport listed</string>
     <string name="move_not_saved">Couldn\'t save the new order</string>
     <string name="moving_channel">Press up or down to move it, then OK.</string>
@@ -119,10 +119,10 @@
     <string name="rent_or_buy">Rent or buy on %1$s</string>
     <string name="search_in_app">Search in %1$s</string>
     <string name="not_on_your_services">Not on your services</string>
-    <string name="search_titles">Search films and shows</string>
+    <string name="search_titles">Search movies and shows</string>
     <string name="search_titles_about">Sends what you search for to TMDB. Needs a free key from themoviedb.org.</string>
     <string name="tmdb_key">TMDB key</string>
-    <string name="tmdb_key_about">Lets Tellypad look up films and shows.</string>
+    <string name="tmdb_key_about">Lets Tellypad look up movies and shows.</string>
     <string name="omdb_key">OMDb key</string>
     <string name="omdb_key_about">Shows IMDb, Rotten Tomatoes and Metacritic scores.</string>
     <string name="about">About Tellypad</string>
@@ -144,8 +144,8 @@
     <string name="app_channels_about">Turn on the ones you subscribe to.</string>
     <string name="opens_directly">Opens it directly</string>
     <string name="opens_search">Searches for it</string>
-    <string name="your_services_order">If several include the same film or show, the highest one opens. Hold OK to move one.</string>
-    <string name="your_services_about">Films and shows open in these.</string>
+    <string name="your_services_order">If several include the same movie or show, the highest one opens. Hold OK to move one.</string>
+    <string name="your_services_about">Movies and shows open in these.</string>
     <string name="open_in_region">Open apps in their region</string>
     <string name="open_in_region_about">Uses Tellyport for the apps it has a region for.</string>
     <string name="region_badges">Region badges</string>
@@ -251,7 +251,7 @@
     <string name="headphone_battery_about">Shows battery percentage next to connected Bluetooth headphones. Needs nearby devices access.</string>
     <string name="open_in_region_name">Open in %1$s</string>
     <string name="personal_library">Personal library</string>
-    <string name="personal_library_about">Search films and shows on your own Plex, Jellyfin or Emby server.</string>
+    <string name="personal_library_about">Search movies and shows on your own Plex, Jellyfin or Emby server.</string>
     <string name="media_server">Server</string>
     <string name="media_server_address">Server address</string>
     <string name="media_server_address_enter">Type or paste your server address (http://…)</string>
@@ -310,7 +310,7 @@
     <string name="phone_keys_qr_title">One page for every key</string>
     <string name="phone_keys_qr_about">Opens on your home Wi-Fi with links to get free keys.</string>
     <string name="phone_keys_no_wifi">Connect this TV to Wi-Fi to set up keys from your phone, or enter them individually from Setup.</string>
-    <string name="phone_keys_tmdb_short">Search films, shows &amp; Home</string>
+    <string name="phone_keys_tmdb_short">Search movies, shows &amp; Home</string>
     <string name="phone_keys_sa_short">Direct links &amp; fuller Browse catalogs</string>
     <string name="phone_keys_omdb_short">IMDb, Rotten Tomatoes &amp; Metacritic</string>
     <string name="phone_keys_youtube_short">YouTube video search</string>
@@ -349,7 +349,6 @@
     <string name="sync_error_refused">Google Play services refused sign-in for this build.</string>
     <string name="sync_error_failed">Couldn\'t sign in right now. Try again.</string>
     <string name="browse_catalog">Browse catalog</string>
-    <string name="films">Films</string>
     <string name="shows">Shows</string>
     <string name="catalog_popular">Popular</string>
     <string name="catalog_new">New</string>
@@ -369,7 +368,7 @@
     <string name="catalog_region">Region</string>
     <string name="catalog_from_app">From %1$s on this TV</string>
     <string name="catalog_loading">Loading catalog…</string>
-    <string name="catalog_needs_key">Turn on Search films and shows with a TMDB key in Tellypad settings to browse this catalog.</string>
+    <string name="catalog_needs_key">Turn on Search movies and shows with a TMDB key in Tellypad settings to browse this catalog.</string>
     <string name="catalog_empty">Nothing listed for this service in this region.</string>
     <string name="open_app_name">Open %1$s</string>
     <string name="following">Following</string>
@@ -392,7 +391,7 @@
     <string name="nothing_to_pick">Couldn\'t find anything to pick</string>
     <string name="recommendations">Recommendations</string>
     <string name="tmdb_recommendations">TMDB recommendations</string>
-    <string name="tmdb_recommendations_about">Suggest films and shows from what you follow, Continue watching, and TMDB trending.</string>
+    <string name="tmdb_recommendations_about">Suggest movies and shows from what you follow, Continue watching, and TMDB trending.</string>
     <string name="youtube_playlist">YouTube playlist</string>
     <string name="youtube_playlist_about">Show videos from an Unlisted or Public YouTube playlist in Watch later for this profile.</string>
     <string name="youtube_playlist_enter">Paste a YouTube playlist link or ID (leave empty to clear)</string>

@@ -246,7 +246,7 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
                         GuideMessage(
                             stringResource(
                                 when (lineup.filter) {
-                                    GuideFilter.FILMS -> R.string.no_films_listed
+                                    GuideFilter.FILMS -> R.string.no_movies_listed
                                     GuideFilter.SPORT -> R.string.no_sport_listed
                                     else -> R.string.no_favorite_channels
                                 },

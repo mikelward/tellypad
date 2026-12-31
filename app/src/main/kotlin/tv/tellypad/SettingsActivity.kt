@@ -601,7 +601,7 @@ class SettingsActivity : ComponentActivity() {
         val off = stringResource(R.string.off)
         val syncUser by app.sync.user.collectAsStateWithLifecycle()
         val searched = listOfNotNull(
-            R.string.films_and_shows.takeIf { state.canSearchTitles || state.canSearchLibrary },
+            R.string.movies_and_shows.takeIf { state.canSearchTitles || state.canSearchLibrary },
             R.string.youtube_videos.takeIf { !state.youtubeKey.isNullOrBlank() },
         )
         val buttons = listOfNotNull(
@@ -1977,7 +1977,7 @@ class SettingsActivity : ComponentActivity() {
     private fun features(state: SavedState): List<Pair<String, Boolean>> = listOf(
         "Continue watching" to sharesWatching,
         "Remember what's playing" to remembersPlaying,
-        "Search films and shows" to state.canSearchTitles,
+        "Search movies and shows" to state.canSearchTitles,
         "OMDb key" to !state.omdbKey.isNullOrBlank(),
         "YouTube key" to !state.youtubeKey.isNullOrBlank(),
         "Streaming Availability key" to !state.streamingAvailabilityKey.isNullOrBlank(),

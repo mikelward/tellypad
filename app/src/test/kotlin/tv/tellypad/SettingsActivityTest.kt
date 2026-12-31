@@ -45,7 +45,7 @@ class SettingsActivityTest {
     @Test
     fun `every group opens with the remote, and Back returns to its row`() {
         // The last row, About Tellypad, has its own tests.
-        val firstRows = listOf("Home sections", "Your services", "Search films and shows", "Home button opens Tellypad", "Profiles")
+        val firstRows = listOf("Home sections", "Your services", "Search movies and shows", "Home button opens Tellypad", "Profiles")
         SettingsGroups.zip(firstRows).forEachIndexed { row, (group, firstRow) ->
             if (row > 0) compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
             compose.onNodeWithText(group).assertIsFocused()
@@ -66,7 +66,7 @@ class SettingsActivityTest {
         compose.press(KeyEvent.KEYCODE_BACK)
         compose.onNodeWithText("Search").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("Search films and shows").assertIsFocused()
+        compose.onNodeWithText("Search movies and shows").assertIsFocused()
     }
 
     @Test
@@ -77,7 +77,7 @@ class SettingsActivityTest {
         app.home.setTmdbKey("abc123")
         app.home.setSearchesTitles(true)
         app.home.setYoutubeKey("yt-key")
-        compose.waitFor { compose.onAllNodesWithText("Films and shows, YouTube").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitFor { compose.onAllNodesWithText("Movies and shows, YouTube").fetchSemanticsNodes().isNotEmpty() }
         compose.waitFor { compose.onAllNodesWithText("4 essential, 3 optional left").fetchSemanticsNodes().isNotEmpty() }
     }
 
@@ -106,7 +106,7 @@ class SettingsActivityTest {
         compose.onNodeWithContentDescription("Type or paste your TMDB key").assertIsFocused().performTextInput(" abc123 ")
         compose.onNodeWithContentDescription("Type or paste your TMDB key").performImeAction()
         compose.waitFor { compose.onAllNodesWithText("Working").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Search films and shows").assertIsFocused()
+        compose.onNodeWithText("Search movies and shows").assertIsFocused()
         val app = compose.activity.application as TellypadApp
         assertEquals("abc123", runBlocking { app.home.state.first().tmdbKey })
         // Now OK turns it off.
