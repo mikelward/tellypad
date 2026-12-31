@@ -59,6 +59,7 @@ import tv.tellypad.ui.SettingItem
 import tv.tellypad.ui.SettingsScreen
 import tv.tellypad.ui.SideMenu
 import tv.tellypad.ui.TellypadTheme
+import tv.tellypad.ui.kindName
 import tv.tellypad.ui.about
 import tv.tellypad.ui.isTv
 import tv.tellypad.ui.title
@@ -1340,8 +1341,8 @@ class SettingsActivity : ComponentActivity() {
         when (section) {
             HomeSection.CONTINUE_WATCHING -> R.string.continue_watching
             HomeSection.DOCK -> R.string.dock
-            HomeSection.FOLLOWING, HomeSection.WATCH_LATER, HomeSection.RECOMMENDATIONS -> R.string.up_next
             HomeSection.APPS -> R.string.apps
+            else -> section.kindName
         },
     )
 

@@ -53,12 +53,13 @@ interface PickActions {
     fun openSettings()
 }
 
-internal val PickKind.label: Int
+/** The name of the row on Home that has this kind of thing. Null is what isn't known to be any of them. */
+internal val PickKind?.row: Int
     @StringRes get() = when (this) {
-        PickKind.ANYTHING -> R.string.pick_anything
-        PickKind.VIDEO -> R.string.pick_video
-        PickKind.SHOW -> R.string.pick_show
-        PickKind.MOVIE -> R.string.pick_movie
+        PickKind.VIDEO -> R.string.videos
+        PickKind.SHOW -> R.string.shows
+        PickKind.MOVIE -> R.string.movies
+        null -> R.string.other
     }
 
 /** One thing to watch, and what to do about it. Everything has its place from the start, so nothing moves as it's filled in. */
@@ -185,7 +186,7 @@ private fun about(pick: Pick, appName: String?, regionBadgeStyle: RegionBadgeSty
 
 @Composable
 private fun why(pick: Pick): String = when (pick.source) {
-    PickSource.UP_NEXT -> stringResource(R.string.pick_from, stringResource(R.string.up_next))
+    PickSource.HOME -> stringResource(R.string.pick_from, stringResource(pick.kind.row))
     PickSource.WATCH_LATER -> stringResource(R.string.pick_from, stringResource(R.string.watch_later))
     PickSource.SERVICES -> stringResource(R.string.pick_well_rated)
 }

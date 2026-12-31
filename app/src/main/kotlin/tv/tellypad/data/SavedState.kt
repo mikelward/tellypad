@@ -60,7 +60,7 @@ data class SavedState(
     /** Whether the Home and mic buttons open Tellypad, once the user also allows it in Android's settings. */
     val homeButton: Boolean = false,
     val micButton: Boolean = false,
-    /** Order of sections on Home; defaults to Continue watching, Up next, Dock, Apps. */
+    /** Order of sections on Home; defaults to [tv.tellypad.core.HomeLayout.ACTIVE_SECTIONS]. */
     val homeOrder: List<tv.tellypad.core.HomeSection> = tv.tellypad.core.HomeLayout.ACTIVE_SECTIONS,
     /** Sections the user chose to hide on Home (Apps can never be hidden). */
     val hiddenSections: Set<tv.tellypad.core.HomeSection> = emptySet(),
@@ -88,9 +88,9 @@ data class SavedState(
     val settingsFieldUpdatedAt: Map<String, Long> = emptyMap(),
     /** TV series the user follows on this TV to surface new and upcoming episodes on Home. */
     val followedSeries: List<tv.tellypad.core.FollowedSeries> = emptyList(),
-    /** YouTube channels the user follows on this TV to surface recent uploads in Up next via RSS. */
+    /** YouTube channels the user follows on this TV to surface recent uploads on Home via RSS. */
     val followedYouTubeChannels: List<tv.tellypad.core.FollowedYouTubeChannel> = emptyList(),
-    /** YouTube upload video IDs dismissed from Up next without unfollowing the channel. */
+    /** YouTube upload video IDs dismissed from Home without unfollowing the channel. */
     val hiddenYouTubeVideos: Set<String> = emptySet(),
     /** Sports teams and leagues the user follows on this TV to surface live and upcoming games. */
     val followedSports: List<tv.tellypad.core.FollowedSport> = emptyList(),
@@ -114,7 +114,7 @@ data class SavedState(
     val hiddenApps: Set<String> = emptySet(),
     /** Whether apps without a TV banner show text labels on their tiles. */
     val showAppLabels: Boolean = false,
-    /** Opt-in: show TMDB recommendations seeded from followed shows, Continue watching, and trending in Up next. */
+    /** Opt-in: show TMDB recommendations seeded from followed shows, Continue watching, and trending on Home. */
     val tmdbRecommendations: Boolean = false,
     /** Last fetched TMDB recommendations, drawn immediately when Home opens. */
     val cachedTmdbRecommendations: List<tv.tellypad.core.RecommendedTitle> = emptyList(),
@@ -124,7 +124,7 @@ data class SavedState(
     val watchingTmdbIds: Map<String, String> = emptyMap(),
     /** On-device cache mapping normalized Continue watching YouTube titles to thumbnail URLs (or empty for no match). */
     val watchingYouTubeThumbs: Map<String, String> = emptyMap(),
-    /** Recommendation TMDB IDs (or keys) the user hid from Home's Up next row. */
+    /** Recommendation TMDB IDs (or keys) the user hid from Home. */
     val hiddenRecommendations: Set<String> = emptySet(),
     /** What's been saved for later, and what's been dealt with since. It stays on this TV. */
     val watchLater: List<tv.tellypad.core.LaterItem> = emptyList(),
@@ -223,7 +223,7 @@ data class SavedState(
         get() = tv.tellypad.core.HomeLayout(homeOrder, hiddenSections).let { layout ->
             tv.tellypad.core.HomeLayout(
                 order = layout.normalizedOrder,
-                hidden = layout.hidden - tv.tellypad.core.HomeLayout.ALWAYS_SHOWN,
+                hidden = layout.normalizedHidden,
             )
         }
     /** The user's key, or the one this build came with, if either exists. */
@@ -290,8 +290,8 @@ data class SavedState(
             myChannels = myChannels,
             myPlans = myPlans,
             dock = if (primary != null) primary.dock else dock,
-            homeOrder = primary?.homeOrder ?: homeLayout.normalizedOrder,
-            hiddenSections = primary?.hiddenSections ?: (hiddenSections - tv.tellypad.core.HomeLayout.ALWAYS_SHOWN),
+            homeOrder = primary?.homeOrder ?: homeLayout.synced().order,
+            hiddenSections = primary?.hiddenSections ?: homeLayout.synced().hidden,
             appSort = primary?.appSort ?: appSort,
             activeMediaServer = activeMediaServer,
             mediaServers = mediaServers,
@@ -329,7 +329,7 @@ data class SavedState(
         val nextNotMyServices = clean.notMyServices ?: notMyServices
         val nextMyChannels = clean.myChannels ?: myChannels
         val nextMyPlans = clean.myPlans ?: myPlans
-        val nextLayout = tv.tellypad.core.HomeLayout(clean.homeOrder ?: homeOrder, clean.hiddenSections ?: hiddenSections)
+        val nextLayout = tv.tellypad.core.HomeLayout(homeOrder, hiddenSections).withSynced(clean.homeOrder, clean.hiddenSections)
         val keepTmdbCache = nextTmdbRecs &&
             nextNotMyServices == notMyServices &&
             nextMyChannels == myChannels &&

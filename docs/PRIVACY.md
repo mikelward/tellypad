@@ -73,7 +73,7 @@ your server or tuner address, token or login.
   Continue watching title or a Live TV program also sends that title to TMDB to match the show.
   When you use **Pick for me**, Tellypad asks TMDB for well-rated films and shows on your services in
   the countries you use them in, and for details of what it might pick, by TMDB ID. Those can include
-  titles in Up next and Watch later whose TMDB ID is already known. Which one you
+  titles on Home and in Watch later whose TMDB ID is already known. Which one you
   chose, and that you asked for something shorter, aren't sent.
   TMDB sees your TV's internet address, and its own privacy policy applies.
 - When TMDB is missing the latest or next episode air date for a TV series you follow, and TMDB
@@ -109,7 +109,7 @@ your server or tuner address, token or login.
   search if no video ID is present). Once followed, while Home opens (at most once per hour),
   Tellypad fetches each followed channel's public Atom RSS feed
   (`www.youtube.com/feeds/videos.xml?channel_id=<id>`, no account or API key, redirects disabled)
-  to surface recent uploads in **Up next**. If you link an Unlisted or Public YouTube playlist for a
+  to surface recent uploads on Home. If you link an Unlisted or Public YouTube playlist for a
   profile under **Home screen → YouTube playlist**, Tellypad similarly fetches its public Atom RSS
   feed (`www.youtube.com/feeds/videos.xml?playlist_id=<id>`, at most once per hour, no account or
   API key) to surface those videos in **Watch later** (the playlist link and its videos stay on the
@@ -125,7 +125,7 @@ your server or tuner address, token or login.
 - If you add a **Streaming Availability key** (from Movie of the Night) in Tellypad's settings:
   saving the key sends a one-off `api.movieofthenight.com/v4/genres` check (no user query,
   redirects disabled), and when you open a film or show from Search, **Browse catalog**, or
-  **Up next**, Tellypad asks `api.movieofthenight.com/v4/shows/<tmdb-id>` for where it streams and
+  Home, Tellypad asks `api.movieofthenight.com/v4/shows/<tmdb-id>` for where it streams and
   direct links into streaming apps using only its TMDB ID (never your search text). Opening
   **Browse catalog** on a supported app also asks `api.movieofthenight.com/v4/shows/search/filters`
   for that service's catalog in the chosen country (cached on the TV for 24 hours). Movie of the

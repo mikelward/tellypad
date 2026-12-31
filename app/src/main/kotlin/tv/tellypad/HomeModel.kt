@@ -67,13 +67,11 @@ data class HomeState(
     val later: List<tv.tellypad.core.LaterItem> = emptyList(),
     /** Everything put off or dealt with, by [tv.tellypad.core.LaterItem.key], which the other rows leave out. */
     val laterKeys: Set<String> = emptySet(),
-) {
-    /** Whether **Pick for me** has anywhere to pick from, not counting recommendations. */
-    val canPick: Boolean = searchesTitles || following.any { it.kind == tv.tellypad.core.FollowedUpdate.Kind.NEW } || youtubeUpdates.isNotEmpty() ||
-        later.isNotEmpty()
-}
+    /** TMDB IDs looked up for Continue watching, by [tv.tellypad.core.Recommendations.watchingSeedKey]. */
+    val watchingIds: Map<String, String> = emptyMap(),
+)
 
-/** The recommendations in Up next. They don't leave out what's been saved for later since [home] came up. */
+/** The recommendations on Home. They don't leave out what's been saved for later since [home] came up. */
 internal fun recommendedOnHome(home: HomeState, saved: SavedState, watchable: Watchable): List<tv.tellypad.core.RecommendedTitle> {
     val installed = home.apps.all.mapTo(HashSet()) { it.packageName }
     return tv.tellypad.core.Recommendations.blend(
@@ -119,6 +117,7 @@ class HomeModel(
         val youtubePlaylistId: String? = null,
         val youtubePlaylistName: String? = null,
         val cachedPlaylistVideos: List<tv.tellypad.core.YouTubeChannelVideo> = emptyList(),
+        val watchingIds: Map<String, String> = emptyMap(),
     )
 
     private data class Choices(
@@ -230,6 +229,7 @@ class HomeModel(
             snapshot.visitId,
             waitingLater,
             laterKeys,
+            snapshot.watchingIds,
         )
     }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -275,6 +275,7 @@ class HomeModel(
                 last.youtubePlaylistId,
                 last.youtubePlaylistName,
                 last.cachedPlaylistVideos,
+                last.watchingTmdbIds,
             )
             val shared = asked.await()
             if (shared != null && shared != last.shared) update("Continue watching") { it.copy(shared = shared) }
@@ -830,7 +831,7 @@ class HomeModel(
         }
     }
 
-    /** Permanently hides a recommendation from Home's Up next row. */
+    /** Permanently hides a recommendation from Home. */
     fun hideRecommendation(item: tv.tellypad.core.RecommendedTitle) {
         val key = tv.tellypad.core.Recommendations.hideKey(item)
         scope.launch {
@@ -1104,7 +1105,7 @@ class HomeModel(
         }
     }
 
-    /** Dismisses one YouTube upload from Up next without unfollowing its channel. */
+    /** Dismisses one YouTube upload from Home without unfollowing its channel. */
     fun hideYouTubeVideo(videoId: String) {
         if (!tv.tellypad.core.YouTubeVideos.isValidVideoId(videoId)) return
         scope.launch {

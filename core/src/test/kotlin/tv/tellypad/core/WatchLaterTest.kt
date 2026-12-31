@@ -133,17 +133,6 @@ class WatchLaterTest {
     }
 
     @Test
-    fun `a layout saved when Watch later was a row of its own still works without it`() {
-        val old = HomeLayout(
-            listOf(HomeSection.DOCK, HomeSection.WATCH_LATER, HomeSection.FOLLOWING, HomeSection.CONTINUE_WATCHING, HomeSection.APPS),
-            setOf(HomeSection.WATCH_LATER, HomeSection.CONTINUE_WATCHING),
-        )
-        assertEquals(listOf(HomeSection.DOCK, HomeSection.FOLLOWING, HomeSection.APPS), old.visible)
-        val sent = SettingsBundle.encodeCompact(SettingsBundle(homeOrder = old.order, hiddenSections = old.hidden).normalized())
-        assertFalse("WATCH_LATER" in sent)
-    }
-
-    @Test
     fun `what's saved is split by kind, in the order it was in, without claiming what isn't known`() {
         fun title(id: String) = WatchLater.from(Title(id, id), null)
         val video = WatchLater.from(YouTubeVideo("abcdefghijk", "Clip", "Tom Scott", null))

@@ -183,49 +183,6 @@ class TitlesTest {
     }
 
     @Test
-    fun `home sections can be reordered and hidden, except Apps`() {
-        val defaultLayout = HomeLayout()
-        assertEquals(
-            listOf(
-                HomeSection.CONTINUE_WATCHING,
-                HomeSection.FOLLOWING,
-                HomeSection.DOCK,
-                HomeSection.APPS,
-            ),
-            defaultLayout.visible,
-        )
-
-        val dockUp = defaultLayout.move(HomeSection.DOCK, -1)
-        assertEquals(
-            listOf(
-                HomeSection.CONTINUE_WATCHING,
-                HomeSection.DOCK,
-                HomeSection.FOLLOWING,
-                HomeSection.APPS,
-            ),
-            dockUp.visible,
-        )
-
-        val hidden = dockUp.setVisible(HomeSection.CONTINUE_WATCHING, false).setVisible(HomeSection.APPS, false)
-        assertEquals(
-            listOf(HomeSection.DOCK, HomeSection.FOLLOWING, HomeSection.APPS),
-            hidden.visible,
-        )
-        assertTrue(hidden.isVisible(HomeSection.APPS))
-        assertFalse(hidden.isVisible(HomeSection.CONTINUE_WATCHING))
-
-        // Legacy saved layouts containing RECOMMENDATIONS normalize cleanly without duplicating or crashing.
-        val legacy = HomeLayout(
-            order = listOf(HomeSection.CONTINUE_WATCHING, HomeSection.DOCK, HomeSection.FOLLOWING, HomeSection.RECOMMENDATIONS, HomeSection.APPS),
-            hidden = setOf(HomeSection.RECOMMENDATIONS),
-        )
-        assertEquals(
-            listOf(HomeSection.CONTINUE_WATCHING, HomeSection.DOCK, HomeSection.FOLLOWING, HomeSection.APPS),
-            legacy.visible,
-        )
-    }
-
-    @Test
     fun `prefers the currently active Tellyport region over the TV's home country`() {
         val title = Title(
             "tv/42",

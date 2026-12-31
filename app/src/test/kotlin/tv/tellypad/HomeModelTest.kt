@@ -869,7 +869,7 @@ class HomeModelTest {
     }
 
     @Test
-    fun `a video or episode put off leaves Up next`() = runTest {
+    fun `a video or episode put off leaves Home`() = runTest {
         val video = tv.tellypad.core.YouTubeChannelVideo("abcdefghijk", "Clip", publishedAtMillis = 500)
         memory.state.value = SavedState(followedYouTubeChannels = listOf(tv.tellypad.core.FollowedYouTubeChannel("UC1", "Tom Scott", listOf(video), 900)))
         val model = model()

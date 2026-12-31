@@ -1,16 +1,16 @@
 package tv.tellypad.core
 
-/** What **Pick for me** picks: anything, or one kind of thing. */
-enum class PickKind { ANYTHING, VIDEO, SHOW, MOVIE }
+/** What **Pick for me** picks. */
+enum class PickKind { VIDEO, SHOW, MOVIE }
 
 /** Where a pick came from. All but [SERVICES] are the user's own lists. */
-enum class PickSource { UP_NEXT, WATCH_LATER, SERVICES }
+enum class PickSource { HOME, WATCH_LATER, SERVICES }
 
 /** Something **Pick for me** can suggest. */
 data class Pick(
     val item: LaterItem,
     val source: PickSource,
-    /** Null when it isn't known, so it's only ever picked for [PickKind.ANYTHING]. */
+    /** Null when it isn't known, so it's never picked. */
     val kind: PickKind?,
     /** TMDB's ID for it, if known. */
     val tmdbId: String? = item.tmdbId,
@@ -23,8 +23,6 @@ data class Pick(
 ) {
     /** Nothing is known to open it until TMDB says which service has it. See [Picks.withDetails]. */
     val needsService: Boolean get() = item.packageName == null && item.youTubeId == null
-
-    fun isKind(wanted: PickKind): Boolean = wanted == PickKind.ANYTHING || kind == wanted
 
     fun isShorterThan(limit: Int?): Boolean = limit == null || (minutes != null && minutes < limit)
 
@@ -48,7 +46,7 @@ object Picks {
         /** TMDB IDs already looked up for Continue watching, by [Recommendations.watchingSeedKey]. */
         watchingIds: Map<String, String> = emptyMap(),
     ): List<Pick> {
-        val underway = watching.map { pick(WatchLater.from(it), PickSource.UP_NEXT, watchingIds) }.toSet()
+        val underway = watching.map { pick(WatchLater.from(it), PickSource.HOME, watchingIds) }.toSet()
         val listed = listed(following, videos, recommendations, later, watchingIds)
         return (underway + listed).groupBy { it.sameness }.values
             .flatMap { sameName -> sameName.apart { it.kind }.flatMap { sameKind -> sameKind.apart { it.tmdbId } } }
@@ -63,9 +61,9 @@ object Picks {
         later: List<LaterItem>,
         watchingIds: Map<String, String>,
     ): List<Pick> = buildList {
-        following.filter { it.kind == FollowedUpdate.Kind.NEW }.forEach { add(pick(WatchLater.from(it), PickSource.UP_NEXT)) }
-        videos.forEach { add(pick(WatchLater.from(it.toYouTubeVideo()), PickSource.UP_NEXT)) }
-        recommendations.forEach { add(pick(WatchLater.from(it), PickSource.UP_NEXT).copy(year = it.year)) }
+        following.filter { it.kind == FollowedUpdate.Kind.NEW }.forEach { add(pick(WatchLater.from(it), PickSource.HOME)) }
+        videos.forEach { add(pick(WatchLater.from(it.toYouTubeVideo()), PickSource.HOME)) }
+        recommendations.forEach { add(pick(WatchLater.from(it), PickSource.HOME).copy(year = it.year)) }
         later.forEach { add(pick(it, PickSource.WATCH_LATER, watchingIds)) }
     }
 
@@ -82,7 +80,7 @@ object Picks {
 
     private fun pick(item: LaterItem, source: PickSource, watchingIds: Map<String, String> = emptyMap()): Pick {
         val watching = item.watching
-        val tmdbId = item.tmdbId ?: watching?.takeUnless { WatchLater.isVideo(item) }?.let { watchingIds[Recommendations.watchingSeedKey(it.title)] }
+        val tmdbId = WatchLater.tmdbId(item, watchingIds)
         return Pick(
             item = item,
             source = source,
@@ -128,7 +126,7 @@ object Picks {
         hiddenIds: Set<String>,
         followedIds: Set<String>,
     ): List<Title> {
-        val names = (own + watching.map { pick(WatchLater.from(it), PickSource.UP_NEXT) }).mapTo(HashSet()) { it.sameness }
+        val names = (own + watching.map { pick(WatchLater.from(it), PickSource.HOME) }).mapTo(HashSet()) { it.sameness }
         val savedKeys = saved.mapTo(HashSet()) { it.key }
         return titles.filter {
             it.id !in hiddenIds && it.id !in followedIds && WatchLater.titleKey(it.id) !in savedKeys && (false to Search.words(it.name)) !in names

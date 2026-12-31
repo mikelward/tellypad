@@ -142,7 +142,7 @@ fun FollowCard(
     }
 }
 
-/** A recent upload from a followed YouTube channel, shown on Home's Up next row. */
+/** A recent upload from a followed YouTube channel, in Home's Videos row. */
 @Composable
 fun YouTubeUploadCard(
     update: tv.tellypad.core.FollowedYouTubeUpdate,

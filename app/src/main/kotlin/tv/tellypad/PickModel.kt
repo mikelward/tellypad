@@ -62,8 +62,8 @@ class PickModel(
     private val scope: CoroutineScope,
     private val random: Random = Random.Default,
 ) {
-    /** The well-rated films, or else shows, on the user's services in one country. */
-    private class Shelf(val services: Set<String>, val country: String, val isMovie: Boolean) {
+    /** What is well rated on the user's services in one country. */
+    private class Shelf(val services: Set<String>, val country: String) {
         /** Null until the first page is in. */
         var pages: Int? = null
         val read = mutableSetOf<Int>()
@@ -151,10 +151,8 @@ class PickModel(
         shelves = if (kind == PickKind.VIDEO) {
             emptyList()
         } else {
-            Picks.servicesByCountry(lineup.watchable).flatMap { (country, services) ->
-                listOf(true, false)
-                    .filter { isMovie -> kind == PickKind.ANYTHING || isMovie == (kind == PickKind.MOVIE) }
-                    .map { isMovie -> Shelf(services, country, isMovie) }
+            Picks.servicesByCountry(lineup.watchable).map { (country, services) ->
+                Shelf(services, country)
             }
         }
         this.lineup = lineup
@@ -162,7 +160,7 @@ class PickModel(
 
     private fun refillOwn(lineup: PickLineup, except: Pick?) {
         own.clear()
-        own += lineup.own.filter { it.isKind(kind) && it.item.key != except?.item?.key }.shuffled(random)
+        own += lineup.own.filter { it.kind == kind && it.item.key != except?.item?.key }.shuffled(random)
     }
 
     /** Offers what's on the services again, once there's none left that hasn't been. */
@@ -247,30 +245,26 @@ class PickModel(
         answers.mapNotNull { it.first }
     }
 
-    /** Gets another page of films and one of shows. False if there are no more, or none could be read. */
-    private suspend fun refill(source: TitleSource, lineup: PickLineup): Boolean = coroutineScope {
-        val next = shelves.filter { it.hasMore }.groupBy { it.isMovie }.values.map { it.random(random) }
-        val pages = next.map { shelf ->
-            async {
-                try {
-                    readPage(source, shelf, lineup) to null
-                } catch (e: IOException) {
-                    TellypadLog.failure(e, "pick: couldn't read a page of titles")
-                    null to e
-                }
-            }
-        }.awaitAll()
-        pages.firstNotNullOfOrNull { it.second }?.let { failure = it }
-        val found = pages.mapNotNull { it.first }.flatten().filter { offered.add(it.id) }
+    /** Gets another page of titles. False if there are no more, or it couldn't be read. */
+    private suspend fun refill(source: TitleSource, lineup: PickLineup): Boolean {
+        val shelf = shelves.filter { it.hasMore }.randomOrNull(random) ?: return false
+        val page = try {
+            readPage(source, shelf, lineup)
+        } catch (e: IOException) {
+            TellypadLog.failure(e, "pick: couldn't read a page of titles")
+            failure = e
+            return false
+        }
+        val found = page.filter { offered.add(it.id) }
         pool += Picks.unseen(found, lineup.own, lineup.watching, lineup.saved, lineup.hiddenIds, lineup.followedIds).shuffled(random)
-        pages.any { it.first != null }
+        return true
     }
 
     /** A page at random, so it isn't the same favorites every time. */
     private suspend fun readPage(source: TitleSource, shelf: Shelf, lineup: PickLineup): List<Title> {
         val watchable = lineup.watchable
         suspend fun read(page: Int) =
-            source.wellRated(shelf.services, shelf.country, watchable.plans, watchable.channels, shelf.isMovie, page)
+            source.wellRated(shelf.services, shelf.country, watchable.plans, watchable.channels, isMovie = kind == PickKind.MOVIE, page)
         val known = shelf.pages
         val first = if (known == null) read(1) else null
         val pages = known ?: first!!.pages.coerceIn(0, MAX_PAGES).also { shelf.pages = it }

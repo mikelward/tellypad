@@ -1,6 +1,7 @@
 package tv.tellypad.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -105,7 +106,7 @@ interface HomeActions : LaterActions {
     fun followRecommendation(item: RecommendedTitle) {}
     fun hideRecommendation(item: RecommendedTitle) {}
     fun watchLater(item: LaterItem) {}
-    fun openWatchLater() {}
+    fun openWatchLater(section: HomeSection) {}
     fun pickForMe(kind: PickKind) {}
     fun openSettings()
     fun openSearch()
@@ -197,18 +198,28 @@ fun HomeScreen(
     val visibleSections = remember(home) { home?.layout?.visible.orEmpty() }
     val showDock = HomeSection.DOCK in visibleSections
     val gridApps = remember(home, showDock) { home?.let { if (showDock) it.apps.others else it.apps.dock + it.apps.others }.orEmpty() }
-    val canPick = home?.canPick == true || recommendations.isNotEmpty()
-    val upNext = remember(home, followingGames, recommendations, canPick) {
-        home?.let { UpNext.row(canPick, followingGames, it.following, it.youtubeUpdates, it.later, recommendations) }.orEmpty()
+    // Settled once a visit's games are in, as the dice would move the rest if it came and went with them.
+    val picksGames = remember(home?.visitId, followingGames.isEmpty()) { UpNext.gamesToPick(followingGames).size > 1 }
+    val kindRows = remember(home, followingGames, recommendations, picksGames) {
+        home?.let {
+            UpNext.rows(
+                searchesTitles = it.searchesTitles,
+                picksGames = picksGames,
+                games = followingGames,
+                episodes = it.following,
+                uploads = it.youtubeUpdates,
+                later = it.later,
+                recommendations = recommendations,
+                watchingIds = it.watchingIds,
+            )
+        }.orEmpty()
     }
-    val all = remember(home, upNext, visibleSections, gridApps, hiddenApps, showMoreApps) {
+    val all = remember(home, kindRows, visibleSections, gridApps, hiddenApps, showMoreApps) {
         home?.let { h ->
             visibleSections.flatMap { section ->
                 when (section) {
                     HomeSection.CONTINUE_WATCHING -> h.watching.map { it.key }
                     HomeSection.DOCK -> h.apps.dock.map { it.packageName }
-                    HomeSection.FOLLOWING -> upNext.map { it.key }
-                    HomeSection.WATCH_LATER, HomeSection.RECOMMENDATIONS -> emptyList()
                     HomeSection.APPS -> buildList {
                         addAll(gridApps.map { it.packageName })
                         if (hiddenApps.isNotEmpty()) {
@@ -216,6 +227,7 @@ fun HomeScreen(
                             if (showMoreApps) addAll(hiddenApps.map { it.packageName })
                         }
                     }
+                    else -> kindRows[section].orEmpty().map { it.key }
                 }
             }
         }.orEmpty()
@@ -391,12 +403,11 @@ fun HomeScreen(
                         when (section) {
                             HomeSection.CONTINUE_WATCHING -> home.watching.isNotEmpty()
                             HomeSection.DOCK -> home.apps.dock.isNotEmpty()
-                            HomeSection.FOLLOWING -> upNext.isNotEmpty()
-                            HomeSection.WATCH_LATER, HomeSection.RECOMMENDATIONS -> false
                             HomeSection.APPS -> true
+                            else -> section in kindRows
                         }
                     }
-                    visibleSections.forEach { section ->
+                    visibleSections.forEach { section -> key(section) {
                         fun upFromFirstRow(index: Int): Modifier = when {
                             section != firstVisibleSection -> Modifier
                             setupPrompt != null -> Modifier.focusProperties { up = setupButton }
@@ -450,23 +461,84 @@ fun HomeScreen(
                                     }
                                 }
                             }
-                            HomeSection.FOLLOWING -> if (upNext.isNotEmpty()) {
-                                SectionHeading(stringResource(R.string.up_next))
+                            HomeSection.APPS -> {
+                                SectionHeading(stringResource(R.string.apps))
+                                val mainTiles = buildList<@Composable () -> Unit> {
+                                    gridApps.forEachIndexed { index, app ->
+                                        add {
+                                            key(app.packageName) {
+                                                AppTile(
+                                                    app,
+                                                    gridTileModifier.focusRequester(requester(app.packageName)).then(if (index < gridColumns) upFromFirstRow(index) else Modifier),
+                                                    regionName = regionBadges[app.packageName],
+                                                    regionDescription = regionDescriptions[app.packageName],
+                                                    showLabel = showAppLabels,
+                                                    onLongClick = { menuFor = app },
+                                                    onFocus = { onSelected(app.packageName) },
+                                                ) { actions.open(app) }
+                                            }
+                                        }
+                                    }
+                                    if (hiddenApps.isNotEmpty()) {
+                                        add {
+                                            SettingTile(
+                                                stringResource(if (showMoreApps) R.string.less else R.string.more),
+                                                gridTileModifier.focusRequester(moreAppsTile).then(if (gridApps.size < gridColumns) upFromFirstRow(gridApps.size) else Modifier),
+                                                onFocus = { onSelected(MORE_APPS_KEY) },
+                                                onClick = { showMoreApps = !showMoreApps },
+                                            )
+                                        }
+                                    }
+                                    add {
+                                        SettingTile(stringResource(R.string.tellypad_settings), gridTileModifier.focusRequester(settings), onClick = actions::openSettings)
+                                    }
+                                    add {
+                                        SettingTile(stringResource(R.string.tv_settings), gridTileModifier, onClick = actions::openTvSettings)
+                                    }
+                                }
+                                TileGrid(isTv, gridColumns, horizontalMargin, mainTiles)
+                                if (showMoreApps && hiddenApps.isNotEmpty()) {
+                                    SectionHeading(stringResource(R.string.other_apps))
+                                    val moreTiles = hiddenApps.map<TvApp, @Composable () -> Unit> { app ->
+                                        {
+                                            key(app.packageName) {
+                                                AppTile(
+                                                    app,
+                                                    gridTileModifier.focusRequester(requester(app.packageName)),
+                                                    regionName = regionBadges[app.packageName],
+                                                    regionDescription = regionDescriptions[app.packageName],
+                                                    showLabel = showAppLabels,
+                                                    onLongClick = { menuFor = app },
+                                                    onFocus = { onSelected(app.packageName) },
+                                                ) { actions.open(app) }
+                                            }
+                                        }
+                                    }
+                                    TileGrid(isTv, gridColumns, horizontalMargin, moreTiles)
+                                }
+                            }
+                            else -> kindRows[section]?.let { cards ->
+                                val rowName = stringResource(section.kindName)
+                                SectionHeading(rowName)
                                 Row(
                                     Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = horizontalMargin),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
                                     val youtubeApp = appsByPackage.values.firstOrNull { tv.tellypad.core.YouTubeVideos.isYouTubePackage(it.packageName) }
-                                    upNext.forEachIndexed { index, card ->
+                                    cards.forEachIndexed { index, card ->
                                         key(card.key) {
                                             val cardModifier = Modifier.focusRequester(requester(card.key)).then(upFromFirstRow(index.coerceAtMost(1)))
                                             val onFocus = { onSelected(card.key) }
                                             when (card) {
-                                                UpNext.Pick -> {
+                                                is UpNext.Pick -> {
                                                     PickCard(
+                                                        rowName,
                                                         cardModifier,
                                                         onFocus = onFocus,
-                                                    ) { menuFor = PickMenu }
+                                                    ) {
+                                                        val kind = UpNext.kind(section)
+                                                        if (kind != null) actions.pickForMe(kind) else menuFor = GamePick
+                                                    }
                                                 }
                                                 is UpNext.Game -> {
                                                     val game = card.game
@@ -525,12 +597,12 @@ fun HomeScreen(
                                                         onFocus = onFocus,
                                                     ) { actions.openLater(item) }
                                                 }
-                                                UpNext.SeeAll -> {
+                                                is UpNext.SeeAll -> {
                                                     SeeAllCard(
+                                                        rowName,
                                                         cardModifier,
                                                         onFocus = onFocus,
-                                                        onClick = actions::openWatchLater,
-                                                    )
+                                                    ) { actions.openWatchLater(section) }
                                                 }
                                                 is UpNext.Recommendation -> {
                                                     val item = card.title
@@ -561,65 +633,8 @@ fun HomeScreen(
                                     }
                                 }
                             }
-                            HomeSection.WATCH_LATER, HomeSection.RECOMMENDATIONS -> Unit
-                            HomeSection.APPS -> {
-                                SectionHeading(stringResource(R.string.apps))
-                                val mainTiles = buildList<@Composable () -> Unit> {
-                                    gridApps.forEachIndexed { index, app ->
-                                        add {
-                                            key(app.packageName) {
-                                                AppTile(
-                                                    app,
-                                                    gridTileModifier.focusRequester(requester(app.packageName)).then(if (index < gridColumns) upFromFirstRow(index) else Modifier),
-                                                    regionName = regionBadges[app.packageName],
-                                                    regionDescription = regionDescriptions[app.packageName],
-                                                    showLabel = showAppLabels,
-                                                    onLongClick = { menuFor = app },
-                                                    onFocus = { onSelected(app.packageName) },
-                                                ) { actions.open(app) }
-                                            }
-                                        }
-                                    }
-                                    if (hiddenApps.isNotEmpty()) {
-                                        add {
-                                            SettingTile(
-                                                stringResource(if (showMoreApps) R.string.less else R.string.more),
-                                                gridTileModifier.focusRequester(moreAppsTile).then(if (gridApps.size < gridColumns) upFromFirstRow(gridApps.size) else Modifier),
-                                                onFocus = { onSelected(MORE_APPS_KEY) },
-                                                onClick = { showMoreApps = !showMoreApps },
-                                            )
-                                        }
-                                    }
-                                    add {
-                                        SettingTile(stringResource(R.string.tellypad_settings), gridTileModifier.focusRequester(settings), onClick = actions::openSettings)
-                                    }
-                                    add {
-                                        SettingTile(stringResource(R.string.tv_settings), gridTileModifier, onClick = actions::openTvSettings)
-                                    }
-                                }
-                                TileGrid(isTv, gridColumns, horizontalMargin, mainTiles)
-                                if (showMoreApps && hiddenApps.isNotEmpty()) {
-                                    SectionHeading(stringResource(R.string.other_apps))
-                                    val moreTiles = hiddenApps.map<TvApp, @Composable () -> Unit> { app ->
-                                        {
-                                            key(app.packageName) {
-                                                AppTile(
-                                                    app,
-                                                    gridTileModifier.focusRequester(requester(app.packageName)),
-                                                    regionName = regionBadges[app.packageName],
-                                                    regionDescription = regionDescriptions[app.packageName],
-                                                    showLabel = showAppLabels,
-                                                    onLongClick = { menuFor = app },
-                                                    onFocus = { onSelected(app.packageName) },
-                                                ) { actions.open(app) }
-                                            }
-                                        }
-                                    }
-                                    TileGrid(isTv, gridColumns, horizontalMargin, moreTiles)
-                                }
-                            }
                         }
-                    }
+                    } }
                 }
             }
         }
@@ -642,13 +657,12 @@ fun HomeScreen(
                     onDismiss = { menuFor = null },
                 )
             }
-            PickMenu -> SideMenu(
-                stringResource(R.string.pick_for_me),
-                PickKind.entries.map { kind ->
-                    MenuItem(stringResource(kind.label)) {
-                        menuFor = null
-                        actions.pickForMe(kind)
-                    }
+            GamePick -> GamePickMenu(
+                followingGames,
+                gameTitleStyle,
+                onWatch = {
+                    menuFor = null
+                    actions.openGame(it)
                 },
                 onDismiss = { menuFor = null },
             )
@@ -1010,8 +1024,37 @@ private fun bluetoothDeviceSubtitle(device: PairedBluetoothAudio): String = when
 
 private class Selection(var key: String? = null, var place: Int = 0)
 private data object SettingsMenu
-private data object PickMenu
+private data object GamePick
 private data object ProfileMenu
+
+/** What the row for [HomeSection] is called, for one of [tv.tellypad.core.HomeLayout.KINDS]. */
+internal val HomeSection.kindName: Int
+    @StringRes get() = if (this == HomeSection.SPORTS) R.string.sports else UpNext.kind(this).row
+
+/** One of the games on now, picked for the user, with another a press away. */
+@Composable
+private fun GamePickMenu(games: List<FollowedGame>, titleStyle: GameTitleStyle, onWatch: (FollowedGame) -> Unit, onDismiss: () -> Unit) {
+    val choices = UpNext.gamesToPick(games)
+    var picked by remember { mutableStateOf(choices.randomOrNull()) }
+    fun roll() {
+        picked = choices.filter { it.key != picked?.key }.randomOrNull() ?: picked
+    }
+    val game = picked
+    SideMenu(
+        game?.event?.title(titleStyle)?.name ?: stringResource(R.string.no_games_on),
+        if (game == null) {
+            // They've finished since Home came up.
+            listOf(MenuItem(stringResource(R.string.try_again), ::roll))
+        } else {
+            listOf(
+                MenuItem(stringResource(R.string.watch), subtitle = game.liveChannel?.name ?: game.watchOption?.serviceName) { onWatch(game) },
+                MenuItem(stringResource(R.string.roll_again), ::roll),
+            )
+        },
+        onDismiss = onDismiss,
+    )
+}
+
 private data class RegionPicker(val app: TvApp)
 private const val TOP_AUDIO_KEY = "top:audio"
 private const val TOP_SETTINGS_KEY = "top:settings"

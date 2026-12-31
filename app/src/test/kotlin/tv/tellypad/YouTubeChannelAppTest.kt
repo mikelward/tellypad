@@ -186,7 +186,7 @@ class YouTubeChannelAppTest {
         assertEquals(1, fetchCalls)
         assertEquals(2, model.state.first().followedYouTubeChannels.single().latestVideos.size)
 
-        // Next Home visit surfaces both uploads in Up next.
+        // Next Home visit surfaces both uploads on Home.
         model.shown()
         runCurrent()
         assertEquals(listOf("aqz-KE-bpKQ", "YE7VzlLtp-4"), model.home.value?.youtubeUpdates?.map { it.video.id })
@@ -223,7 +223,7 @@ class YouTubeChannelAppTest {
         assertEquals(3, fetchCalls)
 
         // Watching a followed upload partway puts it in Continue watching; finishing it (95%+) drops it
-        // from Continue watching AND remembers its ID so it does not resurface in Up next on the next visit.
+        // from Continue watching AND remembers its ID so it does not resurface on Home on the next visit.
         val watchingItem = WatchItem(
             packageName = "com.google.android.youtube.tv",
             title = "Big Buck Bunny 4K",

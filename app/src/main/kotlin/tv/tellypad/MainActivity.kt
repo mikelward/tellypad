@@ -517,7 +517,7 @@ class MainActivity : ComponentActivity(), HomeActions {
         }
     }
 
-    override fun openWatchLater() = startActivity(Intent(this, WatchLaterActivity::class.java))
+    override fun openWatchLater(section: tv.tellypad.core.HomeSection) = startActivity(WatchLaterActivity.intent(this, section))
 
     override fun pickForMe(kind: tv.tellypad.core.PickKind) = startActivity(PickActivity.intent(this, kind))
 

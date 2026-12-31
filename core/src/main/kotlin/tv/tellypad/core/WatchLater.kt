@@ -60,7 +60,7 @@ data class LaterItem(
 object WatchLater {
     const val MAX_ITEMS = 100
 
-    /** How many Up next shows. The rest are on Watch later's own page. */
+    /** How many each row on Home shows. The rest are on Watch later's own page. */
     const val MAX_UP_NEXT = 10
 
     /** How many started to remember. */
@@ -185,6 +185,12 @@ object WatchLater {
     internal fun isVideo(item: LaterItem): Boolean =
         item.youTubeId != null || item.packageName?.let(YouTubeVideos::isYouTubePackage) == true
 
+    /** What [item] is, or null if that isn't known. [watchingIds] are TMDB IDs by [Recommendations.watchingSeedKey]. */
+    fun kind(item: LaterItem, watchingIds: Map<String, String>): PickKind? = kind(item, tmdbId(item, watchingIds))
+
+    internal fun tmdbId(item: LaterItem, watchingIds: Map<String, String>): String? =
+        item.tmdbId ?: item.watching?.takeUnless { isVideo(item) }?.let { watchingIds[Recommendations.watchingSeedKey(it.title)] }
+
     /** What [item] is, or null if that isn't known. */
     internal fun kind(item: LaterItem, tmdbId: String? = item.tmdbId): PickKind? {
         val isMovie = item.watching?.isMovie
@@ -198,8 +204,8 @@ object WatchLater {
     }
 
     /** [items] split into videos, shows, films and what isn't known to be any of them, without those there are none of. */
-    fun byKind(items: List<LaterItem>): List<Pair<PickKind?, List<LaterItem>>> {
-        val kinds = items.groupBy { kind(it) }
+    fun byKind(items: List<LaterItem>, watchingIds: Map<String, String> = emptyMap()): List<Pair<PickKind?, List<LaterItem>>> {
+        val kinds = items.groupBy { kind(it, watchingIds) }
         return listOf(PickKind.VIDEO, PickKind.SHOW, PickKind.MOVIE, null).mapNotNull { kind -> kinds[kind]?.let { kind to it } }
     }
 
