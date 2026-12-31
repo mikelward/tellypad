@@ -917,6 +917,9 @@ class SettingsActivity : ComponentActivity() {
                 }
             }
         },
+        SettingItem(stringResource(R.string.opening_rows), stringResource(R.string.opening_rows_about), onOff(state.openingRows)) {
+            app.home.setOpeningRows(!state.openingRows)
+        },
         SettingItem(stringResource(R.string.app_labels), stringResource(R.string.app_labels_about), onOff(state.showAppLabels)) {
             app.home.setShowAppLabels(!state.showAppLabels)
         },
@@ -1985,6 +1988,7 @@ class SettingsActivity : ComponentActivity() {
         "Mic button" to (usesButtons && state.micButton),
         "Default assistant" to isDefaultAssistant,
         "Sort apps by name" to (state.appSort == AppSort.NAME),
+        "Open rows on Home" to state.openingRows,
         "App labels" to state.showAppLabels,
         "TMDB recommendations" to state.tmdbRecommendations,
         "Headphone battery" to showsBattery,

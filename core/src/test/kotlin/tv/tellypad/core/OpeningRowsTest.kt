@@ -1,0 +1,20 @@
+package tv.tellypad.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class OpeningRowsTest {
+    @Test
+    fun `a row that would only hide one card behind More shows it instead`() {
+        assertEquals((1..7).toList() to emptyList<Int>(), OpeningRows.split((1..7).toList()))
+        assertEquals((1..6).toList() to listOf(7, 8), OpeningRows.split((1..8).toList()))
+    }
+
+    @Test
+    fun `an open row has more of what's saved, with a way to the rest`() {
+        val saved = (1..31).map { LaterItem("title:movie/$it", "Movie $it", tmdbId = "movie/$it") }
+        fun row(count: Int) = UpNext.rows(later = saved.take(count), maxLater = OpeningRows.MAX_LATER).getValue(HomeSection.MOVIES)
+        assertEquals(saved.take(30).map(UpNext::Later), row(30).filter { it !is UpNext.Pick })
+        assertEquals(UpNext.SeeAll(HomeSection.MOVIES), row(31).last())
+    }
+}

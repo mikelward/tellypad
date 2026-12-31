@@ -859,9 +859,21 @@ class SettingsActivityTest {
     }
 
     @Test
-    fun `App labels setting toggles labels on and off`() {
+    fun `Open rows on Home is off until it's turned on`() {
         val app = compose.activity.application as TellypadApp
         compose.openGroup("Home screen", 5)
+        compose.onNodeWithText("Open rows on Home").assertIsFocused()
+        assertEquals(false, runBlocking { app.home.state.first().openingRows })
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { app.home.state.first().openingRows } }
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { !app.home.state.first().openingRows } }
+    }
+
+    @Test
+    fun `App labels setting toggles labels on and off`() {
+        val app = compose.activity.application as TellypadApp
+        compose.openGroup("Home screen", 6)
         compose.onNodeWithText("App labels").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { runBlocking { app.home.state.first().showAppLabels } }
@@ -872,7 +884,7 @@ class SettingsActivityTest {
     @Test
     fun `TMDB recommendations opens key entry when no key is saved, and toggles on and off with a key`() {
         val app = compose.activity.application as TellypadApp
-        compose.openGroup("Home screen", 6)
+        compose.openGroup("Home screen", 7)
         compose.onNodeWithText("TMDB recommendations").assertIsFocused()
         // Without a TMDB key, activating opens the TMDB key screen.
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -1147,7 +1159,7 @@ class SettingsActivityTest {
     @Test
     fun `Home screen YouTube playlist setting rejects WL and saves a valid playlist link`() {
         val app = compose.activity.application as TellypadApp
-        compose.openGroup("Home screen", 7)
+        compose.openGroup("Home screen", 8)
         compose.onNodeWithText("YouTube playlist").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
 

@@ -402,6 +402,10 @@ class HomeModel(
         scope.launch { update("region badges") { it.copy(regionBadgeStyle = style) } }
     }
 
+    fun setOpeningRows(on: Boolean) {
+        scope.launch { update("opening rows") { it.copy(openingRows = on) } }
+    }
+
     fun setShowAppLabels(show: Boolean) {
         scope.launch { update("app labels") { it.copy(showAppLabels = show) } }
     }

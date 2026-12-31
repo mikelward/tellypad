@@ -167,6 +167,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                         tvSettings = quickTvSettings,
                         tellyportInstalled = tellyportInstalled,
                         showAppLabels = state?.showAppLabels == true,
+                        openingRows = state?.openingRows == true,
                         canFollowFromHome = state?.usableKey != null,
                         canFollowYouTubeChannel = !state?.youtubeKey.isNullOrBlank(),
                         audioOverlay = audioOverlay,
