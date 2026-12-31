@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.provider.Settings
 import android.view.KeyEvent
 import androidx.compose.ui.test.assertIsDisplayed
@@ -84,19 +85,49 @@ class SettingsActivityTest {
     @Test
     fun `asks to see what apps share`() {
         compose.openGroup("Home screen", 1)
-        compose.onNodeWithText("Continue watching").assertIsFocused()
+        compose.onNodeWithText("See TV listings").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         val asked = shadowOf(compose.activity).nextStartedActivity
         assertEquals(listOf(SharedWatching.PERMISSION), asked.getStringArrayExtra("android.content.pm.extra.REQUEST_PERMISSIONS_NAMES")?.toList())
     }
 
     @Test
-    fun `opens notification access`() {
+    @org.robolectric.annotation.Config(qualifiers = PHONE)
+    fun `opens Tellypad's own notification access page on a phone`() {
+        shadowOf(compose.activity.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, false)
+        assertEquals(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS, openedForWhatsPlaying())
+    }
+
+    @Test
+    fun `opens the list of apps with notification access on a TV`() {
+        shadowOf(compose.activity.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
+        assertEquals(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS, openedForWhatsPlaying())
+    }
+
+    @Test
+    fun `opens Tellypad's own notification access page on a TV without the list`() {
+        val packages = shadowOf(compose.activity.packageManager)
+        packages.setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
+        val page = ComponentName("com.android.tv.settings", "OwnPage")
+        packages.addActivityIfNotPresent(page)
+        packages.addIntentFilterForActivity(
+            page,
+            IntentFilter(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).apply {
+                addCategory(Intent.CATEGORY_DEFAULT)
+            },
+        )
+        shadowOf(compose.activity.application).checkActivities(true)
+        assertEquals(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS, openedForWhatsPlaying())
+    }
+
+    /** What pressing OK on **See what's playing** opens. */
+    private fun openedForWhatsPlaying(): String? {
         compose.openGroup("Home screen", 2)
+        compose.onNodeWithText("See what's playing").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         val app = shadowOf(compose.activity.application)
         compose.waitFor { app.peekNextStartedActivity() != null }
-        assertEquals(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS, app.nextStartedActivity.action)
+        return app.nextStartedActivity.action
     }
 
     @Test
@@ -770,7 +801,7 @@ class SettingsActivityTest {
     }
 
     @Test
-    fun `Continue watching explains what to change when opening App info`() {
+    fun `See TV listings explains what to change when opening App info`() {
         val app = compose.activity.application as TellypadApp
         shadowOf(app).grantPermissions(SharedWatching.PERMISSION)
         compose.openGroup("Home screen", 1)
@@ -778,21 +809,21 @@ class SettingsActivityTest {
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
         compose.waitFor { compose.onAllNodesWithText("On").fetchSemanticsNodes().isNotEmpty() }
 
-        compose.onNodeWithText("Continue watching").assertIsFocused()
+        compose.onNodeWithText("See TV listings").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         val shadowApp = shadowOf(app)
         compose.waitFor { shadowApp.peekNextStartedActivity() != null }
         assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, shadowApp.nextStartedActivity.action)
         val toast = org.robolectric.shadows.ShadowToast.getTextOfLatestToast()
-        org.junit.Assert.assertTrue("Expected App info hint toast, got: $toast", toast.contains("Permissions") && toast.contains("Continue watching"))
+        org.junit.Assert.assertTrue("Expected App info hint toast, got: $toast", toast.contains("Permissions") && toast.contains("TV listings"))
     }
 
     @Test
     @org.robolectric.annotation.Config(qualifiers = PHONE)
-    fun `Continue watching says TV only on a phone and explains instead of opening App info`() {
+    fun `See TV listings says TV only on a phone and explains instead of opening App info`() {
         compose.openGroup("Home screen", 1)
         compose.waitFor { compose.onAllNodesWithText("TV only").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Continue watching").assertIsFocused()
+        compose.onNodeWithText("See TV listings").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitForIdle()
         assertNull(shadowOf(compose.activity).peekNextStartedActivity())

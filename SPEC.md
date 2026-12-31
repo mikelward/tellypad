@@ -60,7 +60,8 @@ From top to bottom:
 
 - **Continue watching** comes from the list apps share with Android TV. For apps that don't
   use it, Tellypad remembers what it saw playing, which needs notification access (maintainer,
-  2026-12-24). It uses that access only for this, and what it sees stays on the TV. Those
+  2026-12-24). In settings these are **See TV listings** and **See what's playing** (maintainer,
+  2026-12-31). It uses notification access only for this, and what it sees stays on the TV. Those
   reopen the app rather than the title, and only things at least ten minutes long are kept.
 - **Holding OK** on something in Continue watching offers **Follow series** (when a TMDB key is
   set, looking up the show on TMDB), **Follow channel** on YouTube videos (when a YouTube key is
@@ -233,10 +234,10 @@ From top to bottom:
   `DebugReport.deliver`), falling back to the QR page if no share sheet can open. Plain text, not a
   zip, so it can be pasted whole (maintainer, 2026-12-25). It leaves out exception messages, which
   can quote an address or a key.
-- **Setup banner.** Until Home button and Continue watching are set up (or the banner is
+- **Setup banner.** Until Home button and TV listings are set up (or the banner is
   dismissed), Home shows a compact **Finish setting up** banner that opens a single-page setup
   checklist with one-click **Allow permissions** (requesting missing runtime permissions together),
-  Home/mic button and Default assistant controls, Continue watching, Headphone battery, Tellyport
+  Home/mic button and Default assistant controls, See TV listings, See what's playing, Headphone battery, Tellyport
   access (when installed), and Sync/Transfer settings. Returning from Accessibility or Notification
   access while it is still off explains what to turn on (and notes on GitHub builds that Android
   may block sideloaded apps). If the Home or mic button is on and allowed but Android doesn't start Tellypad's
@@ -507,7 +508,9 @@ The TV going to sleep on Home doesn't count as leaving it.
 - **Continue watching.** Which apps share it. Android TV has a shared list that apps can add
   to and a launcher may be able to read, with the user's permission. Netflix isn't expected
   to be in it, and YouTube may be patchy.
-- **Now playing.** Whether TVs let you turn on notification access, which apps give a title
+- **Now playing.** Whether TVs let you turn on notification access. On a Google TV Streamer, the page
+  Tellypad used to ask for opened but ignored the remote (2026-12-31), so TVs now get the list of all
+  apps first; whether that one works is still to check. Also which apps give a title
   and position while playing, whether Tellypad can reopen that title or only the app, and whether
   YouTube TV opens `youtube.com/channel/<id>` links directly from followed channel cards.
 - **Opening a title.** Which services can be sent straight to a movie or show. The fallback is

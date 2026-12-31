@@ -881,7 +881,7 @@ class SettingsActivity : ComponentActivity() {
             lastEditedSection = null
             go(Page.LAYOUT)
         },
-        SettingItem(stringResource(R.string.continue_watching), stringResource(R.string.shared_watching_about), watchingStatus()) {
+        SettingItem(stringResource(R.string.shared_watching), stringResource(R.string.shared_watching_about), watchingStatus()) {
             toggleWatching()
         },
         SettingItem(stringResource(R.string.remember_playing), stringResource(R.string.remember_playing_about), onOff(remembersPlaying)) {
@@ -1420,7 +1420,7 @@ class SettingsActivity : ComponentActivity() {
                 },
             )
             add(
-                SettingItem(stringResource(R.string.continue_watching), stringResource(R.string.shared_watching_about), watchingStatus()) {
+                SettingItem(stringResource(R.string.shared_watching), stringResource(R.string.shared_watching_about), watchingStatus()) {
                     toggleWatching()
                 },
             )
