@@ -30,6 +30,8 @@ sealed class UpNext(val key: String) {
             recommendations: List<RecommendedTitle> = emptyList(),
             /** TMDB IDs already looked up for Continue watching, by [Recommendations.watchingSeedKey]. */
             watchingIds: Map<String, String> = emptyMap(),
+            /** How many things saved for later a row has, before the way to the rest. */
+            maxLater: Int = WatchLater.MAX_UP_NEXT,
         ): Map<HomeSection, List<UpNext>> {
             val (out, soon) = episodes.partition { it.kind == FollowedUpdate.Kind.NEW }
             val laterBySection = later.groupBy { section(WatchLater.kind(it, watchingIds)) }
@@ -52,8 +54,8 @@ sealed class UpNext(val key: String) {
                 buildList {
                     if (canPick) add(Pick(section))
                     addAll(new)
-                    saved.take(WatchLater.MAX_UP_NEXT).mapTo(this, ::Later)
-                    if (saved.size > WatchLater.MAX_UP_NEXT) add(SeeAll(section))
+                    saved.take(maxLater).mapTo(this, ::Later)
+                    if (saved.size > maxLater) add(SeeAll(section))
                     if (section == HomeSection.SHOWS) soon.mapTo(this, ::Episode)
                     recommended.mapTo(this, ::Recommendation)
                 }

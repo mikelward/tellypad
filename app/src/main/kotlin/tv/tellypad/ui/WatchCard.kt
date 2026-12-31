@@ -31,7 +31,6 @@ import tv.tellypad.R
 import tv.tellypad.core.WatchItem
 import tv.tellypad.data.LocalArt
 
-private val CardWidth = 134.dp
 
 /**
  * Something to go back to: its picture and how far through it is. With [isSaved], a bookmark says it's in Watch later. With [showDetails], a line under

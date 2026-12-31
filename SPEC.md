@@ -199,6 +199,15 @@ From top to bottom:
   Hold OK menu, and appears as separate per-region options in Search.
 - **Up and Down** go to the next line, to what's nearest to straight above or below, however short that line is.
   Left and Right stop at its ends.
+- **Open rows on Home** is a setting (synced via `SettingsBundle`), off by default, to try another way through long rows (maintainer, 2026-12-31).
+  - The selected row moves to the top of the screen, so what's above it scrolls away. The first row keeps the top bar.
+  - A row with more than seven things shows six, then **More**. Reaching More opens the rest underneath, six
+    to a line, without pressing OK. Pressing OK goes into them.
+  - Left, Up and Back close it, and so does going down past the end.
+  - Only Right reaches More. Up and Down stop at the card before it, so passing by doesn't open a row.
+  - The dock ends in More too, which opens the rest of the apps, so they aren't a section of their own unless
+    the dock is hidden.
+  - A row has up to thirty things from Watch later rather than ten, then **See all**.
 - **Home sections.** Tellypad's settings let you reorder Continue watching, Videos, Shows, Sports,
   Movies, Other, the dock and Apps, or hide any but Apps (Apps always stays; hiding the dock moves its
   apps into Apps). A layout saved when there was one Up next row has the new ones in its place, hidden if
@@ -510,6 +519,8 @@ The TV going to sleep on Home doesn't count as leaving it.
   on the dark background.
 - **Live TV's filters and channel buttons.** Whether channels from the TV's tuner and apps mark movies and
   sport (`COLUMN_CANONICAL_GENRE`), and whether the remote's channel buttons reach Tellypad.
+- **Open rows on Home.** Whether moving each row to the top and opening More stay smooth on a slow TV, and
+  whether More opening by itself gets in the way.
 - **Reminders.** Whether the TV has a **Display over other apps** screen, whether the banner shows over
   video in other apps, including protected video, and whether a notification shows without opening the TV's list of them. How
   late in the ten minutes a reminder comes, and whether it comes soon after the TV leaves standby.

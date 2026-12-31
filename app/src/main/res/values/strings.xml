@@ -442,6 +442,8 @@
     <string name="other_apps_all_shown">All shown</string>
     <string name="show_on_home">Move to Main</string>
     <string name="hide_from_home">Move to More</string>
+    <string name="opening_rows">Open rows on Home</string>
+    <string name="opening_rows_about">Moves the selected row to the top, with More at its end to show the rest.</string>
     <string name="app_labels">App labels</string>
     <string name="app_labels_about">Show names on apps without a TV banner.</string>
     <string name="default_assistant_tv_about">Google TV doesn\'t provide a working screen to change the default digital assistant. Run this command over ADB, or use \"Mic button opens Tellypad\" instead.</string>
