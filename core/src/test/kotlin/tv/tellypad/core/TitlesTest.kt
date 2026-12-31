@@ -51,6 +51,17 @@ class TitlesTest {
         assertEquals(mapOf("GB" to "PG"), Tmdb.details(film).ages)
     }
 
+    @Test
+    fun `reads what a title is about and how long it is`() {
+        val found = Tmdb.searchMovies("""{"results": [{"id": 1, "title": "Heat", "overview": " A thief plans one last job. "}, {"id": 2, "title": "Odd", "overview": ""}]}""")
+        assertEquals(listOf("A thief plans one last job.", null), found.map { it.overview })
+        assertEquals(170, Tmdb.details("""{"runtime": 170}""").runtimeMinutes)
+        assertEquals(50, Tmdb.details("""{"episode_run_time": [50]}""").runtimeMinutes)
+        listOf("""{"runtime": 0}""", """{"runtime": null}""", """{"episode_run_time": []}""", """{"episode_run_time": [25, 50]}""").forEach {
+            assertEquals(it, null, Tmdb.details(it).runtimeMinutes)
+        }
+    }
+
     private fun options(home: String, vararg packages: Pair<String, String>) =
         Titles.options(Title("tv/1", "x", details = Tmdb.details(details)), Watchable(home, mapOf(*packages), mapOf("apple" to "TV by Apple")))
 

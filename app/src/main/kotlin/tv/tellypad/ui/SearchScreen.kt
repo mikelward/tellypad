@@ -397,6 +397,13 @@ fun SearchScreen(
                             }
                         }
                     }
+                    // The keyboard needs the room while typing.
+                    if (!typing && results.titles.any { it.title.overview != null || it.title.details?.runtimeMinutes != null }) {
+                        AboutTitle(
+                            results.titles.find { it.title.id == focusedTitleId }?.title,
+                            Modifier.padding(start = Overscan.Horizontal, end = Overscan.Horizontal, top = 12.dp),
+                        )
+                    }
                 }
                 if (results.liveChannels.isNotEmpty()) {
                     SectionHeading(stringResource(R.string.live_tv))

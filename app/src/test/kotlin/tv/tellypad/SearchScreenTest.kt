@@ -9,10 +9,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
@@ -94,7 +96,7 @@ class SearchScreenTest {
     }
     private var directly: suspend (List<WatchOption>) -> Set<WatchOption> = { emptySet() }
 
-    private fun show() {
+    private fun show(fontScale: Float = 1f) {
         val art = object : AppArtLoader(ApplicationProvider.getApplicationContext()) {
             override suspend fun load(packageName: String) = AppArt(banner(if (packageName == "p1") 210f else 20f), isBanner = packageName == "p1")
         }
@@ -103,7 +105,8 @@ class SearchScreenTest {
         }
         compose.setContent {
             TellypadTheme {
-                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                val density = androidx.compose.ui.unit.Density(LocalDensity.current.density, fontScale)
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures, LocalDensity provides density) {
                     SearchScreen(query, results, listening, true, mapOf(TvSetting.PAIR to "Pair new headphones"), mapOf("p1" to "Paramount+"), actions)
                 }
             }
@@ -529,6 +532,50 @@ class SearchScreenTest {
         listening = Listening.HEARD
         show()
         compose.captureNow("search-films")
+    }
+
+    @Test
+    fun `says what the selected title is about and how long it is, holding still what's below`() {
+        fun about(found: FoundTitle, overview: String?, minutes: Int?) =
+            found.copy(title = found.title.copy(overview = overview, details = tv.tellypad.core.TitleDetails(runtimeMinutes = minutes)))
+        val kitchen = "Over one long night in a restaurant kitchen, a new cook, a waiter with a secret and an owner about to lose everything find out what they would do for each other."
+        val show = title(2, "Kitchen Bears", prime).let { it.copy(title = it.title.copy(id = "tv/2")) }
+        results = films.copy(
+            query = "kitchen",
+            titles = listOf(about(films.titles[0], kitchen, 135), about(show, "Bears learn to cook.", 60), title(3, "Not Here")),
+        )
+        query = "kitchen"
+        show()
+        compose.onNodeWithText(kitchen).assertDoesNotExist()
+
+        compose.press(KeyEvent.KEYCODE_DPAD_UP, 2)
+        compose.onNodeWithText(kitchen).assertIsDisplayed()
+        compose.onNodeWithText("2 hr 15 min").assertIsDisplayed()
+        val below = compose.onNodeWithText("Netflix").getBoundsInRoot()
+        compose.captureNow("search-about")
+
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.onNodeWithText("Bears learn to cook.").assertIsDisplayed()
+        compose.onNodeWithText("1 hr per episode").assertIsDisplayed()
+        compose.onNodeWithText(kitchen).assertDoesNotExist()
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.onNodeWithText("Bears learn to cook.").assertDoesNotExist()
+        assertEquals(below, compose.onNodeWithText("Netflix").getBoundsInRoot())
+    }
+
+    @Test
+    fun `with larger text, what's below what a title is about still holds still`() {
+        val long = "A cook, a waiter and an owner find out what they would do for each other. ".repeat(6).trim()
+        val about = films.titles[0].let { it.copy(title = it.title.copy(overview = long, details = tv.tellypad.core.TitleDetails(runtimeMinutes = 135))) }
+        results = films.copy(query = "kitchen", titles = listOf(about, title(3, "Not Here")))
+        query = "kitchen"
+        show(fontScale = 1.3f)
+        compose.press(KeyEvent.KEYCODE_DPAD_UP, 2)
+        compose.onNodeWithText(long).assertIsDisplayed()
+        val below = compose.onNodeWithText("Netflix").getBoundsInRoot()
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.onNodeWithText(long).assertDoesNotExist()
+        assertEquals(below, compose.onNodeWithText("Netflix").getBoundsInRoot())
     }
 
     @Test

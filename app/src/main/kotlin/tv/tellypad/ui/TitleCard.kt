@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -34,6 +35,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,6 +45,7 @@ import java.util.Locale
 import tv.tellypad.FoundTitle
 import tv.tellypad.R
 import tv.tellypad.core.ReleaseDates
+import tv.tellypad.core.Title
 import tv.tellypad.data.LocalArt
 
 internal val LocalToday = staticCompositionLocalOf<() -> LocalDate> { { LocalDate.now() } }
@@ -76,7 +79,7 @@ fun TitleCard(
     val picture by produceState(title.art?.let(art::cached), title.art) { value = title.art?.let { art.load(it) } }
     val score = title.score?.let { String.format(locale, "%.1f", it) }
     val extraScores = externalRatings?.takeUnless { it.isEmpty }?.format()
-    val description = listOfNotNull(title.name, spokenService, dateLabel, found.age, score?.let { stringResource(R.string.score, it) }, extraScores).joinToString(", ")
+    val description = listOfNotNull(title.name, spokenService, dateLabel, found.age, score?.let { stringResource(R.string.score, it) }, extraScores, runningTime(title), title.overview).joinToString(", ")
     Column(Modifier.width(ResultWidth)) {
         Box(
             modifier
@@ -107,6 +110,37 @@ fun TitleCard(
             modifier = Modifier.padding(top = 6.dp),
         )
         TitleSubtitle(service, dateLabel)
+    }
+}
+
+/** Such as `2 hr 15 min`, or `50 min per episode`. */
+@Composable
+internal fun runningTime(title: Title): String? {
+    val minutes = title.details?.runtimeMinutes ?: return null
+    val length = when {
+        minutes < 60 -> stringResource(R.string.minutes_long, minutes)
+        minutes % 60 == 0 -> stringResource(R.string.hours_long, minutes / 60)
+        else -> stringResource(R.string.hours_minutes_long, minutes / 60, minutes % 60)
+    }
+    return if (title.id.startsWith("tv/")) stringResource(R.string.per_episode, length) else length
+}
+
+/** What the selected [title] is about and how long it is. As tall with nothing selected, so what's below holds still. */
+@Composable
+internal fun AboutTitle(title: Title?, modifier: Modifier = Modifier) {
+    val length = title?.let { runningTime(it) }
+    Box(modifier.widthIn(max = 640.dp).fillMaxWidth()) {
+        // As tall as it gets, at any text size.
+        AboutLines("", "", Modifier.clearAndSetSemantics {})
+        AboutLines(length, title?.overview)
+    }
+}
+
+@Composable
+private fun AboutLines(length: String?, overview: String?, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        length?.let { Text(it, fontSize = TextSize.Secondary, color = TellypadColors.TextSecondary, maxLines = 1) }
+        overview?.let { Text(it, fontSize = TextSize.Body, minLines = if (it.isEmpty()) 3 else 1, maxLines = 3, overflow = TextOverflow.Ellipsis) }
     }
 }
 

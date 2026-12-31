@@ -223,6 +223,10 @@ Voice and typing share one page, so results are always in the same place.
 
 - **Ratings** show on the selected film or show: its age rating in the TV's home country, and
   TMDB's viewer score out of 10. If either is missing, it's left out rather than guessed.
+- **What it's about**: Search shows the selected film or show's description and running time below
+  the row, in up to three lines. The space is kept while something else is selected, so the rows
+  below hold still, and given to the keyboard while typing. A show whose episodes vary in length
+  has no running time.
 
 ### Opening a film or show
 
