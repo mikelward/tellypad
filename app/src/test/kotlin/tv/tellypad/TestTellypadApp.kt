@@ -84,4 +84,7 @@ class TestTellypadApp : TellypadApp() {
     }
 
     override fun logProcessExits() = Unit
+
+    /** Would read the saved state, which some tests open for themselves. */
+    override fun rescheduleReminders() = Unit
 }

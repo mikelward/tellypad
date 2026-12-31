@@ -381,6 +381,17 @@ Live TV is in Apps.
 - **Hold OK** to follow the selected series, or to add a channel to favorites, move it or hide it. **Follow
   series** needs a TMDB key, and isn't offered for what's listed as a film or sport. **Show hidden channels**, in the
   same menu, brings them all back.
+- **Remind me** (maintainer, 2026-12-31), in the same menu for something that starts more than ten minutes
+  from now, puts a bell on it in the guide. **Cancel reminder** takes it off.
+  - **A small banner** shows in the last ten minutes before it starts, over whatever app is open, for 15 seconds.
+    It says what's starting, when and on which channel. The remote keeps working the app underneath, so the
+    banner can't be selected.
+  - It needs Android's **Display over other apps**, asked for the first time and in Settings →
+    **Services** after that. Without it, the reminder is an ordinary notification.
+  - Android picks the moment in those ten minutes. An exact one would need another permission.
+  - Reminders don't turn the TV on. One that was due while it was off shows later, if the program is still on.
+  - Reminders belong to the TV: they show for everyone who uses it, whoever set them (maintainer, 2026-12-31).
+    They stay on this TV, and don't sync.
 - **Order**: favorites, marked with a star, then the channels the TV receives, then each app's, by
   channel number, until the user moves one. Favorites replaced **Move to top**, which did the same
   thing without saying so; channels moved to the top before are favorites now.
@@ -464,6 +475,9 @@ The TV going to sleep on Home doesn't count as leaving it.
   on the dark background.
 - **Live TV's filters and channel buttons.** Whether channels from the TV's tuner and apps mark films and
   sport (`COLUMN_CANONICAL_GENRE`), and whether the remote's channel buttons reach Tellypad.
+- **Reminders.** Whether the TV has a **Display over other apps** screen, whether the banner shows over
+  video in other apps, including protected video, and whether a notification shows without opening the TV's list of them. How
+  late in the ten minutes a reminder comes, and whether it comes soon after the TV leaves standby.
 - **More channels.** Whether BBC iPlayer, ITVX, Channel 4 and 5 open at the live channel from their
   links, which come from other people's reports. Whether starting Channel 4 afresh is enough when it's
   already open. Whether iview, TVNZ+, MĀORI+, ZDF and RTL+ do from

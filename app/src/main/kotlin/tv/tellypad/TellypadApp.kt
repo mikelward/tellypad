@@ -175,6 +175,15 @@ open class TellypadApp : Application() {
         }
     }
 
+    open val reminders: tv.tellypad.apps.ProgramReminders by lazy { tv.tellypad.apps.ProgramReminders(this, home, appScope) }
+
+    /** When what the user is to be reminded of starts, by channel. */
+    val remindersByChannel: StateFlow<Map<String, Set<Long>>> by lazy {
+        home.state.map { it.reminders }.distinctUntilChanged().map(tv.tellypad.core.Reminders::byChannel)
+            .flowOn(Dispatchers.Default)
+            .stateIn(appScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+    }
+
     /** Which channels Live TV shows, and when it came up, which is what's on is told by. */
     internal val guideFilter = kotlinx.coroutines.flow.MutableStateFlow(tv.tellypad.core.GuideFilter.ALL to 0L)
 
@@ -407,6 +416,7 @@ open class TellypadApp : Application() {
         registerActivityLifecycleCallbacks(homeSignal)
         (sync as? tv.tellypad.data.FirebaseSettingsSync)?.start()
         appScope.launch(io) { importPendingSettings() }
+        rescheduleReminders()
     }
 
     /**
@@ -455,6 +465,11 @@ open class TellypadApp : Application() {
         } catch (e: Exception) {
             TellypadLog.failure(e, "app: saving the debug log failed")
         }
+    }
+
+    /** Android forgets alarms when the app is stopped. */
+    protected open fun rescheduleReminders() {
+        appScope.launch(io) { reminders.reschedule() }
     }
 
     /** Why the previous processes ended (ANR, crash, update), off the main thread. */

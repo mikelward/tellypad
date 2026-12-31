@@ -1,5 +1,8 @@
 package tv.tellypad
 
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.os.Build
 import android.os.Bundle
 import android.text.format.DateFormat
 import android.widget.Toast
@@ -7,6 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -19,17 +23,24 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.mikelward.androidlog.safe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import tv.tellypad.apps.GuideState
+import tv.tellypad.apps.ReminderNotice
 import tv.tellypad.apps.SearchIn
 import tv.tellypad.apps.SharedWatching
 import tv.tellypad.core.GuideChannel
 import tv.tellypad.core.GuideFilter
 import tv.tellypad.core.GuideProgram
+import tv.tellypad.core.Reminder
+import tv.tellypad.core.Reminders
+import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.LiveChannel
 import tv.tellypad.core.TvSetting
 import tv.tellypad.data.LocalArt
@@ -40,6 +51,7 @@ import tv.tellypad.ui.GuideScreen
 import tv.tellypad.ui.LocalAppArt
 import tv.tellypad.ui.LocalShimmerEnabled
 import tv.tellypad.ui.MenuItem
+import tv.tellypad.ui.ReminderAccessMenu
 import tv.tellypad.ui.TellypadTheme
 import java.util.Date
 import tv.tellypad.ui.title
@@ -70,8 +82,30 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
         app.refreshGuide()
     }
 
+    /** Waiting to hear whether it can be shown, and then saved. */
+    private var asking by mutableStateOf<Reminder?>(null)
+
+    /** Whether to explain showing reminders over other apps, before Android's own screen for it. */
+    private var explainingBanner by mutableStateOf(false)
+
+    private val askForBanner = registerForActivityResult(StartActivityForResult()) {
+        lifecycleScope.launch {
+            val allowed = ReminderNotice.canShowBanner(this@LiveTvActivity)
+            TellypadLog.event("permissions: reminders over other apps allowed=%s", safe(allowed))
+            if (allowed) saveReminder() else askToNotify()
+        }
+    }
+
+    private val askForNotifications = registerForActivityResult(RequestPermission()) { allowed ->
+        TellypadLog.event("permissions: notifications allowed=%s", safe(allowed))
+        saveReminder()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Android may close Tellypad while its own screen for the access is up.
+        asking = savedInstanceState?.getString(ASKING)?.let { Json.decodeFromString(Reminder.serializer(), it) }
+        explainingBanner = savedInstanceState?.getBoolean(EXPLAINING) == true
         // Kept on coming back from a channel, and not the next time Live TV is opened.
         if (savedInstanceState == null) app.guideFilter.value = GuideFilter.ALL to cameUpAt
         lifecycleScope.launch {
@@ -88,13 +122,28 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
                     val sources by app.channelSources.collectAsStateWithLifecycle()
                     val channelApps by app.channelApps.collectAsStateWithLifecycle()
                     val saved by app.home.state.collectAsStateWithLifecycle(null)
+                    val reminders by app.remindersByChannel.collectAsStateWithLifecycle()
                     val format = remember { DateFormat.getTimeFormat(this) }
                     val formatTime: (Long) -> String = remember(format) { { format.format(Date(it)) } }
                     val current = lineup
                     if (current == null) {
                         GuideLoading(cameUpAt = cameUpAt, now = currentMinute(), formatTime = formatTime)
                     } else {
-                        Page(current, sources, channelApps, formatTime, canFollow = saved?.usableKey != null)
+                        Page(current, sources, channelApps, formatTime, canFollow = saved?.usableKey != null, reminders)
+                    }
+                    if (explainingBanner) {
+                        ReminderAccessMenu(
+                            onAllow = ::openBannerAccess,
+                            onDecline = {
+                                explainingBanner = false
+                                app.home.declineReminderBanner()
+                                askToNotify()
+                            },
+                            onDismiss = {
+                                explainingBanner = false
+                                asking = null
+                            },
+                        )
                     }
                 }
             }
@@ -117,6 +166,12 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        asking?.let { outState.putString(ASKING, Json.encodeToString(Reminder.serializer(), it)) }
+        outState.putBoolean(EXPLAINING, explainingBanner)
+    }
+
     @Composable
     private fun Page(
         lineup: Lineup,
@@ -124,6 +179,7 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
         channelApps: Map<String, String>,
         formatTime: (Long) -> String,
         canFollow: Boolean,
+        reminders: Map<String, Set<Long>>,
     ) {
         BackHandler(enabled = lineup.filter != GuideFilter.ALL) { filter(GuideFilter.ALL) }
         when (val guide = lineup.guide) {
@@ -218,6 +274,8 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
                             loading = lineup.isLoading,
                             filter = lineup.filter,
                             canFollow = canFollow,
+                            reminders = reminders,
+                            isCovered = explainingBanner,
                         )
                     }
                 }
@@ -249,6 +307,65 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
         }
     }
 
+    override fun remind(channel: GuideChannel, program: GuideProgram) {
+        asking = Reminders.of(channel, program)
+        lifecycleScope.launch {
+            when {
+                ReminderNotice.canShowBanner(this@LiveTvActivity) -> saveReminder()
+                app.home.state.first().declinedReminderBanner -> askToNotify()
+                else -> explainingBanner = true
+            }
+        }
+    }
+
+    override fun cancelReminder(channel: GuideChannel, program: GuideProgram) {
+        lifecycleScope.launch {
+            if (!app.reminders.cancel(channel.key, program.startMillis)) say(R.string.reminder_not_saved)
+        }
+    }
+
+    private fun openBannerAccess() {
+        explainingBanner = false
+        try {
+            askForBanner.launch(ReminderNotice.bannerAccess(this))
+        } catch (e: ActivityNotFoundException) {
+            TellypadLog.failure(e, "reminders: this TV has no screen to allow showing over other apps")
+            // Nothing to come back for: it would be the same next time.
+            app.home.declineReminderBanner()
+            askToNotify()
+        }
+    }
+
+    private fun askToNotify() {
+        lifecycleScope.launch {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !ReminderNotice.canNotify(this@LiveTvActivity)) {
+                askForNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                saveReminder()
+            }
+        }
+    }
+
+    /** Saves what was asked for, unless there's no way it could show. */
+    private fun saveReminder() {
+        val reminder = asking ?: return
+        asking = null
+        // Finished, and said, even if Live TV closes meanwhile.
+        app.appScope.launch(Dispatchers.Main) {
+            val overApps = ReminderNotice.canShowBanner(app)
+            say(
+                when {
+                    !overApps && !ReminderNotice.canNotify(app) -> R.string.reminder_not_allowed
+                    !app.reminders.set(reminder) -> R.string.reminder_not_saved
+                    overApps -> R.string.reminder_set
+                    else -> R.string.reminder_set_notification
+                },
+            )
+        }
+    }
+
+    private fun say(what: Int) = Toast.makeText(app, what, Toast.LENGTH_LONG).show()
+
     override fun setFavorite(channel: GuideChannel, favorite: Boolean) = app.home.setFavoriteChannel(channel.key, favorite)
 
     override suspend fun move(channel: GuideChannel, beside: GuideChannel, after: Boolean): Boolean {
@@ -267,5 +384,10 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
         lifecycleScope.launch {
             if (!open()) Toast.makeText(this@LiveTvActivity, getString(R.string.could_not_open, what), Toast.LENGTH_LONG).show()
         }
+    }
+
+    private companion object {
+        const val ASKING = "asking"
+        const val EXPLAINING = "explaining"
     }
 }

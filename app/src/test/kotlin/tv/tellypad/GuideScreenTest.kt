@@ -37,6 +37,8 @@ import tv.tellypad.core.GuideProgram
 import tv.tellypad.core.LiveChannel
 import tv.tellypad.core.OrderedChannels
 import tv.tellypad.core.ProgramKind
+import tv.tellypad.core.Reminder
+import tv.tellypad.core.Reminders
 import tv.tellypad.core.Services
 import tv.tellypad.core.UkGuide
 import tv.tellypad.core.Listings
@@ -51,6 +53,7 @@ import tv.tellypad.ui.GuideScreen
 import tv.tellypad.ui.LocalAppArt
 import tv.tellypad.ui.LocalShimmerEnabled
 import tv.tellypad.ui.MenuItem
+import tv.tellypad.ui.ReminderAccessMenu
 import tv.tellypad.ui.TellypadTheme
 
 @RunWith(RobolectricTestRunner::class)
@@ -93,6 +96,7 @@ class GuideScreenTest {
     private var loading by mutableStateOf(true)
     private var full = false
     private var canFollow = false
+    private var reminders by mutableStateOf(emptyList<Reminder>())
     private var filter by mutableStateOf(GuideFilter.ALL)
     private val did = mutableListOf<String>()
     private var watched: String? = null
@@ -120,6 +124,8 @@ class GuideScreenTest {
             channels = Guide.filter(lineup, ChannelArrangement(choices), filter, cameUpAt)
         }
         override fun follow(program: GuideProgram) { did += "follow ${program.showName}" }
+        override fun remind(channel: GuideChannel, program: GuideProgram) { reminders = Reminders.set(reminders, Reminders.of(channel, program)) }
+        override fun cancelReminder(channel: GuideChannel, program: GuideProgram) { reminders = Reminders.cancel(reminders, channel.key, program.startMillis) }
     }
 
     private val pictures = object : ArtLoader(ApplicationProvider.getApplicationContext()) {
@@ -153,7 +159,7 @@ class GuideScreenTest {
         compose.setContent {
             TellypadTheme {
                 CompositionLocalProvider(LocalArt provides pictures, LocalAppArt provides appPictures, LocalShimmerEnabled provides false) {
-                    GuideScreen(remember(channels) { OrderedChannels(channels) }, cameUpAt, now, ::time, actions, Services.names + mapOf("pluto" to "Pluto TV", "newyork" to "New York"), Services.installedFor(installed), remember(choices) { ChannelArrangement(choices) }, channels.size < lineup.size && filter == GuideFilter.ALL, loading = loading, filter = filter, canFollow = canFollow)
+                    GuideScreen(remember(channels) { OrderedChannels(channels) }, cameUpAt, now, ::time, actions, Services.names + mapOf("pluto" to "Pluto TV", "newyork" to "New York"), Services.installedFor(installed), remember(choices) { ChannelArrangement(choices) }, channels.size < lineup.size && filter == GuideFilter.ALL, loading = loading, filter = filter, canFollow = canFollow, reminders = remember(reminders) { Reminders.byChannel(reminders) })
                 }
             }
         }
@@ -227,6 +233,11 @@ class GuideScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.captureNow("live-tv-guide-menu")
+    }
+
+    @Test
+    fun `reminder access screenshot`() = compose.capture("live-tv-reminder-access") {
+        ReminderAccessMenu(onAllow = {}, onDecline = {}, onDismiss = {})
     }
 
     @Test
@@ -506,7 +517,7 @@ class GuideScreenTest {
                     if (showSkeleton) {
                         GuideLoading(cameUpAt = cameUpAt, now = now, formatTime = ::time)
                     } else {
-                        GuideScreen(remember(channels) { OrderedChannels(channels) }, cameUpAt, now, ::time, actions, Services.names + mapOf("pluto" to "Pluto TV", "newyork" to "New York"), Services.installedFor(installed), remember(choices) { ChannelArrangement(choices) }, channels.size < lineup.size && filter == GuideFilter.ALL, loading = loading, filter = filter, canFollow = canFollow)
+                        GuideScreen(remember(channels) { OrderedChannels(channels) }, cameUpAt, now, ::time, actions, Services.names + mapOf("pluto" to "Pluto TV", "newyork" to "New York"), Services.installedFor(installed), remember(choices) { ChannelArrangement(choices) }, channels.size < lineup.size && filter == GuideFilter.ALL, loading = loading, filter = filter, canFollow = canFollow, reminders = remember(reminders) { Reminders.byChannel(reminders) })
                     }
                 }
             }
@@ -647,6 +658,32 @@ class GuideScreenTest {
         assertSelected("BBC Two, Gardens of the North, 19:30–21:00")
         compose.press(KeyEvent.KEYCODE_CHANNEL_UP)
         assertSelected("BBC One, The Harbour, 20:00–20:30")
+    }
+
+    @Test
+    fun `holding OK sets a reminder for what's still to come, and cancels it`() {
+        show()
+        // On now.
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Remind me").assertDoesNotExist()
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Remind me").assertIsFocused()
+        compose.captureNow("live-tv-guide-remind-menu")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertSelected("BBC One, Kitchen Rivals, 20:30–21:30, Reminder set")
+        compose.captureNow("live-tv-guide-reminder")
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Cancel reminder").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertSelected("BBC One, Kitchen Rivals, 20:30–21:30")
+        // Too close for a reminder to be sure to come first.
+        now = eight + 21 * min
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Remind me").assertDoesNotExist()
     }
 
     @Test

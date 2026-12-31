@@ -5,7 +5,7 @@ settings across TVs is off unless you turn it on.
 
 **On the TV only**: which apps you have and how often you open them from Tellypad, your dock,
 the TV channels you moved or hid in Live TV, and, if you turn on Continue watching, the titles in it and how
-far through them you are, and what's in Watch later. The channels you made favorites, and the TV series, YouTube channels and
+far through them you are. So are what's in Watch later and the programs you set reminders for. The channels you made favorites, and the TV series, YouTube channels and
 sports teams or leagues you follow, also stay there unless you turn on **Sync settings** or export them
 with **Transfer settings**.
 Android's backup is turned off, so none of it is copied elsewhere. Clearing Tellypad's data in
@@ -14,6 +14,10 @@ the TV's settings deletes it.
 **Notification access**, if you give it, is used only to see what's playing in other apps, for
 Continue watching. Tellypad doesn't read notifications. Taking the access away deletes what it
 remembered.
+
+**Display over other apps**, if you allow it, is used only to show a small banner when something you
+set a reminder for is about to start. Tellypad can't see what's under it. Without it, the reminder is a
+notification, if you allow those.
 
 **The Home and mic buttons** need accessibility access, which is off until you turn it on. Android
 then tells Tellypad about every button you press and which screen opens. Tellypad acts only on
@@ -149,7 +153,7 @@ your server or tuner address, token or login.
   YouTube channels and sports teams or leagues you follow, with a record of the latest ones you stopped
   following so that your other TVs do too) across your TVs under your private user document
   (`users/{uid}/settings/tellypad`, readable and writable only by your signed-in account). Your app
-  usage, installed app list, Continue watching history, Watch later, and debug log never sync and stay on the TV.
+  usage, installed app list, Continue watching history, Watch later, reminders, and debug log never sync and stay on the TV.
   Google's privacy policy applies, and you can sign out anytime.
 - To see if there's a new version, about once a day while you use Home (unless you turn off **Check
   for updates automatically** in **About Tellypad**) or when you check yourself: a request to GitHub
