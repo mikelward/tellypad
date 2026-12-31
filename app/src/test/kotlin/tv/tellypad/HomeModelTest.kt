@@ -728,4 +728,56 @@ class HomeModelTest {
         runCurrent()
         assertTrue(memory.state.value.watchingYouTubeThumbs.isEmpty())
     }
+
+    private val severance = tv.tellypad.core.FollowedSeries("tv/1", "Severance", packageName = "atv", checkedAtMillis = 900)
+    private val arsenal = tv.tellypad.core.FollowedSport("eng.1", "Premier League", "359", "Arsenal")
+
+    @Test
+    fun `only following or unfollowing changes what syncs, not looking up new episodes`() = runTest {
+        val model = model()
+        model.toggleFollow(severance)
+        runCurrent()
+        val field = tv.tellypad.core.SettingsSync.followFieldKey(severance.key)
+        val followedAt = memory.state.value.settingsFieldUpdatedAt.getValue(field)
+        val refreshed = memory.state.value.copy(followedSeries = listOf(severance.copy(checkedAtMillis = 5000, regionName = "London")))
+        assertEquals(emptySet<String>(), tv.tellypad.core.SettingsSync.changedFields(memory.state.value.toSettingsBundle(), refreshed.toSettingsBundle()))
+
+        model.unfollowSeries("tv/1")
+        runCurrent()
+        assertTrue(memory.state.value.settingsFieldUpdatedAt.getValue(field) > followedAt)
+    }
+
+    @Test
+    fun `a synced copy sets what's followed, keeping what this TV knows about each`() = runTest {
+        memory.state.value = SavedState(
+            followedSeries = listOf(severance),
+            followedSports = listOf(arsenal),
+            sportsCheckedAtMillis = mapOf("eng.1" to 5L),
+            favoriteChannels = listOf("a"),
+        )
+        val model = model()
+        val other = SavedState(
+            followedSeries = listOf(tv.tellypad.core.FollowedSeries("tv/2", "Dept. Q"), tv.tellypad.core.FollowedSeries("tv/1", "Severance")),
+            followedYouTubeChannels = listOf(tv.tellypad.core.FollowedYouTubeChannel("UC1", "Tom Scott")),
+            favoriteChannels = listOf("b"),
+        )
+        model.applyPulledSettings(other.toSettingsBundle(), remoteUpdatedAtMillis = 50, expectedUpdatedAtMillis = 0)
+        val state = memory.state.value
+        assertEquals(listOf(severance, tv.tellypad.core.FollowedSeries("tv/2", "Dept. Q")), state.followedSeries)
+        assertEquals(other.followedYouTubeChannels, state.followedYouTubeChannels)
+        assertEquals(emptyList<Any>(), state.followedSports)
+        assertEquals(emptyMap<String, Long>(), state.sportsCheckedAtMillis)
+        assertEquals(listOf("b"), state.favoriteChannels)
+    }
+
+    @Test
+    fun `importing a file adds to what's followed and favorite`() = runTest {
+        memory.state.value = SavedState(followedSports = listOf(arsenal), favoriteChannels = listOf("a"))
+        val model = model()
+        model.importSettingsNow(SavedState(followedSeries = listOf(severance), favoriteChannels = listOf("b")).toSettingsBundle())
+        val state = memory.state.value
+        assertEquals(listOf(arsenal), state.followedSports)
+        assertEquals(listOf("tv/1"), state.followedSeries.map { it.tmdbId })
+        assertEquals(listOf("a", "b"), state.favoriteChannels)
+    }
 }

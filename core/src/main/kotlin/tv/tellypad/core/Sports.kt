@@ -46,7 +46,7 @@ data class SportTeam(
     val abbreviation: String = "",
 )
 
-/** A sports league or team followed by the user (stays on the TV). */
+/** A sports league or team followed by the user. */
 @Serializable
 data class FollowedSport(
     val leagueId: String,
