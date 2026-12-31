@@ -185,9 +185,10 @@ what it would send off the TV before using it.
       Wikidata had direct-link IDs for 41/60 (68%) overall and 41/41 (100%) on its 8 supported
       services (global deep links, not country-scoped availability);
       TVmaze found 47/60 (78%, TV only) and matched 36/60 (60%, originating network only).
-      Remaining gaps across both keyed sources: US PBS (TMDB splits into regional stations like
-      Thirteen/WETA+/KQED and PBS Masterpiece Amazon Channel), some NZ TVNZ+ titles, and free DE
-      ARD/ZDF Mediathek catalog entries (*Tatort*, *Bares für Rares*).
+      Remaining gaps: Streaming Availability lacks free US PBS (lists Prime add-on instead), plus
+      some NZ TVNZ+ titles and free DE ARD/ZDF Mediathek catalog entries (*Tatort*,
+      *Bares für Rares*). TMDB's US regional PBS stations (`Thirteen`, `WETA+`, `KQED`), `PBS Kids`,
+      and PBS Prime Video add-on channels are now mapped in `Services`.
 
 ## Live TV
 

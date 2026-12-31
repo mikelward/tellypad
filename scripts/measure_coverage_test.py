@@ -35,6 +35,10 @@ class MappingTest(unittest.TestCase):
         self.assertEqual(mc.map_tmdb_provider("Paramount Plus", "GB"), ["paramount-intl"])
         self.assertEqual(mc.map_tmdb_provider("Joyn", "AT"), ["joyn-at"])
         self.assertEqual(mc.map_tmdb_provider("Joyn", "DE"), ["joyn"])
+        self.assertEqual(mc.map_tmdb_provider("Thirteen", "US"), ["pbs"])
+        self.assertEqual(mc.map_tmdb_provider("WETA+", "US"), ["pbs"])
+        self.assertEqual(mc.map_tmdb_provider("KQED", "US"), ["pbs"])
+        self.assertEqual(mc.map_tmdb_provider("PBS Kids", "US"), ["pbskids"])
 
     def test_maps_streaming_api_and_tvmaze_services(self):
         self.assertEqual(mc.map_streaming_api_service("all4", "GB"), "channel4")

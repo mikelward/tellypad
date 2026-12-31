@@ -293,6 +293,56 @@ class TitlesTest {
     }
 
     @Test
+    fun `matches US regional PBS stations, PBS Kids, and PBS Prime Video channels`() {
+        val show = Title(
+            "tv/108255",
+            "All Creatures Great and Small",
+            details = TitleDetails(
+                listOf(
+                    Offer("Thirteen", "US", included = true),
+                    Offer("WETA+", "US", included = true),
+                    Offer("KQED", "US", included = true),
+                    Offer("PBS Masterpiece Amazon Channel", "US", included = true),
+                ),
+            ),
+        )
+        val pbsOnly = Watchable(
+            home = "US",
+            packages = mapOf("pbs" to "com.pbs.video", "prime" to "com.amazon.amazonvideo.livingroom"),
+            names = mapOf("com.pbs.video" to "PBS", "com.amazon.amazonvideo.livingroom" to "Prime Video"),
+        )
+        assertEquals(
+            listOf(WatchOption("PBS", "com.pbs.video", "US", true)),
+            Titles.options(show, pbsOnly),
+        )
+        val withMasterpiece = pbsOnly.copy(channels = setOf("prime-pbs-masterpiece"))
+        assertEquals(
+            listOf("PBS", "PBS Masterpiece (Prime Video)"),
+            Titles.options(show, withMasterpiece).map { it.serviceName },
+        )
+
+        val kidsShow = Title(
+            "tv/123",
+            "Daniel Tiger",
+            details = TitleDetails(listOf(Offer("PBS Kids", "US", included = true))),
+        )
+        val withKids = Watchable(
+            home = "US",
+            packages = mapOf("pbskids" to "org.pbskids.video"),
+            names = mapOf("org.pbskids.video" to "PBS Kids"),
+        )
+        assertEquals(
+            listOf(WatchOption("PBS Kids", "org.pbskids.video", "US", true)),
+            Titles.options(kidsShow, withKids),
+        )
+
+        assertEquals(listOf("prime-pbs-documentaries"), Services.channelsForProvider("PBS Documentaries Amazon Channel").map { it.id })
+        assertEquals(listOf("prime-pbs-living"), Services.channelsForProvider("PBS Living Amazon Channel").map { it.id })
+        assertEquals(listOf("prime-pbs-kids"), Services.channelsForProvider("PBS Kids Amazon Channel").map { it.id })
+        assertEquals(listOf("prime-pbs-america"), Services.channelsForProvider("PBS America Amazon Channel").map { it.id })
+    }
+
+    @Test
     fun `ranks popular prefix matches like The Grinch ahead of obscure exact matches`() {
         val obscureExact = Title("movie/1", "Grin", year = "2019", popularity = 0.6, votes = 3)
         val grinch2018 = Title("movie/2", "The Grinch", year = "2018", score = 6.9, popularity = 85.0, votes = 4500)
