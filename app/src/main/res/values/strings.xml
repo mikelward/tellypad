@@ -1,5 +1,9 @@
 <resources>
     <string name="continue_watching">Continue watching</string>
+    <string name="minutes_long">%1$d min</string>
+    <string name="hours_long">%1$d hr</string>
+    <string name="hours_minutes_long">%1$d hr %2$d min</string>
+    <string name="per_episode">%1$s per episode</string>
     <string name="minutes_left">%1$d min left</string>
     <string name="hours_left">%1$d hr %2$d min left</string>
     <string name="new_episode">New</string>

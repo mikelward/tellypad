@@ -24,6 +24,8 @@ data class Title(
     val votes: Int = 0,
     /** Full ISO release or first-air date (`YYYY-MM-DD`), when known. */
     val releaseDate: String? = null,
+    /** What it's about, in a few sentences. */
+    val overview: String? = null,
 )
 
 data class TitleDetails(
@@ -40,6 +42,8 @@ data class TitleDetails(
     val lastEpisode: EpisodeInfo? = null,
     /** Next scheduled TV episode from TMDB `next_episode_to_air`, if any. */
     val nextEpisode: EpisodeInfo? = null,
+    /** How long a film is, or one episode of a show when they're all about the same. */
+    val runtimeMinutes: Int? = null,
 )
 
 /** A service that has a title in [country]. */
@@ -201,6 +205,7 @@ object Tmdb {
             popularity = popularity,
             votes = votes,
             releaseDate = releaseDate,
+            overview = item.text("overview"),
         )
     }
 
@@ -264,7 +269,14 @@ object Tmdb {
             lastAirDate = lastAirDate,
             lastEpisode = lastEpisode,
             nextEpisode = nextEpisode,
+            runtimeMinutes = runtime(answer),
         )
+    }
+
+    /** TMDB lists several lengths for a show whose episodes vary, and 0 for a film it doesn't know. */
+    private fun runtime(answer: JsonObject): Int? {
+        val minutes = answer["runtime"] ?: (answer["episode_run_time"] as? JsonArray)?.singleOrNull()
+        return (minutes as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 }
     }
 
     private fun parseEpisode(item: JsonObject?): EpisodeInfo? {
