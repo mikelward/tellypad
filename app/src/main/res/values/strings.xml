@@ -392,4 +392,10 @@
     <string name="hide_from_home">Move to More</string>
     <string name="app_labels">App labels</string>
     <string name="app_labels_about">Show names on apps without a TV banner.</string>
+    <string name="default_assistant_tv_about">Google TV doesn\'t provide a working screen to change the default digital assistant. Run this command over ADB, or use \"Mic button opens Tellypad\" instead.</string>
+    <string name="default_assistant_tv_active_about">Tellypad is your default digital assistant. To switch back to Google Assistant, run this command over ADB.</string>
+    <string name="default_assistant_adb_title">ADB command</string>
+    <string name="default_assistant_adb_copied">Copied ADB command</string>
+    <string name="default_assistant_open_apps">Open TV Apps settings</string>
+    <string name="default_assistant_open_apps_about">Check Apps → Default apps if your TV includes it.</string>
 </resources>

@@ -99,15 +99,7 @@ class SettingsActivity : ComponentActivity() {
         refresh(advanceSetup = granted > 0)
     }
 
-    private val askForAssistantRole = registerForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        val granted = result.resultCode == RESULT_OK
-        TellypadLog.event("assistant: role request result=%s (granted=%s)", safe(result.resultCode), safe(granted))
-        refresh(advanceSetup = granted)
-    }
-
-    private enum class Page { MAIN, SETUP, HOME_GROUP, SERVICES_GROUP, SEARCH_GROUP, REMOTE_GROUP, ACCOUNT_GROUP, SERVICES, CHANNELS, OTHER_APPS, KEY, OMDB_KEY, YOUTUBE_KEY, STREAMING_AVAILABILITY_KEY, PHONE_KEYS, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_CATEGORY, SPORT_LEAGUE, FOLLOWED_SHOWS, MORE_CHANNELS, GUIDE, GUIDE_GROUP, GUIDE_ADDRESS, LOCAL_TUNER, LOCAL_TUNER_URL, LOCAL_TUNER_TOKEN, TRANSFER, SYNC, ABOUT, BUG_REPORT }
+    private enum class Page { MAIN, SETUP, HOME_GROUP, SERVICES_GROUP, SEARCH_GROUP, REMOTE_GROUP, ACCOUNT_GROUP, DEFAULT_ASSISTANT, SERVICES, CHANNELS, OTHER_APPS, KEY, OMDB_KEY, YOUTUBE_KEY, STREAMING_AVAILABILITY_KEY, PHONE_KEYS, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_CATEGORY, SPORT_LEAGUE, FOLLOWED_SHOWS, MORE_CHANNELS, GUIDE, GUIDE_GROUP, GUIDE_ADDRESS, LOCAL_TUNER, LOCAL_TUNER_URL, LOCAL_TUNER_TOKEN, TRANSFER, SYNC, ABOUT, BUG_REPORT }
 
     /** The page Settings opened on, which Back leaves from. */
     private var rootPage = Page.MAIN
@@ -216,6 +208,7 @@ class SettingsActivity : ComponentActivity() {
                     Page.SEARCH_GROUP -> GroupPage(R.string.settings_search, searchItems(state))
                     Page.REMOTE_GROUP -> GroupPage(R.string.settings_remote, remoteItems(state))
                     Page.ACCOUNT_GROUP -> GroupPage(R.string.settings_account, accountItems())
+                    Page.DEFAULT_ASSISTANT -> DefaultAssistantPage()
                     Page.SETUP -> {
                         val rows = setupItems(state, home)
                         val titleRes = if (rootPage == Page.SETUP && !state.setupBannerDismissed) R.string.setup_welcome_title else R.string.setup_title
@@ -1439,31 +1432,16 @@ class SettingsActivity : ComponentActivity() {
     private fun openDefaultAssistant() {
         TellypadLog.event("settings: opening default assistant (current=%s)", safe(isDefaultAssistant))
         lifecycleScope.launch {
-            val roleIntent = if (!isDefaultAssistant && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                withContext(Dispatchers.IO) {
-                    val roleManager = getSystemService(android.app.role.RoleManager::class.java)
-                    if (roleManager != null &&
-                        roleManager.isRoleAvailable(android.app.role.RoleManager.ROLE_ASSISTANT) &&
-                        !roleManager.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)
-                    ) {
-                        roleManager.createRequestRoleIntent(android.app.role.RoleManager.ROLE_ASSISTANT)
-                    } else {
-                        null
-                    }
+            val isTv = packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+            if (isTv) {
+                val voiceInput = android.content.Intent(android.provider.Settings.ACTION_VOICE_INPUT_SETTINGS)
+                val hasDirectVoiceInput = withContext(Dispatchers.IO) {
+                    voiceInput.resolveActivity(packageManager) != null
                 }
-            } else {
-                null
-            }
-            if (roleIntent != null) {
-                try {
-                    TellypadLog.event("assistant: requesting ROLE_ASSISTANT")
-                    askForAssistantRole.launch(roleIntent)
-                    return@launch
-                } catch (e: android.content.ActivityNotFoundException) {
-                    TellypadLog.failure(e, "assistant: role request activity not found")
-                } catch (e: SecurityException) {
-                    TellypadLog.failure(e, "assistant: role request refused")
-                }
+                if (hasDirectVoiceInput && app.opener.open(TvSetting.ASSISTANT)) return@launch
+                TellypadLog.event("assistant: no direct voice-input screen on TV, showing ADB instructions")
+                go(Page.DEFAULT_ASSISTANT)
+                return@launch
             }
             if (!app.opener.open(TvSetting.ASSISTANT)) {
                 Toast.makeText(
@@ -1473,6 +1451,40 @@ class SettingsActivity : ComponentActivity() {
                 ).show()
             }
         }
+    }
+
+    @Composable
+    private fun DefaultAssistantPage() {
+        val targetPackage = if (isDefaultAssistant) GOOGLE_TV_ASSISTANT_PACKAGE else packageName
+        val adbCommand = "adb shell cmd role add-role-holder android.app.role.ASSISTANT $targetPackage"
+        val copiedMessage = stringResource(R.string.default_assistant_adb_copied)
+        val aboutText = stringResource(
+            if (isDefaultAssistant) R.string.default_assistant_tv_active_about else R.string.default_assistant_tv_about,
+        )
+        SettingsScreen(
+            stringResource(R.string.setting_assistant),
+            listOf(
+                SettingItem(
+                    stringResource(R.string.default_assistant_adb_title),
+                    adbCommand,
+                    "",
+                ) {
+                    val clipboard = getSystemService(android.content.ClipboardManager::class.java)
+                    clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("ADB command", adbCommand))
+                    Toast.makeText(this, copiedMessage, Toast.LENGTH_SHORT).show()
+                    refresh()
+                },
+                SettingItem(
+                    stringResource(R.string.default_assistant_open_apps),
+                    stringResource(R.string.default_assistant_open_apps_about),
+                    stringResource(R.string.open),
+                ) {
+                    opening(getString(R.string.apps)) { app.opener.open(TvSetting.APPS) }
+                },
+                SettingItem(stringResource(R.string.done), null, "") { page = parent },
+            ),
+            about = aboutText,
+        )
     }
 
     private fun requestRuntimePermission(
@@ -1944,6 +1956,7 @@ class SettingsActivity : ComponentActivity() {
         tv.tellypad.ui.TransferScreen(phone, onDone)
     }
     companion object {
+        private const val GOOGLE_TV_ASSISTANT_PACKAGE = "com.google.android.katniss"
         private const val EXTRA_SETUP = "tv.tellypad.SETUP"
         private const val EXTRA_UPDATE = "tv.tellypad.UPDATE"
         private const val EXTRA_MORE_CHANNELS = "tv.tellypad.MORE_CHANNELS"
