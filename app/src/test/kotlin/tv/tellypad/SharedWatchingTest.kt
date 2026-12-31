@@ -93,7 +93,7 @@ class SharedWatchingTest {
     }
 
     @Test
-    fun `leaves out saved-for-later, hidden and untitled rows, and marks new ones`() {
+    fun `reads watchlist rows separately, leaves out hidden and untitled rows, and marks new ones`() {
         allow()
         rows = listOf(
             row + (WatchNextPrograms.COLUMN_WATCH_NEXT_TYPE to WatchNextPrograms.WATCH_NEXT_TYPE_WATCHLIST),
@@ -101,7 +101,10 @@ class SharedWatchingTest {
             row + (WatchNextPrograms.COLUMN_TITLE to null),
             row + (WatchNextPrograms.COLUMN_WATCH_NEXT_TYPE to WatchNextPrograms.WATCH_NEXT_TYPE_NEXT),
         )
-        assertEquals(listOf(true), shared.load()!!.map { it.isNew })
+        val loaded = shared.load()!!
+        assertEquals(listOf(true, false), loaded.map { it.isWatchlist })
+        assertEquals(listOf(false, true), loaded.map { it.isNew })
+        assertEquals(listOf(0L, 5L), loaded.map { it.positionMillis })
     }
 
     @Test

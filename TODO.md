@@ -105,8 +105,9 @@ These are wanted, but come later.
 - [x] Move Watch later into Up next, with a page of its own for the whole list, split by kind.
 - [ ] Sync Watch later between TVs. It's a list of what someone means to watch, so sending it is a
       product decision.
-- [ ] Show what apps share with Android TV as their own watchlist (`WATCH_NEXT_TYPE_WATCHLIST`), which
-      `Watching.read` leaves out. Check on a real TV whether any app shares one.
+- [x] Show what apps share with Android TV as their own watchlist (`WATCH_NEXT_TYPE_WATCHLIST`),
+      surfacing them in **Watch later** (still needs checking on a real TV which apps share one;
+      tracked in `SPEC.md` *To find out on a real TV*).
 
 ## Pick for me
 

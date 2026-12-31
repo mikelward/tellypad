@@ -112,11 +112,41 @@ class WatchingTest {
     }
 
     @Test
-    fun `leaves out what's hidden, saved for later, or has no name`() {
+    fun `leaves out what's hidden or has no name, and marks watchlist rows separately`() {
         assertEquals(null, Watching.read(row.copy(browsable = 0)))
-        assertEquals(null, Watching.read(row.copy(type = 3)))
         assertEquals(null, Watching.read(row.copy(title = " ")))
         assertEquals(null, Watching.read(row.copy(packageName = null)))
+
+        val watchlist = Watching.read(row.copy(type = 3, programType = SharedCatalog.TYPE_MOVIE))!!
+        assertEquals(true, watchlist.isWatchlist)
+        assertEquals(false, watchlist.isNew)
+        assertEquals(0L, watchlist.positionMillis)
+        assertEquals(null, watchlist.progress)
+        assertEquals(true, watchlist.isMovie)
+    }
+
+    @Test
+    fun `watchlist items stay out of Continue watching, keep seen fallback working, and filter by installed and hidden`() {
+        val wlNew = WatchItem("hulu", "Saved Movie", at = 200, isMovie = true, isWatchlist = true)
+        val wlOld = WatchItem("hulu", "Older Saved", at = 100, isMovie = false, isWatchlist = true)
+        val wlUninstalled = WatchItem("gone", "Gone Show", at = 300, isWatchlist = true)
+        val seenHulu = WatchItem("hulu", "Playing Show", positionMillis = 120_000, durationMillis = 1_200_000, at = 150)
+
+        // Watchlist rows do not appear in Continue watching and do not suppress Now playing (`seen`) fallback for that app.
+        assertEquals(
+            listOf(seenHulu),
+            Watching.row(listOf(wlNew, wlOld, wlUninstalled), listOf(seenHulu), setOf("hulu"), emptyMap()),
+        )
+
+        // Watching.watchlist returns installed watchlist items latest-first and respects hidden timestamps.
+        assertEquals(
+            listOf(wlNew, wlOld),
+            Watching.watchlist(listOf(wlOld, wlNew, wlUninstalled, seenHulu), setOf("hulu"), emptyMap()),
+        )
+        assertEquals(
+            listOf(wlNew),
+            Watching.watchlist(listOf(wlOld, wlNew), setOf("hulu"), mapOf(wlOld.key to 100L)),
+        )
     }
 
     @Test

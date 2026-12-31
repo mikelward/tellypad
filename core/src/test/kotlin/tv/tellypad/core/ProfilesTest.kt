@@ -251,4 +251,39 @@ class ProfilesTest {
         assertEquals(listOf(later.key), alexBack.data.watchLater.map { it.key })
         assertEquals(listOf(watching.key), alexBack.data.seen.map { it.key })
     }
+
+    @Test
+    fun `moveLaterItem hides linked playlist copy when moving a shared YouTube watchlist item`() {
+        val sharedWatchlist = WatchItem(
+            packageName = "com.google.android.youtube.tv",
+            title = "Shared YT Video",
+            at = 500L,
+            link = "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            isWatchlist = true,
+        )
+        val later = WatchLater.fromSharedWatchlist(listOf(sharedWatchlist), emptyList(), emptyList()).single()
+        assertEquals("dQw4w9WgXcQ", later.youTubeId)
+        val playlistVideo = YouTubeChannelVideo(id = "dQw4w9WgXcQ", title = "Shared YT Video", publishedAtMillis = 400L)
+        val alexData = ProfileData(
+            youtubePlaylistId = "PL1",
+            cachedPlaylistVideos = listOf(playlistVideo),
+        )
+        val alex = UserProfile(id = "alex", name = "Alex", data = alexData)
+        val sam = UserProfile(id = "sam", name = "Sam")
+
+        val moved = Profiles.moveLaterItem(
+            profiles = listOf(alex, sam),
+            activeId = "alex",
+            currentData = alexData,
+            item = later,
+            targetId = "sam",
+            nowMillis = 1000L,
+            shared = listOf(sharedWatchlist),
+        )!!
+        assertEquals(1000L, moved.nextCurrentData.hidden[sharedWatchlist.key])
+        assertTrue("dQw4w9WgXcQ" in moved.nextCurrentData.hiddenYouTubeVideos)
+        val samAfter = moved.profiles.first { it.id == "sam" }
+        assertEquals(listOf(later.key), samAfter.data.watchLater.map { it.key })
+        assertTrue(samAfter.data.seen.isEmpty())
+    }
 }

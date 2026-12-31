@@ -77,6 +77,7 @@ object WatchLater {
         title = item.title,
         art = item.art,
         packageName = item.packageName,
+        youTubeId = YouTubeVideos.idOf(item),
         watching = item,
     )
 
@@ -134,6 +135,52 @@ object WatchLater {
         tmdbId = title.id.takeIf { it.startsWith("movie/") || it.startsWith("tv/") },
         wikidataId = title.details?.wikidataId,
     )
+
+    /**
+     * Converts Android TV shared watchlist items (`WATCH_NEXT_TYPE_WATCHLIST`) into [LaterItem]s,
+     * skipping anything already in [watching] (Continue watching) or already saved/finished in
+     * [existingLater] unless the app updated the watchlist entry after it was dealt with.
+     */
+    fun fromSharedWatchlist(
+        items: List<WatchItem>,
+        existingLater: List<LaterItem>,
+        watching: List<WatchItem>,
+    ): List<LaterItem> {
+        if (items.isEmpty()) return emptyList()
+        return items.mapNotNull { item ->
+            val candidate = from(item).copy(savedAt = item.at)
+            if (watching.any { isSame(candidate, it) }) return@mapNotNull null
+            val existing = existingLater.firstOrNull { it.key == candidate.key || isSame(it, item) }
+            if (existing != null && (!existing.done || item.at <= existing.savedAt)) return@mapNotNull null
+            candidate
+        }
+    }
+
+    /**
+     * Records hide timestamps for any shared watchlist item in [shared] that has been started in
+     * [watching], so completing playback keeps it off Watch later until the app updates its row.
+     */
+    fun hideStartedWatchlist(
+        hidden: Map<String, Long>,
+        shared: List<WatchItem>,
+        watching: List<WatchItem>,
+        nowMillis: Long,
+    ): Map<String, Long> {
+        val watchlist = shared.filter { it.isWatchlist }
+        if (watchlist.isEmpty() || watching.isEmpty()) return hidden
+        var next = hidden
+        for (item in watchlist) {
+            val candidate = from(item)
+            val played = watching.firstOrNull { !it.isNew && isSame(candidate, it) && (it.at > item.at || (Watching.isFinished(it) && it.at >= item.at)) }
+                ?: continue
+            val hideAt = if (Watching.isFinished(played)) maxOf(nowMillis, item.at, played.at) else item.at
+            val keys = Watching.hideKeys(item, watchlist)
+            if (keys.any { (next[it] ?: Long.MIN_VALUE) < hideAt }) {
+                next = next + keys.associateWith { hideAt }
+            }
+        }
+        return next
+    }
 
     /** [items] with [item] saved now, replacing any earlier save of it. */
     fun save(items: List<LaterItem>, item: LaterItem, nowMillis: Long): List<LaterItem> {

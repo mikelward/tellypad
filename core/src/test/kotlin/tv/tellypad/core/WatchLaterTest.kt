@@ -162,4 +162,51 @@ class WatchLaterTest {
         val another = renamed.copy(link = "https://www.youtube.com/watch?v=bbbbbbbbbbb")
         assertEquals(listOf(another), WatchLater.withoutPutOff(listOf(another), items))
     }
+
+    @Test
+    fun `fromSharedWatchlist converts app watchlist rows while skipping part-watched and already-saved titles`() {
+        val wlFresh = WatchItem("hulu", "Saved Film", at = 200, isMovie = true, isWatchlist = true)
+        val wlWatching = WatchItem("hulu", "In Progress", at = 200, isMovie = false, isWatchlist = true)
+        val wlAlreadySaved = WatchItem("hulu", "Already Saved", at = 200, isMovie = true, isWatchlist = true)
+        val wlFinishedOld = WatchItem("hulu", "Finished Before", at = 100, isMovie = true, isWatchlist = true)
+        val wlReadded = WatchItem("hulu", "Readded Later", at = 300, isMovie = true, isWatchlist = true)
+
+        val existing = listOf(
+            WatchLater.from(wlAlreadySaved).copy(savedAt = 150, done = false),
+            WatchLater.from(wlFinishedOld).copy(savedAt = 150, done = true),
+            WatchLater.from(wlReadded).copy(savedAt = 150, done = true),
+        )
+        val watching = listOf(WatchItem("hulu", "In Progress", positionMillis = 120_000, durationMillis = 1_200_000, at = 250))
+
+        val result = WatchLater.fromSharedWatchlist(
+            items = listOf(wlFresh, wlWatching, wlAlreadySaved, wlFinishedOld, wlReadded),
+            existingLater = existing,
+            watching = watching,
+        )
+        assertEquals(listOf("Saved Film", "Readded Later"), result.map { it.title })
+        assertEquals(PickKind.MOVIE, WatchLater.kind(result[0], emptyMap()))
+
+        // Starting a shared watchlist item hides the watchlist entry without hiding the active Continue watching entry.
+        val inProgress = WatchItem("hulu", "Saved Film", positionMillis = 300_000, durationMillis = 1_200_000, at = 250)
+        val hiddenWhileWatching = WatchLater.hideStartedWatchlist(emptyMap(), listOf(wlFresh), listOf(inProgress), nowMillis = 260)
+        assertEquals(emptyList<WatchItem>(), Watching.watchlist(listOf(wlFresh), setOf("hulu"), hiddenWhileWatching))
+        assertEquals(listOf("Saved Film"), Watching.row(listOf(inProgress), emptyList(), setOf("hulu"), hiddenWhileWatching).map { it.title })
+        assertEquals(listOf("Saved Film"), Watching.watchlist(listOf(wlFresh.copy(at = 201)), setOf("hulu"), hiddenWhileWatching).map { it.title })
+
+        // Finishing playback also hides the watchlist entry even if timestamps tie, until the app updates its row.
+        val finished = inProgress.copy(positionMillis = 1_200_000, at = 200)
+        val hiddenAfterFinish = WatchLater.hideStartedWatchlist(emptyMap(), listOf(wlFresh), listOf(finished), nowMillis = 260)
+        assertEquals(emptyList<WatchItem>(), Watching.watchlist(listOf(wlFresh), setOf("hulu"), hiddenAfterFinish))
+        val renewed = wlFresh.copy(at = 261)
+        assertEquals(listOf("Saved Film"), Watching.watchlist(listOf(renewed), setOf("hulu"), hiddenAfterFinish).map { it.title })
+
+        // An older completion report does not re-hide a renewed watchlist entry.
+        val hiddenWithStaleFinish = WatchLater.hideStartedWatchlist(hiddenAfterFinish, listOf(renewed), listOf(finished), nowMillis = 300)
+        assertEquals(hiddenAfterFinish, hiddenWithStaleFinish)
+        assertEquals(listOf("Saved Film"), Watching.watchlist(listOf(renewed), setOf("hulu"), hiddenWithStaleFinish).map { it.title })
+
+        // Watching.watchlist does not truncate at Continue watching's 20-item limit so See all keeps the full list.
+        val many = (1..25).map { i -> WatchItem("hulu", "Item $i", at = i.toLong(), isWatchlist = true) }
+        assertEquals(25, Watching.watchlist(many, setOf("hulu"), emptyMap()).size)
+    }
 }

@@ -22,6 +22,8 @@ data class WatchItem(
     val channel: String? = null,
     /** Whether it's a film, not a show. Null when the app doesn't say. */
     val isMovie: Boolean? = null,
+    /** True when the app shared this item as saved to its own watchlist (`WATCH_NEXT_TYPE_WATCHLIST`). */
+    val isWatchlist: Boolean = false,
 ) {
     /** The same show stays the same item as it's watched. */
     val key: String get() = "$packageName/$title"
@@ -34,7 +36,7 @@ data class WatchItem(
 
     /** From 0 to 1, or null when there's nothing to show. */
     val progress: Float?
-        get() = if (isNew || durationMillis <= 0 || positionMillis <= 0) null else (positionMillis.toFloat() / durationMillis).coerceAtMost(1f)
+        get() = if (isNew || isWatchlist || durationMillis <= 0 || positionMillis <= 0) null else (positionMillis.toFloat() / durationMillis).coerceAtMost(1f)
 
     /** Null when the app doesn't say. */
     val minutesLeft: Int?
@@ -62,18 +64,19 @@ object Watching {
     private const val TYPE_CONTINUE = 0L
     private const val TYPE_WATCHLIST = 3L
 
-    /** What [row] says is part-watched. Null if it names nothing, is hidden, or was saved for later. */
+    /** What [row] says is part-watched or in an app's shared watchlist. Null if it names nothing or is hidden. */
     fun read(row: SharedRow): WatchItem? {
         val packageName = row.packageName?.trim()?.ifEmpty { null } ?: return null
         val title = row.title?.trim()?.ifEmpty { null } ?: return null
-        if (row.browsable == 0L || row.type == TYPE_WATCHLIST) return null
+        if (row.browsable == 0L) return null
+        val isWatchlist = row.type == TYPE_WATCHLIST
         return WatchItem(
             packageName = packageName,
             title = title,
-            positionMillis = row.positionMillis ?: 0,
+            positionMillis = if (isWatchlist) 0 else row.positionMillis ?: 0,
             durationMillis = row.durationMillis ?: 0,
             at = row.engagedAt ?: 0,
-            isNew = (row.type ?: TYPE_CONTINUE) != TYPE_CONTINUE,
+            isNew = !isWatchlist && (row.type ?: TYPE_CONTINUE) != TYPE_CONTINUE,
             art = row.poster?.trim()?.ifEmpty { null } ?: row.thumbnail?.trim()?.ifEmpty { null },
             link = row.link?.trim()?.ifEmpty { null },
             isMovie = when (row.programType) {
@@ -81,6 +84,7 @@ object Watching {
                 SharedCatalog.TYPE_TV_SERIES, SharedCatalog.TYPE_TV_SEASON, SharedCatalog.TYPE_TV_EPISODE -> false
                 else -> null
             },
+            isWatchlist = isWatchlist,
         )
     }
 
@@ -99,14 +103,27 @@ object Watching {
      * watch it again.
      */
     fun row(shared: List<WatchItem>, seen: List<WatchItem>, installed: Set<String>, hidden: Map<String, Long>): List<WatchItem> {
-        val sharing = shared.mapTo(HashSet()) { it.packageName }
-        val all = (shared + seen.filter { it.packageName !in sharing || YouTubeVideos.sharesOneAccount(it.packageName) })
+        val continueShared = shared.filterNot { it.isWatchlist }
+        val sharing = continueShared.mapTo(HashSet()) { it.packageName }
+        val all = (continueShared + seen.filter { it.packageName !in sharing || YouTubeVideos.sharesOneAccount(it.packageName) })
             .filter { it.packageName in installed && it.title.isNotBlank() }
         return all
             .sortedByDescending { it.at }
             .fold(emptyList(), ::addOnce)
             .filter { item -> hideKeys(item, all).all { item.at > (hidden[it] ?: Long.MIN_VALUE) } }
             .take(MAX_ITEMS)
+    }
+
+    /**
+     * Items apps shared as their own watchlist (`WATCH_NEXT_TYPE_WATCHLIST`), latest first,
+     * filtered to [installed] apps and excluding anything removed in [hidden] until updated.
+     */
+    fun watchlist(shared: List<WatchItem>, installed: Set<String>, hidden: Map<String, Long>): List<WatchItem> {
+        val all = shared.filter { it.isWatchlist && it.packageName in installed && it.title.isNotBlank() }
+        return all
+            .sortedByDescending { it.at }
+            .fold(emptyList(), ::addOnce)
+            .filter { item -> hideKeys(item, all).all { item.at > (hidden[it] ?: Long.MIN_VALUE) } }
     }
 
     /** The [WatchItem.hideKeys] of [item] and of every copy of it in [among], as [row] shows them as one. */
