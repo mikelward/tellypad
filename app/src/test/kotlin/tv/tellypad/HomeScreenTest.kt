@@ -2150,6 +2150,35 @@ class HomeScreenTest {
         assertEquals(listOf("move:${partWatched.first().title}:sam", "switch:sam", "manage-profiles"), did)
     }
 
+    private fun assertSelectedStarts(text: String) {
+        compose.onNode(androidx.compose.ui.test.isFocused()).assert(androidx.compose.ui.test.hasContentDescription(text, substring = true))
+    }
+
+    @Test
+    fun `Up and Down stop at a row that doesn't reach as far across`() {
+        watching = partWatched
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(HomeState(watching, home!!, searchesTitles = true), null, "20:14", actions)
+                }
+            }
+        }
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 5)
+        assertSelectedStarts("One More")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertSelected("Pick for me, Shows")
+        // There's nothing further along it.
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertSelected("Pick for me, Shows")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertSelected("Pick for me, Movies")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 6)
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        assertSelected("Pick for me, Movies")
+    }
+
     @Test
     fun `Shows goes from new episodes to what's saved, then what's coming`() {
         fun update(name: String, kind: tv.tellypad.core.FollowedUpdate.Kind) = tv.tellypad.core.FollowedUpdate(

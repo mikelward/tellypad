@@ -49,6 +49,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
+import kotlin.math.abs
 import tv.tellypad.HomeState
 import tv.tellypad.R
 import tv.tellypad.apps.Tellyport
@@ -245,6 +249,7 @@ fun HomeScreen(
     val laterLabels = remember(appNames, regionBadges, regionDescriptions, profilesById, regionBadgeStyle) {
         LaterLabels(appNames, regionBadges, regionDescriptions, profilesById, regionBadgeStyle)
     }
+    val placed = remember { mutableMapOf<String, LayoutCoordinates>() }
     // Plain holder (not snapshot state): focus moves must not recompose the entire Home screen.
     val selection = remember { Selection() }
     var hasFocus by remember { mutableStateOf(false) }
@@ -253,7 +258,7 @@ fun HomeScreen(
         TOP_SETTINGS_KEY -> topSettings
         TOP_PROFILE_KEY -> if (showProfileSwitcher) topProfile else topSettings
         MORE_APPS_KEY -> moreAppsTile
-        null -> settings
+        TELLYPAD_SETTINGS_KEY, null -> settings
         else -> requester(key)
     }
     fun select(key: String?) = requesterFor(key).requestFocus()
@@ -305,6 +310,42 @@ fun HomeScreen(
             Modifier.size(width = tileWidth, height = tileWidth * (55f / 99f))
         }
         val spec = with(density) { remember { KeepClearOfEdges(44.dp.toPx()) } }
+        // Each line of tiles from top to bottom, for Up and Down to go to the one that's next, however short it is.
+        val lines = remember(home, kindRows, visibleSections, gridApps, hiddenApps, showMoreApps, gridColumns) {
+            visibleSections.flatMap { section ->
+                when (section) {
+                    HomeSection.CONTINUE_WATCHING -> listOf(home?.watching.orEmpty().map { it.key })
+                    HomeSection.DOCK -> listOf(home?.apps?.dock.orEmpty().map { it.packageName })
+                    HomeSection.APPS -> buildList {
+                        addAll(gridApps.map { it.packageName })
+                        if (hiddenApps.isNotEmpty()) add(MORE_APPS_KEY)
+                        add(TELLYPAD_SETTINGS_KEY)
+                        add(TV_SETTINGS_KEY)
+                    }.chunked(gridColumns) + if (showMoreApps) hiddenApps.map { it.packageName }.chunked(gridColumns) else emptyList()
+                    else -> listOf(kindRows[section].orEmpty().map { it.key })
+                }
+            }.filter { it.isNotEmpty() }
+        }
+        val lineOf = remember(lines) { lines.flatMapIndexed { index, line -> line.map { it to index } }.toMap() }
+        /** What's in [line] that's nearest to straight above or below [key]. */
+        fun nearest(line: List<String>?, key: String): FocusRequester {
+            fun middle(key: String) = placed[key]?.takeIf { it.isAttached }?.let { it.positionInRoot().x + it.size.width / 2 }
+            val from = middle(key) ?: return FocusRequester.Default
+            val to = line.orEmpty().filter { middle(it) != null }.minByOrNull { abs(middle(it)!! - from) }
+            return if (to == null) FocusRequester.Default else requesterFor(to)
+        }
+        fun tile(key: String): Modifier = Modifier
+            .focusRequester(requesterFor(key))
+            .onPlaced { placed[key] = it }
+            .focusProperties {
+                val line = lineOf[key] ?: return@focusProperties
+                // Up from the first is to the top bar.
+                if (line > 0) up = nearest(lines[line - 1], key)
+                if (line < lines.lastIndex) down = nearest(lines[line + 1], key)
+                // Left and Right stay in it, rather than go to a line that reaches further.
+                if (key == lines[line].first()) left = FocusRequester.Cancel
+                if (key == lines[line].last()) right = FocusRequester.Cancel
+            }
         CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
             Column(
                 Modifier.fillMaxSize().verticalScroll(scroll).padding(vertical = Overscan.Vertical),
@@ -426,7 +467,7 @@ fun HomeScreen(
                                             WatchCard(
                                                 item,
                                                 appName = appNames[item.packageName].orEmpty(),
-                                                Modifier.focusRequester(requester(item.key)).then(upFromFirstRow(index)),
+                                                tile(item.key).then(upFromFirstRow(index)),
                                                 regionName = regionBadges[item.packageName],
                                                 regionDescription = regionDescriptions[item.packageName],
                                                 onLongClick = { menuFor = item },
@@ -450,7 +491,7 @@ fun HomeScreen(
                                         key(app.packageName) {
                                             AppTile(
                                                 app,
-                                                dockTileModifier.focusRequester(requester(app.packageName)).then(upFromFirstRow(index)),
+                                                dockTileModifier.then(tile(app.packageName)).then(upFromFirstRow(index)),
                                                 regionName = regionBadges[app.packageName],
                                                 regionDescription = regionDescriptions[app.packageName],
                                                 showLabel = showAppLabels,
@@ -469,7 +510,7 @@ fun HomeScreen(
                                             key(app.packageName) {
                                                 AppTile(
                                                     app,
-                                                    gridTileModifier.focusRequester(requester(app.packageName)).then(if (index < gridColumns) upFromFirstRow(index) else Modifier),
+                                                    gridTileModifier.then(tile(app.packageName)).then(if (index < gridColumns) upFromFirstRow(index) else Modifier),
                                                     regionName = regionBadges[app.packageName],
                                                     regionDescription = regionDescriptions[app.packageName],
                                                     showLabel = showAppLabels,
@@ -483,17 +524,17 @@ fun HomeScreen(
                                         add {
                                             SettingTile(
                                                 stringResource(if (showMoreApps) R.string.less else R.string.more),
-                                                gridTileModifier.focusRequester(moreAppsTile).then(if (gridApps.size < gridColumns) upFromFirstRow(gridApps.size) else Modifier),
+                                                gridTileModifier.then(tile(MORE_APPS_KEY)).then(if (gridApps.size < gridColumns) upFromFirstRow(gridApps.size) else Modifier),
                                                 onFocus = { onSelected(MORE_APPS_KEY) },
                                                 onClick = { showMoreApps = !showMoreApps },
                                             )
                                         }
                                     }
                                     add {
-                                        SettingTile(stringResource(R.string.tellypad_settings), gridTileModifier.focusRequester(settings), onClick = actions::openSettings)
+                                        SettingTile(stringResource(R.string.tellypad_settings), gridTileModifier.then(tile(TELLYPAD_SETTINGS_KEY)), onClick = actions::openSettings)
                                     }
                                     add {
-                                        SettingTile(stringResource(R.string.tv_settings), gridTileModifier, onClick = actions::openTvSettings)
+                                        SettingTile(stringResource(R.string.tv_settings), gridTileModifier.then(tile(TV_SETTINGS_KEY)), onClick = actions::openTvSettings)
                                     }
                                 }
                                 TileGrid(isTv, gridColumns, horizontalMargin, mainTiles)
@@ -504,7 +545,7 @@ fun HomeScreen(
                                             key(app.packageName) {
                                                 AppTile(
                                                     app,
-                                                    gridTileModifier.focusRequester(requester(app.packageName)),
+                                                    gridTileModifier.then(tile(app.packageName)),
                                                     regionName = regionBadges[app.packageName],
                                                     regionDescription = regionDescriptions[app.packageName],
                                                     showLabel = showAppLabels,
@@ -527,7 +568,7 @@ fun HomeScreen(
                                     val youtubeApp = appsByPackage.values.firstOrNull { tv.tellypad.core.YouTubeVideos.isYouTubePackage(it.packageName) }
                                     cards.forEachIndexed { index, card ->
                                         key(card.key) {
-                                            val cardModifier = Modifier.focusRequester(requester(card.key)).then(upFromFirstRow(index.coerceAtMost(1)))
+                                            val cardModifier = tile(card.key).then(upFromFirstRow(index.coerceAtMost(1)))
                                             val onFocus = { onSelected(card.key) }
                                             when (card) {
                                                 is UpNext.Pick -> {
@@ -1060,6 +1101,8 @@ private const val TOP_AUDIO_KEY = "top:audio"
 private const val TOP_SETTINGS_KEY = "top:settings"
 private const val TOP_PROFILE_KEY = "top:profile"
 private const val MORE_APPS_KEY = "apps:more"
+private const val TELLYPAD_SETTINGS_KEY = "tellypad:settings"
+private const val TV_SETTINGS_KEY = "tellypad:tv-settings"
 
 /** Compact top-right dropdown menu for switching household profiles without leaving Home. */
 @Composable
