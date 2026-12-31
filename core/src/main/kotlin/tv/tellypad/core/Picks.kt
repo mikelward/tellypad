@@ -4,7 +4,7 @@ package tv.tellypad.core
 enum class PickKind { ANYTHING, VIDEO, SHOW, MOVIE }
 
 /** Where a pick came from. All but [SERVICES] are the user's own lists. */
-enum class PickSource { CONTINUE_WATCHING, UP_NEXT, WATCH_LATER, SERVICES }
+enum class PickSource { UP_NEXT, WATCH_LATER, SERVICES }
 
 /** Something **Pick for me** can suggest. */
 data class Pick(
@@ -34,7 +34,11 @@ data class Pick(
 
 /** Rules for **Pick for me**: the user's own lists first, then well-rated titles on their services. */
 object Picks {
-    /** Everything the user has lined up that can be picked, each once. Games aren't: they're on when they're on. */
+    /**
+     * Everything the user has lined up that can be picked, each once. Games aren't: they're on when
+     * they're on. Nor are episodes that aren't out yet, or anything in [watching], as the user has
+     * already picked that.
+     */
     fun own(
         watching: List<WatchItem>,
         following: List<FollowedUpdate>,
@@ -43,14 +47,26 @@ object Picks {
         later: List<LaterItem>,
         /** TMDB IDs already looked up for Continue watching, by [Recommendations.watchingSeedKey]. */
         watchingIds: Map<String, String> = emptyMap(),
+    ): List<Pick> {
+        val underway = watching.map { pick(WatchLater.from(it), PickSource.UP_NEXT, watchingIds) }.toSet()
+        val listed = listed(following, videos, recommendations, later, watchingIds)
+        return (underway + listed).groupBy { it.sameness }.values
+            .flatMap { sameName -> sameName.apart { it.kind }.flatMap { sameKind -> sameKind.apart { it.tmdbId } } }
+            .filterNot { same -> same.any { it in underway } }
+            .map(::merged)
+    }
+
+    private fun listed(
+        following: List<FollowedUpdate>,
+        videos: List<FollowedYouTubeUpdate>,
+        recommendations: List<RecommendedTitle>,
+        later: List<LaterItem>,
+        watchingIds: Map<String, String>,
     ): List<Pick> = buildList {
-        watching.forEach { add(pick(WatchLater.from(it), PickSource.CONTINUE_WATCHING, watchingIds)) }
-        following.forEach { add(pick(WatchLater.from(it), PickSource.UP_NEXT)) }
+        following.filter { it.kind == FollowedUpdate.Kind.NEW }.forEach { add(pick(WatchLater.from(it), PickSource.UP_NEXT)) }
         videos.forEach { add(pick(WatchLater.from(it.toYouTubeVideo()), PickSource.UP_NEXT)) }
         recommendations.forEach { add(pick(WatchLater.from(it), PickSource.UP_NEXT).copy(year = it.year)) }
         later.forEach { add(pick(it, PickSource.WATCH_LATER, watchingIds)) }
-    }.groupBy { it.sameness }.values.flatMap { sameName ->
-        sameName.apart { it.kind }.flatMap { sameKind -> sameKind.apart { it.tmdbId } }.map(::merged)
     }
 
     /** Things with one name, split where [known] says they differ. If it doesn't, they're taken to be the same. */
@@ -115,9 +131,16 @@ object Picks {
     fun fromServices(title: Title): Pick =
         pick(WatchLater.from(title, option = null), PickSource.SERVICES).copy(year = title.year, overview = title.overview)
 
-    /** [titles] less what's in [own], and what the user has saved, started, hidden or follows. */
-    fun unseen(titles: List<Title>, own: List<Pick>, saved: List<LaterItem>, hiddenIds: Set<String>, followedIds: Set<String>): List<Title> {
-        val names = own.mapTo(HashSet()) { it.sameness }
+    /** [titles] less what's in [own] or [watching], and what the user has saved, started, hidden or follows. */
+    fun unseen(
+        titles: List<Title>,
+        own: List<Pick>,
+        watching: List<WatchItem>,
+        saved: List<LaterItem>,
+        hiddenIds: Set<String>,
+        followedIds: Set<String>,
+    ): List<Title> {
+        val names = (own + watching.map { pick(WatchLater.from(it), PickSource.UP_NEXT) }).mapTo(HashSet()) { it.sameness }
         val savedKeys = saved.mapTo(HashSet()) { it.key }
         return titles.filter {
             it.id !in hiddenIds && it.id !in followedIds && WatchLater.titleKey(it.id) !in savedKeys && (false to Search.words(it.name)) !in names

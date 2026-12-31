@@ -185,7 +185,6 @@ private fun about(pick: Pick, appName: String?, regionBadgeStyle: RegionBadgeSty
 
 @Composable
 private fun why(pick: Pick): String = when (pick.source) {
-    PickSource.CONTINUE_WATCHING -> stringResource(R.string.pick_from, stringResource(R.string.continue_watching))
     PickSource.UP_NEXT -> stringResource(R.string.pick_from, stringResource(R.string.up_next))
     PickSource.WATCH_LATER -> stringResource(R.string.pick_from, stringResource(R.string.watch_later))
     PickSource.SERVICES -> stringResource(R.string.pick_well_rated)

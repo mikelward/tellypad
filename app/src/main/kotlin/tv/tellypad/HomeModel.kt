@@ -69,8 +69,7 @@ data class HomeState(
     val laterKeys: Set<String> = emptySet(),
 ) {
     /** Whether **Pick for me** has anywhere to pick from, not counting recommendations. */
-    val canPick: Boolean = searchesTitles || following.isNotEmpty() || youtubeUpdates.isNotEmpty() ||
-        (watching.isNotEmpty() && layout.isVisible(tv.tellypad.core.HomeSection.CONTINUE_WATCHING)) ||
+    val canPick: Boolean = searchesTitles || following.any { it.kind == tv.tellypad.core.FollowedUpdate.Kind.NEW } || youtubeUpdates.isNotEmpty() ||
         (later.isNotEmpty() && layout.isVisible(tv.tellypad.core.HomeSection.WATCH_LATER))
 }
 

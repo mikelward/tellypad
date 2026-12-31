@@ -16,6 +16,7 @@ import tv.tellypad.core.PickKind
 import tv.tellypad.core.Picks
 import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.Title
+import tv.tellypad.core.WatchItem
 import tv.tellypad.core.Watchable
 import tv.tellypad.data.KeyRefusedException
 import tv.tellypad.data.TitleSource
@@ -26,6 +27,8 @@ import kotlin.random.Random
 data class PickLineup(
     /** The user's own lists. */
     val own: List<Pick> = emptyList(),
+    /** What's in Continue watching, which is never picked. */
+    val watching: List<WatchItem> = emptyList(),
     /** Everything saved for later, started or not. */
     val saved: List<LaterItem> = emptyList(),
     val hiddenIds: Set<String> = emptySet(),
@@ -259,7 +262,7 @@ class PickModel(
         }.awaitAll()
         pages.firstNotNullOfOrNull { it.second }?.let { failure = it }
         val found = pages.mapNotNull { it.first }.flatten().filter { offered.add(it.id) }
-        pool += Picks.unseen(found, lineup.own, lineup.saved, lineup.hiddenIds, lineup.followedIds).shuffled(random)
+        pool += Picks.unseen(found, lineup.own, lineup.watching, lineup.saved, lineup.hiddenIds, lineup.followedIds).shuffled(random)
         pages.any { it.first != null }
     }
 

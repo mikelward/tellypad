@@ -111,13 +111,14 @@ private suspend fun TellypadApp.pickLineup(): PickLineup {
     val watchable = watchable.first()
     return PickLineup(
         own = Picks.own(
-            watching = shown.watching.takeIf { shown.layout.isVisible(HomeSection.CONTINUE_WATCHING) }.orEmpty(),
+            watching = shown.watching,
             following = shown.following,
             videos = shown.youtubeUpdates,
             recommendations = recommendedOnHome(shown, saved, watchable).filterNot { WatchLater.key(it) in shown.laterKeys },
             later = shown.later.takeIf { shown.layout.isVisible(HomeSection.WATCH_LATER) }.orEmpty(),
             watchingIds = saved.watchingTmdbIds,
         ),
+        watching = shown.watching,
         saved = saved.watchLater,
         hiddenIds = saved.hiddenRecommendations,
         followedIds = saved.followedSeries.mapTo(HashSet()) { it.tmdbId },
