@@ -73,6 +73,9 @@ object ServiceCatalog {
     /** Minimum TMDB votes required when sorting by top rated so obscure titles with a handful of votes don't dominate. */
     private const val TOP_RATED_MIN_VOTES = 200
 
+    /** What viewers give something worth suggesting, out of 10. */
+    private const val WELL_RATED_SCORE = 7
+
     /** Whether [packageName] can open a browsable catalog (known TMDB service or on-TV shared rows). */
     fun canBrowse(packageName: String, sharedPrograms: List<SharedProgram> = emptyList()): Boolean =
         canBrowse(packageName, sharedPrograms.mapTo(HashSet()) { it.packageName })
@@ -140,6 +143,18 @@ object ServiceCatalog {
         .distinct()
         .sorted()
 
+    /** The TMDB provider IDs in [country] of all of [serviceIds], and of the add-on [channels] bought inside them. */
+    fun providerIdsForServices(
+        serviceIds: Set<String>,
+        channels: Set<String>,
+        country: String,
+        providers: List<WatchProvider>,
+        plans: Set<String> = emptySet(),
+    ): List<Int> = providers.filter { provider ->
+        Services.forProvider(provider.name, country, plans).any { it.id in serviceIds } ||
+            Services.channelsForProvider(provider.name).any { it.id in channels && it.hostServiceId in serviceIds }
+    }.map { it.id }.distinct().sorted()
+
     /** Query parameters for TMDB's `/discover/movie` or `/discover/tv` endpoint. */
     fun discoverParams(
         providerIds: List<Int>,
@@ -168,6 +183,14 @@ object ServiceCatalog {
         }
         genre?.genreIds(isMovie)?.let { put("with_genres", it) }
     }
+
+    /** The well-rated titles **Pick for me** picks from, a [page] at a time. */
+    fun wellRatedParams(providerIds: List<Int>, country: String, isMovie: Boolean, page: Int): Map<String, String> =
+        discoverParams(providerIds, country, isMovie, CatalogSort.POPULAR) + mapOf(
+            "vote_average.gte" to WELL_RATED_SCORE.toString(),
+            "vote_count.gte" to TOP_RATED_MIN_VOTES.toString(),
+            "page" to page.toString(),
+        )
 
     /**
      * Builds the Films and Shows rows for [packageName] in [country], enriching TMDB discover

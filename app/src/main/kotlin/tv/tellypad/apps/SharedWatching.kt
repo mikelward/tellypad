@@ -62,6 +62,7 @@ open class SharedWatching(private val context: Context) {
             poster = row.string(WatchNextPrograms.COLUMN_POSTER_ART_URI),
             thumbnail = row.string(WatchNextPrograms.COLUMN_THUMBNAIL_URI),
             link = row.string(WatchNextPrograms.COLUMN_INTENT_URI),
+            programType = row.long(WatchNextPrograms.COLUMN_TYPE),
         ),
     )
 

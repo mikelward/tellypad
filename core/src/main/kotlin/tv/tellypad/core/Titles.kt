@@ -44,7 +44,12 @@ data class TitleDetails(
     val nextEpisode: EpisodeInfo? = null,
     /** How long a film is, or one episode of a show when they're all about the same. */
     val runtimeMinutes: Int? = null,
+    /** What it's about, in a few sentences. */
+    val overview: String? = null,
 )
+
+/** A page of titles, out of [pages]. */
+data class TitlePage(val titles: List<Title> = emptyList(), val pages: Int = 0)
 
 /** A service that has a title in [country]. */
 data class Offer(val provider: String, val country: String, val included: Boolean)
@@ -173,6 +178,11 @@ object Tmdb {
     private const val ENOUGH_VOTES = 10
     private const val RATING_BOOST_MIN_VOTES = 50
     private const val PICTURES = "https://image.tmdb.org/t/p/w300"
+    private const val LARGE_PICTURES = "https://image.tmdb.org/t/p/w780"
+
+    /** The same picture larger, or [address] itself if it isn't one of TMDB's. */
+    fun largePicture(address: String): String =
+        if (address.startsWith("$PICTURES/")) LARGE_PICTURES + address.removePrefix(PICTURES) else address
 
     /** @throws kotlinx.serialization.SerializationException if [json] isn't an answer from TMDB. */
     fun search(json: String): List<Title> = read(json).list("results").mapNotNull { item ->
@@ -185,6 +195,10 @@ object Tmdb {
 
     /** @throws kotlinx.serialization.SerializationException if [json] isn't an answer from TMDB. */
     fun searchShows(json: String): List<Title> = searchTyped(json, "tv")
+
+    /** @throws kotlinx.serialization.SerializationException if [json] isn't an answer from TMDB. */
+    fun page(json: String, isMovie: Boolean): TitlePage =
+        TitlePage(searchTyped(json, if (isMovie) "movie" else "tv"), (read(json)["total_pages"] as? JsonPrimitive)?.intOrNull ?: 0)
 
     private fun searchTyped(json: String, type: String): List<Title> =
         read(json).list("results").mapNotNull { item -> parseTitle(item, type) }
@@ -270,6 +284,7 @@ object Tmdb {
             lastEpisode = lastEpisode,
             nextEpisode = nextEpisode,
             runtimeMinutes = runtime(answer),
+            overview = answer.text("overview"),
         )
     }
 

@@ -74,6 +74,14 @@ class MainActivityTest {
     }
 
     @Test
+    fun `picks the kind of thing asked for`() {
+        compose.runOnUiThread { compose.activity.pickForMe(tv.tellypad.core.PickKind.SHOW) }
+        val started = shadowOf(compose.activity).nextStartedActivity
+        assertTrue(started.filterEquals(PickActivity.intent(compose.activity, tv.tellypad.core.PickKind.SHOW)))
+        assertEquals("SHOW", started.getStringExtra("kind"))
+    }
+
+    @Test
     fun `with everything set up, no banner shows, even while Android is starting the service`() {
         setUp()
         shadowOf(compose.activity.application).grantPermissions(SharedWatching.PERMISSION)

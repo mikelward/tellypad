@@ -14,6 +14,7 @@ import tv.tellypad.core.ServiceCatalog
 import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.Title
 import tv.tellypad.core.TitleDetails
+import tv.tellypad.core.TitlePage
 import tv.tellypad.core.Tmdb
 import tv.tellypad.core.WatchProvider
 import java.io.IOException
@@ -48,6 +49,20 @@ interface TitleSource {
         sort: CatalogSort = CatalogSort.POPULAR,
         genre: tv.tellypad.core.CatalogGenre? = null,
     ): DiscoveredCatalog = DiscoveredCatalog()
+
+    /**
+     * A page of the well-rated films, or else shows, on any of [serviceIds] in [country], or
+     * on the add-on [channels] bought inside them.
+     * @throws IOException as [search] does.
+     */
+    suspend fun wellRated(
+        serviceIds: Set<String>,
+        country: String,
+        plans: Set<String>,
+        channels: Set<String>,
+        isMovie: Boolean,
+        page: Int,
+    ): TitlePage = TitlePage()
 
     /** TMDB recommendations for a given title [id] (such as `tv/123`). @throws IOException as [search] does. */
     suspend fun recommendations(id: String): List<Title> = emptyList()
@@ -155,6 +170,21 @@ open class TmdbSource(
             shows = shows.orEmpty(),
             partialFailure = filmsError != null || showsError != null,
         )
+    }
+
+    override suspend fun wellRated(
+        serviceIds: Set<String>,
+        country: String,
+        plans: Set<String>,
+        channels: Set<String>,
+        isMovie: Boolean,
+        page: Int,
+    ): TitlePage {
+        val kind = if (isMovie) "movie" else "tv"
+        val providers = providersFor(kind, country)
+        val ids = ServiceCatalog.providerIdsForServices(serviceIds, channels, country, providers, plans)
+        if (ids.isEmpty()) return TitlePage()
+        return get("discover/$kind", ServiceCatalog.wellRatedParams(ids, country, isMovie, page)) { Tmdb.page(it, isMovie) }
     }
 
     private suspend fun providersFor(kind: String, country: String): List<WatchProvider> {

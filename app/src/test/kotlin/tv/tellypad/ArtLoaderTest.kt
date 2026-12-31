@@ -56,6 +56,25 @@ class ArtLoaderTest {
     }
 
     @Test
+    fun `a large picture is sharper, and TMDB's comes from its larger copy`() = runTest {
+        val asked = mutableListOf<String>()
+        val loader = object : ArtLoader(context) {
+            override fun download(address: String): ByteArray {
+                asked += address
+                return ByteArrayOutputStream().also { createBitmap(780, 440).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+            }
+        }
+        val address = "https://image.tmdb.org/t/p/w300/a.jpg"
+        assertEquals(390, loader.load(address)!!.width)
+        val large = loader.loadLarge(address)!!
+        assertEquals(780, large.width)
+        assertSame(large, loader.cachedLarge(address))
+        assertEquals(390, loader.cached(address)!!.width)
+        loader.loadLarge("https://example.com/b.png")
+        assertEquals(listOf(address, "https://image.tmdb.org/t/p/w780/a.jpg", "https://example.com/b.png"), asked)
+    }
+
+    @Test
     fun `a badge loses its empty margins, and one the server doesn't have is asked for once`() = runTest {
         val asked = mutableListOf<String>()
         val loader = object : ArtLoader(context) {

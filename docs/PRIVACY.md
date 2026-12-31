@@ -71,6 +71,10 @@ your server or tuner address, token or login.
   titles in Continue watching (caching their resolved TMDB IDs on the TV), falls back to TMDB's
   weekly trending list, and checks where those titles stream. Choosing **Follow series** on a
   Continue watching title or a Live TV program also sends that title to TMDB to match the show.
+  When you use **Pick for me**, Tellypad asks TMDB for well-rated films and shows on your services in
+  the countries you use them in, and for details of what it might pick, by TMDB ID. Those can include
+  titles in Continue watching, Up next and Watch later whose TMDB ID is already known. Which one you
+  chose, and that you asked for something shorter, aren't sent.
   TMDB sees your TV's internet address, and its own privacy policy applies.
 - When TMDB is missing the latest or next episode air date for a TV series you follow, and TMDB
   knows its IMDb ID: during the same six-hour refresh, Tellypad asks TVmaze (`api.tvmaze.com`, no

@@ -22,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
@@ -164,6 +165,7 @@ class HomeScreenTest {
         watching = partWatched
         show()
         compose.captureNow("phone-home")
+        compose.onNodeWithContentDescription("Paramount+").performScrollTo()
         // Verify the first row of Apps fills across the screen width on a phone.
         val rootBounds = compose.onRoot().fetchSemanticsNode().boundsInRoot
         val firstGridTile = compose.onNodeWithContentDescription("Plex").fetchSemanticsNode().boundsInRoot
@@ -173,7 +175,7 @@ class HomeScreenTest {
             "App grid should fill phone width (left=${firstGridTile.left}, trailingGap=$trailingGap, rootRight=${rootBounds.right})",
             trailingGap <= firstGridTile.left * 1.5f,
         )
-        compose.onNodeWithContentDescription("Netflix").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("Netflix").performScrollTo().assertIsDisplayed().performClick()
         assertEquals(listOf("open Netflix"), did)
     }
 
@@ -204,8 +206,7 @@ class HomeScreenTest {
         show()
         compose.captureNow("home-live-tv")
         compose.press(KeyEvent.KEYCODE_DPAD_UP)
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
         assertSelected("Live TV")
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("open Live TV"), did)
@@ -684,14 +685,53 @@ class HomeScreenTest {
         watching = partWatched
         show()
         assertSelected("An Office of Spies, Apple TV · 18 min left")
-        // Up to the top search bar, then Down through Continue watching -> Dock -> Apps.
+        // Up to the top search bar, then Down through Continue watching -> Up next -> Dock -> Apps.
         compose.press(KeyEvent.KEYCODE_DPAD_UP)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         assertSelected("An Office of Spies, Apple TV · 18 min left")
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertSelected("Pick for me")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         assertSelected("YouTube")
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         assertSelected("Plex")
+    }
+
+    @Test
+    fun `Pick for me is first in Up next, and asks what kind of thing`() {
+        val picked = mutableListOf<tv.tellypad.core.PickKind>()
+        val picking = object : HomeActions by actions {
+            override fun pickForMe(kind: tv.tellypad.core.PickKind) { picked += kind }
+        }
+        var layout by mutableStateOf(tv.tellypad.core.HomeLayout())
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(HomeState(partWatched, home!!, layout = layout), null, "20:14", picking)
+                }
+            }
+        }
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertSelected("Pick for me")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Anything").assertIsFocused()
+        compose.captureNow("home-pick-menu")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
+        compose.onNodeWithText("Movie").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf(tv.tellypad.core.PickKind.MOVIE), picked)
+        assertSelected("Pick for me")
+
+        // Hiding Up next hides it too.
+        layout = layout.setVisible(tv.tellypad.core.HomeSection.FOLLOWING, false)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Pick for me").assertDoesNotExist()
+    }
+
+    @Test
+    fun `Pick for me isn't there with nothing to pick from`() {
+        show()
+        compose.onNodeWithContentDescription("Pick for me").assertDoesNotExist()
     }
 
     @Test
@@ -1269,7 +1309,9 @@ class HomeScreenTest {
         followingGames = listOf(liveGame)
         compose.waitForIdle()
 
-        // Up next is above Dock by default, so initial focus is already on the live game.
+        // Up next is above Dock by default, so Pick for me is selected first, then the live game.
+        assertSelected("Pick for me")
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.onNodeWithContentDescription("Chelsea v Arsenal", substring = true).assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("Arsenal at Chelsea"), opened)
@@ -1566,7 +1608,8 @@ class HomeScreenTest {
         compose.onNodeWithText("Up next").assertIsDisplayed()
         compose.captureNow("home-recommendations")
 
-        // With Continue watching empty, Up next is the first section so focus starts on Blue Planet II.
+        // With Continue watching empty, Up next is the first section so focus starts on Pick for me, then Blue Planet II.
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("rec:Blue Planet II"), did)
 
@@ -1632,6 +1675,7 @@ class HomeScreenTest {
 
         // Down moves to Up next TV recommendation ("Dark"): Hold OK offers Open Netflix, Follow series, and Hide.
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Open Netflix").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
@@ -1742,6 +1786,7 @@ class HomeScreenTest {
         compose.captureNow("home-up-next-youtube")
 
         // OK opens the video directly.
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("yt-upload:aqz-KE-bpKQ"), did)
 
@@ -1969,7 +2014,9 @@ class HomeScreenTest {
         compose.waitForIdle()
         assertEquals(listOf("later:Slow Horses"), did)
 
-        // Continue watching is empty now, so Watch later is selected, above the dock.
+        // Continue watching is empty now, so Pick for me is selected, and Watch later is below it.
+        assertSelected("Pick for me")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.captureNow("home-watch-later")
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals("open-later:Slow Horses", did.last())
@@ -2070,6 +2117,7 @@ class HomeScreenTest {
         }
         compose.waitForIdle()
 
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN) // Past Pick for me.
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Move to Sam").assertIsDisplayed()
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)

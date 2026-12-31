@@ -109,6 +109,14 @@ These are wanted, but come later.
 - [ ] Show what apps share with Android TV as their own watchlist (`WATCH_NEXT_TYPE_WATCHLIST`), which
       `Watching.read` leaves out. Check on a real TV whether any app shares one.
 
+- [ ] Consider splitting Watch later by kind: videos, shows and films (maintainer, 2026-12-31).
+
+## Pick for me
+
+- [x] Add a dice to Up next that picks something to watch, from the user's own lists and then their services.
+- [ ] Find how long YouTube videos are, so **Something shorter** can pick one that hasn't been started. The
+      Data API says (`contentDetails.duration`), but only with a YouTube key.
+
 ## Recommendations
 
 - [x] Offer **Follow channel** in the Hold OK menu for YouTube videos on Home, surfacing new
