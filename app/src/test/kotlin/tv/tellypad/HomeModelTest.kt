@@ -25,6 +25,7 @@ import tv.tellypad.core.Home
 import tv.tellypad.core.LiveChannel
 import tv.tellypad.core.TvApp
 import tv.tellypad.core.WatchItem
+import tv.tellypad.core.WatchLater
 import tv.tellypad.data.SavedState
 import tv.tellypad.data.SavedStateSerializer
 import java.io.ByteArrayInputStream
@@ -779,5 +780,103 @@ class HomeModelTest {
         assertEquals(listOf(arsenal), state.followedSports)
         assertEquals(listOf("tv/1"), state.followedSeries.map { it.tmdbId })
         assertEquals(listOf("a", "b"), state.favoriteChannels)
+    }
+
+    @Test
+    fun `something put off leaves Continue watching, and stays in Watch later`() = runTest {
+        installed.emit(listOf(vlc))
+        var time = 1000L
+        val other = film.copy(title = "Another Film", at = 9)
+        shared = listOf(film, other)
+        val model = HomeModel(memory, installed, backgroundScope, { shared }, { true }, now = { time })
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.home.collect {} }
+        model.shown()
+        runCurrent()
+
+        model.watchLater(WatchLater.from(film))
+        time += 365L * 24 * 60 * 60 * 1000
+        model.shown()
+        runCurrent()
+        assertEquals(listOf(other), model.home.value?.watching)
+        assertEquals(listOf("A Film"), model.home.value?.later?.map { it.title })
+    }
+
+    @Test
+    fun `removing from Watch later puts it back, and finishing it doesn't`() = runTest {
+        installed.emit(listOf(vlc))
+        shared = listOf(film)
+        val model = model()
+        model.watchLater(WatchLater.from(film))
+        model.removeFromWatchLater(WatchLater.key(film))
+        runCurrent()
+        assertEquals(listOf(film), model.home.value?.watching)
+
+        // Watched to the end, so its app stops sharing it.
+        model.watchLater(WatchLater.from(film))
+        shared = listOf(film.copy(at = 2000))
+        model.shown()
+        runCurrent()
+        shared = emptyList()
+        model.shown()
+        runCurrent()
+        assertEquals(emptyList<Any>(), model.home.value?.later)
+    }
+
+    @Test
+    fun `finishing something in Watch later takes it off, however short, but only once Home comes back`() = runTest {
+        installed.emit(listOf(vlc))
+        val clip = WatchItem("vlc", "A Clip", 0, 90_000, at = 5)
+        val model = model()
+        model.watchLater(WatchLater.from(film))
+        model.watchLater(WatchLater.from(clip))
+        runCurrent()
+        // Only just opened.
+        model.sawPlaying(clip.copy(positionMillis = 5_000, at = 2000))
+        runCurrent()
+        assertEquals(false, memory.state.value.watchLater.any { it.done })
+        model.sawPlaying(clip.copy(positionMillis = 88_000, at = 2100))
+        model.sawPlaying(film.copy(positionMillis = film.durationMillis, at = 2200))
+        runCurrent()
+        assertEquals("nothing moves while Home shows", 2, model.home.value?.later?.size)
+        model.shown()
+        runCurrent()
+        assertEquals(emptyList<Any>(), model.home.value?.later)
+
+        // Saved again, it's back.
+        model.watchLater(WatchLater.from(film.copy(at = 2300)))
+        runCurrent()
+        assertEquals(listOf("A Film"), model.home.value?.later?.map { it.title })
+    }
+
+    @Test
+    fun `a TV slow to say something in Watch later was started doesn't move it while Home shows`() = runTest {
+        installed.emit(listOf(vlc))
+        shared = listOf(film)
+        val model = model()
+        model.watchLater(WatchLater.from(film))
+        runCurrent()
+        shared = listOf(film.copy(at = 2000))
+        slow = 2000
+        model.shown()
+        advanceTimeBy(2500)
+        assertEquals(true, memory.state.value.watchLater.single().done)
+        assertEquals(listOf("A Film"), model.home.value?.later?.map { it.title })
+        slow = 0
+        model.shown()
+        runCurrent()
+        assertEquals(emptyList<Any>(), model.home.value?.later)
+        assertEquals(shared, model.home.value?.watching)
+    }
+
+    @Test
+    fun `a video or episode put off leaves Up next`() = runTest {
+        val video = tv.tellypad.core.YouTubeChannelVideo("abcdefghijk", "Clip", publishedAtMillis = 500)
+        memory.state.value = SavedState(followedYouTubeChannels = listOf(tv.tellypad.core.FollowedYouTubeChannel("UC1", "Tom Scott", listOf(video), 900)))
+        val model = model()
+        val update = model.home.value!!.youtubeUpdates.single()
+        model.watchLater(WatchLater.from(update.toYouTubeVideo()))
+        runCurrent()
+        assertEquals(emptyList<Any>(), model.home.value?.youtubeUpdates)
+        assertEquals(listOf("Clip"), model.home.value?.later?.map { it.title })
     }
 }

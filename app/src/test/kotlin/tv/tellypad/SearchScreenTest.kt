@@ -1098,4 +1098,53 @@ class SearchScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("Severance on BBC iPlayer"), did)
     }
+
+    @Test
+    fun `holding OK saves a film or a YouTube video for later, and takes it out again`() {
+        val film = title(438631, "Dune")
+        val video = tv.tellypad.core.YouTubeVideo("abcdefghijk", "Dune explained", "Film Channel", null)
+        var saved by mutableStateOf(emptySet<String>())
+        val art = object : AppArtLoader(ApplicationProvider.getApplicationContext()) {
+            override suspend fun load(packageName: String) = AppArt(banner(210f), isBanner = true)
+        }
+        val pictures = object : ArtLoader(ApplicationProvider.getApplicationContext()) {
+            override suspend fun load(address: String) = banner(address.toFloat())
+        }
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    SearchScreen(
+                        query = "dune",
+                        results = SearchResults(query = "dune", titles = listOf(film), youtubeVideos = listOf(video), best = resultKey(film)),
+                        listening = Listening.HEARD,
+                        searchesTitles = true,
+                        settingNames = emptyMap(),
+                        appNames = emptyMap(),
+                        actions = object : SearchActions by actions {
+                            override fun watchLater(item: tv.tellypad.core.LaterItem) { saved = saved + item.key }
+                            override fun removeFromWatchLater(key: String) { saved = saved - key }
+                        },
+                        laterKeys = saved,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Watch later").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(setOf("title:movie/438631"), saved)
+
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Watch later").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(setOf("title:movie/438631", "video:abcdefghijk"), saved)
+        assertResult("Dune explained, Film Channel")
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Remove from Watch later").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(setOf("title:movie/438631"), saved)
+    }
 }

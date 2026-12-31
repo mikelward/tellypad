@@ -44,6 +44,7 @@ import tv.tellypad.core.Usage
 import tv.tellypad.core.WatchItem
 import tv.tellypad.core.Watchable
 import tv.tellypad.core.Watching
+import tv.tellypad.core.WatchLater
 import tv.tellypad.data.SavedState
 import tv.tellypad.data.SportsSource
 import tv.tellypad.data.TitleSource
@@ -63,6 +64,9 @@ data class HomeState(
     val sportsCheckedAtMillis: Map<String, Long> = emptyMap(),
     val snapshotAtMillis: Long = 0L,
     val visitId: Long = 0L,
+    val later: List<tv.tellypad.core.LaterItem> = emptyList(),
+    /** Everything put off or dealt with, by [tv.tellypad.core.LaterItem.key], which the other rows leave out. */
+    val laterKeys: Set<String> = emptySet(),
 )
 
 /** What Home shows and the changes it makes. Lives as long as the process, like the launcher itself. */
@@ -91,6 +95,8 @@ class HomeModel(
         val sportsCheckedAtMillis: Map<String, Long>,
         val at: Long,
         val visitId: Long,
+        /** What in Watch later had been started by then. See [WatchLater.asOf]. */
+        val startedLater: Set<Pair<String, Long>>,
     )
 
     private data class Choices(
@@ -105,6 +111,7 @@ class HomeModel(
         val followedSportKeys: Set<String>,
         val shownApps: Set<String>,
         val hiddenApps: Set<String>,
+        val watchLater: List<tv.tellypad.core.LaterItem>,
     )
 
     /**
@@ -140,6 +147,7 @@ class HomeModel(
             it.followedSports.mapTo(HashSet()) { s -> s.key },
             it.shownApps,
             it.hiddenApps,
+            it.watchLater,
         )
     }.distinctUntilChanged()
 
@@ -152,7 +160,11 @@ class HomeModel(
     val home: StateFlow<HomeState?> = combine(apps, choices, snapshot, mappedPackages) { apps, choices, snapshot, mapped ->
         if (snapshot == null) return@combine null
         val todayIso = Instant.ofEpochMilli(snapshot.at).atZone(ZoneId.systemDefault()).toLocalDate().toString()
-        val watching = Watching.row(snapshot.shared, snapshot.seen, apps.mapTo(HashSet()) { it.packageName }, choices.hidden)
+        val installed = apps.mapTo(HashSet()) { it.packageName }
+        val allWatching = Watching.row(snapshot.shared, snapshot.seen, installed, choices.hidden)
+        val later = WatchLater.asOf(choices.watchLater, snapshot.startedLater)
+        val watching = WatchLater.withoutPutOff(allWatching, later)
+        val laterKeys = choices.watchLater.mapTo(HashSet()) { it.key }
         HomeState(
             watching,
             Home.arrange(
@@ -167,18 +179,21 @@ class HomeModel(
             ),
             choices.searchesTitles,
             choices.layout,
-            Following.updates(snapshot.followed.filter { it.tmdbId in choices.followedIds }, todayIso),
+            Following.updates(snapshot.followed.filter { it.tmdbId in choices.followedIds }, todayIso)
+                .filterNot { WatchLater.key(it) in laterKeys },
             tv.tellypad.core.YouTubeChannels.updates(
                 snapshot.followedYouTubeChannels.filter { it.channelId in choices.followedYouTubeChannelIds },
                 snapshot.at,
-                watching = watching,
-                hiddenVideoIds = choices.hiddenYouTubeVideos,
+                watching = allWatching,
+                hiddenVideoIds = choices.hiddenYouTubeVideos + choices.watchLater.mapNotNull { it.youTubeId },
             ),
             snapshot.followedSports.filter { it.key in choices.followedSportKeys },
             snapshot.sportEvents,
             snapshot.sportsCheckedAtMillis,
             snapshot.at,
             snapshot.visitId,
+            WatchLater.waiting(later, watching, installed),
+            laterKeys,
         )
     }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -210,9 +225,15 @@ class HomeModel(
                 last.sportsCheckedAtMillis,
                 now(),
                 visitId,
+                WatchLater.started(last.watchLater),
             )
-            val shared = asked.await() ?: return@launch
-            if (shared != last.shared) update("Continue watching") { it.copy(shared = shared) }
+            val shared = asked.await()
+            if (shared != null && shared != last.shared) update("Continue watching") { it.copy(shared = shared) }
+            // Kept, so it doesn't come back once it's been watched to the end and left Continue watching.
+            val watching = (shared ?: last.shared) + seen
+            if (WatchLater.finishStarted(last.watchLater, watching) != last.watchLater) {
+                update("Watch later") { it.copy(watchLater = WatchLater.finishStarted(it.watchLater, watching)) }
+            }
         }
         return visitId
     }
@@ -244,6 +265,8 @@ class HomeModel(
                     )
                     it.copy(
                         seen = Watching.record(it.seen, enriched),
+                        // Now, as what's short or watched to the end isn't kept in what was seen.
+                        watchLater = if (Watching.isStarted(enriched)) WatchLater.finishStarted(it.watchLater, listOf(enriched)) else it.watchLater,
                         hiddenYouTubeVideos = tv.tellypad.core.YouTubeChannels.rememberHiddenVideos(
                             existing = it.hiddenYouTubeVideos,
                             adding = completed,
@@ -269,6 +292,16 @@ class HomeModel(
                 it.copy(hidden = it.hidden.filterKeys { key -> key in current } + (item.key to at))
             }
         }
+    }
+
+    /** Saves [item] for later, taking it out of the row it was in. */
+    fun watchLater(item: tv.tellypad.core.LaterItem) = changeWatchLater { WatchLater.save(it, item, now()) }
+
+    /** Takes it out of Watch later. It goes back to the row it was in, if it's still there. */
+    fun removeFromWatchLater(key: String) = changeWatchLater { WatchLater.remove(it, key) }
+
+    private fun changeWatchLater(change: (List<tv.tellypad.core.LaterItem>) -> List<tv.tellypad.core.LaterItem>) {
+        scope.launch { update("Watch later") { it.copy(watchLater = change(it.watchLater)) } }
     }
 
     fun setSearchesTitles(on: Boolean) {

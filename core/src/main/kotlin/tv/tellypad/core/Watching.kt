@@ -140,6 +140,10 @@ object Watching {
     fun isFinished(item: WatchItem): Boolean =
         item.durationMillis > 0 && item.positionMillis >= item.durationMillis * FINISHED
 
+    /** Whether enough of [item] has played to say it was started: a minute, or half of something shorter than two. */
+    fun isStarted(item: WatchItem): Boolean =
+        item.positionMillis >= if (item.durationMillis > 0) minOf(MIN_WATCHED_MILLIS, item.durationMillis / 2) else MIN_WATCHED_MILLIS
+
     /** [seen] after [item] was seen playing: updated, dropped once finished, or unchanged if it isn't worth keeping. */
     fun record(seen: List<WatchItem>, item: WatchItem): List<WatchItem> {
         if (item.title.isBlank() || item.durationMillis < MIN_DURATION_MILLIS) return seen

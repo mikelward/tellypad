@@ -126,6 +126,8 @@ data class SavedState(
     val watchingYouTubeThumbs: Map<String, String> = emptyMap(),
     /** Recommendation TMDB IDs (or keys) the user hid from Home's Up next row. */
     val hiddenRecommendations: Set<String> = emptySet(),
+    /** What's been saved for later, and what's been dealt with since. It stays on this TV. */
+    val watchLater: List<tv.tellypad.core.LaterItem> = emptyList(),
 ) {
     val channelChoices: ChannelChoices get() = ChannelChoices(favoriteChannels, channelOrder, hiddenChannels)
     val homeLayout: tv.tellypad.core.HomeLayout
@@ -193,8 +195,8 @@ data class SavedState(
         myChannels = myChannels,
         myPlans = myPlans,
         dock = dock,
-        homeOrder = homeLayout.normalizedOrder,
-        hiddenSections = hiddenSections - setOf(tv.tellypad.core.HomeSection.APPS, tv.tellypad.core.HomeSection.RECOMMENDATIONS),
+        homeOrder = homeLayout.normalizedOrder - tv.tellypad.core.HomeSection.WATCH_LATER,
+        hiddenSections = hiddenSections - setOf(tv.tellypad.core.HomeSection.APPS, tv.tellypad.core.HomeSection.RECOMMENDATIONS, tv.tellypad.core.HomeSection.WATCH_LATER),
         appSort = appSort,
         activeMediaServer = activeMediaServer,
         mediaServers = mediaServers,
@@ -230,6 +232,7 @@ data class SavedState(
         val nextNotMyServices = clean.notMyServices ?: notMyServices
         val nextMyChannels = clean.myChannels ?: myChannels
         val nextMyPlans = clean.myPlans ?: myPlans
+        val nextLayout = tv.tellypad.core.HomeLayout(homeOrder, hiddenSections).withSynced(clean.homeOrder, clean.hiddenSections)
         val keepTmdbCache = nextTmdbRecs &&
             nextNotMyServices == notMyServices &&
             nextMyChannels == myChannels &&
@@ -245,8 +248,8 @@ data class SavedState(
             myChannels = nextMyChannels,
             myPlans = nextMyPlans,
             dock = pickNullable("dock", clean.dock, dock),
-            homeOrder = clean.homeOrder ?: homeOrder,
-            hiddenSections = clean.hiddenSections ?: hiddenSections,
+            homeOrder = nextLayout.order,
+            hiddenSections = nextLayout.hidden,
             appSort = clean.appSort ?: appSort,
             activeMediaServer = pickNullable("activeMediaServer", clean.activeMediaServer, activeMediaServer),
             mediaServers = clean.mediaServers ?: mediaServers,

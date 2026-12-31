@@ -62,7 +62,9 @@ import tv.tellypad.core.QuickTvSetting
 import tv.tellypad.core.RecommendedTitle
 import tv.tellypad.core.TvApp
 import tv.tellypad.core.TvSetting
+import tv.tellypad.core.LaterItem
 import tv.tellypad.core.WatchItem
+import tv.tellypad.core.WatchLater
 import tv.tellypad.core.title
 
 /** State for Home's right-hand Bluetooth audio overlay. */
@@ -96,6 +98,11 @@ interface HomeActions {
     fun openRecommendationInRegion(item: RecommendedTitle, profileId: String?) = openRecommendation(item)
     fun followRecommendation(item: RecommendedTitle) {}
     fun hideRecommendation(item: RecommendedTitle) {}
+    fun watchLater(item: LaterItem) {}
+    fun openLater(item: LaterItem, profileId: String? = item.profileId) {}
+
+    /** Takes [item] out of Watch later, back to the row it was in. */
+    fun removeFromWatchLater(item: LaterItem) {}
     fun openSettings()
     fun openSearch()
     fun openVoiceSearch()
@@ -181,6 +188,7 @@ fun HomeScreen(
                 when (section) {
                     HomeSection.CONTINUE_WATCHING -> h.watching.map { it.key }
                     HomeSection.DOCK -> h.apps.dock.map { it.packageName }
+                    HomeSection.WATCH_LATER -> h.later.map { it.focusKey }
                     HomeSection.FOLLOWING -> followingGames.map { it.key } + h.following.map { it.key } + h.youtubeUpdates.map { it.key } + recommendations.map { it.key }
                     HomeSection.RECOMMENDATIONS -> emptyList()
                     HomeSection.APPS -> buildList {
@@ -344,9 +352,30 @@ fun HomeScreen(
                         when (section) {
                             HomeSection.CONTINUE_WATCHING -> home.watching.isNotEmpty()
                             HomeSection.DOCK -> home.apps.dock.isNotEmpty()
+                            HomeSection.WATCH_LATER -> home.later.isNotEmpty()
                             HomeSection.FOLLOWING -> followingGames.isNotEmpty() || home.following.isNotEmpty() || home.youtubeUpdates.isNotEmpty() || recommendations.isNotEmpty()
                             HomeSection.RECOMMENDATIONS -> false
                             HomeSection.APPS -> true
+                        }
+                    }
+                    @Composable
+                    fun LaterCard(item: LaterItem, modifier: Modifier) = key(item.focusKey) {
+                        val card = modifier.focusRequester(requester(item.focusKey))
+                        val open = { menuFor = item }
+                        val focused = { onSelected(item.focusKey) }
+                        val region = item.packageName?.let(regionBadges::get)
+                        val regionDescription = item.regionName ?: item.packageName?.let(regionDescriptions::get)
+                        val watching = item.watching
+                        if (watching != null) {
+                            WatchCard(watching, appNames[watching.packageName].orEmpty(), card, region, regionDescription, open, focused) { actions.openLater(item) }
+                        } else {
+                            val own = if (item.regionName != null || item.regionIcon != null || item.profileId != null) {
+                                val live = item.profileId?.let(profilesById::get)
+                                tv.tellypad.core.formatRegionBadge(live?.icon ?: item.regionIcon, live?.country ?: item.regionCountry, live?.name ?: item.regionName, regionBadgeStyle)
+                            } else {
+                                region
+                            }
+                            RecommendationCard(item.toRecommendedTitle(), card, own, regionDescription, open, focused) { actions.openLater(item) }
                         }
                     }
                     visibleSections.forEach { section ->
@@ -401,6 +430,15 @@ fun HomeScreen(
                                             ) { actions.open(app) }
                                         }
                                     }
+                                }
+                            }
+                            HomeSection.WATCH_LATER -> if (home.later.isNotEmpty()) {
+                                SectionHeading(stringResource(R.string.watch_later))
+                                Row(
+                                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = horizontalMargin),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    home.later.forEachIndexed { index, item -> LaterCard(item, upFromFirstRow(index)) }
                                 }
                             }
                             HomeSection.FOLLOWING -> if (followingGames.isNotEmpty() || home.following.isNotEmpty() || home.youtubeUpdates.isNotEmpty() || recommendations.isNotEmpty()) {
@@ -659,6 +697,12 @@ fun HomeScreen(
                         )
                     }
                     add(
+                        MenuItem(stringResource(R.string.watch_later)) {
+                            menuFor = null
+                            actions.watchLater(WatchLater.from(about))
+                        },
+                    )
+                    add(
                         MenuItem(stringResource(R.string.remove)) {
                             menuFor = null
                             actions.hide(about)
@@ -678,6 +722,12 @@ fun HomeScreen(
                             },
                         )
                     }
+                    add(
+                        MenuItem(stringResource(R.string.watch_later)) {
+                            menuFor = null
+                            actions.watchLater(WatchLater.from(about))
+                        },
+                    )
                     add(
                         MenuItem(stringResource(R.string.unfollow)) {
                             menuFor = null
@@ -708,6 +758,12 @@ fun HomeScreen(
                                 },
                             )
                         }
+                        add(
+                            MenuItem(stringResource(R.string.watch_later)) {
+                                menuFor = null
+                                actions.watchLater(WatchLater.from(about.toYouTubeVideo()))
+                            },
+                        )
                         add(
                             MenuItem(stringResource(R.string.unfollow_name, about.channel.name)) {
                                 menuFor = null
@@ -767,6 +823,12 @@ fun HomeScreen(
                             )
                         }
                         add(
+                            MenuItem(stringResource(R.string.watch_later)) {
+                                menuFor = null
+                                actions.watchLater(WatchLater.from(about))
+                            },
+                        )
+                        add(
                             MenuItem(stringResource(R.string.hide)) {
                                 menuFor = null
                                 actions.hideRecommendation(about)
@@ -776,11 +838,45 @@ fun HomeScreen(
                     onDismiss = { menuFor = null },
                 )
             }
+            is LaterItem -> LaterMenu(
+                about,
+                regions = about.packageName?.let(regions::get).orEmpty(),
+                app = about.packageName?.let(appsByPackage::get),
+                actions,
+                close = { menuFor = null },
+            )
             null -> if (audioOverlay.visible) {
                 AudioMenu(audioOverlay, actions)
             }
         }
     }
+}
+
+@Composable
+private fun LaterMenu(
+    item: LaterItem,
+    regions: List<Tellyport.Region>,
+    app: TvApp?,
+    actions: HomeActions,
+    close: () -> Unit,
+) {
+    fun item(label: String, action: () -> Unit) = MenuItem(label) {
+        close()
+        action()
+    }
+    SideMenu(
+        item.title,
+        buildList {
+            if (regions.size > 1) {
+                regions.forEach { region ->
+                    add(item(stringResource(R.string.open_in_region_name, region.menuLabel() ?: region.name)) { actions.openLater(item, region.profileId) })
+                }
+            }
+            if (app != null) add(item(stringResource(R.string.open_app_name, app.label)) { actions.open(app) })
+            add(item(stringResource(R.string.remove_from_watch_later)) { actions.removeFromWatchLater(item) })
+        },
+        onDismiss = close,
+    )
 }
 
 @Composable

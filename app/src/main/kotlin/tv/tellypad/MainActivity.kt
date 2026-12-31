@@ -157,7 +157,9 @@ class MainActivity : ComponentActivity(), HomeActions {
                         updateAvailable = newVersion != null,
                         sharedCatalogPackages = sharedCatalogPackages,
                         followingGames = followingGames,
-                        recommendations = readyRecommendations.orEmpty(),
+                        recommendations = readyRecommendations.orEmpty().filterNot {
+                            tv.tellypad.core.WatchLater.key(it) in home?.laterKeys.orEmpty()
+                        },
                         regionBadgeStyle = state?.regionBadgeStyle ?: tv.tellypad.core.RegionBadgeStyle.ICON,
                         gameTitleStyle = state?.gameTitleStyle ?: tv.tellypad.core.GameTitleStyle.AUTO,
                         tvSettings = quickTvSettings,
@@ -194,7 +196,7 @@ class MainActivity : ComponentActivity(), HomeActions {
             visitRecommendations = visitId to tv.tellypad.core.Recommendations.blend(
                 local = emptyList(),
                 tmdb = tmdbRecs,
-                watching = h.watching,
+                watching = h.watching + h.later.mapNotNull { it.watching },
                 allowedTmdbPackages = allowedServices,
                 followedIds = saved.followedSeries.mapTo(HashSet()) { it.tmdbId },
                 followedSeries = (saved.followedSeries + h.following.map { it.series }).distinctBy { it.tmdbId },
@@ -532,6 +534,22 @@ class MainActivity : ComponentActivity(), HomeActions {
         app.home.hideRecommendation(item)
         visitRecommendations = visitRecommendations?.let { (id, list) ->
             id to list.filterNot { it.key == item.key }
+        }
+    }
+
+    override fun watchLater(item: tv.tellypad.core.LaterItem) = app.home.watchLater(item)
+
+    override fun removeFromWatchLater(item: tv.tellypad.core.LaterItem) = app.home.removeFromWatchLater(item.key)
+
+    override fun openLater(item: tv.tellypad.core.LaterItem, profileId: String?) {
+        val watching = item.watching
+        val video = item.toYouTubeVideo()
+        when {
+            watching != null -> resumeInRegion(watching, profileId)
+            video != null -> opening(item.title) { app.opener.openYouTubeVideo(video) }
+            // None of the user's apps had it when it was saved. One may by now, so look again.
+            item.packageName == null -> startActivity(SearchActivity.intent(this, byVoice = false, query = item.title))
+            else -> openRecommendationInRegion(item.toRecommendedTitle(), profileId)
         }
     }
 

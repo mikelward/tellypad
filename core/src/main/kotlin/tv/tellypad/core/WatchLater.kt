@@ -1,0 +1,192 @@
+package tv.tellypad.core
+
+import kotlinx.serialization.Serializable
+
+/**
+ * Something saved for later: put off from Home, or saved from Search. It keeps what it takes to draw
+ * and open it, as where it came from may have dropped it by then.
+ */
+@Serializable
+data class LaterItem(
+    /** What it is, the same wherever it's saved from. See [WatchLater.key]. */
+    val key: String,
+    val title: String,
+    /** Such as the episode, or the YouTube channel. */
+    val detail: String? = null,
+    val art: String? = null,
+    /** The app that opens it, or null if none of the user's does. */
+    val packageName: String? = null,
+    val serviceName: String? = null,
+    val link: String? = null,
+    val profileId: String? = null,
+    val regionCountry: String? = null,
+    val regionName: String? = null,
+    val regionIcon: String? = null,
+    val tmdbId: String? = null,
+    val wikidataId: String? = null,
+    val youTubeId: String? = null,
+    /** How it stood in Continue watching. */
+    val watching: WatchItem? = null,
+    val savedAt: Long = 0,
+    /** Started, so it's off the list, but remembered so the row it came from doesn't show it again. */
+    val done: Boolean = false,
+) {
+    val focusKey: String get() = "later:$key"
+
+    fun toYouTubeVideo(): YouTubeVideo? =
+        youTubeId?.let { YouTubeVideo(id = it, title = title, channel = detail.orEmpty(), thumbnail = art) }
+
+    /** As a card, and for opening it the way recommendations open. */
+    fun toRecommendedTitle(): RecommendedTitle = RecommendedTitle(
+        key = focusKey,
+        title = title,
+        packageName = packageName.orEmpty(),
+        serviceName = listOfNotNull(detail, serviceName).joinToString(" · "),
+        art = art,
+        directLink = link,
+        profileId = profileId,
+        regionCountry = regionCountry,
+        regionName = regionName,
+        regionIcon = regionIcon,
+        tmdbId = tmdbId,
+        wikidataId = wikidataId,
+    )
+}
+
+/** Rules for things saved for later. */
+object WatchLater {
+    const val MAX_ITEMS = 100
+
+    /** How many started to remember. */
+    const val MAX_DONE = 200
+
+    fun key(item: WatchItem): String = "watching:${item.key}"
+    fun key(update: FollowedUpdate): String = "episode:${update.series.tmdbId}:${update.episode.code}"
+    fun key(item: RecommendedTitle): String = titleKey(Recommendations.hideKey(item))
+    fun titleKey(id: String): String = "title:$id"
+    fun videoKey(id: String): String = "video:$id"
+
+    fun from(item: WatchItem) = LaterItem(
+        key = key(item),
+        title = item.title,
+        art = item.art,
+        packageName = item.packageName,
+        watching = item,
+    )
+
+    fun from(update: FollowedUpdate) = update.series.let {
+        LaterItem(
+            key = key(update),
+            title = it.name,
+            detail = update.episode.code,
+            art = it.art,
+            packageName = it.packageName,
+            serviceName = it.serviceName,
+            profileId = it.profileId,
+            regionCountry = it.regionCountry,
+            regionName = it.regionName,
+            regionIcon = it.regionIcon,
+            tmdbId = it.tmdbId,
+            wikidataId = it.wikidataId,
+        )
+    }
+
+    fun from(item: RecommendedTitle) = LaterItem(
+        key = key(item),
+        title = item.title,
+        art = item.art,
+        packageName = item.packageName,
+        serviceName = item.serviceName,
+        link = item.directLink,
+        profileId = item.profileId,
+        regionCountry = item.regionCountry,
+        regionName = item.regionName,
+        regionIcon = item.regionIcon,
+        tmdbId = item.tmdbId,
+        wikidataId = item.wikidataId,
+    )
+
+    fun from(video: YouTubeVideo) = LaterItem(
+        key = videoKey(video.id),
+        title = video.title,
+        detail = video.channel,
+        art = video.thumbnail,
+        youTubeId = video.id,
+    )
+
+    fun from(title: Title, option: WatchOption?) = LaterItem(
+        key = titleKey(title.id),
+        title = title.name,
+        art = title.art,
+        packageName = option?.packageName,
+        serviceName = option?.serviceName,
+        link = option?.directLink,
+        profileId = option?.profileId,
+        regionCountry = option?.country?.ifBlank { null },
+        regionName = option?.regionName,
+        regionIcon = option?.regionIcon,
+        tmdbId = title.id.takeIf { it.startsWith("movie/") || it.startsWith("tv/") },
+        wikidataId = title.details?.wikidataId,
+    )
+
+    /** [items] with [item] saved now, replacing any earlier save of it. */
+    fun save(items: List<LaterItem>, item: LaterItem, nowMillis: Long): List<LaterItem> {
+        // Later than what's shown: a newer report of it, from before now, may already be saved.
+        val at = maxOf(nowMillis, item.watching?.at ?: 0)
+        return trim(listOf(item.copy(savedAt = at, done = false)) + items.filter { it.key != item.key })
+    }
+
+    /** Takes [key] out, so it goes back to where it was if it's still there. */
+    fun remove(items: List<LaterItem>, key: String): List<LaterItem> = items.filter { it.key != key }
+
+    /** Deals with what's been started since it was saved: it's in Continue watching now. */
+    fun finishStarted(items: List<LaterItem>, watching: List<WatchItem>): List<LaterItem> =
+        if (items.none { startedSince(it, watching) }) items else trim(items.map { if (startedSince(it, watching)) it.copy(done = true) else it })
+
+    /** Which saves were dealt with by being started. One saved again since is another save. */
+    fun started(items: List<LaterItem>): Set<Pair<String, Long>> =
+        items.filter { it.done }.mapTo(HashSet()) { it.key to it.savedAt }
+
+    /** [items] as they were when only [known] had been started, so nothing moves while something's being chosen. */
+    fun asOf(items: List<LaterItem>, known: Set<Pair<String, Long>>): List<LaterItem> =
+        items.map { if (it.done && (it.key to it.savedAt) !in known) it.copy(done = false) else it }
+
+    /** A new episode's time is when it came out, so it doesn't say the show was started. */
+    private fun startedSince(item: LaterItem, watching: List<WatchItem>) =
+        !item.done && watching.any { !it.isNew && it.at > item.savedAt && isSame(item, it) }
+
+    /** Whether [played] is [item]: by video ID where both have one, or else by name. */
+    private fun isSame(item: LaterItem, played: WatchItem): Boolean {
+        // Without an app, it's a film or show that no service had.
+        val onYouTube = item.youTubeId != null || (item.packageName != null && YouTubeVideos.isYouTubePackage(item.packageName))
+        // A film and a video about it can share a name.
+        if (onYouTube != YouTubeVideos.isYouTubePackage(played.packageName)) return false
+        val saved = item.youTubeId ?: item.watching?.let(::videoId)
+        val playedId = videoId(played)
+        if (saved != null && playedId != null) return saved == playedId
+        return item.watching?.key == played.key || Titles.sameName(played.title, item.title)
+    }
+
+    /** From its link alone: its picture may have been found by its title, so can be another video's. */
+    private fun videoId(item: WatchItem): String? =
+        if (YouTubeVideos.isYouTubePackage(item.packageName)) YouTubeVideos.extractVideoId(item.link) else null
+
+    private fun trim(items: List<LaterItem>): List<LaterItem> {
+        val (done, waiting) = items.partition { it.done }
+        return waiting.take(MAX_ITEMS) + done.take(MAX_DONE)
+    }
+
+    /** The Watch later row, the latest saved first. Leaves out anything whose app is gone. */
+    fun waiting(items: List<LaterItem>, watching: List<WatchItem>, installed: Set<String>): List<LaterItem> = items
+        .filter { !it.done && (it.packageName == null || it.packageName in installed) && !startedSince(it, watching) }
+        .sortedByDescending { it.savedAt }
+
+    /** Continue watching without what's been put off, unless it's been watched since, or was started and now has a new episode. */
+    fun withoutPutOff(watching: List<WatchItem>, items: List<LaterItem>): List<WatchItem> {
+        val saved = items.associateBy { it.key }
+        return watching.filter {
+            val item = saved[key(it)] ?: return@filter true
+            it.at > item.savedAt && (item.done || !it.isNew)
+        }
+    }
+}

@@ -77,10 +77,14 @@ class CatalogActivity : ComponentActivity(), CatalogActions {
                     val followedIds = androidx.compose.runtime.remember(savedState?.followedSeries) {
                         savedState?.followedSeries.orEmpty().mapTo(HashSet()) { it.tmdbId }
                     }
+                    val laterKeys = androidx.compose.runtime.remember(savedState?.watchLater) {
+                        savedState?.watchLater.orEmpty().filterNot { it.done }.mapTo(HashSet()) { it.key }
+                    }
                     CatalogScreen(
                         state,
                         this,
                         followedIds,
+                        laterKeys = laterKeys,
                         regionBadgeStyle = savedState?.regionBadgeStyle ?: tv.tellypad.core.RegionBadgeStyle.ICON,
                     )
                 }
@@ -162,6 +166,10 @@ class CatalogActivity : ComponentActivity(), CatalogActions {
             app.home.toggleFollow(series, app.titles.value, watchable, app.episodeFallback)
         }
     }
+
+    override fun watchLater(item: tv.tellypad.core.LaterItem) = app.home.watchLater(item)
+
+    override fun removeFromWatchLater(key: String) = app.home.removeFromWatchLater(key)
 
     override fun openApp(profileId: String?) {
         lifecycleScope.launch {
