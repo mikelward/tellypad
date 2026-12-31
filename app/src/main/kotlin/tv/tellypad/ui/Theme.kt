@@ -33,6 +33,16 @@ object TellypadColors {
     val OnNow = Color(0xFF27314B)
     val OnLater = Color(0xFF141C2C)
     val Star = Color(0xFFFFCC4D)
+    val ProfileColors = listOf(
+        Color(0xFF2563EB), // Blue
+        Color(0xFF0D9488), // Teal
+        Color(0xFFD97706), // Amber
+        Color(0xFF7C3AED), // Purple
+        Color(0xFFE11D48), // Rose
+        Color(0xFF16A34A), // Green
+        Color(0xFF4F46E5), // Indigo
+        Color(0xFFEA580C), // Coral
+    )
 }
 
 /** The only text sizes Tellypad uses: pick one rather than a raw `sp`. */

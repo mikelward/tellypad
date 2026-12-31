@@ -339,6 +339,7 @@ class FirebaseSettingsSync(
                 if (authGeneration.get() != expectedGeneration) return@withContext false
                 val localState = home.state.first()
                 val localStamp = localState.settingsUpdatedAtMillis
+                val localProfileId = localState.activeProfileId
                 val localFieldStamps = localState.settingsFieldUpdatedAt
                 val nowMillis = now()
                 val decision = store.reconcile(
@@ -372,7 +373,16 @@ class FirebaseSettingsSync(
                         val updatedAt = if (decision is SyncDecision.Pull) decision.updatedAtMillis else (decision as SyncDecision.Merge).updatedAtMillis
                         val fieldStamps = if (decision is SyncDecision.Pull) decision.fieldUpdatedAt else (decision as SyncDecision.Merge).fieldUpdatedAt
                         val event = if (decision is SyncDecision.Pull) "sync: downloaded settings" else "sync: merged settings"
-                        when (home.applyPulledSettings(bundle, updatedAt, expectedUpdatedAtMillis = localStamp, remoteFieldUpdatedAt = fieldStamps)) {
+                        when (
+                            home.applyPulledSettings(
+                                bundle,
+                                updatedAt,
+                                expectedUpdatedAtMillis = localStamp,
+                                remoteFieldUpdatedAt = fieldStamps,
+                                expectedActiveProfileId = localProfileId,
+                                checkActiveProfile = true,
+                            )
+                        ) {
                             HomeModel.PullApplyResult.APPLIED -> {
                                 if (!updateStatusIfCurrent(expectedGeneration, SyncStatus.Synced(nowMillis))) {
                                     return@withContext false

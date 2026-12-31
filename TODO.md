@@ -76,10 +76,12 @@ These are wanted, but come later.
 
 ## Profiles
 
-- [ ] Add user profiles, each with its own Continue watching, dock and services. They have to be
-      Tellypad's own: no public API was found that says which Google TV profile is on, or when it
-      changes (2026-12-26). On a real TV, check with `adb shell pm list users` whether a kids
-      profile is an Android user of its own.
+- [x] Add user profiles, each with its own Continue watching, Up next, dock, and Home layout
+      (switched from the top-right profile circle and compact dropdown, with Left from the mic
+      button wrapping to it, and managed under Settings → Account → Profiles). They are Tellypad's
+      own: no public API was found that says which Google TV profile is on, or when it changes
+      (2026-12-26). On a real TV, check with `adb shell pm list users` whether a kids profile is
+      an Android user of its own.
 - [ ] Have a profile open YouTube, Netflix and Disney+ as its own user in them, without their "who's
       watching" screen. No link that picks a user was found for any of them (2026-12-26). Tellypad's
       accessibility service could press the arrows and OK for the user (`GLOBAL_ACTION_DPAD_*`, Android 13
@@ -88,11 +90,14 @@ These are wanted, but come later.
 - [ ] Filter by age for each profile, using age ratings. Decide what happens to titles with no
       rating, how to lock it (such as a PIN), and what to do about apps, which open without
       any filter of ours.
-- [ ] When profiles are added, offer **Move to `<profile name>`** in the Home Hold OK menu for
-      Continue watching, Up next, and similar items.
+- [x] When profiles are added, offer **Move to `<profile name>`** in the Home Hold OK menu for
+      Continue watching items.
 - [ ] Let each profile link an Unlisted (or Public) YouTube playlist (`list=PL...`) to surface in
       **Up next** (via YouTube's 0-quota RSS feed or 1-unit `playlistItems.list`; YouTube blocks
       the built-in `WL` Watch Later playlist from both RSS and the Data API).
+- [ ] Decide whether to sync Continue watching (`seen`) and app usage counts (`usage`) across TVs
+      per profile (requires updating `docs/PRIVACY.md` and Play Data Safety since both currently
+      stay on-device only).
 
 ## Watch later
 

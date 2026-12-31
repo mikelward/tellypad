@@ -1,0 +1,156 @@
+package tv.tellypad.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ProfilesTest {
+    private val sampleItem = WatchItem(
+        packageName = "com.netflix.ninja",
+        title = "Severance",
+        at = 1000L,
+        art = "https://example.com/art.jpg",
+    )
+
+    @Test
+    fun `adding first profile preserves existing state in default profile and seeds layout`() {
+        val current = ProfileData(
+            dock = listOf("com.netflix.ninja", "com.disney.disneyplus"),
+            seen = listOf(sampleItem),
+            homeOrder = listOf(HomeSection.DOCK, HomeSection.CONTINUE_WATCHING, HomeSection.FOLLOWING, HomeSection.APPS),
+            followedSeries = listOf(FollowedSeries(tmdbId = "tv:1", name = "Severance")),
+        )
+
+        val result = Profiles.add(emptyList(), null, current, "  Sam  ")
+
+        assertNotNull(result)
+        result!!
+        assertEquals(2, result.profiles.size)
+        assertEquals(Profiles.DEFAULT_ID, result.activeProfileId)
+        assertEquals("Default", result.profiles[0].name)
+        assertEquals(current, result.profiles[0].data)
+        assertEquals("Sam", result.profiles[1].name)
+        assertEquals("S", result.profiles[1].initial)
+        assertEquals(1, result.profiles[1].colorSlot)
+        // New profile keeps the TV's dock and Home layout, but starts fresh on watching & followed shows.
+        assertEquals(current.dock, result.profiles[1].data.dock)
+        assertEquals(current.homeOrder, result.profiles[1].data.homeOrder)
+        assertTrue(result.profiles[1].data.seen.isEmpty())
+        assertTrue(result.profiles[1].data.followedSeries.isEmpty())
+    }
+
+    @Test
+    fun `adding blank name returns null`() {
+        assertNull(Profiles.add(emptyList(), null, ProfileData(), "   "))
+    }
+
+    @Test
+    fun `switching stashes current profile data and loads target data`() {
+        val alexData = ProfileData(
+            dock = listOf("app.alex"),
+            seen = listOf(sampleItem),
+        )
+        val samData = ProfileData(
+            dock = listOf("app.sam"),
+            followedSeries = listOf(FollowedSeries(tmdbId = "tv:2", name = "Slow Horses")),
+        )
+        val profiles = listOf(
+            UserProfile(id = "alex", name = "Alex", colorIndex = 0, data = ProfileData()),
+            UserProfile(id = "sam", name = "Sam", colorIndex = 1, data = samData),
+        )
+
+        val switched = Profiles.switchTo(profiles, "alex", alexData, "sam")
+
+        assertNotNull(switched)
+        switched!!
+        assertEquals("sam", switched.activeProfileId)
+        assertEquals(samData, switched.nextData)
+        assertEquals(alexData, switched.profiles.first { it.id == "alex" }.data)
+
+        // Switching to the already-active profile is a no-op.
+        assertNull(Profiles.switchTo(switched.profiles, "sam", samData, "sam"))
+        // Switching to an unknown profile is a no-op.
+        assertNull(Profiles.switchTo(switched.profiles, "sam", samData, "missing"))
+    }
+
+    @Test
+    fun `deleting active profile switches to first remaining and refuses last profile`() {
+        val alexData = ProfileData(dock = listOf("app.alex"))
+        val samData = ProfileData(dock = listOf("app.sam"))
+        val profiles = listOf(
+            UserProfile(id = "alex", name = "Alex", colorIndex = 0, data = alexData),
+            UserProfile(id = "sam", name = "Sam", colorIndex = 1, data = samData),
+        )
+
+        val deleted = Profiles.delete(profiles, "alex", alexData, "alex")
+
+        assertNotNull(deleted)
+        deleted!!
+        assertEquals(1, deleted.profiles.size)
+        assertEquals("sam", deleted.activeProfileId)
+        assertEquals(samData, deleted.nextData)
+
+        // Cannot delete the final remaining profile.
+        assertNull(Profiles.delete(deleted.profiles, "sam", samData, "sam"))
+    }
+
+    @Test
+    fun `moving watch item removes and hides from active profile and records in target`() {
+        val alexData = ProfileData(seen = listOf(sampleItem))
+        val samData = ProfileData(hidden = mapOf(sampleItem.key to 500L))
+        val profiles = listOf(
+            UserProfile(id = "alex", name = "Alex", colorIndex = 0, data = alexData),
+            UserProfile(id = "sam", name = "Sam", colorIndex = 1, data = samData),
+        )
+
+        val moved = Profiles.moveWatchItem(profiles, "alex", alexData, sampleItem, "sam")
+
+        assertNotNull(moved)
+        moved!!
+        assertEquals("alex", moved.activeProfileId)
+        assertTrue(moved.nextCurrentData.seen.isEmpty())
+        assertEquals(sampleItem.at, moved.nextCurrentData.hidden[sampleItem.key])
+
+        val updatedSam = moved.profiles.first { it.id == "sam" }.data
+        assertEquals(listOf(sampleItem), updatedSam.seen)
+        assertNull(updatedSam.hidden[sampleItem.key])
+    }
+
+    @Test
+    fun `rename, recolor, initial, and sanitizeName handle edge cases`() {
+        val profiles = listOf(UserProfile(id = "a", name = "Alex", colorIndex = 0))
+        val renamed = Profiles.rename(profiles, "a", "  Alex   Smith  ")
+        assertEquals("Alex Smith", renamed.single().name)
+        assertEquals("A", renamed.single().initial)
+        // Blank rename keeps previous name.
+        assertEquals(renamed, Profiles.rename(renamed, "a", "   "))
+
+        val recolored = Profiles.setColor(renamed, "a", -1)
+        assertEquals(Profiles.COLOR_COUNT - 1, recolored.single().colorSlot)
+
+        assertEquals("?", UserProfile(id = "x", name = "   ").initial)
+        assertEquals(Profiles.MAX_NAME_LENGTH, Profiles.sanitizeName("a".repeat(50)).length)
+    }
+
+    @Test
+    fun `others excludes active profile`() {
+        val profiles = listOf(
+            UserProfile(id = "a", name = "Alex"),
+            UserProfile(id = "s", name = "Sam"),
+            UserProfile(id = "k", name = "Kids"),
+        )
+        assertEquals(listOf("s", "k"), Profiles.others(profiles, "a").map { it.id })
+        assertEquals(listOf("a", "k"), Profiles.others(profiles, "s").map { it.id })
+        assertTrue(Profiles.others(emptyList(), null).isEmpty())
+    }
+
+    @Test
+    fun `deleting a profile and adding another does not reuse the deleted profile ID`() {
+        val added1 = Profiles.add(emptyList(), null, ProfileData(), "Sam")!!
+        val deleted = Profiles.delete(added1.profiles, added1.activeProfileId, ProfileData(), added1.added.id)!!
+        val added2 = Profiles.add(deleted.profiles, deleted.activeProfileId, ProfileData(), "Kids")!!
+        assertTrue(added1.added.id != added2.added.id)
+    }
+}

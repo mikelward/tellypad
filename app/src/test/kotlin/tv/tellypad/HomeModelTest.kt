@@ -879,4 +879,418 @@ class HomeModelTest {
         assertEquals(emptyList<Any>(), model.home.value?.youtubeUpdates)
         assertEquals(listOf("Clip"), model.home.value?.later?.map { it.title })
     }
+
+    @Test
+    fun `profiles separate Continue watching, dock, and followed shows and support moving items`() = runTest {
+        installed.emit(listOf(vlc, TvApp("netflix", "Netflix")))
+        memory.state.value = SavedState(
+            dock = listOf("vlc"),
+            seen = listOf(film),
+            followedSeries = listOf(tv.tellypad.core.FollowedSeries("tv:1", "Severance")),
+        )
+        val model = model()
+        assertEquals(listOf(film), model.home.value?.watching)
+
+        assertTrue(model.addProfileNow("Sam", defaultName = "Alex"))
+        runCurrent()
+        val sam = memory.state.value.profiles.first { it.name == "Sam" }
+        assertEquals(2, memory.state.value.profiles.size)
+
+        // Move Continue watching item from Alex to Sam: disappears immediately from Alex.
+        model.moveWatchingToProfile(film, sam.id)
+        runCurrent()
+        assertTrue(model.home.value!!.watching.isEmpty())
+
+        // Switch to Sam: Sam sees the moved item, no followed shows yet, and can customize dock.
+        assertTrue(model.switchProfileNow(sam.id))
+        runCurrent()
+        assertEquals(sam.id, memory.state.value.activeProfileId)
+        assertEquals(listOf(film), model.home.value?.watching)
+        assertTrue(memory.state.value.followedSeries.isEmpty())
+
+        // Rename and recolor Sam, then delete Sam -> switches back to Alex cleanly.
+        model.renameProfile(sam.id, "Sammy")
+        model.setProfileColor(sam.id, 3)
+        runCurrent()
+        assertEquals("Sammy", memory.state.value.activeProfile?.name)
+        assertEquals(3, memory.state.value.activeProfile?.colorSlot)
+
+        assertTrue(model.deleteProfileNow(sam.id))
+        runCurrent()
+        assertEquals(1, memory.state.value.profiles.size)
+        assertEquals("Alex", memory.state.value.activeProfile?.name)
+        assertEquals(listOf("tv:1"), memory.state.value.followedSeries.map { it.tmdbId })
+    }
+
+    @Test
+    fun `revoking notification access clears seen history across all stored profiles`() = runTest {
+        installed.emit(listOf(vlc))
+        val samFilm = film.copy(title = "Sam's Show")
+        memory.state.value = SavedState(
+            seen = listOf(film),
+            profiles = listOf(
+                tv.tellypad.core.UserProfile(
+                    id = "alex",
+                    name = "Alex",
+                    data = tv.tellypad.core.ProfileData(seen = listOf(film)),
+                ),
+                tv.tellypad.core.UserProfile(
+                    id = "sam",
+                    name = "Sam",
+                    data = tv.tellypad.core.ProfileData(seen = listOf(samFilm)),
+                ),
+            ),
+            activeProfileId = "alex",
+        )
+        mayRemember = false
+        val model = model()
+        assertTrue(memory.state.value.seen.isEmpty())
+        assertTrue(memory.state.value.profiles.all { it.data.seen.isEmpty() })
+
+        // Even if access returns later and we switch to Sam, Sam's purged history does not reappear.
+        mayRemember = true
+        assertTrue(model.switchProfileNow("sam"))
+        runCurrent()
+        assertTrue(memory.state.value.seen.isEmpty())
+        assertTrue(model.home.value!!.watching.isEmpty())
+    }
+
+    @Test
+    fun `switching profiles does not bump cloud sync timestamps`() = runTest {
+        installed.emit(listOf(vlc, TvApp("netflix", "Netflix")))
+        memory.state.value = SavedState(
+            dock = listOf("vlc"),
+            settingsUpdatedAtMillis = 5000L,
+            settingsFieldUpdatedAt = mapOf("dock" to 5000L),
+            profiles = listOf(
+                tv.tellypad.core.UserProfile(id = "alex", name = "Alex", data = tv.tellypad.core.ProfileData(dock = listOf("vlc"))),
+                tv.tellypad.core.UserProfile(id = "sam", name = "Sam", data = tv.tellypad.core.ProfileData(dock = listOf("netflix"))),
+            ),
+            activeProfileId = "alex",
+        )
+        val model = model()
+        assertTrue(model.switchProfileNow("sam"))
+        runCurrent()
+        assertEquals(listOf("netflix"), memory.state.value.dock)
+        assertEquals(5000L, memory.state.value.settingsUpdatedAtMillis)
+        assertEquals(mapOf("dock" to 5000L), memory.state.value.settingsFieldUpdatedAt)
+    }
+
+    @Test
+    fun `in-flight TMDB recommendation refresh does not overwrite another profile after switch`() = runTest {
+        val netflix = TvApp("com.netflix.ninja", "Netflix")
+        installed.emit(listOf(netflix))
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        memory.state.value = SavedState(
+            apps = listOf(netflix),
+            tmdbRecommendations = true,
+            followedSeries = listOf(tv.tellypad.core.FollowedSeries("tv:1", "Alex Show")),
+            profiles = listOf(
+                tv.tellypad.core.UserProfile(
+                    id = "alex",
+                    name = "Alex",
+                    data = tv.tellypad.core.ProfileData(followedSeries = listOf(tv.tellypad.core.FollowedSeries("tv:1", "Alex Show"))),
+                ),
+                tv.tellypad.core.UserProfile(
+                    id = "sam",
+                    name = "Sam",
+                    data = tv.tellypad.core.ProfileData(),
+                ),
+            ),
+            activeProfileId = "alex",
+        )
+        val model = model()
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val source = object : tv.tellypad.data.TitleSource {
+            override suspend fun search(query: String): List<tv.tellypad.core.Title> = emptyList()
+            override suspend fun details(id: String): tv.tellypad.core.TitleDetails = tv.tellypad.core.TitleDetails()
+            override suspend fun recommendations(id: String): List<tv.tellypad.core.Title> {
+                gate.await()
+                return listOf(tv.tellypad.core.Title("tv:99", "Alex Rec"))
+            }
+        }
+        val watchable = tv.tellypad.core.Watchable(
+            home = "GB",
+            packages = mapOf("netflix" to netflix.packageName),
+        )
+
+        model.refreshTmdbRecommendations(source, watchable, force = true, dispatcher = dispatcher)
+        assertTrue(model.switchProfileNow("sam"))
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals("sam", memory.state.value.activeProfileId)
+        assertTrue(memory.state.value.cachedTmdbRecommendations.isEmpty())
+        assertEquals(0L, memory.state.value.tmdbRecommendationsCheckedAtMillis)
+    }
+
+    @Test
+    fun `applyPulledSettings returns STALE when active profile changed in flight`() = runTest {
+        installed.emit(listOf(vlc, TvApp("netflix", "Netflix")))
+        memory.state.value = SavedState(
+            dock = listOf("vlc"),
+            settingsUpdatedAtMillis = 5000L,
+            profiles = listOf(
+                tv.tellypad.core.UserProfile(id = "alex", name = "Alex", data = tv.tellypad.core.ProfileData(dock = listOf("vlc"))),
+                tv.tellypad.core.UserProfile(id = "sam", name = "Sam", data = tv.tellypad.core.ProfileData(dock = listOf("netflix"))),
+            ),
+            activeProfileId = "alex",
+        )
+        val model = model()
+        assertTrue(model.switchProfileNow("sam"))
+        runCurrent()
+
+        val result = model.applyPulledSettings(
+            bundle = tv.tellypad.core.SettingsBundle(dock = listOf("vlc"), presentFields = setOf("dock")),
+            remoteUpdatedAtMillis = 6000L,
+            expectedUpdatedAtMillis = 5000L,
+            expectedActiveProfileId = "alex",
+            checkActiveProfile = true,
+        )
+        assertEquals(HomeModel.PullApplyResult.STALE, result)
+        assertEquals(listOf("netflix"), memory.state.value.dock)
+    }
+
+    @Test
+    fun `switching profiles resets sports refresh throttle so destination profile fetches immediately`() = runTest {
+        val epl = tv.tellypad.core.Sports.categories.first().leagues.first()
+        val followed = tv.tellypad.core.FollowedSport(leagueId = epl.id, leagueName = epl.name)
+        val sampleEvent = tv.tellypad.core.SportEvent(
+            id = "e1",
+            leagueId = epl.id,
+            leagueName = epl.name,
+            name = "Arsenal v Chelsea",
+            startMillis = 20_000L,
+            state = tv.tellypad.core.SportEvent.State.UPCOMING,
+        )
+        var fetches = 0
+        val source = object : tv.tellypad.data.SportsSource {
+            override suspend fun teams(league: tv.tellypad.core.SportLeague) = emptyList<tv.tellypad.core.SportTeam>()
+            override suspend fun scoreboard(
+                league: tv.tellypad.core.SportLeague,
+                saved: List<tv.tellypad.core.SportEvent>,
+            ): List<tv.tellypad.core.SportEvent> {
+                fetches++
+                return listOf(sampleEvent)
+            }
+            override suspend fun current(league: tv.tellypad.core.SportLeague) = emptyList<tv.tellypad.core.SportEvent>()
+        }
+        memory.state.value = SavedState(
+            followedSports = listOf(followed),
+            profiles = listOf(
+                tv.tellypad.core.UserProfile(
+                    id = "alex",
+                    name = "Alex",
+                    data = tv.tellypad.core.ProfileData(followedSports = listOf(followed)),
+                ),
+                tv.tellypad.core.UserProfile(
+                    id = "sam",
+                    name = "Sam",
+                    data = tv.tellypad.core.ProfileData(followedSports = listOf(followed)),
+                ),
+            ),
+            activeProfileId = "alex",
+        )
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val model = HomeModel(memory, installed, backgroundScope, { emptyList() }, { true }, now = { 1_000_000_000L })
+        backgroundScope.launch(dispatcher) { model.home.collect {} }
+        model.shown()
+        runCurrent()
+        model.refreshSports(source, dispatcher = dispatcher)
+        runCurrent()
+        assertEquals(1, fetches)
+
+        // Switching to Sam clears the throttle so Sam's empty cache refreshes immediately.
+        assertTrue(model.switchProfileNow("sam"))
+        runCurrent()
+        model.refreshSports(source, dispatcher = dispatcher)
+        runCurrent()
+        assertEquals(2, fetches)
+        assertEquals(listOf(sampleEvent), memory.state.value.cachedSportEvents)
+    }
+
+    @Test
+    fun `toSettingsBundle is invariant to active profile and syncs all profiles across TVs`() = runTest {
+        installed.emit(listOf(vlc, TvApp("netflix", "Netflix")))
+        val alexSeries = tv.tellypad.core.FollowedSeries("tv:1", "Alex Show")
+        val samSeries = tv.tellypad.core.FollowedSeries("tv:2", "Sam Show")
+        memory.state.value = SavedState(
+            dock = listOf("vlc"),
+            seen = listOf(film),
+            followedSeries = listOf(alexSeries),
+            settingsUpdatedAtMillis = 5000L,
+            profiles = listOf(
+                tv.tellypad.core.UserProfile(
+                    id = "alex",
+                    name = "Alex",
+                    colorIndex = 0,
+                    data = tv.tellypad.core.ProfileData(dock = listOf("vlc"), seen = listOf(film), followedSeries = listOf(alexSeries)),
+                ),
+                tv.tellypad.core.UserProfile(
+                    id = "sam",
+                    name = "Sam",
+                    colorIndex = 1,
+                    data = tv.tellypad.core.ProfileData(dock = listOf("netflix"), followedSeries = listOf(samSeries)),
+                ),
+            ),
+            activeProfileId = "alex",
+        )
+        val model = model()
+        val bundleBeforeSwitch = memory.state.value.toSettingsBundle()
+
+        // Switching to Sam must produce the exact same portable SettingsBundle (so Sync now never overwrites Sam).
+        assertTrue(model.switchProfileNow("sam"))
+        runCurrent()
+        val bundleAfterSwitch = memory.state.value.toSettingsBundle()
+        assertTrue(tv.tellypad.core.SettingsSync.sameContent(bundleBeforeSwitch, bundleAfterSwitch))
+        assertEquals(5000L, memory.state.value.settingsUpdatedAtMillis)
+
+        // Reconciling against the outgoing cloud copy while on Sam is NoChange and keeps Sam's dock & follows intact.
+        val decision = tv.tellypad.core.SettingsSync.reconcile(
+            local = bundleAfterSwitch,
+            localUpdatedAtMillis = 5000L,
+            remote = tv.tellypad.core.CloudSettings(bundleBeforeSwitch, 5000L),
+            nowMillis = 6000L,
+        )
+        assertEquals(tv.tellypad.core.SyncDecision.NoChange, decision)
+
+        // Encoding & applying onto a second TV syncs both profiles while preserving TV 2's active profile & local seen.
+        val encoded = tv.tellypad.core.SettingsBundle.encodeCompact(bundleAfterSwitch)
+        val decoded = tv.tellypad.core.SettingsBundle.decode(encoded)!!
+        val tv2LocalFilm = film.copy(title = "TV2 Local Show")
+        val tv2Before = SavedState(
+            dock = listOf("netflix"),
+            seen = listOf(tv2LocalFilm),
+            profiles = listOf(
+                tv.tellypad.core.UserProfile(id = "alex", name = "Alex", colorIndex = 0),
+                tv.tellypad.core.UserProfile(id = "sam", name = "Sam", colorIndex = 1, data = tv.tellypad.core.ProfileData(seen = listOf(tv2LocalFilm))),
+            ),
+            activeProfileId = "sam",
+        )
+        val tv2After = tv2Before.applying(decoded)
+        assertEquals("sam", tv2After.activeProfileId)
+        assertEquals(listOf("netflix"), tv2After.dock)
+        assertEquals(listOf("tv:2"), tv2After.followedSeries.map { it.tmdbId })
+        assertEquals(listOf(tv2LocalFilm), tv2After.seen)
+        assertEquals(listOf("vlc"), tv2After.profiles.first { it.id == "alex" }.data.dock)
+        assertEquals(listOf("tv:1"), tv2After.profiles.first { it.id == "alex" }.data.followedSeries.map { it.tmdbId })
+    }
+
+    @Test
+    fun `importSettingsNow preserves existing profile follows while applyPulledSettings restarts Home when active profile is deleted`() = runTest {
+        installed.emit(listOf(vlc, TvApp("netflix", "Netflix")))
+        val alexFilm = film.copy(title = "Alex Film")
+        val samFilm = film.copy(title = "Sam Film")
+        val alex = tv.tellypad.core.UserProfile(
+            id = "alex",
+            name = "Alex",
+            colorIndex = 0,
+            data = tv.tellypad.core.ProfileData(
+                seen = listOf(alexFilm),
+                followedSeries = listOf(tv.tellypad.core.FollowedSeries("tv:1", "Severance")),
+            ),
+        )
+        val sam = tv.tellypad.core.UserProfile(
+            id = "sam",
+            name = "Sam",
+            colorIndex = 1,
+            data = tv.tellypad.core.ProfileData(
+                seen = listOf(samFilm),
+                followedSeries = listOf(tv.tellypad.core.FollowedSeries("tv:2", "Andor")),
+            ),
+        )
+        memory.state.value = SavedState(
+            seen = listOf(samFilm),
+            followedSeries = sam.data.followedSeries,
+            profiles = listOf(alex, sam),
+            activeProfileId = "sam",
+            settingsUpdatedAtMillis = 1000L,
+        )
+        val model = model()
+        assertEquals(listOf(samFilm), model.home.value?.watching)
+
+        // Importing an older export that only lists tv:3 for Sam must keep Sam's existing tv:2 follow.
+        val olderExport = tv.tellypad.core.SettingsBundle(
+            profiles = listOf(
+                alex.toSyncedProfile(),
+                tv.tellypad.core.SyncedProfile(
+                    id = "sam",
+                    name = "Sam",
+                    colorIndex = 1,
+                    follows = tv.tellypad.core.Follows(
+                        series = listOf(tv.tellypad.core.FollowedSeries("tv:3", "Silo")),
+                    ).toSynced(),
+                ),
+            ),
+            presentFields = setOf("profiles"),
+        )
+        assertTrue(model.importSettingsNow(olderExport, updatedAtMillis = 2000L))
+        runCurrent()
+        assertEquals(setOf("tv:2", "tv:3"), memory.state.value.followedSeries.mapTo(HashSet()) { it.tmdbId })
+
+        // A cloud pull that removes Sam (currently active) switches to Alex and refreshes Home's snapshot immediately.
+        val pullWithoutSam = tv.tellypad.core.SettingsBundle(
+            profiles = listOf(alex.toSyncedProfile()),
+            presentFields = setOf("profiles"),
+        )
+        val result = model.applyPulledSettings(
+            bundle = pullWithoutSam,
+            remoteUpdatedAtMillis = 3000L,
+            expectedUpdatedAtMillis = 2000L,
+            expectedActiveProfileId = "sam",
+            checkActiveProfile = true,
+        )
+        runCurrent()
+        assertEquals(HomeModel.PullApplyResult.APPLIED, result)
+        assertEquals("alex", memory.state.value.activeProfileId)
+        assertEquals(listOf(alexFilm), model.home.value?.watching)
+    }
+
+    @Test
+    fun `changing shared service, channel, or plan choices invalidates TMDB recommendation caches across inactive profiles`() = runTest {
+        installed.emit(listOf(vlc))
+        val rec = tv.tellypad.core.RecommendedTitle(
+            key = "tmdb:movie/1",
+            title = "Dune",
+            serviceName = "Netflix",
+            packageName = "netflix",
+            tmdbId = "movie/1",
+        )
+        val alex = tv.tellypad.core.UserProfile(
+            id = "alex",
+            name = "Alex",
+            colorIndex = 0,
+            data = tv.tellypad.core.ProfileData(
+                cachedTmdbRecommendations = listOf(rec),
+                tmdbRecommendationsCheckedAtMillis = 900_000L,
+            ),
+        )
+        val sam = tv.tellypad.core.UserProfile(
+            id = "sam",
+            name = "Sam",
+            colorIndex = 1,
+            data = tv.tellypad.core.ProfileData(
+                cachedTmdbRecommendations = listOf(rec),
+                tmdbRecommendationsCheckedAtMillis = 900_000L,
+            ),
+        )
+        memory.state.value = SavedState(
+            tmdbRecommendations = true,
+            cachedTmdbRecommendations = listOf(rec),
+            tmdbRecommendationsCheckedAtMillis = 900_000L,
+            profiles = listOf(alex, sam),
+            activeProfileId = "sam",
+        )
+        val model = model()
+
+        // Changing a shared service while on Sam must also invalidate Alex's stashed TMDB cache.
+        model.setMine("netflix", mine = false)
+        runCurrent()
+        assertTrue(memory.state.value.cachedTmdbRecommendations.isEmpty())
+        assertEquals(0L, memory.state.value.tmdbRecommendationsCheckedAtMillis)
+        assertTrue(model.switchProfileNow("alex"))
+        runCurrent()
+        assertTrue(memory.state.value.cachedTmdbRecommendations.isEmpty())
+        assertEquals(0L, memory.state.value.tmdbRecommendationsCheckedAtMillis)
+    }
 }

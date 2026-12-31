@@ -147,13 +147,14 @@ your server or tuner address, token or login.
   unencrypted, and goes nowhere else until you share it.
 - If you sign in with Google under **Sync settings** (available only in builds configured with
   Firebase): Tellypad uses Firebase Authentication and Cloud Firestore to sync your portable
-  settings bundle (API keys, Your services/channels/plans, dock, Home layout, app sort, region
-  badge style, More channels choices, Personal library config, Home server or tuner address and
-  login, update-check preference, favorite Live TV channels, and the names and IDs of the TV series,
-  YouTube channels and sports teams or leagues you follow, with a record of the latest ones you stopped
-  following so that your other TVs do too) across your TVs under your private user document
-  (`users/{uid}/settings/tellypad`, readable and writable only by your signed-in account). Your app
-  usage, installed app list, Continue watching history, Watch later, reminders, and debug log never sync and stay on the TV.
+  settings bundle (API keys, Your services/channels/plans, household profiles — each profile's name,
+  color, dock, Home layout, app visibility and sort, and followed series, YouTube channels and
+  sports teams or leagues, with a record of the latest ones you stopped following so that your other
+  TVs do too — region badge style, More channels choices, Personal library config, Home server or
+  tuner address and login, update-check preference, and favorite Live TV channels) across your TVs
+  under your private user document (`users/{uid}/settings/tellypad`, readable and writable only by
+  your signed-in account). Each TV's active profile, your app usage, installed app list, Continue
+  watching history, Watch later, reminders, and debug log never sync and stay on the TV.
   Google's privacy policy applies, and you can sign out anytime.
 - To see if there's a new version, about once a day while you use Home (unless you turn off **Check
   for updates automatically** in **About Tellypad**) or when you check yourself: a request to GitHub

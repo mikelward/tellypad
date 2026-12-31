@@ -494,4 +494,180 @@ class SettingsSyncTest {
         assertTrue("omdbKey" !in decoded.presentFields)
         assertEquals(mapOf("tmdbKey" to 5L), decoded.fieldUpdatedAt)
     }
+
+    @Test
+    fun `profile follows merge independently from concurrent profile metadata edits`() {
+        val baseAlex = SyncedProfile(id = "alex", name = "Alex", colorIndex = 0, follows = mapOf(severance.key to severance))
+        val baseSam = SyncedProfile(id = "sam", name = "Sam", colorIndex = 1)
+        val baseBundle = SettingsBundle(profiles = listOf(baseAlex, baseSam), presentFields = setOf("profiles"))
+
+        // TV 1 follows Arsenal inside Alex at t=200.
+        val tv1Alex = baseAlex.copy(follows = mapOf(severance.key to severance, arsenal.key to arsenal))
+        val tv1Bundle = SettingsBundle(profiles = listOf(tv1Alex, baseSam), presentFields = setOf("profiles"))
+        val tv1Changed = SettingsSync.changedFields(baseBundle, tv1Bundle)
+        assertTrue("profiles" !in tv1Changed)
+        assertEquals(setOf(SettingsSync.profileFollowFieldKey("alex", arsenal.key)), tv1Changed)
+        val tv1Stamps = mapOf(
+            "profiles" to 100L,
+            SettingsSync.profileFollowFieldKey("alex", severance.key) to 100L,
+            SettingsSync.profileFollowFieldKey("alex", arsenal.key) to 200L,
+        )
+
+        // TV 2 recolors Alex at t=300 (newer than t=200) without having seen Arsenal yet.
+        val tv2Alex = baseAlex.copy(colorIndex = 4)
+        val tv2Bundle = SettingsBundle(profiles = listOf(tv2Alex, baseSam), presentFields = setOf("profiles"))
+        val tv2Stamps = mapOf(
+            "profiles" to 300L,
+            SettingsSync.profileFollowFieldKey("alex", severance.key) to 100L,
+        )
+
+        val decision = SettingsSync.reconcile(
+            local = tv1Bundle,
+            localUpdatedAtMillis = 200L,
+            remote = CloudSettings(tv2Bundle, 300L, tv2Stamps),
+            nowMillis = 400L,
+            localFieldUpdatedAt = tv1Stamps,
+        ) as SyncDecision.Merge
+        val mergedAlex = decision.bundle.profiles!!.first { it.id == "alex" }
+        assertEquals(4, mergedAlex.colorIndex)
+        assertEquals(setOf(severance.key, arsenal.key), mergedAlex.follows.keys)
+    }
+
+    @Test
+    fun `profile membership merges by profile ID without dropping newly added profiles on unrelated edits`() {
+        val alex = SyncedProfile(id = "alex", name = "Alex", colorIndex = 0)
+        val sam = SyncedProfile(id = "sam", name = "Sam", colorIndex = 1)
+        val kids = SyncedProfile(id = "kids", name = "Kids", colorIndex = 2)
+
+        // TV 1 adds Kids at t=200.
+        val tv1Bundle = SettingsBundle(profiles = listOf(alex, sam, kids), presentFields = setOf("profiles"))
+        val tv1Stamps = mapOf(
+            SettingsSync.profileFieldKey("alex") to 100L,
+            SettingsSync.profileFieldKey("sam") to 100L,
+            SettingsSync.profileFieldKey("kids") to 200L,
+        )
+
+        // TV 2 renames Sam to Samuel at t=300 before learning about Kids.
+        val tv2Bundle = SettingsBundle(profiles = listOf(alex, sam.copy(name = "Samuel")), presentFields = setOf("profiles"))
+        val tv2Stamps = mapOf(
+            SettingsSync.profileFieldKey("alex") to 100L,
+            SettingsSync.profileFieldKey("sam") to 300L,
+        )
+
+        val merged = SettingsSync.reconcile(
+            local = tv1Bundle,
+            localUpdatedAtMillis = 200L,
+            remote = CloudSettings(tv2Bundle, 300L, tv2Stamps),
+            nowMillis = 400L,
+            localFieldUpdatedAt = tv1Stamps,
+        ) as SyncDecision.Merge
+        assertEquals(listOf("alex", "sam", "kids"), merged.bundle.profiles!!.map { it.id })
+        assertEquals("Samuel", merged.bundle.profiles.first { it.id == "sam" }.name)
+
+        // Deleting Kids explicitly on TV 2 at t=500 (tombstone) removes Kids on TV 1.
+        val afterDelete = SettingsSync.reconcile(
+            local = merged.bundle,
+            localUpdatedAtMillis = 400L,
+            remote = CloudSettings(
+                SettingsBundle(profiles = listOf(alex, sam.copy(name = "Samuel")), presentFields = setOf("profiles")),
+                500L,
+                merged.fieldUpdatedAt + (SettingsSync.profileFieldKey("kids") to 500L),
+            ),
+            nowMillis = 600L,
+            localFieldUpdatedAt = merged.fieldUpdatedAt,
+        ) as SyncDecision.Pull
+        assertEquals(listOf("alex", "sam"), afterDelete.bundle.profiles!!.map { it.id })
+    }
+
+    @Test
+    fun `single-user follows migrate into the primary profile when adopting synced profiles`() {
+        // Local TV has single-user follow (arsenal) and no household profiles yet.
+        val localBundle = SettingsBundle(
+            follows = mapOf(arsenal.key to arsenal),
+            profiles = emptyList(),
+            presentFields = setOf("follows", "profiles"),
+        )
+        val localStamps = mapOf(SettingsSync.followFieldKey(arsenal.key) to 200L)
+
+        // Cloud already has household profiles Alex (following severance) and Sam.
+        val alex = SyncedProfile(id = "alex", name = "Alex", colorIndex = 0, follows = mapOf(severance.key to severance))
+        val sam = SyncedProfile(id = "sam", name = "Sam", colorIndex = 1)
+        val remoteBundle = SettingsBundle(
+            follows = mapOf(severance.key to severance),
+            profiles = listOf(alex, sam),
+            presentFields = setOf("follows", "profiles"),
+        )
+        val remoteStamps = mapOf(
+            SettingsSync.profileFieldKey("alex") to 100L,
+            SettingsSync.profileFieldKey("sam") to 100L,
+            SettingsSync.profileFollowFieldKey("alex", severance.key) to 100L,
+            SettingsSync.followFieldKey(severance.key) to 100L,
+        )
+
+        val merged = SettingsSync.reconcile(
+            local = localBundle,
+            localUpdatedAtMillis = 200L,
+            remote = CloudSettings(remoteBundle, 100L, remoteStamps),
+            nowMillis = 300L,
+            localFieldUpdatedAt = localStamps,
+        ) as SyncDecision.Merge
+        val mergedAlex = merged.bundle.profiles!!.first { it.id == "alex" }
+        assertEquals(setOf(severance.key, arsenal.key), mergedAlex.follows.keys)
+    }
+
+    @Test
+    fun `profile settings reconcile independently of profile metadata edits`() {
+        val baseAlex = SyncedProfile(id = "alex", name = "Alex", colorIndex = 0, dock = listOf("vlc"))
+        val baseSam = SyncedProfile(id = "sam", name = "Sam", colorIndex = 1)
+        val baseBundle = SettingsBundle(profiles = listOf(baseAlex, baseSam), presentFields = setOf("profiles"))
+        val baseStamps = SettingsSync.configuredFields(baseBundle).associateWith { 100L }
+
+        // TV 1 edits Alex's dock at t=200.
+        val tv1Bundle = SettingsBundle(profiles = listOf(baseAlex.copy(dock = listOf("vlc", "netflix")), baseSam), presentFields = setOf("profiles"))
+        val tv1Changed = SettingsSync.changedFields(baseBundle, tv1Bundle)
+        assertEquals(setOf(SettingsSync.profileSettingFieldKey("alex", "dock")), tv1Changed)
+        val tv1Stamps = baseStamps + tv1Changed.associateWith { 200L }
+
+        // TV 2 recolors Alex at t=300 before seeing TV 1's dock change.
+        val tv2Bundle = SettingsBundle(profiles = listOf(baseAlex.copy(colorIndex = 5), baseSam), presentFields = setOf("profiles"))
+        val tv2Changed = SettingsSync.changedFields(baseBundle, tv2Bundle)
+        assertEquals(setOf(SettingsSync.profileSettingFieldKey("alex", "colorIndex")), tv2Changed)
+        val tv2Stamps = baseStamps + tv2Changed.associateWith { 300L }
+
+        val merged = SettingsSync.reconcile(
+            local = tv1Bundle,
+            localUpdatedAtMillis = 200L,
+            remote = CloudSettings(tv2Bundle, 300L, tv2Stamps),
+            nowMillis = 400L,
+            localFieldUpdatedAt = tv1Stamps,
+        ) as SyncDecision.Merge
+        val mergedAlex = merged.bundle.profiles!!.first { it.id == "alex" }
+        assertEquals(5, mergedAlex.colorIndex)
+        assertEquals(listOf("vlc", "netflix"), mergedAlex.dock)
+    }
+
+    @Test
+    fun `concurrent deletion of all remaining profiles converges to one shared surviving profile`() {
+        val alex = SyncedProfile(id = "alex", name = "Alex", colorIndex = 0)
+        val sam = SyncedProfile(id = "sam", name = "Sam", colorIndex = 1)
+
+        // TV 1 deleted Alex at t=200 (leaving Sam).
+        val tv1Bundle = SettingsBundle(profiles = listOf(sam), presentFields = setOf("profiles"))
+        val tv1Stamps = mapOf(
+            SettingsSync.profileFieldKey("alex") to 200L,
+            SettingsSync.profileFieldKey("sam") to 100L,
+        )
+
+        // TV 2 deleted Sam at t=300 (leaving Alex).
+        val tv2Bundle = SettingsBundle(profiles = listOf(alex), presentFields = setOf("profiles"))
+        val tv2Stamps = mapOf(
+            SettingsSync.profileFieldKey("alex") to 100L,
+            SettingsSync.profileFieldKey("sam") to 300L,
+        )
+
+        val fromTv1 = SettingsSync.reconcile(tv1Bundle, 200L, CloudSettings(tv2Bundle, 300L, tv2Stamps), 400L, tv1Stamps) as SyncDecision.Merge
+        val fromTv2 = SettingsSync.reconcile(tv2Bundle, 300L, CloudSettings(tv1Bundle, 200L, tv1Stamps), 400L, tv2Stamps) as SyncDecision.Merge
+        assertEquals(listOf("alex"), fromTv1.bundle.profiles!!.map { it.id })
+        assertEquals(fromTv1.bundle.profiles!!.map { it.id }, fromTv2.bundle.profiles!!.map { it.id })
+    }
 }

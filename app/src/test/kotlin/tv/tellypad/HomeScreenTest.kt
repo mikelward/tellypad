@@ -1979,4 +1979,69 @@ class HomeScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals("remove-later:Slow Horses", did.last())
     }
+
+    @Test
+    fun `top-right profile circle wraps left from mic, switches via compact dropdown, and offers Move to profile`() {
+        val alex = tv.tellypad.core.UserProfile(id = "alex", name = "Alex", colorIndex = 0)
+        val sam = tv.tellypad.core.UserProfile(id = "sam", name = "Sam", colorIndex = 1)
+        val kids = tv.tellypad.core.UserProfile(id = "kids", name = "Kids", colorIndex = 2)
+        val profiles = listOf(alex, sam, kids)
+        watching = listOf(partWatched.first())
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        home?.let { HomeState(watching, it) },
+                        audio = null,
+                        time = "20:14",
+                        actions = object : HomeActions by actions {
+                            override fun switchUserProfile(profileId: String) { did += "switch:$profileId" }
+                            override fun openProfiles() { did += "manage-profiles" }
+                            override fun moveWatchingToProfile(item: WatchItem, profile: tv.tellypad.core.UserProfile) {
+                                did += "move:${item.title}:${profile.id}"
+                            }
+                        },
+                        userProfiles = profiles,
+                        activeUserProfile = alex,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        // First tile is Continue watching; Hold OK offers Open <app>, Move to Sam, Move to Kids, Watch later, Remove.
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Move to Sam").assertIsDisplayed()
+        compose.onNodeWithText("Move to Kids").assertIsDisplayed()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Move to Sam").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("move:${partWatched.first().title}:sam"), did)
+
+        // Up from top-left tile lands on Mic; Left from Mic wraps directly to the top-right Profile circle.
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.onNodeWithContentDescription("Voice search").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_LEFT)
+        compose.onNodeWithContentDescription("Profile: Alex").assertIsFocused()
+
+        // OK opens the compact Switch profile dropdown.
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Switch profile").assertIsDisplayed()
+        compose.onNodeWithText("Alex").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Sam").assertIsFocused()
+        compose.captureNow("home-profiles-dropdown")
+
+        // Selecting Sam switches profiles and returns focus to the profile circle.
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("move:${partWatched.first().title}:sam", "switch:sam"), did)
+        compose.onNodeWithContentDescription("Profile: Alex").assertIsFocused()
+
+        // Reopen dropdown and choose Manage profiles.
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
+        compose.onNodeWithText("Manage profiles").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("move:${partWatched.first().title}:sam", "switch:sam", "manage-profiles"), did)
+    }
 }
