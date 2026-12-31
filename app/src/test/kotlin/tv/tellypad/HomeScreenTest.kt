@@ -24,6 +24,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
@@ -2153,6 +2155,7 @@ class HomeScreenTest {
     }
 
     private var openingRows by mutableStateOf(true)
+    private var savedClips by mutableStateOf(9)
 
     private fun showOpeningRows(extra: List<WatchItem> = emptyList()) {
         val saved = (1..12).map {
@@ -2162,7 +2165,7 @@ class HomeScreenTest {
         compose.setContent {
             TellypadTheme {
                 CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
-                    HomeScreen(HomeState(partWatched + extra, home!!, searchesTitles = true, later = saved + clips), null, "20:14", actions, homePresses, openingRows = openingRows)
+                    HomeScreen(HomeState(partWatched + extra, home!!, searchesTitles = true, later = saved + clips.take(savedClips)), null, "20:14", actions, homePresses, openingRows = openingRows)
                 }
             }
         }
@@ -2196,76 +2199,93 @@ class HomeScreenTest {
         compose.onNodeWithText("20:14").assertIsDisplayed()
     }
 
+    private fun hasCard(text: String) = compose.onAllNodesWithContentDescription(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+
     @Test
-    fun `More opens by itself, and Left, Up or Back closes it`() {
+    fun `going right past the end of a row opens the rest on a page, and Left or Back returns`() {
         showOpeningRows()
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
         val place = top("Movies")
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 5)
         assertSelectedStarts("Movie 5")
-        fun assertClosed() = compose.onNodeWithContentDescription("Movie 12", substring = true).assertDoesNotExist()
-        assertClosed()
+        assertFalse(hasCard("Movie 12"))
+        compose.onNodeWithContentDescription("More, Movies").assertIsDisplayed()
+        compose.captureNow("home-row-end")
+
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        assertSelected("More, Movies")
+        assertSelectedStarts("Movie 6")
         compose.onNodeWithContentDescription("Movie 12", substring = true).assertIsDisplayed()
-        assertEquals(place, top("Movies"), 1f)
+        compose.onNodeWithContentDescription("Back").assertIsDisplayed()
+        // Home isn't there for a screen reader.
+        assertFalse(hasCard("Movie 5"))
+        compose.captureNow("home-row-page")
 
-        // Left goes back along the row.
-        compose.press(KeyEvent.KEYCODE_DPAD_LEFT)
-        assertSelectedStarts("Movie 5")
-        assertClosed()
-
-        // Into it, and up to the card above.
-        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        assertSelectedStarts("Movie 6")
-        compose.captureNow("home-row-opened")
-        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        assertSelectedStarts("Movie 7")
+        // Up and Down stay on it, and so does Left until the start of a line.
         compose.press(KeyEvent.KEYCODE_DPAD_UP)
-        assertSelectedStarts("Movie 2")
-        assertClosed()
-        assertEquals(place, top("Movies"), 1f)
-
-        // Left within a line stays in it, and from its start goes back to the row.
-        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 4)
-        assertSelected("More, Movies")
+        assertSelectedStarts("Movie 6")
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertSelectedStarts("Movie 12")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertSelectedStarts("Movie 12")
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.press(KeyEvent.KEYCODE_DPAD_LEFT)
         assertSelectedStarts("Movie 6")
         compose.press(KeyEvent.KEYCODE_DPAD_LEFT)
         assertSelectedStarts("Movie 5")
-        assertClosed()
+        assertFalse(hasCard("Movie 12"))
+        assertEquals(place, top("Movies"), 1f)
 
-        // Up from More goes to the row above.
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        compose.press(KeyEvent.KEYCODE_DPAD_UP)
-        assertSelected("Pick for me, Shows")
-        assertEquals(place, top("Shows"), 1f)
-        assertClosed()
-
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        while (compose.onAllNodesWithContentDescription("Movie 12", substring = true).fetchSemanticsNodes().isEmpty()) compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.press(KeyEvent.KEYCODE_BACK)
         assertSelectedStarts("Movie 5")
-        assertClosed()
+        assertFalse(hasCard("Movie 12"))
+        assertEquals(place, top("Movies"), 1f)
+
+        // Back on Home still goes to the top.
+        compose.press(KeyEvent.KEYCODE_BACK)
+        assertSelectedStarts("An Office of Spies")
     }
 
     @Test
-    fun `going down out of an open row leaves the next one at the top, with the open one closed`() {
+    fun `holding Right or Left stops at the edge, and another press goes past it`() {
         showOpeningRows()
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        val place = top("Videos")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
+        compose.hold(KeyEvent.KEYCODE_DPAD_RIGHT, repeats = 9)
+        assertSelectedStarts("Movie 5")
+        assertFalse(hasCard("Movie 12"))
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 3)
+        assertSelectedStarts("Movie 8")
+        compose.hold(KeyEvent.KEYCODE_DPAD_LEFT, repeats = 9)
+        assertSelectedStarts("Movie 6")
+        compose.press(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertSelectedStarts("Movie 5")
+    }
+
+    @Test
+    fun `the chevrons work by touch`() {
+        showOpeningRows()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
+        compose.onNodeWithContentDescription("More, Movies").performClick()
+        compose.waitForIdle()
+        assertSelectedStarts("Movie 6")
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.waitForIdle()
+        assertSelectedStarts("Movie 5")
+    }
+
+    @Test
+    fun `the Home button closes a page and goes to the top`() {
+        showOpeningRows()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 6)
-        assertSelected("More, Videos")
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        assertSelectedStarts("Clip 6")
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        assertSelected("Pick for me, Shows")
-        compose.onNodeWithContentDescription("Clip 9", substring = true).assertDoesNotExist()
-        assertEquals(place, top("Shows"), 1f)
+        assertSelectedStarts("Movie 6")
+        homePresses++
+        compose.waitForIdle()
+        assertSelectedStarts("An Office of Spies")
+        assertFalse(hasCard("Movie 12"))
+        compose.onNodeWithText("20:14").assertIsDisplayed()
     }
 
     @Test
@@ -2278,52 +2298,37 @@ class HomeScreenTest {
         compose.waitForIdle()
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 6)
-        assertSelected("More, Movies")
-        compose.onNodeWithContentDescription("Movie 12", substring = true).assertExists()
-        openingRows = false
-        compose.waitForIdle()
-        seeAll.assertExists()
-        compose.onNodeWithContentDescription("Movie 12", substring = true).assertDoesNotExist()
-    }
-
-    @Test
-    fun `Back goes to the top once rows no longer open`() {
-        showOpeningRows()
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
-        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 6)
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         assertSelectedStarts("Movie 6")
+        assertTrue(hasCard("Movie 12"))
+        // What was selected on the page is in the row now.
         openingRows = false
         compose.waitForIdle()
+        assertSelectedStarts("Movie 6")
+        seeAll.assertExists()
+        assertFalse(hasCard("Movie 12"))
         compose.press(KeyEvent.KEYCODE_BACK)
         assertSelectedStarts("An Office of Spies")
 
-        // And turning them on again doesn't bring back what was open, or stop More from being reached.
         openingRows = true
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("Movie 12", substring = true).assertDoesNotExist()
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 6)
-        assertSelected("More, Videos")
+        assertFalse(hasCard("Movie 12"))
     }
 
     @Test
-    fun `Up and Down never land on More, only the card before it`() {
-        // Seven cards, so the last is right above the next row's More.
-        showOpeningRows(extra = listOf(WatchItem("Plex", "Seventh", 5, 60, 3, art = "60").minutes()))
-        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 6)
-        assertSelectedStarts("Seventh")
+    fun `something stays selected as things go from a page, which closes when the row has room for them`() {
+        showOpeningRows()
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        assertSelectedStarts("Clip 5")
-        compose.onNodeWithContentDescription("Clip 9", substring = true).assertDoesNotExist()
-
-        // From the dock's last app, which is further right than the row's last card.
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
-        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, home!!.dock.size)
-        assertSelected("More")
-        compose.press(KeyEvent.KEYCODE_DPAD_UP)
-        assertSelectedStarts("Movie")
-        compose.onNodeWithContentDescription("Movie 12", substring = true).assertDoesNotExist()
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 6)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 3)
+        assertSelectedStarts("Clip 9")
+        savedClips = 8
+        compose.waitForIdle()
+        assertSelectedStarts("Clip 8")
+        savedClips = 6
+        compose.waitForIdle()
+        assertSelectedStarts("Clip")
+        compose.onNodeWithContentDescription("Back").assertDoesNotExist()
+        compose.onNodeWithText("Shows").assertIsDisplayed()
     }
 
     @Test
@@ -2352,22 +2357,49 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `the dock ends in More, which opens the rest of the apps`() {
+    fun `going right past the end of the dock opens the rest of the apps on a page`() {
         showOpeningRows()
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 4)
         assertSelected("YouTube")
         compose.onNodeWithText("Tellypad settings").assertDoesNotExist()
-        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, home!!.dock.size)
-        assertSelected("More")
-        compose.onNodeWithText("Tellypad settings").assertIsDisplayed()
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, home!!.dock.size - 1)
+        assertSelected(home!!.dock.last().label)
+        compose.captureNow("home-dock-end")
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertSelected(home!!.others.first().label)
-        compose.captureNow("home-dock-opened")
+        compose.onNodeWithText("Tellypad settings").assertIsDisplayed()
+        compose.captureNow("home-apps-page")
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("open ${home!!.others.first().label}"), did)
-        compose.press(KeyEvent.KEYCODE_DPAD_UP)
-        assertSelected("YouTube")
+        compose.press(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertSelected(home!!.dock.last().label)
         compose.onNodeWithText("Tellypad settings").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun `on a phone the apps stay under the dock, and a tap on a row's chevron opens its page`() {
+        showOpeningRows()
+        compose.onNodeWithText("Tellypad settings").assertExists()
+        compose.onNodeWithText("Tellypad settings").performScrollTo()
+        compose.onNodeWithContentDescription("More, Movies").performScrollTo().assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Movie 12", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.waitForIdle()
+        assertFalse(hasCard("Movie 12"))
+        compose.onNodeWithText("Tellypad settings").assertExists()
+    }
+
+    @Test
+    fun `the settings can be reached past the dock even with every app in it`() {
+        home = home!!.copy(others = emptyList(), hidden = emptyList())
+        showOpeningRows()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 4)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, home!!.dock.size)
+        compose.onNodeWithText("Tellypad settings").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertSelected(home!!.dock.last().label)
     }
 
     @Test
