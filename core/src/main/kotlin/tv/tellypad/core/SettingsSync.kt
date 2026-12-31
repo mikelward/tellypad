@@ -73,9 +73,12 @@ object SettingsSync {
         tmdbRecommendations = false,
         follows = emptyMap(),
         favoriteChannels = emptyList(),
+        profiles = emptyList(),
     )
 
     private const val FOLLOW_PREFIX = "follows."
+    private const val PROFILE_FOLLOW_PREFIX = "profiles."
+    private const val PROFILE_FOLLOW_INFIX = ".follows."
 
     /** How many unfollowed things to remember, the latest first, so that the synced copy doesn't grow forever. */
     const val MAX_UNFOLLOWED = 200
@@ -92,6 +95,44 @@ object SettingsSync {
 
     /** The timestamp key inside `fieldUpdatedAt` for the followed thing with this [SyncedFollow.key]. */
     fun followFieldKey(key: String): String = FOLLOW_PREFIX + key
+
+    private val PROFILE_SETTING_FIELDS = setOf(
+        "name",
+        "colorIndex",
+        "dock",
+        "homeOrder",
+        "hiddenSections",
+        "appSort",
+        "shownApps",
+        "hiddenApps",
+    )
+
+    /** The timestamp key inside `fieldUpdatedAt` for household profile [profileId] membership. */
+    fun profileFieldKey(profileId: String): String = "$PROFILE_FOLLOW_PREFIX$profileId"
+
+    /** The timestamp key inside `fieldUpdatedAt` for [field] of household profile [profileId]. */
+    fun profileSettingFieldKey(profileId: String, field: String): String =
+        "$PROFILE_FOLLOW_PREFIX$profileId.$field"
+
+    /** The timestamp key inside `fieldUpdatedAt` for [key] followed inside household profile [profileId]. */
+    fun profileFollowFieldKey(profileId: String, key: String): String =
+        "$PROFILE_FOLLOW_PREFIX$profileId$PROFILE_FOLLOW_INFIX$key"
+
+    private fun isProfileFollowFieldKey(field: String): Boolean =
+        field.startsWith(PROFILE_FOLLOW_PREFIX) && field.contains(PROFILE_FOLLOW_INFIX)
+
+    private fun isProfileSettingFieldKey(field: String): Boolean {
+        if (!field.startsWith(PROFILE_FOLLOW_PREFIX) || field.contains(PROFILE_FOLLOW_INFIX)) return false
+        val rest = field.removePrefix(PROFILE_FOLLOW_PREFIX)
+        val dot = rest.lastIndexOf('.')
+        return dot > 0 && rest.substring(dot + 1) in PROFILE_SETTING_FIELDS
+    }
+
+    private fun isProfileFieldKey(field: String): Boolean =
+        field.startsWith(PROFILE_FOLLOW_PREFIX) &&
+            !field.contains(PROFILE_FOLLOW_INFIX) &&
+            !isProfileSettingFieldKey(field) &&
+            field.length > PROFILE_FOLLOW_PREFIX.length
 
     fun reconcile(
         local: SettingsBundle,
@@ -346,6 +387,180 @@ object SettingsSync {
             }
         }
 
+        val hasProfiles = cleanLocal.profiles != null || cleanRemote.profiles != null
+        val mergedProfiles: List<SyncedProfile>? = if (!hasProfiles) {
+            null
+        } else {
+            present += "profiles"
+            val localProfilesById = cleanLocal.profiles.orEmpty().associateBy { it.id }
+            val remoteProfilesById = cleanRemote.profiles.orEmpty().associateBy { it.id }
+            val tombstoneProfileIds = (localStamps.keys + remoteStamps.keys)
+                .filter(::isProfileFieldKey)
+                .map { it.removePrefix(PROFILE_FOLLOW_PREFIX) }
+            val allProfileIds = (
+                cleanRemote.profiles.orEmpty().map { it.id } +
+                    cleanLocal.profiles.orEmpty().map { it.id } +
+                    tombstoneProfileIds
+                ).distinct()
+            val chosenProfiles = buildList {
+                allProfileIds.forEach { pid ->
+                    val field = profileFieldKey(pid)
+                    val localProfile = localProfilesById[pid]
+                    val remoteProfile = remoteProfilesById[pid]
+                    val lt = localStamps[field] ?: 0L
+                    val rt = remoteStamps[field] ?: 0L
+                    val chosen = when {
+                        lt > rt -> localProfile
+                        rt > 0L -> remoteProfile
+                        else -> remoteProfile ?: localProfile
+                    }
+                    mergedStamps[field] = maxOf(lt, rt).takeIf { it > 0L } ?: fallbackStamp
+                    if (chosen != null) add(chosen)
+                }
+            }.let { kept ->
+                if (kept.isNotEmpty()) {
+                    kept
+                } else {
+                    // Concurrent deletions on two TVs can tombstone every remaining profile; pick one
+                    // deterministic shared survivor so both TVs converge instead of diverging.
+                    val candidates = (cleanRemote.profiles.orEmpty() + cleanLocal.profiles.orEmpty()).distinctBy { it.id }
+                    val survivor = candidates.minWithOrNull(
+                        compareBy<SyncedProfile>({ mergedStamps[profileFieldKey(it.id)] ?: Long.MAX_VALUE }, { it.id }),
+                    )
+                    if (survivor != null) {
+                        val field = profileFieldKey(survivor.id)
+                        mergedStamps[field] = maxOf(fallbackStamp, (mergedStamps[field] ?: 0L) + 1L)
+                        listOf(survivor)
+                    } else {
+                        emptyList()
+                    }
+                }
+            }
+            val activeProfileIds = chosenProfiles.mapTo(HashSet()) { it.id }
+            val primaryId = chosenProfiles.firstOrNull()?.id
+            val localSingleUser = cleanLocal.profiles.isNullOrEmpty()
+            val remoteSingleUser = cleanRemote.profiles.isNullOrEmpty()
+            val mergedList = chosenProfiles.map { baseProfile ->
+                val pid = baseProfile.id
+                val localProfile = localProfilesById[pid]
+                val remoteProfile = remoteProfilesById[pid]
+                val profileStamp = mergedStamps[profileFieldKey(pid)] ?: fallbackStamp
+                fun <T> mergeProfileSetting(fieldName: String, localVal: T, remoteVal: T, fallbackVal: T): T {
+                    val key = profileSettingFieldKey(pid, fieldName)
+                    if (localProfile != null && remoteProfile != null) {
+                        val lt = localStamps[key] ?: localStamps[profileFieldKey(pid)] ?: 0L
+                        val rt = remoteStamps[key] ?: remoteStamps[profileFieldKey(pid)] ?: 0L
+                        return when {
+                            lt > rt -> {
+                                mergedStamps[key] = lt
+                                localVal
+                            }
+                            rt > 0L -> {
+                                mergedStamps[key] = rt
+                                remoteVal
+                            }
+                            else -> {
+                                mergedStamps[key] = maxOf(lt, rt).takeIf { it > 0L } ?: profileStamp
+                                remoteVal
+                            }
+                        }
+                    }
+                    val existingTs = maxOf(localStamps[key] ?: 0L, remoteStamps[key] ?: 0L)
+                    mergedStamps[key] = existingTs.takeIf { it > 0L } ?: profileStamp
+                    return fallbackVal
+                }
+
+                val mergedName = mergeProfileSetting("name", localProfile?.name ?: baseProfile.name, remoteProfile?.name ?: baseProfile.name, baseProfile.name)
+                val mergedColor = mergeProfileSetting("colorIndex", localProfile?.colorIndex ?: baseProfile.colorIndex, remoteProfile?.colorIndex ?: baseProfile.colorIndex, baseProfile.colorIndex)
+                val mergedDock = mergeProfileSetting("dock", localProfile?.dock, remoteProfile?.dock, baseProfile.dock)
+                val mergedHomeOrder = mergeProfileSetting("homeOrder", localProfile?.homeOrder ?: baseProfile.homeOrder, remoteProfile?.homeOrder ?: baseProfile.homeOrder, baseProfile.homeOrder)
+                val mergedHiddenSections = mergeProfileSetting("hiddenSections", localProfile?.hiddenSections ?: baseProfile.hiddenSections, remoteProfile?.hiddenSections ?: baseProfile.hiddenSections, baseProfile.hiddenSections)
+                val mergedAppSort = mergeProfileSetting("appSort", localProfile?.appSort ?: baseProfile.appSort, remoteProfile?.appSort ?: baseProfile.appSort, baseProfile.appSort)
+                var mergedProfileShown = mergeProfileSetting("shownApps", localProfile?.shownApps ?: baseProfile.shownApps, remoteProfile?.shownApps ?: baseProfile.shownApps, baseProfile.shownApps)
+                var mergedProfileHidden = mergeProfileSetting("hiddenApps", localProfile?.hiddenApps ?: baseProfile.hiddenApps, remoteProfile?.hiddenApps ?: baseProfile.hiddenApps, baseProfile.hiddenApps)
+                val profileVisibilityOverlap = mergedProfileShown intersect mergedProfileHidden
+                if (profileVisibilityOverlap.isNotEmpty()) {
+                    val shownKey = profileSettingFieldKey(pid, "shownApps")
+                    val hiddenKey = profileSettingFieldKey(pid, "hiddenApps")
+                    val shownTs = mergedStamps[shownKey] ?: 0L
+                    val hiddenTs = mergedStamps[hiddenKey] ?: 0L
+                    val hiddenFromRemote = (remoteStamps[hiddenKey] ?: 0L) >= (localStamps[hiddenKey] ?: 0L)
+                    val shownFromRemote = (remoteStamps[shownKey] ?: 0L) >= (localStamps[shownKey] ?: 0L)
+                    if (hiddenTs > shownTs || (hiddenTs == shownTs && hiddenFromRemote && !shownFromRemote)) {
+                        mergedProfileShown = mergedProfileShown - profileVisibilityOverlap
+                    } else {
+                        mergedProfileHidden = mergedProfileHidden - profileVisibilityOverlap
+                    }
+                }
+
+                val prefix = "$PROFILE_FOLLOW_PREFIX$pid$PROFILE_FOLLOW_INFIX"
+                val adoptLocalSingleUser = pid == primaryId && localSingleUser
+                val adoptRemoteSingleUser = pid == primaryId && remoteSingleUser
+                val localFollows = if (adoptLocalSingleUser) {
+                    cleanLocal.follows.orEmpty()
+                } else {
+                    localProfile?.follows.orEmpty()
+                }
+                val remoteFollows = if (adoptRemoteSingleUser) {
+                    cleanRemote.follows.orEmpty()
+                } else {
+                    remoteProfile?.follows.orEmpty()
+                }
+                val stampedKeys = buildSet {
+                    (localStamps.keys + remoteStamps.keys)
+                        .filter { it.startsWith(prefix) }
+                        .mapTo(this) { it.removePrefix(prefix) }
+                    if (adoptLocalSingleUser) {
+                        localStamps.keys.filter { it.startsWith(FOLLOW_PREFIX) }
+                            .mapTo(this) { it.removePrefix(FOLLOW_PREFIX) }
+                    }
+                    if (adoptRemoteSingleUser) {
+                        remoteStamps.keys.filter { it.startsWith(FOLLOW_PREFIX) }
+                            .mapTo(this) { it.removePrefix(FOLLOW_PREFIX) }
+                    }
+                }
+                val mergedProfileFollows = LinkedHashMap<String, SyncedFollow>()
+                (remoteFollows.keys + localFollows.keys + stampedKeys).forEach { key ->
+                    val field = profileFollowFieldKey(pid, key)
+                    val localFollow = localFollows[key]
+                    val remoteFollow = remoteFollows[key]
+                    val lt = localStamps[field]
+                        ?: if (adoptLocalSingleUser) (localStamps[followFieldKey(key)] ?: 0L) else 0L
+                    val rt = remoteStamps[field]
+                        ?: if (adoptRemoteSingleUser) (remoteStamps[followFieldKey(key)] ?: 0L) else 0L
+                    val chosen = when {
+                        lt > rt -> localFollow
+                        rt > 0L -> remoteFollow
+                        else -> remoteFollow ?: localFollow
+                    }
+                    mergedStamps[field] = maxOf(lt, rt).takeIf { it > 0L } ?: fallbackStamp
+                    if (chosen != null) mergedProfileFollows[key] = chosen
+                }
+                mergedStamps.filterKeys { it.startsWith(prefix) && it.removePrefix(prefix) !in mergedProfileFollows }
+                    .entries.sortedByDescending { it.value }.drop(MAX_UNFOLLOWED).map { it.key }.forEach(mergedStamps::remove)
+                baseProfile.copy(
+                    name = mergedName,
+                    colorIndex = mergedColor,
+                    dock = mergedDock,
+                    homeOrder = mergedHomeOrder,
+                    hiddenSections = mergedHiddenSections,
+                    appSort = mergedAppSort,
+                    shownApps = mergedProfileShown,
+                    hiddenApps = mergedProfileHidden,
+                    follows = mergedProfileFollows,
+                )
+            }
+            mergedStamps.filterKeys { isProfileFieldKey(it) && it.removePrefix(PROFILE_FOLLOW_PREFIX) !in activeProfileIds }
+                .entries.sortedByDescending { it.value }.drop(MAX_UNFOLLOWED).map { it.key }.forEach(mergedStamps::remove)
+            mergedStamps.keys.filter { key ->
+                (isProfileFollowFieldKey(key) &&
+                    key.removePrefix(PROFILE_FOLLOW_PREFIX).substringBefore(PROFILE_FOLLOW_INFIX) !in activeProfileIds) ||
+                    (isProfileSettingFieldKey(key) &&
+                        key.removePrefix(PROFILE_FOLLOW_PREFIX).substringBeforeLast('.') !in activeProfileIds)
+            }.forEach(mergedStamps::remove)
+            mergedList
+        }
+
         val merged = SettingsBundle(
             version = SettingsBundle.CURRENT_VERSION,
             searchesTitles = mergeField("searchesTitles", cleanLocal.searchesTitles, cleanRemote.searchesTitles, "searchesTitles" in cleanLocal.presentFields, "searchesTitles" in cleanRemote.presentFields),
@@ -377,6 +592,7 @@ object SettingsSync {
             tmdbRecommendations = mergeField("tmdbRecommendations", cleanLocal.tmdbRecommendations, cleanRemote.tmdbRecommendations, "tmdbRecommendations" in cleanLocal.presentFields, "tmdbRecommendations" in cleanRemote.presentFields),
             follows = mergedFollows.takeIf { hasFollows },
             favoriteChannels = mergedFavorites,
+            profiles = mergedProfiles,
             presentFields = present,
         ).normalized().copy(fieldUpdatedAt = null)
 
@@ -443,6 +659,32 @@ object SettingsSync {
             val followedAfter = b.follows.orEmpty().keys
             ((followedBefore - followedAfter) + (followedAfter - followedBefore)).forEach { add(followFieldKey(it)) }
             if (a.favoriteChannels.orEmpty() != b.favoriteChannels.orEmpty()) add("favoriteChannels")
+            val beforeProfilesById = a.profiles.orEmpty().associateBy { it.id }
+            val afterProfilesById = b.profiles.orEmpty().associateBy { it.id }
+            (beforeProfilesById.keys + afterProfilesById.keys).forEach { pid ->
+                val pBefore = beforeProfilesById[pid]
+                val pAfter = afterProfilesById[pid]
+                if (pBefore == null || pAfter == null) {
+                    add(profileFieldKey(pid))
+                    if (pAfter != null) {
+                        PROFILE_SETTING_FIELDS.forEach { add(profileSettingFieldKey(pid, it)) }
+                    }
+                } else {
+                    if (pBefore.name != pAfter.name) add(profileSettingFieldKey(pid, "name"))
+                    if (pBefore.colorIndex != pAfter.colorIndex) add(profileSettingFieldKey(pid, "colorIndex"))
+                    if (pBefore.dock != pAfter.dock) add(profileSettingFieldKey(pid, "dock"))
+                    if (pBefore.homeOrder != pAfter.homeOrder) add(profileSettingFieldKey(pid, "homeOrder"))
+                    if (pBefore.hiddenSections != pAfter.hiddenSections) add(profileSettingFieldKey(pid, "hiddenSections"))
+                    if (pBefore.appSort != pAfter.appSort) add(profileSettingFieldKey(pid, "appSort"))
+                    if (pBefore.shownApps != pAfter.shownApps) add(profileSettingFieldKey(pid, "shownApps"))
+                    if (pBefore.hiddenApps != pAfter.hiddenApps) add(profileSettingFieldKey(pid, "hiddenApps"))
+                }
+                val pfBefore = pBefore?.follows.orEmpty().keys
+                val pfAfter = pAfter?.follows.orEmpty().keys
+                ((pfBefore - pfAfter) + (pfAfter - pfBefore)).forEach { key ->
+                    add(profileFollowFieldKey(pid, key))
+                }
+            }
         }
     }
 
@@ -479,6 +721,11 @@ object SettingsSync {
             if (clean.tmdbRecommendations != null && clean.tmdbRecommendations != defaultBundle.tmdbRecommendations) add("tmdbRecommendations")
             clean.follows.orEmpty().keys.forEach { add(followFieldKey(it)) }
             if (!clean.favoriteChannels.isNullOrEmpty()) add("favoriteChannels")
+            clean.profiles.orEmpty().forEach { profile ->
+                add(profileFieldKey(profile.id))
+                PROFILE_SETTING_FIELDS.forEach { field -> add(profileSettingFieldKey(profile.id, field)) }
+                profile.follows.keys.forEach { key -> add(profileFollowFieldKey(profile.id, key)) }
+            }
         }
     }
 
@@ -486,7 +733,8 @@ object SettingsSync {
      * Returns normalized per-field timestamps for [bundle]. When [fieldUpdatedAt] is absent (legacy
      * local state or legacy Firestore doc), seeds [fallbackUpdatedAtMillis] only on configured
      * non-default fields so untouched defaults never overwrite another device's settings.
-     * Expands any legacy coarse `mediaServers` or `localTuners` timestamp onto the configured per-server keys.
+     * Expands any legacy coarse `mediaServers`, `localTuners`, or `profiles` timestamp onto the
+     * configured per-entry keys.
      */
     fun effectiveTimestamps(
         bundle: SettingsBundle,
@@ -495,7 +743,9 @@ object SettingsSync {
     ): Map<String, Long> {
         val cleanMap = buildMap {
             fieldUpdatedAt.forEach { (k, v) ->
-                if ((k in validTimestampKeys || k.startsWith(FOLLOW_PREFIX)) && v > 0L) put(k, v)
+                if ((k in validTimestampKeys || k.startsWith(FOLLOW_PREFIX) || isProfileFieldKey(k) || isProfileSettingFieldKey(k) || isProfileFollowFieldKey(k)) && v > 0L) {
+                    put(k, v)
+                }
             }
             val legacyMediaTs = remove("mediaServers")
             if (legacyMediaTs != null) {
@@ -511,6 +761,28 @@ object SettingsSync {
                     if ((this[key] ?: 0L) < legacyTunerTs) put(key, legacyTunerTs)
                 }
             }
+            val legacyProfilesTs = remove("profiles")
+            if (legacyProfilesTs != null) {
+                bundle.profiles.orEmpty().forEach { profile ->
+                    val pKey = profileFieldKey(profile.id)
+                    if ((this[pKey] ?: 0L) < legacyProfilesTs) put(pKey, legacyProfilesTs)
+                    PROFILE_SETTING_FIELDS.forEach { field ->
+                        val sKey = profileSettingFieldKey(profile.id, field)
+                        if (sKey !in this) put(sKey, legacyProfilesTs)
+                    }
+                    profile.follows.keys.forEach { key ->
+                        val pfKey = profileFollowFieldKey(profile.id, key)
+                        if (pfKey !in this) put(pfKey, legacyProfilesTs)
+                    }
+                }
+            }
+            bundle.profiles.orEmpty().forEach { profile ->
+                val pTs = this[profileFieldKey(profile.id)] ?: return@forEach
+                PROFILE_SETTING_FIELDS.forEach { field ->
+                    val sKey = profileSettingFieldKey(profile.id, field)
+                    if (sKey !in this) put(sKey, pTs)
+                }
+            }
         }
         if (cleanMap.isNotEmpty()) return cleanMap
         if (fallbackUpdatedAtMillis <= 0L) return emptyMap()
@@ -520,6 +792,13 @@ object SettingsSync {
     /** True if [a] and [b] represent the same portable settings (ignoring transient JSON/timestamp metadata). */
     fun sameContent(a: SettingsBundle, b: SettingsBundle): Boolean = comparable(a) == comparable(b)
 
+    private fun comparableProfiles(profiles: List<SyncedProfile>?): List<SyncedProfile> =
+        profiles.orEmpty().map { profile ->
+            profile.copy(
+                follows = profile.follows.mapValues { (_, follow) -> follow.copy(name = "", art = null, teamName = null) },
+            )
+        }
+
     /**
      * Nothing followed is the same as a bundle from before follows synced, so there's nothing to upload.
      * Each TV looks up names and pictures for itself, so those differing isn't a change either.
@@ -527,6 +806,7 @@ object SettingsSync {
     private fun comparable(bundle: SettingsBundle) = bundle.copy(
         follows = bundle.follows.orEmpty().mapValues { (_, follow) -> follow.copy(name = "", art = null, teamName = null) },
         favoriteChannels = bundle.favoriteChannels.orEmpty(),
+        profiles = comparableProfiles(bundle.profiles),
         presentFields = emptySet(),
         fieldUpdatedAt = null,
     )

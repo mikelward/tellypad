@@ -272,3 +272,58 @@ fun TopBarIconButton(
 }
 
 val TopBarHeight = 44.dp
+
+/** A circular colored avatar with the profile's initial, used in the top bar and switcher menu. */
+@Composable
+fun ProfileAvatar(
+    initial: String,
+    colorSlot: Int,
+    modifier: Modifier = Modifier,
+    size: androidx.compose.ui.unit.Dp = 32.dp,
+    fontSize: androidx.compose.ui.unit.TextUnit = TextSize.Heading,
+) {
+    val color = TellypadColors.ProfileColors[colorSlot.coerceIn(0, TellypadColors.ProfileColors.lastIndex)]
+    Box(
+        modifier
+            .size(size)
+            .background(color, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            initial,
+            fontSize = fontSize,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White,
+            maxLines = 1,
+        )
+    }
+}
+
+/** A circular profile button in the top bar showing the active profile's initial. */
+@Composable
+fun TopBarProfileButton(
+    profile: tv.tellypad.core.UserProfile,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    onFocus: () -> Unit = {},
+    onClick: () -> Unit,
+) {
+    val color = TellypadColors.ProfileColors[profile.colorSlot.coerceIn(0, TellypadColors.ProfileColors.lastIndex)]
+    Box(
+        modifier
+            .size(TopBarHeight)
+            .selectable(TopBarHeight / 2, onFocus = onFocus, onClick = onClick)
+            .semantics { this.contentDescription = contentDescription }
+            .background(color, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            profile.initial,
+            fontSize = TextSize.Title,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White,
+            maxLines = 1,
+        )
+    }
+}
+

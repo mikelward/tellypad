@@ -45,7 +45,7 @@ class SettingsActivityTest {
     @Test
     fun `every group opens with the remote, and Back returns to its row`() {
         // The last row, About Tellypad, has its own tests.
-        val firstRows = listOf("Home sections", "Your services", "Search films and shows", "Home button opens Tellypad", "Transfer settings")
+        val firstRows = listOf("Home sections", "Your services", "Search films and shows", "Home button opens Tellypad", "Profiles")
         SettingsGroups.zip(firstRows).forEachIndexed { row, (group, firstRow) ->
             if (row > 0) compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
             compose.onNodeWithText(group).assertIsFocused()
@@ -399,7 +399,7 @@ class SettingsActivityTest {
 
     @Test
     fun `opens Transfer settings and returns with Done and Back`() {
-        compose.openGroup("Account and backup")
+        compose.openGroup("Account and backup", 1)
         compose.onNodeWithText("Transfer settings").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Done").assertIsFocused()
@@ -1123,6 +1123,39 @@ class SettingsActivityTest {
         compose.onNodeWithText("Done").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Default assistant").assertIsFocused()
+    }
+
+    @Test
+    fun `Account Profiles adds, recolors, switches, and deletes a profile with the remote`() {
+        val app = compose.activity.application as TellypadApp
+        compose.openGroup("Account and backup", 0)
+        compose.onNodeWithText("Profiles").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Add profile").assertIsFocused()
+
+        // Add a second profile named "Sam".
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithContentDescription("Profile name").assertIsFocused().performTextInput("Sam")
+        compose.onNodeWithContentDescription("Profile name").performImeAction()
+        compose.waitFor { app.saved.profiles.size == 2 }
+        compose.onNodeWithText("Default").assertIsDisplayed()
+        compose.onNodeWithText("Sam").assertIsDisplayed()
+        compose.captureNow("settings-profiles")
+
+        // Open Sam's menu: switch to Sam, cycle its color, then delete it.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Sam").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Switch to Sam").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { app.saved.activeProfile?.name == "Sam" }
+
+        // Open Sam's menu again -> Delete profile -> switches back to Default.
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.onNodeWithText("Delete profile").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { app.saved.profiles.size == 1 && app.saved.activeProfile?.name == "Default" }
     }
 
     @Test

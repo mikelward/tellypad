@@ -46,6 +46,8 @@ data class SettingsBundle(
     val follows: Map<String, SyncedFollow>? = null,
     /** Favorite Live TV channels in order, by [GuideChannel.key]. A TV without one of them just skips it. */
     val favoriteChannels: List<String>? = null,
+    /** Household profiles on this account, syncing each profile's name, color, dock, layout, app visibility, and follows. */
+    val profiles: List<SyncedProfile>? = null,
     /** Optional per-field last-modified timestamps carried inside the synced payload JSON. */
     val fieldUpdatedAt: Map<String, Long>? = null,
     /** JSON keys explicitly present in the decoded object, so explicit nulls clear destination fields while omitted keys keep them. */
@@ -85,6 +87,7 @@ data class SettingsBundle(
             "tmdbRecommendations",
             "follows",
             "favoriteChannels",
+            "profiles",
         )
 
         private val encodeJson = Json {
@@ -170,7 +173,8 @@ data class SettingsBundle(
             showAppLabels != null ||
             tmdbRecommendations != null ||
             follows != null ||
-            favoriteChannels != null
+            favoriteChannels != null ||
+            profiles != null
 
     /** Trims API keys, normalizes media server URLs, and ensures HomeLayout invariants hold. */
     fun normalized(): SettingsBundle {
@@ -193,6 +197,10 @@ data class SettingsBundle(
         val cleanedHiddenApps = hiddenApps?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
             ?.minus(cleanedShownApps.orEmpty())
             ?.minus(Home.LIVE_TV)
+        val cleanedProfiles = profiles
+            ?.map { it.normalized() }
+            ?.filter { it.id.isNotEmpty() }
+            ?.distinctBy { it.id }
         val cleanedFieldUpdatedAt = fieldUpdatedAt
             ?.filterKeys { it.isNotBlank() }
             ?.filterValues { it > 0L }
@@ -215,6 +223,7 @@ data class SettingsBundle(
             hiddenApps = cleanedHiddenApps,
             follows = follows?.filter { (key, follow) -> follow.key == key },
             favoriteChannels = favoriteChannels?.filter { it.isNotBlank() }?.distinct(),
+            profiles = cleanedProfiles,
             fieldUpdatedAt = cleanedFieldUpdatedAt,
         )
     }

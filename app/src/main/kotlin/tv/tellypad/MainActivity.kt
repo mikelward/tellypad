@@ -27,9 +27,11 @@ import com.mikelward.androidlog.safe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -168,14 +170,49 @@ class MainActivity : ComponentActivity(), HomeActions {
                         canFollowFromHome = state?.usableKey != null,
                         canFollowYouTubeChannel = !state?.youtubeKey.isNullOrBlank(),
                         audioOverlay = audioOverlay,
+                        userProfiles = state?.profiles.orEmpty(),
+                        activeUserProfile = state?.activeProfile,
                     )
                 }
             }
         }
     }
 
+    private var profileObserverJob: Job? = null
+
     override fun onStart() {
         super.onStart()
+        startVisit()
+        profileObserverJob?.cancel()
+        profileObserverJob = lifecycleScope.launch {
+            var initialized = false
+            var lastProfileId: String? = null
+            app.home.state.map { it.activeProfileId }.distinctUntilChanged().collect { id ->
+                if (!initialized) {
+                    initialized = true
+                    lastProfileId = id
+                } else if (id != lastProfileId) {
+                    lastProfileId = id
+                    followingWatching?.cancel()
+                    followingChannel?.cancel()
+                    startVisit()
+                }
+            }
+        }
+        ButtonService.visitGoogle(false)
+        checkSetup()
+        app.checkForUpdate()
+        if (audioOverlay.visible) {
+            if (app.bluetoothAudio.hasPermission()) {
+                refreshAudioOverlay(showLoading = audioOverlay.devices.isEmpty())
+                observeAudioChanges()
+            } else {
+                audioOverlay = AudioOverlayState(visible = true, needsPermission = true)
+            }
+        }
+    }
+
+    private fun startVisit() {
         val visitId = app.home.shown()
         currentVisitId = visitId
         val guideRefresh = lifecycleScope.launch(Dispatchers.IO) { app.refreshSharedCatalog() }
@@ -243,20 +280,10 @@ class MainActivity : ComponentActivity(), HomeActions {
                 app.home.refreshYouTubeChannels(app.youtubeFeeds)
             }
         }
-        ButtonService.visitGoogle(false)
-        checkSetup()
-        app.checkForUpdate()
-        if (audioOverlay.visible) {
-            if (app.bluetoothAudio.hasPermission()) {
-                refreshAudioOverlay(showLoading = audioOverlay.devices.isEmpty())
-                observeAudioChanges()
-            } else {
-                audioOverlay = AudioOverlayState(visible = true, needsPermission = true)
-            }
-        }
     }
 
     override fun onStop() {
+        profileObserverJob?.cancel()
         sportsJob?.cancel()
         resolveGamesJob?.cancel()
         audioLoadJob?.cancel()
@@ -332,6 +359,7 @@ class MainActivity : ComponentActivity(), HomeActions {
         if (followingChannel?.isActive == true) return
         followingChannel = lifecycleScope.launch {
             val saved = app.home.state.first()
+            val originProfileId = saved.activeProfileId
             val key = saved.youtubeKey?.trim()?.takeIf { it.isNotEmpty() } ?: return@launch
             val source = app.youtube.value ?: tv.tellypad.data.HttpYouTubeSource(key)
             val fallbackLabel = item.channel?.trim()?.ifEmpty { null } ?: item.title
@@ -361,6 +389,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                 return@launch
             }
             val current = app.home.state.first()
+            if (current.activeProfileId != originProfileId) return@launch
             if (tv.tellypad.core.YouTubeChannels.isFollowed(current.followedYouTubeChannels, resolved.channelId)) {
                 say(getString(R.string.already_following_show, resolved.name))
                 return@launch
@@ -527,6 +556,19 @@ class MainActivity : ComponentActivity(), HomeActions {
     override fun openUpdate() = startActivity(SettingsActivity.updateIntent(this))
 
     override fun openSetup() = startActivity(SettingsActivity.setupIntent(this))
+
+    override fun openProfiles() = startActivity(SettingsActivity.profilesIntent(this))
+
+    override fun switchUserProfile(profileId: String) {
+        followingWatching?.cancel()
+        followingChannel?.cancel()
+        lifecycleScope.launch { app.home.switchProfileNow(profileId) }
+    }
+
+    override fun moveWatchingToProfile(item: WatchItem, profile: tv.tellypad.core.UserProfile) {
+        app.home.moveWatchingToProfile(item, profile.id)
+        say(getString(R.string.moved_to_profile, profile.name))
+    }
 
     override fun openAccessibility() = opening(getString(R.string.setting_accessibility)) { app.opener.open(TvSetting.ACCESSIBILITY) }
 

@@ -3,6 +3,8 @@ package tv.tellypad.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -38,10 +41,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import tv.tellypad.HomeState
 import tv.tellypad.R
@@ -124,6 +129,9 @@ interface HomeActions {
     fun moveInDock(app: TvApp, by: Int)
     fun setAppVisible(app: TvApp, visible: Boolean) {}
     fun openSetup() {}
+    fun openProfiles() {}
+    fun switchUserProfile(profileId: String) {}
+    fun moveWatchingToProfile(item: WatchItem, profile: tv.tellypad.core.UserProfile) {}
     fun openUpdate() {}
     fun openAccessibility() {}
     fun dismissSetup() {}
@@ -160,6 +168,8 @@ fun HomeScreen(
     canFollowFromHome: Boolean = false,
     canFollowYouTubeChannel: Boolean = false,
     audioOverlay: AudioOverlayState = AudioOverlayState(),
+    userProfiles: List<tv.tellypad.core.UserProfile> = emptyList(),
+    activeUserProfile: tv.tellypad.core.UserProfile? = null,
 ) {
     val scroll = rememberScrollState()
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
@@ -167,10 +177,16 @@ fun HomeScreen(
     val moreAppsTile = remember { FocusRequester() }
     val topAudio = remember { FocusRequester() }
     val topSettings = remember { FocusRequester() }
+    val topProfile = remember { FocusRequester() }
     val setupButton = remember { FocusRequester() }
     var menuFor by remember { mutableStateOf<Any?>(null) }
     var showMoreApps by remember { mutableStateOf(false) }
     var toTop by remember { mutableIntStateOf(0) }
+    val resolvedActiveProfile = activeUserProfile ?: userProfiles.firstOrNull()
+    val showProfileSwitcher = userProfiles.size > 1 && resolvedActiveProfile != null
+    val otherUserProfiles = remember(userProfiles, resolvedActiveProfile) {
+        if (resolvedActiveProfile == null) emptyList() else userProfiles.filter { it.id != resolvedActiveProfile.id }
+    }
 
     fun requester(key: String) = requesters.getOrPut(key) { FocusRequester() }
 
@@ -218,6 +234,7 @@ fun HomeScreen(
     fun requesterFor(key: String?): FocusRequester = when (key) {
         TOP_AUDIO_KEY -> topAudio
         TOP_SETTINGS_KEY -> topSettings
+        TOP_PROFILE_KEY -> if (showProfileSwitcher) topProfile else topSettings
         MORE_APPS_KEY -> moreAppsTile
         null -> settings
         else -> requester(key)
@@ -227,9 +244,9 @@ fun HomeScreen(
         selection.key = key
         selection.place = allIndex[key] ?: -1
     }
-    LaunchedEffect(home, menuFor, audioOverlay.visible, hasFocus, showMoreApps) {
+    LaunchedEffect(home, menuFor, audioOverlay.visible, hasFocus, showMoreApps, showProfileSwitcher) {
         if (home == null || menuFor != null || audioOverlay.visible || hasFocus) return@LaunchedEffect
-        val key = selection.key.takeIf { it == TOP_SETTINGS_KEY || it == TOP_AUDIO_KEY || it in allIndex }
+        val key = selection.key.takeIf { it == TOP_SETTINGS_KEY || it == TOP_AUDIO_KEY || (it == TOP_PROFILE_KEY && showProfileSwitcher) || it in allIndex }
             ?: all.getOrNull(selection.place.coerceAtMost(all.lastIndex))
         select(key)
     }
@@ -286,7 +303,10 @@ fun HomeScreen(
                     TopBarIconButton(
                         R.drawable.ic_mic,
                         stringResource(R.string.voice_search),
-                        Modifier.focusRequester(voiceSearch).focusProperties { down = searchDown },
+                        Modifier.focusRequester(voiceSearch).focusProperties {
+                            down = searchDown
+                            if (showProfileSwitcher) left = topProfile
+                        },
                         onClick = actions::openVoiceSearch,
                     )
                     TopBarButton(
@@ -342,6 +362,20 @@ fun HomeScreen(
                         onFocus = { selection.key = TOP_SETTINGS_KEY },
                     ) { menuFor = SettingsMenu }
                     Text(time, fontSize = TextSize.Display, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 4.dp))
+                    if (showProfileSwitcher) {
+                        val activeProfile = resolvedActiveProfile
+                        TopBarProfileButton(
+                            profile = activeProfile,
+                            contentDescription = stringResource(R.string.profile_button_description, activeProfile.name),
+                            modifier = Modifier
+                                .focusRequester(topProfile)
+                                .focusProperties {
+                                    down = searchDown
+                                    right = voiceSearch
+                                },
+                            onFocus = { selection.key = TOP_PROFILE_KEY },
+                        ) { menuFor = ProfileMenu }
+                    }
                 }
                 if (setupPrompt != null) {
                     val firstTile = if (home == null) FocusRequester.Default else requesterFor(all.firstOrNull())
@@ -590,6 +624,24 @@ fun HomeScreen(
             }
         }
         when (val about = menuFor) {
+            ProfileMenu -> if (showProfileSwitcher) {
+                val activeProfile = resolvedActiveProfile
+                ProfileDropdownMenu(
+                    profiles = userProfiles,
+                    activeProfileId = activeProfile.id,
+                    onSelect = { profile ->
+                        menuFor = null
+                        if (profile.id != activeProfile.id) {
+                            actions.switchUserProfile(profile.id)
+                        }
+                    },
+                    onManage = {
+                        menuFor = null
+                        actions.openProfiles()
+                    },
+                    onDismiss = { menuFor = null },
+                )
+            }
             SettingsMenu -> {
                 // As it was when the menu opened: a choice added later would move the others.
                 val offersUpdate = remember { updateAvailable }
@@ -693,6 +745,14 @@ fun HomeScreen(
                             MenuItem(stringResource(R.string.follow_channel)) {
                                 menuFor = null
                                 actions.followYouTubeChannel(about)
+                            },
+                        )
+                    }
+                    otherUserProfiles.forEach { target ->
+                        add(
+                            MenuItem(stringResource(R.string.move_to_profile, target.name)) {
+                                menuFor = null
+                                actions.moveWatchingToProfile(about, target)
                             },
                         )
                     }
@@ -966,10 +1026,118 @@ private fun bluetoothDeviceSubtitle(device: PairedBluetoothAudio): String = when
 
 private class Selection(var key: String? = null, var place: Int = 0)
 private data object SettingsMenu
+private data object ProfileMenu
 private data class RegionPicker(val app: TvApp)
 private const val TOP_AUDIO_KEY = "top:audio"
 private const val TOP_SETTINGS_KEY = "top:settings"
+private const val TOP_PROFILE_KEY = "top:profile"
 private const val MORE_APPS_KEY = "apps:more"
+
+/** Compact top-right dropdown menu for switching household profiles without leaving Home. */
+@Composable
+private fun ProfileDropdownMenu(
+    profiles: List<tv.tellypad.core.UserProfile>,
+    activeProfileId: String,
+    onSelect: (tv.tellypad.core.UserProfile) -> Unit,
+    onManage: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { first.requestFocus() }
+    BackHandler(onBack = onDismiss)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(TellypadColors.Background.copy(alpha = 0.55f)),
+        contentAlignment = Alignment.TopEnd,
+    ) {
+        Column(
+            Modifier
+                .padding(top = Overscan.Vertical + TopBarHeight + 8.dp, end = Overscan.Horizontal)
+                .width(260.dp)
+                .background(TellypadColors.Panel, RoundedCornerShape(16.dp))
+                .border(1.dp, TellypadColors.Surface, RoundedCornerShape(16.dp))
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp)
+                .focusProperties { onExit = { cancelFocusChange() } }
+                .focusGroup(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                stringResource(R.string.switch_profile),
+                fontSize = TextSize.Title,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(bottom = 4.dp).semantics { heading() },
+            )
+            profiles.forEachIndexed { index, profile ->
+                val isActive = profile.id == activeProfileId
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .then(if (index == 0) Modifier.focusRequester(first) else Modifier)
+                        .selectable(TileCorner) { onSelect(profile) }
+                        .background(TellypadColors.Surface, RoundedCornerShape(TileCorner))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ProfileAvatar(
+                        initial = profile.initial,
+                        colorSlot = profile.colorSlot,
+                        size = 28.dp,
+                        fontSize = TextSize.Secondary,
+                    )
+                    Text(
+                        profile.name,
+                        fontSize = TextSize.Heading,
+                        fontWeight = if (isActive) FontWeight.Medium else FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (isActive) {
+                        Icon(
+                            painterResource(R.drawable.ic_check),
+                            contentDescription = stringResource(R.string.profile_active),
+                            modifier = Modifier.size(16.dp),
+                            tint = TellypadColors.Accent,
+                        )
+                    }
+                }
+            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp)
+                    .height(1.dp)
+                    .background(TellypadColors.Surface),
+            )
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .selectable(TileCorner, onClick = onManage)
+                    .background(TellypadColors.Surface, RoundedCornerShape(TileCorner))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_tune),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = TellypadColors.TextSecondary,
+                )
+                Text(
+                    stringResource(R.string.manage_profiles),
+                    fontSize = TextSize.Heading,
+                    color = TellypadColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
 
 @androidx.annotation.DrawableRes
 private fun QuickTvSetting.icon(): Int = when (this) {

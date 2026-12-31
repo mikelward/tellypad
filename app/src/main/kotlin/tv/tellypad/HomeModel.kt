@@ -211,8 +211,18 @@ class HomeModel(
             val asked = async { sharedWatching() }
             val last = state.first()
             val remembers = mayRememberPlaying()
-            // Without notification access, what it told Tellypad goes.
-            if (!remembers && last.seen.isNotEmpty()) update("what was playing") { it.copy(seen = emptyList()) }
+            // Without notification access, what it told Tellypad goes — across every stored profile too.
+            if (!remembers && (last.seen.isNotEmpty() || last.profiles.any { it.data.seen.isNotEmpty() })) {
+                update("what was playing") { current ->
+                    current.copy(
+                        seen = emptyList(),
+                        profiles = current.profiles.map { profile ->
+                            if (profile.data.seen.isEmpty()) profile
+                            else profile.copy(data = profile.data.copy(seen = emptyList()))
+                        },
+                    )
+                }
+            }
             val seen = if (remembers) last.seen else emptyList()
             snapshot.value = Snapshot(
                 last.usage,
@@ -340,12 +350,14 @@ class HomeModel(
     fun setTmdbRecommendations(on: Boolean) {
         scope.launch {
             update("TMDB recommendations") {
-                it.copy(
-                    tmdbRecommendations = on,
-                    cachedTmdbRecommendations = if (on) it.cachedTmdbRecommendations else emptyList(),
-                    tmdbRecommendationsCheckedAtMillis = if (on) it.tmdbRecommendationsCheckedAtMillis else 0L,
-                    watchingTmdbIds = if (on) it.watchingTmdbIds else emptyMap(),
-                )
+                if (on) {
+                    it.copy(tmdbRecommendations = true)
+                } else {
+                    it.clearTmdbRecommendationCaches().copy(
+                        tmdbRecommendations = false,
+                        watchingTmdbIds = emptyMap(),
+                    )
+                }
             }
         }
     }
@@ -387,15 +399,23 @@ class HomeModel(
         bundle: tv.tellypad.core.SettingsBundle,
         updatedAtMillis: Long? = null,
     ): Boolean = try {
+        var activeProfileChanged = false
         saved.updateData { current ->
             val before = current.toSettingsBundle()
+            val beforeProfilesById = before.profiles.orEmpty().associateBy { it.id }
             // A file only adds to what's followed and favorite here, as it can't say what was taken out.
             val next = current.applying(
                 bundle.copy(
                     follows = bundle.follows?.let { before.follows.orEmpty() + it },
                     favoriteChannels = bundle.favoriteChannels?.let { (before.favoriteChannels.orEmpty() + it).distinct() },
+                    profiles = bundle.profiles?.mapIndexed { index, incoming ->
+                        val existingFollows = beforeProfilesById[incoming.id]?.follows
+                            ?: if (index == 0 && before.profiles.isNullOrEmpty()) before.follows.orEmpty() else emptyMap()
+                        if (existingFollows.isEmpty()) incoming else incoming.copy(follows = existingFollows + incoming.follows)
+                    },
                 ),
             )
+            activeProfileChanged = next.activeProfileId != current.activeProfileId
             val changed = tv.tellypad.core.SettingsSync.changedFields(before, next.toSettingsBundle())
             val stamp = updatedAtMillis ?: maxOf(now(), current.settingsUpdatedAtMillis + 1L)
             val baseStamps = tv.tellypad.core.SettingsSync.effectiveTimestamps(
@@ -407,6 +427,10 @@ class HomeModel(
                 settingsUpdatedAtMillis = stamp,
                 settingsFieldUpdatedAt = baseStamps + changed.associateWith { stamp },
             )
+        }
+        if (activeProfileChanged) {
+            cancelProfileRefreshes()
+            shown()
         }
         true
     } catch (e: java.io.IOException) {
@@ -424,14 +448,20 @@ class HomeModel(
         remoteUpdatedAtMillis: Long,
         expectedUpdatedAtMillis: Long,
         remoteFieldUpdatedAt: Map<String, Long> = emptyMap(),
+        expectedActiveProfileId: String? = null,
+        checkActiveProfile: Boolean = false,
     ): PullApplyResult = try {
         var applied = false
+        var activeProfileChanged = false
         saved.updateData { current ->
-            if (current.settingsUpdatedAtMillis != expectedUpdatedAtMillis) {
+            if (current.settingsUpdatedAtMillis != expectedUpdatedAtMillis ||
+                (checkActiveProfile && current.activeProfileId != expectedActiveProfileId)
+            ) {
                 current
             } else {
                 applied = true
                 val next = current.applying(bundle)
+                activeProfileChanged = next.activeProfileId != current.activeProfileId
                 val stamps = if (remoteFieldUpdatedAt.isNotEmpty()) {
                     remoteFieldUpdatedAt
                 } else {
@@ -446,6 +476,10 @@ class HomeModel(
                     settingsFieldUpdatedAt = stamps,
                 )
             }
+        }
+        if (applied && activeProfileChanged) {
+            cancelProfileRefreshes()
+            shown()
         }
         if (applied) PullApplyResult.APPLIED else PullApplyResult.STALE
     } catch (e: java.io.IOException) {
@@ -484,11 +518,7 @@ class HomeModel(
         scope.launch {
             update("your services") {
                 val next = if (mine) it.notMyServices - serviceId else it.notMyServices + serviceId
-                if (next == it.notMyServices) it else it.copy(
-                    notMyServices = next,
-                    cachedTmdbRecommendations = emptyList(),
-                    tmdbRecommendationsCheckedAtMillis = 0L,
-                )
+                if (next == it.notMyServices) it else it.clearTmdbRecommendationCaches().copy(notMyServices = next)
             }
         }
     }
@@ -502,11 +532,7 @@ class HomeModel(
         scope.launch {
             update("your channels") {
                 val next = if (mine) it.myChannels + channelId else it.myChannels - channelId
-                if (next == it.myChannels) it else it.copy(
-                    myChannels = next,
-                    cachedTmdbRecommendations = emptyList(),
-                    tmdbRecommendationsCheckedAtMillis = 0L,
-                )
+                if (next == it.myChannels) it else it.clearTmdbRecommendationCaches().copy(myChannels = next)
             }
         }
     }
@@ -515,11 +541,7 @@ class HomeModel(
         scope.launch {
             update("your plans") {
                 val next = if (has) it.myPlans + planId else it.myPlans - planId
-                if (next == it.myPlans) it else it.copy(
-                    myPlans = next,
-                    cachedTmdbRecommendations = emptyList(),
-                    tmdbRecommendationsCheckedAtMillis = 0L,
-                )
+                if (next == it.myPlans) it else it.clearTmdbRecommendationCaches().copy(myPlans = next)
             }
         }
     }
@@ -715,7 +737,9 @@ class HomeModel(
         if (source == null) return
         followingRefresh?.cancel()
         followingRefresh = scope.launch(dispatcher) {
-            val current = state.first().followedSeries
+            val savedAtStart = state.first()
+            val originProfileId = savedAtStart.activeProfileId
+            val current = savedAtStart.followedSeries
             val at = now()
             val due = current.filter { it.tmdbId == forceId || Following.needsRefresh(it, at) }
             if (due.isEmpty()) return@launch
@@ -737,9 +761,13 @@ class HomeModel(
             }
             if (refreshed.isEmpty()) return@launch
             update("followed series") { savedState ->
-                savedState.copy(
-                    followedSeries = savedState.followedSeries.map { refreshed[it.tmdbId] ?: it },
-                )
+                if (savedState.activeProfileId != originProfileId) {
+                    savedState
+                } else {
+                    savedState.copy(
+                        followedSeries = savedState.followedSeries.map { refreshed[it.tmdbId] ?: it },
+                    )
+                }
             }
         }
     }
@@ -863,7 +891,8 @@ class HomeModel(
                 hiddenIds = savedState.hiddenRecommendations,
             )
             update("TMDB recommendations") { latest ->
-                val choicesUnchanged = latest.tmdbRecommendations &&
+                val choicesUnchanged = latest.activeProfileId == savedState.activeProfileId &&
+                    latest.tmdbRecommendations &&
                     latest.notMyServices == savedState.notMyServices &&
                     latest.myChannels == savedState.myChannels &&
                     latest.myPlans == savedState.myPlans
@@ -1045,7 +1074,9 @@ class HomeModel(
     ) {
         youtubeChannelsRefresh?.cancel()
         youtubeChannelsRefresh = scope.launch(dispatcher) {
-            val current = state.first().followedYouTubeChannels
+            val savedAtStart = state.first()
+            val originProfileId = savedAtStart.activeProfileId
+            val current = savedAtStart.followedYouTubeChannels
             if (current.isEmpty()) return@launch
             val at = now()
             val due = current.filter { it.channelId == forceId || tv.tellypad.core.YouTubeChannels.needsRefresh(it, at) }
@@ -1066,9 +1097,13 @@ class HomeModel(
             }
             if (refreshed.isEmpty()) return@launch
             update("followed YouTube channels") { savedState ->
-                savedState.copy(
-                    followedYouTubeChannels = savedState.followedYouTubeChannels.map { refreshed[it.channelId] ?: it },
-                )
+                if (savedState.activeProfileId != originProfileId) {
+                    savedState
+                } else {
+                    savedState.copy(
+                        followedYouTubeChannels = savedState.followedYouTubeChannels.map { refreshed[it.channelId] ?: it },
+                    )
+                }
             }
         }
     }
@@ -1163,6 +1198,7 @@ class HomeModel(
         sportsRefresh?.cancel()
         sportsRefresh = scope.launch(dispatcher) {
             val savedState = state.first()
+            val originProfileId = savedState.activeProfileId
             val at = now()
             val (on, others) = savedState.followedSports.map { it.leagueId }.distinct()
                 .filter { force || at - (sportsAskedAtMillis[it] ?: 0L) !in 0 until Sports.GAME_CHECK_INTERVAL_MILLIS }
@@ -1176,11 +1212,12 @@ class HomeModel(
                 try {
                     if (whole) {
                         val saved = savedState.cachedSportEvents.filter { it.leagueId == leagueId }
-                        saveScoreboard(leagueId, source.scoreboard(league, saved), at)
+                        saveScoreboard(leagueId, source.scoreboard(league, saved), at, originProfileId)
                     } else {
                         val current = source.current(league).map { it.copy(checkedAtMillis = at) }
                         update("games being played") {
-                            it.copy(cachedSportEvents = Sports.updateEvents(it.cachedSportEvents, current))
+                            if (it.activeProfileId != originProfileId) it
+                            else it.copy(cachedSportEvents = Sports.updateEvents(it.cachedSportEvents, current))
                         }
                     }
                 } catch (e: IOException) {
@@ -1190,14 +1227,164 @@ class HomeModel(
         }
     }
 
-    private suspend fun saveScoreboard(leagueId: String, events: List<SportEvent>, at: Long) {
+    private suspend fun saveScoreboard(leagueId: String, events: List<SportEvent>, at: Long, originProfileId: String?) {
         update("followed sports") { current ->
-            if (current.followedSports.none { it.leagueId == leagueId }) return@update current
+            if (current.activeProfileId != originProfileId || current.followedSports.none { it.leagueId == leagueId }) {
+                return@update current
+            }
             current.copy(
                 cachedSportEvents = current.cachedSportEvents.filter { it.leagueId != leagueId } + events,
                 sportsCheckedAtMillis = current.sportsCheckedAtMillis + (leagueId to at),
             )
         }
+    }
+
+    /** Adds a new household profile. Returns true if saved. */
+    suspend fun addProfileNow(
+        name: String,
+        colorIndex: Int? = null,
+        defaultName: String = tv.tellypad.core.Profiles.DEFAULT_NAME,
+    ): Boolean {
+        var addedCount = 0
+        val ok = update("profiles") { current ->
+            val result = tv.tellypad.core.Profiles.add(
+                profiles = current.profiles,
+                activeId = current.activeProfileId,
+                currentData = current.currentProfileData(),
+                rawName = name,
+                colorIndex = colorIndex,
+                defaultName = defaultName,
+            ) ?: return@update current
+            addedCount = result.profiles.size
+            current.copy(
+                profiles = result.profiles,
+                activeProfileId = result.activeProfileId,
+            )
+        }
+        if (ok && addedCount > 0) TellypadLog.event("profiles: added profile (%s total)", safe(addedCount))
+        return ok && addedCount > 0
+    }
+
+    fun addProfile(
+        name: String,
+        colorIndex: Int? = null,
+        defaultName: String = tv.tellypad.core.Profiles.DEFAULT_NAME,
+    ) {
+        scope.launch { addProfileNow(name, colorIndex, defaultName) }
+    }
+
+    /** Switches to [profileId], stashing the active profile's state and loading the target's. */
+    suspend fun switchProfileNow(profileId: String): Boolean {
+        var switched = false
+        val ok = update("active profile", sync = false) { current ->
+            val result = tv.tellypad.core.Profiles.switchTo(
+                profiles = current.profiles,
+                activeId = current.activeProfileId,
+                currentData = current.currentProfileData(),
+                targetId = profileId,
+            ) ?: return@update current
+            switched = true
+            current.withProfileData(result.nextData).copy(
+                profiles = result.profiles,
+                activeProfileId = result.activeProfileId,
+            )
+        }
+        if (ok && switched) {
+            cancelProfileRefreshes()
+            TellypadLog.event("profiles: switched active profile")
+            shown()
+        }
+        return ok && switched
+    }
+
+    fun switchProfile(profileId: String) {
+        scope.launch { switchProfileNow(profileId) }
+    }
+
+    fun renameProfile(profileId: String, name: String) {
+        scope.launch {
+            var renamed = false
+            val ok = update("profile name") { current ->
+                val updated = tv.tellypad.core.Profiles.rename(current.profiles, profileId, name)
+                if (updated == current.profiles) return@update current
+                renamed = true
+                current.copy(profiles = updated)
+            }
+            if (ok && renamed) TellypadLog.event("profiles: renamed profile")
+        }
+    }
+
+    fun setProfileColor(profileId: String, colorIndex: Int) {
+        scope.launch {
+            update("profile color") { current ->
+                current.copy(profiles = tv.tellypad.core.Profiles.setColor(current.profiles, profileId, colorIndex))
+            }
+        }
+    }
+
+    /** Deletes [profileId] if another profile remains, switching active profile if needed. */
+    suspend fun deleteProfileNow(profileId: String): Boolean {
+        var remainingCount = 0
+        var activeChanged = false
+        val ok = update("profiles") { current ->
+            val result = tv.tellypad.core.Profiles.delete(
+                profiles = current.profiles,
+                activeId = current.activeProfileId,
+                currentData = current.currentProfileData(),
+                targetId = profileId,
+            ) ?: return@update current
+            remainingCount = result.profiles.size
+            activeChanged = result.activeProfileId != current.activeProfileId
+            current.withProfileData(result.nextData).copy(
+                profiles = result.profiles,
+                activeProfileId = result.activeProfileId,
+            )
+        }
+        if (ok && remainingCount > 0) {
+            TellypadLog.event("profiles: deleted profile (%s left)", safe(remainingCount))
+            if (activeChanged) {
+                cancelProfileRefreshes()
+                shown()
+            }
+        }
+        return ok && remainingCount > 0
+    }
+
+    fun deleteProfile(profileId: String) {
+        scope.launch { deleteProfileNow(profileId) }
+    }
+
+    /** Moves a Continue watching [item] from the active profile to [targetProfileId]. */
+    fun moveWatchingToProfile(item: WatchItem, targetProfileId: String) {
+        val at = maxOf(item.at, now())
+        scope.launch {
+            var moved = false
+            val ok = update("Continue watching", sync = false) { current ->
+                val result = tv.tellypad.core.Profiles.moveWatchItem(
+                    profiles = current.profiles,
+                    activeId = current.activeProfileId,
+                    currentData = current.currentProfileData(),
+                    item = item,
+                    targetId = targetProfileId,
+                    hiddenAt = at,
+                ) ?: return@update current
+                moved = true
+                current.withProfileData(result.nextCurrentData).copy(
+                    profiles = result.profiles,
+                    activeProfileId = result.activeProfileId,
+                )
+            }
+            if (ok && moved) TellypadLog.event("profiles: moved Continue watching item to another profile")
+        }
+    }
+
+    private fun cancelProfileRefreshes() {
+        followingRefresh?.cancel()
+        tmdbRecommendationsRefresh?.cancel()
+        youtubeThumbnailsRefresh?.cancel()
+        youtubeChannelsRefresh?.cancel()
+        sportsRefresh?.cancel()
+        sportsAskedAtMillis.clear()
     }
 
     private fun changeDock(change: (dock: List<String>, shown: Set<String>) -> List<String>) {
@@ -1208,11 +1395,12 @@ class HomeModel(
         }
     }
 
-    /** False if it couldn't be saved. */
-    private suspend fun update(what: String, change: (SavedState) -> SavedState): Boolean {
+    /** False if it couldn't be saved. Pass [sync] = false for local profile swaps so they don't overwrite other TVs. */
+    private suspend fun update(what: String, sync: Boolean = true, change: (SavedState) -> SavedState): Boolean {
         return try {
             saved.updateData { current ->
                 val next = change(current)
+                if (!sync) return@updateData next
                 val beforeBundle = current.toSettingsBundle()
                 val afterBundle = next.toSettingsBundle()
                 val changed = tv.tellypad.core.SettingsSync.changedFields(beforeBundle, afterBundle)

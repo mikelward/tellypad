@@ -132,7 +132,76 @@ data class SavedState(
     val reminders: List<tv.tellypad.core.Reminder> = emptyList(),
     /** Whether the user said not now to reminders over other apps, so as not to ask each time. */
     val declinedReminderBanner: Boolean = false,
+    /** Household profiles on this TV. Empty until the user adds a second profile. */
+    val profiles: List<tv.tellypad.core.UserProfile> = emptyList(),
+    /** Active profile ID in [profiles], or null when only the default single-user state is used. */
+    val activeProfileId: String? = null,
 ) {
+    val activeProfile: tv.tellypad.core.UserProfile?
+        get() = tv.tellypad.core.Profiles.active(profiles, activeProfileId)
+    val otherProfiles: List<tv.tellypad.core.UserProfile>
+        get() = tv.tellypad.core.Profiles.others(profiles, activeProfileId)
+
+    /** Snapshots the active profile's top-level fields so they can be stashed on profile switch. */
+    fun currentProfileData(): tv.tellypad.core.ProfileData = tv.tellypad.core.ProfileData(
+        usage = usage,
+        dock = dock,
+        seen = seen,
+        hidden = hidden,
+        homeOrder = homeOrder,
+        hiddenSections = hiddenSections,
+        appSort = appSort,
+        followedSeries = followedSeries,
+        followedYouTubeChannels = followedYouTubeChannels,
+        hiddenYouTubeVideos = hiddenYouTubeVideos,
+        followedSports = followedSports,
+        cachedSportEvents = cachedSportEvents,
+        sportsCheckedAtMillis = sportsCheckedAtMillis,
+        cachedTmdbRecommendations = cachedTmdbRecommendations,
+        tmdbRecommendationsCheckedAtMillis = tmdbRecommendationsCheckedAtMillis,
+        hiddenRecommendations = hiddenRecommendations,
+        shownApps = shownApps,
+        hiddenApps = hiddenApps,
+        watchLater = watchLater,
+    )
+
+    /** Applies [data] to the active profile's top-level fields while leaving device-level settings intact. */
+    fun withProfileData(data: tv.tellypad.core.ProfileData): SavedState = copy(
+        usage = data.usage,
+        dock = data.dock,
+        seen = data.seen,
+        hidden = data.hidden,
+        homeOrder = data.homeOrder,
+        hiddenSections = data.hiddenSections,
+        appSort = data.appSort,
+        followedSeries = data.followedSeries,
+        followedYouTubeChannels = data.followedYouTubeChannels,
+        hiddenYouTubeVideos = data.hiddenYouTubeVideos,
+        followedSports = data.followedSports,
+        cachedSportEvents = data.cachedSportEvents,
+        sportsCheckedAtMillis = data.sportsCheckedAtMillis,
+        cachedTmdbRecommendations = data.cachedTmdbRecommendations,
+        tmdbRecommendationsCheckedAtMillis = data.tmdbRecommendationsCheckedAtMillis,
+        hiddenRecommendations = data.hiddenRecommendations,
+        shownApps = data.shownApps,
+        hiddenApps = data.hiddenApps,
+        watchLater = data.watchLater,
+    )
+
+    /** Clears cached TMDB recommendations and freshness timestamps across active and inactive profiles. */
+    fun clearTmdbRecommendationCaches(): SavedState = copy(
+        cachedTmdbRecommendations = emptyList(),
+        tmdbRecommendationsCheckedAtMillis = 0L,
+        profiles = profiles.map { profile ->
+            profile.copy(
+                data = profile.data.copy(
+                    cachedTmdbRecommendations = emptyList(),
+                    tmdbRecommendationsCheckedAtMillis = 0L,
+                ),
+            )
+        },
+    )
+
     val channelChoices: ChannelChoices get() = ChannelChoices(favoriteChannels, channelOrder, hiddenChannels)
     val homeLayout: tv.tellypad.core.HomeLayout
         get() = tv.tellypad.core.HomeLayout(homeOrder, hiddenSections).let { layout ->
@@ -188,38 +257,46 @@ data class SavedState(
     }
 
     /** Portable settings snapshot for QR transfer, ADB bootstrap, or cloud sync. */
-    fun toSettingsBundle(): tv.tellypad.core.SettingsBundle = tv.tellypad.core.SettingsBundle(
-        searchesTitles = searchesTitles,
-        tmdbKey = tmdbKey,
-        omdbKey = omdbKey,
-        youtubeKey = youtubeKey,
-        streamingAvailabilityKey = streamingAvailabilityKey,
-        notMyServices = notMyServices,
-        serviceOrder = serviceOrder,
-        myChannels = myChannels,
-        myPlans = myPlans,
-        dock = dock,
-        homeOrder = homeLayout.normalizedOrder - tv.tellypad.core.HomeSection.WATCH_LATER,
-        hiddenSections = hiddenSections - setOf(tv.tellypad.core.HomeSection.APPS, tv.tellypad.core.HomeSection.RECOMMENDATIONS, tv.tellypad.core.HomeSection.WATCH_LATER),
-        appSort = appSort,
-        activeMediaServer = activeMediaServer,
-        mediaServers = mediaServers,
-        activeLocalTuner = activeLocalTuner,
-        localTuners = localTuners,
-        checksForUpdates = checksForUpdates,
-        regionBadgeStyle = regionBadgeStyle,
-        gameTitleStyle = gameTitleStyle,
-        ukListings = ukListings,
-        australianListings = australianListings,
-        moreListings = moreListings,
-        shownApps = shownApps,
-        hiddenApps = hiddenApps,
-        showAppLabels = showAppLabels,
-        tmdbRecommendations = tmdbRecommendations,
-        follows = follows.toSynced(),
-        favoriteChannels = favoriteChannels,
-        presentFields = tv.tellypad.core.SettingsBundle.KNOWN_SETTING_KEYS,
-    )
+    fun toSettingsBundle(): tv.tellypad.core.SettingsBundle {
+        val activeId = activeProfile?.id
+        val syncedProfiles = profiles.map { profile ->
+            profile.toSyncedProfile(if (profile.id == activeId) currentProfileData() else profile.data)
+        }
+        val primary = syncedProfiles.firstOrNull()
+        return tv.tellypad.core.SettingsBundle(
+            searchesTitles = searchesTitles,
+            tmdbKey = tmdbKey,
+            omdbKey = omdbKey,
+            youtubeKey = youtubeKey,
+            streamingAvailabilityKey = streamingAvailabilityKey,
+            notMyServices = notMyServices,
+            serviceOrder = serviceOrder,
+            myChannels = myChannels,
+            myPlans = myPlans,
+            dock = if (primary != null) primary.dock else dock,
+            homeOrder = primary?.homeOrder ?: (homeLayout.normalizedOrder - tv.tellypad.core.HomeSection.WATCH_LATER),
+            hiddenSections = primary?.hiddenSections ?: (hiddenSections - setOf(tv.tellypad.core.HomeSection.APPS, tv.tellypad.core.HomeSection.RECOMMENDATIONS, tv.tellypad.core.HomeSection.WATCH_LATER)),
+            appSort = primary?.appSort ?: appSort,
+            activeMediaServer = activeMediaServer,
+            mediaServers = mediaServers,
+            activeLocalTuner = activeLocalTuner,
+            localTuners = localTuners,
+            checksForUpdates = checksForUpdates,
+            regionBadgeStyle = regionBadgeStyle,
+            gameTitleStyle = gameTitleStyle,
+            ukListings = ukListings,
+            australianListings = australianListings,
+            moreListings = moreListings,
+            shownApps = primary?.shownApps ?: shownApps,
+            hiddenApps = primary?.hiddenApps ?: hiddenApps,
+            showAppLabels = showAppLabels,
+            tmdbRecommendations = tmdbRecommendations,
+            follows = primary?.follows ?: follows.toSynced(),
+            favoriteChannels = favoriteChannels,
+            profiles = syncedProfiles,
+            presentFields = tv.tellypad.core.SettingsBundle.KNOWN_SETTING_KEYS,
+        )
+    }
 
     /**
      * Returns a copy with all fields present in [bundle] applied, keeping device-local state intact.
@@ -241,7 +318,7 @@ data class SavedState(
             nextNotMyServices == notMyServices &&
             nextMyChannels == myChannels &&
             nextMyPlans == myPlans
-        return copy(
+        val sharedApplied = copy(
             searchesTitles = clean.searchesTitles ?: searchesTitles,
             tmdbKey = pickNullable("tmdbKey", clean.tmdbKey, tmdbKey),
             omdbKey = pickNullable("omdbKey", clean.omdbKey, omdbKey),
@@ -251,10 +328,6 @@ data class SavedState(
             serviceOrder = clean.serviceOrder ?: serviceOrder,
             myChannels = nextMyChannels,
             myPlans = nextMyPlans,
-            dock = pickNullable("dock", clean.dock, dock),
-            homeOrder = nextLayout.order,
-            hiddenSections = nextLayout.hidden,
-            appSort = clean.appSort ?: appSort,
             activeMediaServer = pickNullable("activeMediaServer", clean.activeMediaServer, activeMediaServer),
             mediaServers = clean.mediaServers ?: mediaServers,
             activeLocalTuner = pickNullable("activeLocalTuner", clean.activeLocalTuner, activeLocalTuner),
@@ -265,14 +338,54 @@ data class SavedState(
             ukListings = pickNullable("ukListings", clean.ukListings, ukListings),
             australianListings = pickNullable("australianListings", clean.australianListings, australianListings),
             moreListings = clean.moreListings ?: moreListings,
-            shownApps = mergedShown,
-            hiddenApps = mergedHidden,
             showAppLabels = clean.showAppLabels ?: showAppLabels,
             tmdbRecommendations = nextTmdbRecs,
             cachedTmdbRecommendations = if (keepTmdbCache) cachedTmdbRecommendations else emptyList(),
             tmdbRecommendationsCheckedAtMillis = if (keepTmdbCache) tmdbRecommendationsCheckedAtMillis else 0L,
             watchingTmdbIds = if (nextTmdbRecs) watchingTmdbIds else emptyMap(),
             favoriteChannels = clean.favoriteChannels ?: favoriteChannels,
+        )
+        val incomingProfiles = clean.profiles
+        if (!incomingProfiles.isNullOrEmpty()) {
+            val activeId = activeProfile?.id
+            val existingById = profiles.associate { profile ->
+                profile.id to if (profile.id == activeId) profile.copy(data = currentProfileData()) else profile
+            }
+            val adoptLocalData = profiles.isEmpty()
+            val mergedProfiles = incomingProfiles.mapIndexed { index, synced ->
+                val existing = existingById[synced.id]
+                    ?: if (adoptLocalData && index == 0) {
+                        tv.tellypad.core.UserProfile(synced.id, synced.name, synced.colorIndex, currentProfileData())
+                    } else {
+                        null
+                    }
+                val merged = synced.toUserProfile(existing)
+                if (keepTmdbCache) {
+                    merged
+                } else {
+                    merged.copy(
+                        data = merged.data.copy(
+                            cachedTmdbRecommendations = emptyList(),
+                            tmdbRecommendationsCheckedAtMillis = 0L,
+                        ),
+                    )
+                }
+            }
+            val nextActiveId = activeProfileId?.takeIf { id -> mergedProfiles.any { it.id == id } }
+                ?: mergedProfiles.first().id
+            val nextActiveData = mergedProfiles.first { it.id == nextActiveId }.data
+            return sharedApplied.withProfileData(nextActiveData).copy(
+                profiles = mergedProfiles,
+                activeProfileId = nextActiveId,
+            )
+        }
+        return sharedApplied.copy(
+            dock = pickNullable("dock", clean.dock, dock),
+            homeOrder = nextLayout.order,
+            hiddenSections = nextLayout.hidden,
+            appSort = clean.appSort ?: appSort,
+            shownApps = mergedShown,
+            hiddenApps = mergedHidden,
         ).let { next -> clean.follows?.let { next.withFollows(follows.matching(it)) } ?: next }
     }
 }

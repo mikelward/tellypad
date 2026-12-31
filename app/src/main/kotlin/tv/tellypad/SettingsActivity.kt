@@ -101,7 +101,7 @@ class SettingsActivity : ComponentActivity() {
         refresh(advanceSetup = granted > 0)
     }
 
-    private enum class Page { MAIN, SETUP, HOME_GROUP, SERVICES_GROUP, SEARCH_GROUP, REMOTE_GROUP, ACCOUNT_GROUP, DEFAULT_ASSISTANT, SERVICES, CHANNELS, OTHER_APPS, KEY, OMDB_KEY, YOUTUBE_KEY, STREAMING_AVAILABILITY_KEY, PHONE_KEYS, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_CATEGORY, SPORT_LEAGUE, FOLLOWED_SHOWS, MORE_CHANNELS, GUIDE, GUIDE_GROUP, GUIDE_ADDRESS, LOCAL_TUNER, LOCAL_TUNER_URL, LOCAL_TUNER_TOKEN, TRANSFER, SYNC, ABOUT, BUG_REPORT }
+    private enum class Page { MAIN, SETUP, HOME_GROUP, SERVICES_GROUP, SEARCH_GROUP, REMOTE_GROUP, ACCOUNT_GROUP, DEFAULT_ASSISTANT, PROFILES, PROFILE_NAME, SERVICES, CHANNELS, OTHER_APPS, KEY, OMDB_KEY, YOUTUBE_KEY, STREAMING_AVAILABILITY_KEY, PHONE_KEYS, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_CATEGORY, SPORT_LEAGUE, FOLLOWED_SHOWS, MORE_CHANNELS, GUIDE, GUIDE_GROUP, GUIDE_ADDRESS, LOCAL_TUNER, LOCAL_TUNER_URL, LOCAL_TUNER_TOKEN, TRANSFER, SYNC, ABOUT, BUG_REPORT }
 
     /** The page Settings opened on, which Back leaves from. */
     private var rootPage = Page.MAIN
@@ -112,6 +112,9 @@ class SettingsActivity : ComponentActivity() {
     private var editingSection by mutableStateOf<HomeSection?>(null)
     private var unfollowingSeries by mutableStateOf<tv.tellypad.core.FollowedSeries?>(null)
     private var unfollowingYouTubeChannel by mutableStateOf<tv.tellypad.core.FollowedYouTubeChannel?>(null)
+    private var editingProfileId by mutableStateOf<String?>(null)
+    private var menuProfileId by mutableStateOf<String?>(null)
+    private var lastMenuProfileId by mutableStateOf<String?>(null)
 
     /** The service whose menu is showing, by ID, and the last one whose menu was. */
     private var movingService by mutableStateOf<String?>(null)
@@ -171,6 +174,7 @@ class SettingsActivity : ComponentActivity() {
             intent.getBooleanExtra(EXTRA_SETUP, false) -> Page.SETUP
             intent.getBooleanExtra(EXTRA_UPDATE, false) -> Page.ABOUT
             intent.getBooleanExtra(EXTRA_MORE_CHANNELS, false) -> Page.MORE_CHANNELS
+            intent.getBooleanExtra(EXTRA_PROFILES, false) -> Page.PROFILES
             else -> Page.MAIN
         }
         page = rootPage
@@ -187,8 +191,10 @@ class SettingsActivity : ComponentActivity() {
                     unfollowingSeries = null
                     unfollowingYouTubeChannel = null
                     movingService = null
+                    menuProfileId = null
                     page = when (page) {
                         Page.CHANNELS -> Page.SERVICES
+                        Page.PROFILE_NAME -> Page.PROFILES
                         Page.LIBRARY_URL, Page.LIBRARY_TOKEN -> Page.LIBRARY
                         Page.GUIDE, Page.LOCAL_TUNER -> Page.MORE_CHANNELS
                         Page.LOCAL_TUNER_URL, Page.LOCAL_TUNER_TOKEN -> Page.LOCAL_TUNER
@@ -209,8 +215,29 @@ class SettingsActivity : ComponentActivity() {
                     Page.SERVICES_GROUP -> GroupPage(R.string.settings_services, serviceItems(state, home))
                     Page.SEARCH_GROUP -> GroupPage(R.string.settings_search, searchItems(state))
                     Page.REMOTE_GROUP -> GroupPage(R.string.settings_remote, remoteItems(state))
-                    Page.ACCOUNT_GROUP -> GroupPage(R.string.settings_account, accountItems())
+                    Page.ACCOUNT_GROUP -> GroupPage(R.string.settings_account, accountItems(state))
                     Page.DEFAULT_ASSISTANT -> DefaultAssistantPage()
+                    Page.PROFILES -> ProfilesPage(state)
+                    Page.PROFILE_NAME -> {
+                        val targetId = editingProfileId
+                        val initial = targetId?.let { id -> state.profiles.firstOrNull { it.id == id }?.name }.orEmpty()
+                        val emptyError = stringResource(R.string.profile_name_empty)
+                        val defaultName = stringResource(R.string.profile_default_name)
+                        KeyEntry(
+                            label = stringResource(R.string.profile_name_enter),
+                            initial = initial,
+                            secret = false,
+                            validate = { entered -> emptyError.takeIf { tv.tellypad.core.Profiles.sanitizeName(entered).isEmpty() } },
+                        ) { entered ->
+                            if (targetId == null) {
+                                app.home.addProfile(entered, defaultName = defaultName)
+                            } else {
+                                app.home.renameProfile(targetId, entered)
+                            }
+                            editingProfileId = null
+                            page = Page.PROFILES
+                        }
+                    }
                     Page.SETUP -> {
                         val rows = setupItems(state, home)
                         val titleRes = if (rootPage == Page.SETUP && !state.setupBannerDismissed) R.string.setup_welcome_title else R.string.setup_title
@@ -551,6 +578,7 @@ class SettingsActivity : ComponentActivity() {
             R.string.headphone_battery.takeIf { showsBattery },
         )
         val account = when {
+            state.profiles.size > 1 -> profilesSummary(state)
             !app.sync.available -> ""
             syncUser == null -> stringResource(R.string.sync_signed_out)
             else -> syncUser?.email ?: stringResource(R.string.sync_signed_in)
@@ -646,7 +674,124 @@ class SettingsActivity : ComponentActivity() {
     ) { go(Page.TRANSFER) }
 
     @Composable
-    private fun accountItems(): List<SettingItem> = listOfNotNull(if (app.sync.available) syncItem() else null, transferItem())
+    private fun profilesSummary(state: SavedState): String {
+        val active = state.activeProfile
+        return if (state.profiles.size > 1 && active != null) {
+            stringResource(R.string.profiles_count, active.name, state.profiles.size)
+        } else {
+            stringResource(R.string.profiles_single)
+        }
+    }
+
+    @Composable
+    private fun profilesItem(state: SavedState) = SettingItem(
+        stringResource(R.string.profiles_title),
+        stringResource(R.string.profiles_about),
+        profilesSummary(state),
+    ) { go(Page.PROFILES) }
+
+    @Composable
+    private fun accountItems(state: SavedState): List<SettingItem> =
+        listOfNotNull(profilesItem(state), if (app.sync.available) syncItem() else null, transferItem())
+
+    @Composable
+    private fun ProfilesPage(state: SavedState) {
+        val activeId = state.activeProfile?.id
+        val rows = buildList {
+            state.profiles.forEach { profile ->
+                val isActive = profile.id == activeId
+                add(
+                    SettingItem(
+                        title = profile.name,
+                        about = profileColorName(profile.colorSlot),
+                        value = if (isActive) stringResource(R.string.profile_active) else "",
+                        chosen = isActive,
+                    ) { menuProfileId = profile.id },
+                )
+            }
+            add(
+                SettingItem(
+                    title = stringResource(R.string.add_profile),
+                    about = null,
+                    value = "",
+                ) {
+                    editingProfileId = null
+                    page = Page.PROFILE_NAME
+                },
+            )
+        }
+        val selectedProfile = menuProfileId?.let { id -> state.profiles.firstOrNull { it.id == id } }
+        val startRow = lastMenuProfileId?.let { id -> state.profiles.indexOfFirst { it.id == id } }
+            ?.takeIf { it >= 0 } ?: 0
+        Box(Modifier.fillMaxSize()) {
+            key(selectedProfile == null, state.profiles.size) {
+                SettingsScreen(
+                    stringResource(R.string.profiles_title),
+                    rows,
+                    start = startRow.coerceIn(0, rows.lastIndex.coerceAtLeast(0)),
+                    about = stringResource(R.string.profiles_about),
+                )
+            }
+            if (selectedProfile != null) {
+                val isActive = selectedProfile.id == activeId
+                SideMenu(
+                    selectedProfile.name,
+                    buildList {
+                        if (!isActive) {
+                            add(
+                                MenuItem(stringResource(R.string.switch_to_profile, selectedProfile.name)) {
+                                    lastMenuProfileId = selectedProfile.id
+                                    app.home.switchProfile(selectedProfile.id)
+                                    menuProfileId = null
+                                },
+                            )
+                        }
+                        add(
+                            MenuItem(stringResource(R.string.profile_rename)) {
+                                lastMenuProfileId = selectedProfile.id
+                                editingProfileId = selectedProfile.id
+                                menuProfileId = null
+                                page = Page.PROFILE_NAME
+                            },
+                        )
+                        add(
+                            MenuItem(stringResource(R.string.profile_color, profileColorName(selectedProfile.colorSlot))) {
+                                lastMenuProfileId = selectedProfile.id
+                                app.home.setProfileColor(selectedProfile.id, (selectedProfile.colorSlot + 1) % tv.tellypad.core.Profiles.COLOR_COUNT)
+                            },
+                        )
+                        if (state.profiles.size > 1) {
+                            add(
+                                MenuItem(stringResource(R.string.profile_delete)) {
+                                    lastMenuProfileId = null
+                                    app.home.deleteProfile(selectedProfile.id)
+                                    menuProfileId = null
+                                },
+                            )
+                        }
+                    },
+                    onDismiss = {
+                        lastMenuProfileId = selectedProfile.id
+                        menuProfileId = null
+                    },
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun profileColorName(slot: Int): String = stringResource(
+        when (slot) {
+            0 -> R.string.profile_color_blue
+            1 -> R.string.profile_color_teal
+            2 -> R.string.profile_color_amber
+            3 -> R.string.profile_color_purple
+            4 -> R.string.profile_color_rose
+            5 -> R.string.profile_color_green
+            6 -> R.string.profile_color_indigo
+            else -> R.string.profile_color_coral
+        },
+    )
 
     @Composable
     private fun syncItems(
@@ -1973,9 +2118,14 @@ class SettingsActivity : ComponentActivity() {
         private const val EXTRA_SETUP = "tv.tellypad.SETUP"
         private const val EXTRA_UPDATE = "tv.tellypad.UPDATE"
         private const val EXTRA_MORE_CHANNELS = "tv.tellypad.MORE_CHANNELS"
+        private const val EXTRA_PROFILES = "tv.tellypad.PROFILES"
 
         fun setupIntent(context: android.content.Context): android.content.Intent =
             android.content.Intent(context, SettingsActivity::class.java).putExtra(EXTRA_SETUP, true)
+
+        /** Opens on Profiles management. */
+        fun profilesIntent(context: android.content.Context): android.content.Intent =
+            android.content.Intent(context, SettingsActivity::class.java).putExtra(EXTRA_PROFILES, true)
 
         /** Opens on More channels. */
         fun moreChannelsIntent(context: android.content.Context): android.content.Intent =
