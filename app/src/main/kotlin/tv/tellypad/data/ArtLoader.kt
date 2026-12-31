@@ -135,12 +135,11 @@ open class ArtLoader(private val context: Context, private val dispatcher: Corou
     /**
      * Saves an in-memory [bitmap] (such as a MediaSession thumbnail) to Tellypad's art cache folder
      * and memory LRU, returning a `tellypad-art://` address that [load] can read back across restarts.
+     * A different picture for the same [key] gets a different address, so what shows the old one changes.
      * Call off the main thread.
      */
     open fun cacheBitmap(key: String, bitmap: Bitmap): String? {
         if (bitmap.width <= 0 || bitmap.height <= 0 || bitmap.isRecycled) return null
-        val fileName = name("session:$key")
-        val address = "$CACHED_SCHEME://$fileName"
         val scaled = if (bitmap.width > WIDTH * 2) {
             val targetWidth = WIDTH * 2
             val targetHeight = (bitmap.height.toLong() * targetWidth / bitmap.width).toInt().coerceAtLeast(1)
@@ -157,6 +156,8 @@ open class ArtLoader(private val context: Context, private val dispatcher: Corou
             if (scaled !== bitmap) scaled.recycle()
         }
         if (bytes.isEmpty() || bytes.size > MAX_BYTES) return null
+        val fileName = name("session:$key".encodeToByteArray() + bytes)
+        val address = "$CACHED_SCHEME://$fileName"
         save(File(folder, fileName), bytes)
         decode(bytes)?.asImageBitmap()?.let { loaded.put(address, it) }
         return address
@@ -216,8 +217,10 @@ open class ArtLoader(private val context: Context, private val dispatcher: Corou
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
     }
 
-    private fun name(address: String): String =
-        MessageDigest.getInstance("SHA-256").digest(address.encodeToByteArray()).joinToString("") { String.format(Locale.ROOT, "%02x", it) }
+    private fun name(address: String): String = name(address.encodeToByteArray())
+
+    private fun name(of: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(of).joinToString("") { String.format(Locale.ROOT, "%02x", it) }
 
     private companion object {
         const val CACHED_SCHEME = "tellypad-art"

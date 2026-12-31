@@ -14,6 +14,7 @@ import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -168,5 +169,14 @@ class ArtLoaderTest {
         val reloaded = loader().load(address)
         assertNotNull(reloaded)
         assertEquals(0, downloads)
+    }
+
+    @Test
+    fun `another picture for the same thing gets an address of its own`() {
+        val loader = loader()
+        fun save(color: Int) = loader.cacheBitmap("app/Video", createBitmap(320, 180).apply { eraseColor(color) })
+        val red = save(Color.RED)
+        assertNotEquals(red, save(Color.BLUE))
+        assertEquals(red, save(Color.RED))
     }
 }

@@ -3,6 +3,7 @@ package tv.tellypad.apps
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Bitmap
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -14,6 +15,7 @@ import android.service.notification.NotificationListenerService
 import tv.tellypad.TellypadApp
 import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.WatchItem
+import tv.tellypad.core.YouTubeVideos
 
 /**
  * Remembers what was playing, for apps that don't share it with the TV. Android gives this only
@@ -105,15 +107,20 @@ internal class Playing(
     private val packageName: String,
     private val elapsed: () -> Long = SystemClock::elapsedRealtime,
     private val now: () -> Long = System::currentTimeMillis,
-    private val saveBitmap: (key: String, android.graphics.Bitmap) -> String? = { _, _ -> null },
+    private val saveBitmap: (key: String, Bitmap) -> String? = { _, _ -> null },
     private val report: (WatchItem) -> Unit,
 ) {
     private var title: String? = null
     private var duration = 0L
     private var art: String? = null
+
+    /** Whether the app itself said where [art] is, which beats a picture that came with the title. */
+    private var hasAddress = false
     private var link: String? = null
     private var channel: String? = null
-    private var cachedBitmapForTitle: String? = null
+
+    /** The last picture that came with a title, rather than as an address, and the title it's for. */
+    private var picture: Pair<Bitmap, String>? = null
     private var state: PlaybackState? = null
 
     /** When it last moved, while it isn't playing: sitting paused isn't watching. */
@@ -137,9 +144,9 @@ internal class Playing(
             }
             beforeJump = null
             art = null
+            hasAddress = false
             link = null
             channel = null
-            cachedBitmapForTitle = null
         }
         title = newTitle
         duration = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0
@@ -169,17 +176,33 @@ internal class Playing(
             )
             if (uriArt != null) {
                 art = uriArt
-            } else if (art == null && !newTitle.isNullOrBlank() && cachedBitmapForTitle != newTitle) {
+                hasAddress = true
+            } else if (!hasAddress && !newTitle.isNullOrBlank()) {
                 val bitmap = metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
                     ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
                     ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
-                if (bitmap != null) {
-                    cachedBitmapForTitle = newTitle
-                    art = saveBitmap("$packageName/$newTitle", bitmap)
-                }
+                if (bitmap != null) picture(bitmap, newTitle)
             }
         }
         report()
+    }
+
+    /**
+     * A player can name the next thing before it has its picture, and send the last one's until then.
+     * So a later picture replaces an earlier one.
+     */
+    private fun picture(bitmap: Bitmap, title: String) {
+        val last = picture
+        if (last != null && last.first.sameAs(bitmap)) {
+            if (last.second == title && art != null) return
+            // Episodes of a show can share a picture, but every YouTube video has its own.
+            if (last.second != title && YouTubeVideos.isYouTubePackage(packageName)) {
+                TellypadLog.event("playing: left out a picture, as it's the last video's")
+                return
+            }
+        }
+        picture = bitmap to title
+        art = saveBitmap("$packageName/$title", bitmap)
     }
 
     fun state(new: PlaybackState?) {
