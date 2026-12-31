@@ -462,7 +462,8 @@ The TV going to sleep on Home doesn't count as leaving it.
   device pulls existing cloud settings without overwriting untouched fields.
 - **Direct title links.** Which streaming apps on Google TV cleanly open Wikidata deep links
   (Netflix, Disney+ `/browse/entity-...` from `P13902` vs legacy `P7595`/`P7596` fallback, Prime
-  Video, Apple TV, Hulu, BBC iPlayer, MUBI, Crunchyroll) rather than showing an error or landing on
+  Video, Apple TV, Hulu, BBC iPlayer, MUBI, Crunchyroll, HBO Max UUID `P8298`, Tubi `P7760`/`P7761`,
+  and Fandango at Home `P7334`) rather than showing an error or landing on
   their home screen, and how often Wikidata has an ID for searched titles. BBC iPlayer's TV app is
   reported to take `bbc://iplayer/browse/…` and `bbc://iplayer/playback/…`, not the website links its
   phone app does, and what goes after those isn't known.

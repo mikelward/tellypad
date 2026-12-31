@@ -153,9 +153,13 @@ what it would send off the TV before using it.
       and YouTube TV) via TMDB `/discover` and on-device `PreviewPrograms` rows.
 - [ ] Open titles directly, instead of searching for them in the service's app:
   - [ ] Wikidata, which is free to use, and holds some services' own IDs beside TMDB's. Lazy
-        lookup on open is implemented (Netflix, Disney+, Prime Video, Apple TV, Hulu, BBC iPlayer,
-        MUBI, Crunchyroll); still need to verify on a real TV how many titles have an ID and which
-        apps open their direct links cleanly.
+        lookup on open is implemented for 11 services (Netflix, Disney+, Prime Video, Apple TV,
+        Hulu, BBC iPlayer, MUBI, Crunchyroll, HBO Max live UUID `P8298`, Tubi `P7760`/`P7761`, and
+        Fandango at Home `P7334`). Sweep 2026-12-30 confirmed no usable Wikidata deep-link
+        properties for ITVX, Channel 4, 5, Paramount+ (`P13147` is 212 episode-only videos),
+        Peacock (`P11815` is 41 web slugs, not player asset links), Sky (`P14918`/`P14919` have
+        only 67 items), or AU/NZ/DE/AT broadcasters. Still need to verify on a real TV how many
+        titles have an ID and which apps open their direct links cleanly.
   - [x] Compare Watchmode and the Streaming Availability API (Movie of the Night): Watchmode's free
         tier is non-commercial with a 3-country cap and jumps to $349/mo; Streaming Availability API
         allows commercial use even on its free tier (1,000 req/mo, 65+ countries including BBC
@@ -219,8 +223,12 @@ use. Anything online is a product decision: say what it would send off the TV, a
       Unofficial, and states no license.
 - [x] Germany and Austria, with EPGSHARE01's listings (<https://epgshare01.online/>). Unofficial, and
       states no license.
-- [ ] Most countries: iptv-org/epg (<https://github.com/iptv-org/epg>), a tool that builds XMLTV
-      from public guide sites. Someone has to run it, and each site has its own terms.
+- [x] Most countries: iptv-org/epg (<https://github.com/iptv-org/epg>), a tool that builds XMLTV
+      from public guide sites. Checked 2026-12-30: public-domain (Unlicense / CC0) Node.js CLI
+      and Docker image (`ghcr.io/iptv-org/epg:master`) with 263 site scrapers, but no official
+      hosted XMLTV (only 4 community mirrors in `GUIDES.md`). Each scraped TV guide site has its
+      own Terms of Service, so Tellypad shouldn't ship or run the scrapers; users who self-host
+      it over HTTPS can already point **Your own listings** at its `guide.xml`.
 - [x] Schedules Direct (<https://schedulesdirect.org>), a paid membership with an API, best known for
       the US and Canada. Checked 2026-12-30: US$35/year (or US$9 for 2 months, 7-day free trial,
       no auto-renewal, natural persons only, up to 4 lineups per account). Legacy SD-DD covers US

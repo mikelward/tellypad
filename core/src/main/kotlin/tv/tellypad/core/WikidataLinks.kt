@@ -28,8 +28,16 @@ object WikidataLinks {
     private const val BBC_PROGRAMME_ID = "P827"
     private const val MUBI_FILM_ID = "P7299"
     private const val CRUNCHYROLL_SERIES_ID = "P11330"
+    private const val HBO_MAX_ID = "P8298"
+    private const val TUBI_MOVIE_ID = "P7760"
+    private const val TUBI_SERIES_ID = "P7761"
+    private const val FANDANGO_VIDEO_ID = "P7334"
 
     private val QID_PATTERN = Regex("^Q[1-9][0-9]*$")
+    // P8298 holds both live (show|movie)/<uuid> IDs and dead pre-2023 urn:hbo:... IDs that redirect
+    // to the homepage; accept only live UUID paths so legacy claims fall back to search.
+    private val HBO_MAX_UUID_PATTERN =
+        Regex("^(show|movie)/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
     // YouTube (P1651) is intentionally excluded: on Wikidata film/show items it frequently points
     // to trailers rather than full-length rentals or purchases, so YouTube falls back to search.
@@ -46,6 +54,9 @@ object WikidataLinks {
         "uk.co.bbc.iplayer",
         "com.mubi",
         "com.crunchyroll.crunchyroid",
+        "com.wbd.stream",
+        "com.tubitv",
+        "air.com.vudu.air.DownloaderTablet",
     )
 
     /** True if [qid] is a valid Wikidata item ID such as `Q25188`. */
@@ -64,6 +75,8 @@ object WikidataLinks {
     /**
      * Parses string-valued claims from a `wbgetentities` JSON response for [qid].
      * Prefers statements ranked `preferred` over `normal`, and ignores `deprecated` statements.
+     * For [HBO_MAX_ID] (`P8298`), ignores legacy pre-2023 `urn:hbo:...` values so a live UUID
+     * statement on the same entity is chosen instead.
      *
      * @throws SerializationException if [json] is not a JSON object.
      */
@@ -76,7 +89,8 @@ object WikidataLinks {
 
         val result = linkedMapOf<String, String>()
         for ((property, statements) in claims) {
-            val best = pickBestStringValue(statements as? JsonArray ?: continue) ?: continue
+            val accept: (String) -> Boolean = if (property == HBO_MAX_ID) ::isLiveHboMaxId else { _ -> true }
+            val best = pickBestStringValue(statements as? JsonArray ?: continue, accept) ?: continue
             result[property] = best
         }
         return result
@@ -111,10 +125,19 @@ object WikidataLinks {
         "bbc.iplayer.android", "uk.co.bbc.iplayer" -> claims[BBC_PROGRAMME_ID]?.let { "https://www.bbc.co.uk/iplayer/episodes/${encode(it)}" }
         "com.mubi" -> claims[MUBI_FILM_ID]?.let { "https://mubi.com/films/${encode(it)}" }
         "com.crunchyroll.crunchyroid" -> claims[CRUNCHYROLL_SERIES_ID]?.let { "https://www.crunchyroll.com/series/${encode(it)}" }
+        "com.wbd.stream" -> claims[HBO_MAX_ID]?.trim()?.takeIf(::isLiveHboMaxId)?.let { "https://play.hbomax.com/$it" }
+        "com.tubitv" -> {
+            val movie = claims[TUBI_MOVIE_ID]?.let { "https://tubitv.com/movies/${encode(it)}" }
+            val series = claims[TUBI_SERIES_ID]?.let { "https://tubitv.com/series/${encode(it)}" }
+            if (isMovie) movie ?: series else series ?: movie
+        }
+        "air.com.vudu.air.DownloaderTablet" -> claims[FANDANGO_VIDEO_ID]?.let { "https://athome.fandango.com/content/browse/details/wd/${encode(it)}" }
         else -> null
     }
 
-    private fun pickBestStringValue(statements: JsonArray): String? {
+    private fun isLiveHboMaxId(value: String): Boolean = HBO_MAX_UUID_PATTERN.matches(value.trim())
+
+    private fun pickBestStringValue(statements: JsonArray, accept: (String) -> Boolean = { true }): String? {
         var normal: String? = null
         for (item in statements) {
             val obj = item as? JsonObject ?: continue
@@ -122,7 +145,7 @@ object WikidataLinks {
             if (rank == "deprecated") continue
             val mainsnak = obj["mainsnak"] as? JsonObject ?: continue
             val datavalue = mainsnak["datavalue"] as? JsonObject ?: continue
-            val value = (datavalue["value"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+            val value = (datavalue["value"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() && accept(it) }
                 ?: continue
             if (rank == "preferred") return value
             if (normal == null) normal = value

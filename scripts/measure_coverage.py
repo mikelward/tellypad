@@ -42,8 +42,13 @@ WIKIDATA_PROPERTIES: dict[str, str] = {
     "P827": "iplayer",
     "P7299": "mubi",
     "P11330": "crunchyroll",
+    "P8298": "hbomax",
+    "P7760": "tubi",
+    "P7761": "tubi",
+    "P7334": "fandango",
 }
 WIKIDATA_SUPPORTED_SERVICES: frozenset[str] = frozenset(WIKIDATA_PROPERTIES.values())
+HBO_MAX_UUID_RE = re.compile(r"^(show|movie)/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
 # TMDB provider names mirrored from core/.../Services.kt.
 TMDB_PROVIDERS: dict[str, tuple[str, ...]] = {
@@ -361,6 +366,8 @@ def parse_wikidata_services(entity: dict) -> set[str]:
                 continue
             value = ((stmt.get("mainsnak") or {}).get("datavalue") or {}).get("value")
             if isinstance(value, str) and value.strip():
+                if prop == "P8298" and not HBO_MAX_UUID_RE.match(value.strip()):
+                    continue
                 services.add(service_id)
                 break
     return services
@@ -652,7 +659,7 @@ def format_markdown(report: dict, skipped: list[str]) -> str:
         elif src == "streaming":
             headers += ["Streaming API found", "Streaming API right (direct)"]
         elif src == "wikidata":
-            headers += ["Wikidata QID", "Wikidata direct link (all / 8 supported)"]
+            headers += ["Wikidata QID", f"Wikidata direct link (all / {len(WIKIDATA_SUPPORTED_SERVICES)} supported)"]
         elif src == "tvmaze":
             headers += ["TVmaze found", "TVmaze right service"]
 
