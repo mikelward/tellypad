@@ -262,9 +262,9 @@ fun CatalogScreen(
                 val rows = buildList {
                     if (showsFirst) {
                         if (state.sections.shows.isNotEmpty()) add(R.string.shows to state.sections.shows)
-                        if (state.sections.films.isNotEmpty()) add(R.string.films to state.sections.films)
+                        if (state.sections.films.isNotEmpty()) add(R.string.movies to state.sections.films)
                     } else {
-                        if (state.sections.films.isNotEmpty()) add(R.string.films to state.sections.films)
+                        if (state.sections.films.isNotEmpty()) add(R.string.movies to state.sections.films)
                         if (state.sections.shows.isNotEmpty()) add(R.string.shows to state.sections.shows)
                     }
                 }

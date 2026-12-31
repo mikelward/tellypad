@@ -322,7 +322,7 @@ fun SearchScreen(
                 if (results.watching.isNotEmpty() || results.titles.isNotEmpty() || results.problem != null || results.libraryProblem != null) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            SectionHeading(stringResource(R.string.films_and_shows))
+                            SectionHeading(stringResource(R.string.movies_and_shows))
                             val ratingText = when (val res = focusedRatingsResult) {
                                 is tv.tellypad.core.OmdbResult.Found -> res.ratings.format().takeIf { it.isNotEmpty() }
                                 tv.tellypad.core.OmdbResult.KeyRefused -> stringResource(R.string.omdb_key_refused)

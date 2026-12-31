@@ -406,7 +406,7 @@ private val GuideFilter.label: Int
     get() = when (this) {
         GuideFilter.ALL -> R.string.all_channels
         GuideFilter.FAVORITES -> R.string.favorites
-        GuideFilter.FILMS -> R.string.films
+        GuideFilter.FILMS -> R.string.movies
         GuideFilter.SPORT -> R.string.sport
     }
 

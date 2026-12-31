@@ -58,20 +58,20 @@ your server or tuner address, token or login.
   addresses the apps gave. Whoever runs that address can see your TV's internet address and which
   picture was asked for. The titles, links, live TV channels, and guide programs on this TV are
   shown and searched only on the TV and never sent anywhere.
-- If you add a TMDB key, or your copy of Tellypad was built with one, and **Search films and
+- If you add a TMDB key, or your copy of Tellypad was built with one, and **Search movies and
   shows** is on (it is unless you turn it off): what you search for, as you type or say it,
   with the key, sent to TMDB (themoviedb.org). Saving a TMDB key also sends a one-off
   `/3/configuration` check (with no user query and redirects disabled) to verify the key. It also
   gets requests for the pictures
   and details of what it finds, when you open **Browse catalog** on a streaming app (for that
-  service's films and shows in the chosen region), and — at most once every six hours when Home
+  service's movies and shows in the chosen region), and — at most once every six hours when Home
   opens — for the latest and next episode dates of TV series you follow (using only their TMDB IDs).
   If you turn on **TMDB recommendations** in Home screen settings, Tellypad also asks TMDB at most
   once every six hours for recommendations based on the TMDB IDs of TV series you follow and the
   titles in Continue watching (caching their resolved TMDB IDs on the TV), falls back to TMDB's
   weekly trending list, and checks where those titles stream. Choosing **Follow series** on a
   Continue watching title or a Live TV program also sends that title to TMDB to match the show.
-  When you use **Pick for me**, Tellypad asks TMDB for well-rated films and shows on your services in
+  When you use **Pick for me**, Tellypad asks TMDB for well-rated movies and shows on your services in
   the countries you use them in, and for details of what it might pick, by TMDB ID. Those can include
   titles on Home and in Watch later whose TMDB ID is already known. Which one you
   chose, and that you asked for something shorter, aren't sent.
@@ -93,7 +93,7 @@ your server or tuner address, token or login.
   instead, just as often. It runs on Cloudflare, which sees your TV's internet address. The server
   keeps no record of who asked, and passes nothing about you on to OpenLigaDB, where it gets the games.
 - If you add an **OMDb key** in Tellypad's settings: saving the key sends a one-off fixed-ID
-  verification lookup to OMDb (omdbapi.com) with no user query, and when you focus a film or show
+  verification lookup to OMDb (omdbapi.com) with no user query, and when you focus a movie or show
   in Search and TMDB knows its IMDb ID, Tellypad asks OMDb for that title's IMDb, Rotten Tomatoes,
   and Metacritic scores using its IMDb ID and your OMDb key (never your search text, and redirects
   are not followed). OMDb sees your TV's internet address, and its own privacy policy applies.
@@ -124,13 +124,13 @@ your server or tuner address, token or login.
   pictures aren't fetched. Choosing a channel opens it in its own app.
 - If you add a **Streaming Availability key** (from Movie of the Night) in Tellypad's settings:
   saving the key sends a one-off `api.movieofthenight.com/v4/genres` check (no user query,
-  redirects disabled), and when you open a film or show from Search, **Browse catalog**, or
+  redirects disabled), and when you open a movie or show from Search, **Browse catalog**, or
   Home, Tellypad asks `api.movieofthenight.com/v4/shows/<tmdb-id>` for where it streams and
   direct links into streaming apps using only its TMDB ID (never your search text). Opening
   **Browse catalog** on a supported app also asks `api.movieofthenight.com/v4/shows/search/filters`
   for that service's catalog in the chosen country (cached on the TV for 24 hours). Movie of the
   Night sees your TV's internet address, and its own privacy policy applies.
-- When you open a film or show from TMDB search in a supported streaming app, or open its menu of
+- When you open a movie or show from TMDB search in a supported streaming app, or open its menu of
   where to watch it, and TMDB knows its Wikidata ID: Tellypad asks Wikidata (wikidata.org) for that
   title's direct links using only its Wikidata ID (never your search text). Wikidata sees your TV's
   internet address, and Wikimedia's privacy policy applies.
