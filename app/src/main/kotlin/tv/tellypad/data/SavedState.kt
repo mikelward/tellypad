@@ -128,6 +128,10 @@ data class SavedState(
     val hiddenRecommendations: Set<String> = emptySet(),
     /** What's been saved for later, and what's been dealt with since. It stays on this TV. */
     val watchLater: List<tv.tellypad.core.LaterItem> = emptyList(),
+    /** What to remind the user of in Live TV. */
+    val reminders: List<tv.tellypad.core.Reminder> = emptyList(),
+    /** Whether the user said not now to reminders over other apps, so as not to ask each time. */
+    val declinedReminderBanner: Boolean = false,
 ) {
     val channelChoices: ChannelChoices get() = ChannelChoices(favoriteChannels, channelOrder, hiddenChannels)
     val homeLayout: tv.tellypad.core.HomeLayout

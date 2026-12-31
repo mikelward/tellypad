@@ -205,6 +205,16 @@ class SettingsActivityTest {
 
     private val TellypadApp.saved get() = runBlocking { home.state.first() }
 
+    @Test
+    fun `reminders over other apps opens Android's screen for it`() {
+        compose.openGroup("Services", 5)
+        compose.onNodeWithText("Reminders over other apps").assertIsFocused()
+        compose.captureNow("settings-reminders")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        val opened = org.robolectric.Shadows.shadowOf(compose.activity).nextStartedActivity
+        assertEquals(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, opened.action)
+    }
+
     private fun openMoreChannels(row: Int): TellypadApp {
         compose.openGroup("Services", 2)
         compose.onNodeWithText("More channels").assertIsFocused()
@@ -764,7 +774,7 @@ class SettingsActivityTest {
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
         compose.waitFor { compose.onAllNodesWithText("Region badges").fetchSemanticsNodes().isNotEmpty() }
 
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 6)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 7)
         compose.onNodeWithText("Region badges").assertIsFocused()
         compose.onNodeWithText("Icon").assertIsDisplayed()
 

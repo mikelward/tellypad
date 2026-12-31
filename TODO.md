@@ -212,8 +212,7 @@ what it would send off the TV before using it.
 - [x] Channel logos beside the names, from the ones the TV and its apps already have.
 - [x] Show only favorites, films or sport, follow a series from the guide, and move a screenful with the
       channel buttons.
-- [ ] **Remind me** when a program starts. Showing it over another app needs a permission, which is the
-      maintainer's decision.
+- [x] **Remind me** when a program starts, in a small banner over other apps, or a notification.
 - [ ] Check on a real TV how many channels have a logo (`TvContract.Channels.Logo`), and whether dark
       ones show up on the dark background.
 

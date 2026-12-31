@@ -29,6 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import tv.tellypad.apps.ButtonService
 import tv.tellypad.apps.PlaybackListener
+import tv.tellypad.apps.ReminderNotice
 import tv.tellypad.apps.SharedWatching
 import tv.tellypad.apps.Tellyport
 import tv.tellypad.apps.installedServices
@@ -68,6 +69,7 @@ class SettingsActivity : ComponentActivity() {
     private var sharesWatching by mutableStateOf(false)
     private var remembersPlaying by mutableStateOf(false)
     private var showsBattery by mutableStateOf(false)
+    private var remindsOverApps by mutableStateOf(false)
     private var usesVoice by mutableStateOf(false)
 
     /** Null without Tellyport; otherwise whether Tellypad may ask it. */
@@ -475,6 +477,7 @@ class SettingsActivity : ComponentActivity() {
                 sharesWatching = watchingAvailable && app.sharedWatching.isAllowed()
                 remembersPlaying = PlaybackListener.isAllowed(app)
                 showsBattery = tv.tellypad.apps.hasBluetoothPermission(app)
+                remindsOverApps = ReminderNotice.canShowBanner(app)
                 usesVoice = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                 usesButtons = ButtonService.isAllowed(app)
                 isDefaultAssistant = tv.tellypad.apps.AssistantService.isDefault(app)
@@ -486,7 +489,7 @@ class SettingsActivity : ComponentActivity() {
                 else -> if (region.second) "allowed" else "denied"
             }
             val snapshot = "watching=$watchingAvailable/$sharesWatching playing=$remembersPlaying " +
-                "bt=$showsBattery voice=$usesVoice buttons=$usesButtons " +
+                "bt=$showsBattery reminders=$remindsOverApps voice=$usesVoice buttons=$usesButtons " +
                 "assistant=$isDefaultAssistant($assistantState) tellyport=$tellyportState"
             if (snapshot != lastLoggedAccessSnapshot) {
                 lastLoggedAccessSnapshot = snapshot
@@ -791,6 +794,14 @@ class SettingsActivity : ComponentActivity() {
                 .ifEmpty { stringResource(R.string.none) },
         ) {
             go(Page.FOLLOWED_SHOWS)
+        },
+        SettingItem(stringResource(R.string.reminders_setting), stringResource(R.string.reminders_setting_about), onOff(remindsOverApps)) {
+            try {
+                startActivity(ReminderNotice.bannerAccess(this))
+            } catch (e: android.content.ActivityNotFoundException) {
+                TellypadLog.failure(e, "settings: this TV has no screen to allow showing over other apps")
+                Toast.makeText(this, R.string.reminders_setting_missing, Toast.LENGTH_LONG).show()
+            }
         },
     ) + (
         opensInRegion?.let { (install, allowed) ->
@@ -1792,6 +1803,7 @@ class SettingsActivity : ComponentActivity() {
         "App labels" to state.showAppLabels,
         "TMDB recommendations" to state.tmdbRecommendations,
         "Headphone battery" to showsBattery,
+        "Reminders over other apps" to remindsOverApps,
         "Personal library" to state.canSearchLibrary,
         "UK channels" to (state.listings(UkGuide) != null),
         "Australian channels" to (state.listings(AustralianGuide) != null),

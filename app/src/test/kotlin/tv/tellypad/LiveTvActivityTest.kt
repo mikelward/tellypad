@@ -1,5 +1,9 @@
 package tv.tellypad
 
+import android.Manifest
+import android.app.NotificationManager
+import android.content.pm.PackageManager
+import android.provider.Settings
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Intent
@@ -34,6 +38,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowSettings
 import org.robolectric.shadows.ShadowToast
 import tv.tellypad.apps.GuideState
 import tv.tellypad.apps.LiveTvGuide
@@ -261,6 +266,82 @@ class LiveTvActivityTest {
         } finally {
             reading.countDown()
         }
+    }
+
+    private fun chooseRemindMe() {
+        allowed(channels = 1)
+        waitForText("About 1")
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Remind me").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+    }
+
+    private fun reminders() = runBlocking { app.home.state.first().reminders.map { it.title } }
+
+    @Test
+    fun `sets a reminder at once if they can show over other apps`() {
+        ShadowSettings.setCanDrawOverlays(true)
+        chooseRemindMe()
+        compose.waitFor { reminders() == listOf("Later 1") }
+        compose.waitFor { ShadowToast.getTextOfLatestToast() == "Reminder set" }
+        compose.waitFor { compose.onAllNodes(hasContentDescription("Reminder set", substring = true)).fetchSemanticsNodes().size == 1 }
+    }
+
+    @Test
+    fun `asks once to show reminders over other apps, and keeps the reminder if Android closes Live TV meanwhile`() {
+        ShadowSettings.setCanDrawOverlays(false)
+        chooseRemindMe()
+        waitForText("Show reminders over other apps?")
+        compose.onNodeWithText("Allow").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        val asked = shadowOf(compose.activity).nextStartedActivityForResult
+        assertEquals(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, asked.intent.action)
+        assertEquals("package:${app.packageName}", asked.intent.dataString)
+        assertEquals(emptyList<String>(), reminders())
+        ShadowSettings.setCanDrawOverlays(true)
+        compose.activityRule.scenario.recreate()
+        compose.runOnUiThread {
+            compose.activity.activityResultRegistry.dispatchResult(asked.requestCode, android.app.Activity.RESULT_CANCELED, null)
+        }
+        compose.waitFor { reminders() == listOf("Later 1") }
+    }
+
+    @Test
+    fun `not now means a notification, without asking about other apps again`() {
+        ShadowSettings.setCanDrawOverlays(false)
+        val notifications = shadowOf(app.getSystemService(NotificationManager::class.java))
+        notifications.setNotificationsEnabled(false)
+        chooseRemindMe()
+        waitForText("Show reminders over other apps?")
+        // Back leaves it unset, with the program still selected.
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.onNode(hasContentDescription("Later 1", substring = true)).assertIsFocused()
+        assertEquals(emptyList<String>(), reminders())
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitForText("Show reminders over other apps?")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Not now").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        val asked = shadowOf(compose.activity).lastRequestedPermission
+        assertEquals(listOf(Manifest.permission.POST_NOTIFICATIONS), asked.requestedPermissions.toList())
+        // Refused, so nothing could be shown, and it says so.
+        compose.runOnUiThread {
+            compose.activity.onRequestPermissionsResult(asked.requestCode, asked.requestedPermissions, intArrayOf(PackageManager.PERMISSION_DENIED))
+        }
+        compose.waitFor { ShadowToast.getTextOfLatestToast() == "Reminders need notifications, or to show over other apps" }
+        assertEquals(emptyList<String>(), reminders())
+
+        compose.waitFor { runBlocking { app.home.state.first().declinedReminderBanner } }
+        notifications.setNotificationsEnabled(true)
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { reminders() == listOf("Later 1") }
+        compose.waitFor { ShadowToast.getTextOfLatestToast() == "Reminder set, but it may not show over other apps" }
     }
 
     private val testApp get() = app as TestTellypadApp

@@ -42,6 +42,25 @@
     <string name="remove_from_favorites">Remove from favorites</string>
     <string name="favorite">Favorite</string>
     <string name="move">Move</string>
+    <string name="remind_me">Remind me</string>
+    <string name="cancel_reminder">Cancel reminder</string>
+    <string name="reminder_set">Reminder set</string>
+    <string name="reminders">Reminders</string>
+    <!-- A reminder. %1$s is a time and %2$s a channel. -->
+    <string name="starts_at">Starts at %1$s on %2$s</string>
+    <string name="started_at">Started at %1$s on %2$s</string>
+    <plurals name="more_reminders">
+        <item quantity="one">%1$d more</item>
+        <item quantity="other">%1$d more</item>
+    </plurals>
+    <string name="reminders_over_apps">Show reminders over other apps?</string>
+    <string name="reminders_over_apps_about">Allow Tellypad on the next screen.</string>
+    <string name="reminder_set_notification">Reminder set, but it may not show over other apps</string>
+    <string name="reminder_not_allowed">Reminders need notifications, or to show over other apps</string>
+    <string name="reminder_not_saved">Couldn\'t save the reminder</string>
+    <string name="reminders_setting">Reminders over other apps</string>
+    <string name="reminders_setting_about">When something in Live TV is about to start.</string>
+    <string name="reminders_setting_missing">This TV can\'t show reminders over other apps</string>
     <string name="filter_channels">Filter</string>
     <string name="all_channels">All channels</string>
     <string name="favorites">Favorites</string>

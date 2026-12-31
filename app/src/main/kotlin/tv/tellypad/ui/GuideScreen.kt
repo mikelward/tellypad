@@ -80,6 +80,7 @@ import tv.tellypad.core.GuideWindow
 import tv.tellypad.core.LiveChannel
 import tv.tellypad.core.OrderedChannels
 import tv.tellypad.core.ProgramKind
+import tv.tellypad.core.Reminders
 import tv.tellypad.data.LocalArt
 
 /** Whether guide loading placeholders animate their shimmer; off in tests so snapshots stay deterministic. */
@@ -99,6 +100,8 @@ interface GuideActions {
 
     /** Follows the series that [program] is an episode of. */
     fun follow(program: GuideProgram)
+    fun remind(channel: GuideChannel, program: GuideProgram)
+    fun cancelReminder(channel: GuideChannel, program: GuideProgram)
 }
 
 private val ChannelWidth = 140.dp
@@ -138,6 +141,10 @@ fun GuideScreen(
     filter: GuideFilter = GuideFilter.ALL,
     /** Whether a series can be looked up to follow it. */
     canFollow: Boolean = false,
+    /** When what the user is to be reminded of starts, by channel. */
+    reminders: Map<String, Set<Long>> = emptyMap(),
+    /** Whether something else is over the guide, and has what's selected until it goes. */
+    isCovered: Boolean = false,
 ) {
     if (channels.size == 0) return
     // Over once the new order is saved and comes back in [channels].
@@ -151,7 +158,7 @@ fun GuideScreen(
     key(filter) {
         GuideRows(
             channels = remember(channels, from, moved?.to) { if (moved == null) channels else channels.moving(from, moved.to) },
-            cameUpAt, now, formatTime, actions, sources, channelApps, arrangement, hasHidden, loading, filter, canFollow,
+            cameUpAt, now, formatTime, actions, sources, channelApps, arrangement, hasHidden, loading, filter, canFollow, reminders, isCovered,
             moving = moved?.takeUnless { it.placed },
         ) { move ->
             val origin = moved
@@ -186,6 +193,8 @@ private fun GuideRows(
     loading: Boolean,
     filter: GuideFilter,
     canFollow: Boolean,
+    reminders: Map<String, Set<Long>>,
+    isCovered: Boolean,
     /** What's being moved, if anything is. The arrows and OK are then about that. */
     moving: Moving?,
     onMoving: (Moving?) -> Unit,
@@ -247,13 +256,13 @@ private fun GuideRows(
             go(next)
         }
 
-        LaunchedEffect(channels, row, cell.startMillis, menuFor, choosingFilter, shown) {
+        LaunchedEffect(channels, row, cell.startMillis, menuFor, choosingFilter, isCovered, shown) {
             selectedId = selected.channel.id
             selectedAt = at
             lastRow = row
             firstRow = shown.firstRow
             firstTime = shown.startMillis
-            if (menuFor == null && !choosingFilter) (if (onFilter) filterButton else target).requestFocus()
+            if (menuFor == null && !choosingFilter && !isCovered) (if (onFilter) filterButton else target).requestFocus()
         }
 
         val lastVisible = minOf(shown.firstRow + visibleRows, channels.lastIndex)
@@ -325,6 +334,7 @@ private fun GuideRows(
                                 isMoving = moving != null && index == row,
                                 loading = loading,
                                 kind = filter.kind,
+                                reminders = reminders,
                                 rowIndex = index,
                                 shimmerPhase = shimmerPhase,
                                 onHold = hold@{
@@ -348,6 +358,13 @@ private fun GuideRows(
                 about.channel.name,
                 buildList {
                     add(item(stringResource(R.string.watch)) { actions.watch(about.channel, cell.program?.title) })
+                    cell.program?.let { program ->
+                        if (program.startMillis in reminders[about.key].orEmpty()) {
+                            add(item(stringResource(R.string.cancel_reminder)) { actions.cancelReminder(about, program) })
+                        } else if (Reminders.canRemind(program, now)) {
+                            add(item(stringResource(R.string.remind_me)) { actions.remind(about, program) })
+                        }
+                    }
                     cell.program?.takeIf { canFollow && it.kind == null }?.let { program ->
                         add(item(stringResource(R.string.follow_series)) { actions.follow(program) })
                     }
@@ -392,6 +409,17 @@ private val GuideFilter.label: Int
         GuideFilter.FILMS -> R.string.films
         GuideFilter.SPORT -> R.string.sport
     }
+
+/** What the reminders' banner needs, before Android's own screen for it. */
+@Composable
+fun ReminderAccessMenu(onAllow: () -> Unit, onDecline: () -> Unit, onDismiss: () -> Unit) = SideMenu(
+    stringResource(R.string.reminders_over_apps),
+    listOf(
+        MenuItem(stringResource(R.string.allow), subtitle = stringResource(R.string.reminders_over_apps_about), onClick = onAllow),
+        MenuItem(stringResource(R.string.buttons_decline), onDecline),
+    ),
+    onDismiss,
+)
 
 /** Over the channels' names, beside the times. */
 @Composable
@@ -520,6 +548,7 @@ private fun GuideRow(
     loading: Boolean,
     /** The only programs wanted, if it's by kind. The rest are faint. */
     kind: ProgramKind?,
+    reminders: Map<String, Set<Long>>,
     rowIndex: Int,
     shimmerPhase: Float,
     onHold: (GuideCell) -> Unit,
@@ -559,6 +588,7 @@ private fun GuideRow(
         }
         Box(Modifier.padding(start = 8.dp).weight(1f)) {
             val isRowLoading = channel.programs == null && loading
+            val remindedAt = reminders[channel.key].orEmpty()
             for (cell in cells) {
                 if (cell.endMillis <= from || cell.startMillis >= from + TIME_DRAWN) continue
                 key(cell.startMillis) {
@@ -575,6 +605,7 @@ private fun GuideRow(
                         },
                         isLoading = cell.program == null && isRowLoading,
                         isFaint = kind != null && cell.program?.kind != kind,
+                        hasReminder = cell.program?.startMillis in remindedAt,
                         rowIndex = rowIndex,
                         shimmerPhase = shimmerPhase,
                         channelName = channel.channel.name,
@@ -610,6 +641,7 @@ private fun Cell(
     label: String,
     isLoading: Boolean,
     isFaint: Boolean,
+    hasReminder: Boolean,
     rowIndex: Int,
     shimmerPhase: Float,
     channelName: String,
@@ -626,6 +658,7 @@ private fun Cell(
         channelName,
         label.ifEmpty { null },
         program?.let { "${formatTime(it.startMillis)}–${formatTime(it.endMillis)}" },
+        if (hasReminder) stringResource(R.string.reminder_set) else null,
     ).joinToString(", ")
     Box(
         modifier
@@ -647,14 +680,19 @@ private fun Cell(
         if (isLoading) {
             SkeletonRowCells(rowIndex = rowIndex, shimmerPhase = shimmerPhase, modifier = Modifier.fillMaxSize())
         } else {
-            Text(
-                label,
-                fontSize = TextSize.Body,
-                fontWeight = if (isOn) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (program == null || isFaint) TellypadColors.TextSecondary else TellypadColors.Text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (hasReminder) {
+                    Icon(painterResource(R.drawable.ic_notifications), contentDescription = null, Modifier.size(16.dp), tint = TellypadColors.Accent)
+                }
+                Text(
+                    label,
+                    fontSize = TextSize.Body,
+                    fontWeight = if (isOn) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (program == null || isFaint) TellypadColors.TextSecondary else TellypadColors.Text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

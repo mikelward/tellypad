@@ -304,6 +304,14 @@ class HomeModel(
         scope.launch { update("Watch later") { it.copy(watchLater = change(it.watchLater)) } }
     }
 
+    /** False if it couldn't be saved. */
+    suspend fun changeReminders(change: (List<tv.tellypad.core.Reminder>) -> List<tv.tellypad.core.Reminder>): Boolean =
+        update("reminders") { it.copy(reminders = change(it.reminders)) }
+
+    fun declineReminderBanner() {
+        scope.launch { update("reminders over other apps") { it.copy(declinedReminderBanner = true) } }
+    }
+
     fun setSearchesTitles(on: Boolean) {
         scope.launch { update("searching films and shows") { it.copy(searchesTitles = on) } }
     }
