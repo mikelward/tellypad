@@ -383,8 +383,8 @@ object Profiles {
         if (current.id == targetId) return null
         if (profiles.none { it.id == targetId }) return null
         val underlying = item.watching
-        val sourceSeen = underlying?.let { u -> currentData.seen.find { it.key == u.key } ?: u }
-        val hidePlaylistVideo = item.youTubeId?.takeIf { ytId ->
+        val sourceSeen = underlying?.takeUnless { it.isWatchlist }?.let { u -> currentData.seen.find { it.key == u.key } ?: u }
+        val hidePlaylistVideo = (item.youTubeId ?: underlying?.let(YouTubeVideos::idOf))?.takeIf { ytId ->
             currentData.cachedPlaylistVideos.any { it.id == ytId }
         }
         val hideKeys = underlying?.let { Watching.hideKeys(it, shared + currentData.seen) }.orEmpty()

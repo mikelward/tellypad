@@ -179,6 +179,8 @@ class HomeModel(
     private val snapshot = MutableStateFlow<Snapshot?>(null)
     private var nextVisitId = 0L
     private val latestVpnMapped = MutableStateFlow<Set<String>>(emptySet())
+    /** Keys auto-hidden by playback during the current visit mapped to their pre-visit hidden timestamp; cleared on the next [shown] so Home holds still. */
+    private val deferredWatchlistHides = MutableStateFlow<Map<String, Long?>>(emptyMap())
 
     /** Failing storage reads as nothing saved, so the apps and settings stay in reach. */
     val state: Flow<SavedState> = saved.data.catch { e ->
@@ -216,26 +218,42 @@ class HomeModel(
         .distinctUntilChanged()
 
     /** Null until the saved state is read. */
-    val home: StateFlow<HomeState?> = combine(apps, choices, snapshot, mappedPackages) { apps, choices, snapshot, mapped ->
+    val home: StateFlow<HomeState?> = combine(apps, choices, snapshot, mappedPackages, deferredWatchlistHides) { apps, choices, snapshot, mapped, deferredHides ->
         if (snapshot == null) return@combine null
         val todayIso = Instant.ofEpochMilli(snapshot.at).atZone(ZoneId.systemDefault()).toLocalDate().toString()
         val installed = apps.mapTo(HashSet()) { it.packageName }
-        val allWatching = Watching.row(snapshot.shared, snapshot.seen, installed, choices.hidden)
+        val effectiveHidden = if (deferredHides.isEmpty()) {
+            choices.hidden
+        } else {
+            buildMap(choices.hidden.size) {
+                putAll(choices.hidden)
+                for ((key, previous) in deferredHides) {
+                    if (previous == null) remove(key) else put(key, previous)
+                }
+            }
+        }
+        val allWatching = Watching.row(snapshot.shared, snapshot.seen, installed, effectiveHidden)
         val later = WatchLater.asOf(choices.watchLater, snapshot.startedLater)
         val watching = WatchLater.withoutPutOff(allWatching, later)
+        val sharedWatchlistItems = WatchLater.fromSharedWatchlist(
+            items = Watching.watchlist(snapshot.shared, installed, effectiveHidden),
+            existingLater = later,
+            watching = allWatching,
+        )
+        val sharedWatchlistYouTubeIds = sharedWatchlistItems.mapNotNull { it.watching?.let(tv.tellypad.core.YouTubeVideos::idOf) }
         val playlistItems = if (choices.youtubePlaylistId != null && choices.youtubePlaylistId == snapshot.youtubePlaylistId) {
             tv.tellypad.core.YouTubePlaylists.toLaterItems(
                 videos = snapshot.cachedPlaylistVideos,
                 playlistName = snapshot.youtubePlaylistName,
-                existingLater = later,
+                existingLater = later + sharedWatchlistItems,
                 watching = allWatching,
-                hiddenVideoIds = choices.hiddenYouTubeVideos,
+                hiddenVideoIds = choices.hiddenYouTubeVideos + sharedWatchlistYouTubeIds,
             )
         } else {
             emptyList()
         }
-        val waitingLater = WatchLater.waiting(later, watching, installed) + playlistItems
-        val laterKeys = choices.watchLater.mapTo(HashSet()) { it.key } + playlistItems.map { it.key }
+        val waitingLater = WatchLater.waiting(later, watching, installed) + sharedWatchlistItems + playlistItems
+        val laterKeys = choices.watchLater.mapTo(HashSet()) { it.key } + sharedWatchlistItems.map { it.key } + playlistItems.map { it.key }
         HomeState(
             watching,
             Home.arrange(
@@ -256,7 +274,10 @@ class HomeModel(
                 snapshot.followedYouTubeChannels.filter { it.channelId in choices.followedYouTubeChannelIds },
                 snapshot.at,
                 watching = allWatching,
-                hiddenVideoIds = choices.hiddenYouTubeVideos + choices.watchLater.mapNotNull { it.youTubeId } + playlistItems.mapNotNull { it.youTubeId },
+                hiddenVideoIds = choices.hiddenYouTubeVideos +
+                    choices.watchLater.mapNotNull { it.youTubeId } +
+                    sharedWatchlistYouTubeIds +
+                    playlistItems.mapNotNull { it.youTubeId },
             ),
             snapshot.followedSports.filter { it.key in choices.followedSportKeys },
             snapshot.sportEvents,
@@ -296,9 +317,11 @@ class HomeModel(
                 }
             }
             val seen = if (remembers) last.seen else emptyList()
+            val nextShared = withTimeoutOrNull(LONGEST_WAIT_MILLIS) { asked.await() } ?: last.shared
+            deferredWatchlistHides.value = emptyMap()
             snapshot.value = Snapshot(
                 last.usage,
-                withTimeoutOrNull(LONGEST_WAIT_MILLIS) { asked.await() } ?: last.shared,
+                nextShared,
                 seen,
                 last.followedSeries,
                 last.followedYouTubeChannels,
@@ -316,9 +339,19 @@ class HomeModel(
             val shared = asked.await()
             if (shared != null && shared != last.shared) update("Continue watching") { it.copy(shared = shared) }
             // Kept, so it doesn't come back once it's been watched to the end and left Continue watching.
-            val watching = (shared ?: last.shared) + seen
-            if (WatchLater.finishStarted(last.watchLater, watching) != last.watchLater) {
-                update("Watch later") { it.copy(watchLater = WatchLater.finishStarted(it.watchLater, watching)) }
+            val activeShared = shared ?: last.shared
+            val watching = activeShared.filterNot { it.isWatchlist } + seen
+            if (WatchLater.finishStarted(last.watchLater, watching) != last.watchLater ||
+                WatchLater.hideStartedWatchlist(last.hidden, activeShared, watching, now()) != last.hidden
+            ) {
+                update("Watch later") {
+                    val nextHidden = WatchLater.hideStartedWatchlist(it.hidden, it.shared, watching, now())
+                    deferHiddenUpdates(it.hidden, nextHidden)
+                    it.copy(
+                        watchLater = WatchLater.finishStarted(it.watchLater, watching),
+                        hidden = nextHidden,
+                    )
+                }
             }
         }
         return visitId
@@ -353,10 +386,17 @@ class HomeModel(
                         videos = it.cachedPlaylistVideos,
                         previous = previous,
                     )
+                    val nextHidden = if (Watching.isStarted(enriched)) {
+                        WatchLater.hideStartedWatchlist(it.hidden, it.shared + snapshot.value?.shared.orEmpty(), listOf(enriched), now())
+                    } else {
+                        it.hidden
+                    }
+                    deferHiddenUpdates(it.hidden, nextHidden)
                     it.copy(
                         seen = Watching.record(it.seen, enriched),
                         // Now, as what's short or watched to the end isn't kept in what was seen.
                         watchLater = if (Watching.isStarted(enriched)) WatchLater.finishStarted(it.watchLater, listOf(enriched)) else it.watchLater,
+                        hidden = nextHidden,
                         hiddenYouTubeVideos = tv.tellypad.core.YouTubeChannels.rememberHiddenVideos(
                             existing = it.hiddenYouTubeVideos,
                             adding = completed,
@@ -365,6 +405,19 @@ class HomeModel(
                 }
             }
         }
+    }
+
+    private fun deferHiddenUpdates(before: Map<String, Long>, after: Map<String, Long>) {
+        if (before == after) return
+        val current = deferredWatchlistHides.value
+        val added = buildMap<String, Long?> {
+            for ((key, value) in after) {
+                if ((before[key] ?: Long.MIN_VALUE) < value && key !in current) {
+                    put(key, before[key])
+                }
+            }
+        }
+        if (added.isNotEmpty()) deferredWatchlistHides.value = current + added
     }
 
     /** Something was playing in an app that may not share it. */
@@ -380,7 +433,9 @@ class HomeModel(
                 // Only what's on show or could still come back needs remembering.
                 val items = it.shared + it.seen + snapshot.value?.run { shared + seen }.orEmpty()
                 val current = items.flatMapTo(HashSet()) { current -> current.hideKeys }
-                it.copy(hidden = it.hidden.filterKeys { key -> key in current } + Watching.hideKeys(item, items).associateWith { at })
+                val keys = Watching.hideKeys(item, items)
+                if (deferredWatchlistHides.value.isNotEmpty()) deferredWatchlistHides.value = deferredWatchlistHides.value - keys
+                it.copy(hidden = it.hidden.filterKeys { key -> key in current } + keys.associateWith { at })
             }
         }
     }
@@ -394,10 +449,25 @@ class HomeModel(
             update("Watch later", sync = false) { current ->
                 val nextLater = WatchLater.remove(current.watchLater, key)
                 val playlistVideoId = current.cachedPlaylistVideos.firstOrNull { WatchLater.videoKey(it.id) == key }?.id
+                val sharedWatchlist = (current.shared + snapshot.value?.shared.orEmpty()).filter { it.isWatchlist }
+                val removedWatchlist = sharedWatchlist.firstOrNull { WatchLater.key(it) == key }
+                val nextHidden = if (removedWatchlist != null) {
+                    val hideAt = maxOf(now(), removedWatchlist.at)
+                    val keys = Watching.hideKeys(removedWatchlist, sharedWatchlist)
+                    if (deferredWatchlistHides.value.isNotEmpty()) deferredWatchlistHides.value = deferredWatchlistHides.value - keys
+                    current.hidden + keys.associateWith { hideAt }
+                } else {
+                    current.hidden
+                }
+                val removedVideoIds = listOfNotNull(
+                    playlistVideoId,
+                    removedWatchlist?.let(tv.tellypad.core.YouTubeVideos::idOf),
+                ).distinct()
                 current.copy(
                     watchLater = nextLater,
-                    hiddenYouTubeVideos = if (playlistVideoId != null) {
-                        tv.tellypad.core.YouTubeChannels.rememberHiddenVideos(current.hiddenYouTubeVideos, listOf(playlistVideoId))
+                    hidden = nextHidden,
+                    hiddenYouTubeVideos = if (removedVideoIds.isNotEmpty()) {
+                        tv.tellypad.core.YouTubeChannels.rememberHiddenVideos(current.hiddenYouTubeVideos, removedVideoIds)
                     } else {
                         current.hiddenYouTubeVideos
                     },
@@ -1551,6 +1621,7 @@ class HomeModel(
         scope.launch {
             var moved = false
             val ok = update("Continue watching", sync = false) { current ->
+                val shared = current.shared + snapshot.value?.shared.orEmpty()
                 val result = tv.tellypad.core.Profiles.moveWatchItem(
                     profiles = current.profiles,
                     activeId = current.activeProfileId,
@@ -1558,8 +1629,10 @@ class HomeModel(
                     item = item,
                     targetId = targetProfileId,
                     hiddenAt = at,
-                    shared = current.shared + snapshot.value?.shared.orEmpty(),
+                    shared = shared,
                 ) ?: return@update current
+                val keys = Watching.hideKeys(item, shared + current.seen)
+                if (deferredWatchlistHides.value.isNotEmpty()) deferredWatchlistHides.value = deferredWatchlistHides.value - keys
                 moved = true
                 current.withProfileData(result.nextCurrentData).copy(
                     profiles = result.profiles,
@@ -1576,6 +1649,7 @@ class HomeModel(
         scope.launch {
             var moved = false
             val ok = update("Watch later", sync = false) { current ->
+                val shared = current.shared + snapshot.value?.shared.orEmpty()
                 val result = tv.tellypad.core.Profiles.moveLaterItem(
                     profiles = current.profiles,
                     activeId = current.activeProfileId,
@@ -1583,8 +1657,12 @@ class HomeModel(
                     item = item,
                     targetId = targetProfileId,
                     nowMillis = at,
-                    shared = current.shared + snapshot.value?.shared.orEmpty(),
+                    shared = shared,
                 ) ?: return@update current
+                item.watching?.let { underlying ->
+                    val keys = Watching.hideKeys(underlying, shared + current.seen)
+                    if (deferredWatchlistHides.value.isNotEmpty()) deferredWatchlistHides.value = deferredWatchlistHides.value - keys
+                }
                 moved = true
                 current.withProfileData(result.nextCurrentData).copy(
                     profiles = result.profiles,

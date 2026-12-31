@@ -81,8 +81,9 @@ From top to bottom:
     searches again.
   - Everything stays in Watch later until you start it or remove it.
   - Each row has the ten latest, each with a bookmark to tell it from what's new or recommended. What
-    you saved yourself comes before a linked playlist's videos. A row of its own was one more place to
-    look (maintainer, 2026-12-31).
+    you saved yourself comes first, followed by anything installed apps share with Android TV as their
+    own watchlist (`WATCH_NEXT_TYPE_WATCHLIST`), then a linked playlist's videos. A row of its own was
+    one more place to look (maintainer, 2026-12-31).
   - If a row has more than ten, **See all** after them opens all of that kind.
   - **Remove from Watch later** puts something back where it was. Starting it takes it off the
     list the next time Home comes up. A new episode coming out doesn't.
@@ -601,6 +602,9 @@ The TV going to sleep on Home doesn't count as leaving it.
 - **Purchased rows and on-device recommendations.** Which apps on real Google TV hardware (Google
   TV `com.google.android.videos`, Prime Video, Apple TV, YouTube) publish `PreviewPrograms` rows
   and set `AVAILABILITY_PURCHASED`, and how well the quality-ranked local fallback looks on Home.
+- **Shared watchlist.** Which apps on real Google TV hardware publish `WATCH_NEXT_TYPE_WATCHLIST`
+  rows to Android TV's `WatchNextPrograms` table, and whether they include `COLUMN_TYPE` so they
+  land in Movies or Shows rather than Other.
 
 ## Where movie and show data comes from
 

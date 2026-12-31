@@ -1418,4 +1418,139 @@ class HomeModelTest {
         runCurrent()
         assertEquals(emptyList<Any>(), model.home.value?.later)
     }
+
+    @Test
+    fun `shared Android TV watchlist rows surface in Watch later, stay out of Continue watching, and hide on remove`() = runTest {
+        val hulu = TvApp("com.hulu.livingroomplus", "Hulu")
+        installed.emit(listOf(hulu))
+        val watchlistFilm = WatchItem(
+            packageName = hulu.packageName,
+            title = "Prey",
+            at = 500L,
+            link = "hulu://prey",
+            isMovie = true,
+            isWatchlist = true,
+        )
+        val partWatched = WatchItem(
+            packageName = hulu.packageName,
+            title = "The Bear",
+            positionMillis = 120_000L,
+            durationMillis = 1_800_000L,
+            at = 400L,
+            isMovie = false,
+            isWatchlist = false,
+        )
+        val savedOwn = WatchLater.from(tv.tellypad.core.Title("movie/1", "Saved Own"), null).copy(savedAt = 300L)
+        memory.state.value = SavedState(watchLater = listOf(savedOwn))
+        shared = listOf(watchlistFilm, partWatched)
+        val model = model()
+
+        model.shown()
+        runCurrent()
+
+        assertEquals(listOf("The Bear"), model.home.value?.watching?.map { it.title })
+        // User-saved item comes before shared watchlist item.
+        assertEquals(listOf("Saved Own", "Prey"), model.home.value?.later?.map { it.title })
+        assertTrue(WatchLater.key(watchlistFilm) in model.home.value?.laterKeys.orEmpty())
+
+        // Removing the shared watchlist item hides it immediately and keeps it hidden on the next visit.
+        model.removeFromWatchLater(WatchLater.key(watchlistFilm))
+        runCurrent()
+        assertEquals(listOf("Saved Own"), model.home.value?.later?.map { it.title })
+
+        model.shown()
+        runCurrent()
+        assertEquals(listOf("Saved Own"), model.home.value?.later?.map { it.title })
+
+        // Completing playback of a shared watchlist item keeps it off Watch later even after Continue watching drops it.
+        val yt = TvApp("com.google.android.youtube.tv", "YouTube")
+        installed.emit(listOf(hulu, yt))
+        val ytWatchlist = WatchItem(
+            packageName = yt.packageName,
+            title = "Shared YT Video",
+            at = 600L,
+            link = "https://www.youtube.com/watch?v=ccccccccccc",
+            isWatchlist = true,
+        )
+        memory.state.value = SavedState(
+            watchLater = listOf(savedOwn),
+            youtubePlaylistId = "PL123",
+            cachedPlaylistVideos = listOf(
+                tv.tellypad.core.YouTubeChannelVideo(
+                    id = "ccccccccccc",
+                    title = "Shared YT Video (Playlist)",
+                    publishedAtMillis = 600L,
+                ),
+            ),
+        )
+        shared = listOf(ytWatchlist)
+        model.shown()
+        runCurrent()
+        // Shared YouTube watchlist item is not duplicated by the linked playlist video with the same ID.
+        assertEquals(listOf("Saved Own", "Shared YT Video"), model.home.value?.later?.map { it.title })
+
+        // Removing the shared YouTube watchlist item also hides the matching linked playlist video.
+        model.removeFromWatchLater(WatchLater.key(ytWatchlist))
+        runCurrent()
+        assertEquals(listOf("Saved Own"), model.home.value?.later?.map { it.title })
+
+        // Finishing playback via sawPlaying hides an unchanged shared watchlist item on subsequent visits.
+        val ytWatchlist2 = ytWatchlist.copy(title = "Shared YT Video 2", link = "https://www.youtube.com/watch?v=ddddddddddd")
+        shared = listOf(ytWatchlist2)
+        model.shown()
+        runCurrent()
+        assertEquals(listOf("Saved Own", "Shared YT Video 2"), model.home.value?.later?.map { it.title })
+
+        model.sawPlaying(
+            WatchItem(
+                packageName = yt.packageName,
+                title = "Shared YT Video 2",
+                positionMillis = 1_200_000L,
+                durationMillis = 1_200_000L,
+                at = 700L,
+                link = "https://www.youtube.com/watch?v=ddddddddddd",
+            ),
+        )
+        runCurrent()
+        // Home holds still during the current visit; the started/completed watchlist item leaves on the next visit.
+        assertEquals(listOf("Saved Own", "Shared YT Video 2"), model.home.value?.later?.map { it.title })
+        model.shown()
+        runCurrent()
+        assertEquals(listOf("Saved Own"), model.home.value?.later?.map { it.title })
+    }
+
+    @Test
+    fun `moving Continue watching item to another profile takes effect immediately after deferred watchlist hide`() = runTest {
+        val hulu = TvApp("com.hulu.livingroomplus", "Hulu")
+        installed.emit(listOf(hulu))
+        val watchlistEntry = WatchItem(
+            packageName = hulu.packageName,
+            title = "Shared Show",
+            at = 100L,
+            isWatchlist = true,
+        )
+        val watchingEntry = WatchItem(
+            packageName = hulu.packageName,
+            title = "Shared Show",
+            positionMillis = 300_000L,
+            durationMillis = 1_800_000L,
+            at = 500L,
+        )
+        val alex = tv.tellypad.core.UserProfile(id = "alex", name = "Alex")
+        val sam = tv.tellypad.core.UserProfile(id = "sam", name = "Sam")
+        memory.state.value = SavedState(
+            apps = listOf(hulu),
+            profiles = listOf(alex, sam),
+            activeProfileId = "alex",
+        )
+        shared = listOf(watchlistEntry, watchingEntry)
+        val model = model()
+        model.shown()
+        runCurrent()
+        assertEquals(listOf("Shared Show"), model.home.value?.watching?.map { it.title })
+
+        model.moveWatchingToProfile(watchingEntry, "sam")
+        runCurrent()
+        assertEquals(emptyList<String>(), model.home.value?.watching?.map { it.title })
+    }
 }
