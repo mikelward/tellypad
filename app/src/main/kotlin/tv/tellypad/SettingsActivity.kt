@@ -99,6 +99,14 @@ class SettingsActivity : ComponentActivity() {
         refresh(advanceSetup = granted > 0)
     }
 
+    private val askForAssistantRole = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val granted = result.resultCode == RESULT_OK
+        TellypadLog.event("assistant: role request result=%s (granted=%s)", safe(result.resultCode), safe(granted))
+        refresh(advanceSetup = granted)
+    }
+
     private enum class Page { MAIN, SETUP, HOME_GROUP, SERVICES_GROUP, SEARCH_GROUP, REMOTE_GROUP, ACCOUNT_GROUP, SERVICES, CHANNELS, OTHER_APPS, KEY, OMDB_KEY, YOUTUBE_KEY, STREAMING_AVAILABILITY_KEY, PHONE_KEYS, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_CATEGORY, SPORT_LEAGUE, FOLLOWED_SHOWS, MORE_CHANNELS, GUIDE, GUIDE_GROUP, GUIDE_ADDRESS, LOCAL_TUNER, LOCAL_TUNER_URL, LOCAL_TUNER_TOKEN, TRANSFER, SYNC, ABOUT, BUG_REPORT }
 
     /** The page Settings opened on, which Back leaves from. */
@@ -1430,7 +1438,41 @@ class SettingsActivity : ComponentActivity() {
 
     private fun openDefaultAssistant() {
         TellypadLog.event("settings: opening default assistant (current=%s)", safe(isDefaultAssistant))
-        opening(getString(R.string.setting_assistant)) { app.opener.open(TvSetting.ASSISTANT) }
+        lifecycleScope.launch {
+            val roleIntent = if (!isDefaultAssistant && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                withContext(Dispatchers.IO) {
+                    val roleManager = getSystemService(android.app.role.RoleManager::class.java)
+                    if (roleManager != null &&
+                        roleManager.isRoleAvailable(android.app.role.RoleManager.ROLE_ASSISTANT) &&
+                        !roleManager.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)
+                    ) {
+                        roleManager.createRequestRoleIntent(android.app.role.RoleManager.ROLE_ASSISTANT)
+                    } else {
+                        null
+                    }
+                }
+            } else {
+                null
+            }
+            if (roleIntent != null) {
+                try {
+                    TellypadLog.event("assistant: requesting ROLE_ASSISTANT")
+                    askForAssistantRole.launch(roleIntent)
+                    return@launch
+                } catch (e: android.content.ActivityNotFoundException) {
+                    TellypadLog.failure(e, "assistant: role request activity not found")
+                } catch (e: SecurityException) {
+                    TellypadLog.failure(e, "assistant: role request refused")
+                }
+            }
+            if (!app.opener.open(TvSetting.ASSISTANT)) {
+                Toast.makeText(
+                    this@SettingsActivity,
+                    getString(R.string.could_not_open, getString(R.string.setting_assistant)),
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
     }
 
     private fun requestRuntimePermission(

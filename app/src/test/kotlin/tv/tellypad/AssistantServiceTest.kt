@@ -47,6 +47,17 @@ class AssistantServiceTest {
     }
 
     @Test
+    fun `TvSetting ASSISTANT skips broken Default apps overlay on Android TV`() {
+        val context = ApplicationProvider.getApplicationContext<TellypadApp>()
+        org.robolectric.Shadows.shadowOf(context.packageManager)
+            .setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true)
+        val actions = TvSetting.ASSISTANT.intents(context).map { it.action }
+        assertTrue(actions.first() == Settings.ACTION_VOICE_INPUT_SETTINGS)
+        assertFalse(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS in actions)
+        assertTrue(Settings.ACTION_APPLICATION_SETTINGS in actions)
+    }
+
+    @Test
     fun `voice_interaction_service xml declares both sessionService and recognitionService`() {
         val context = ApplicationProvider.getApplicationContext<TellypadApp>()
         val parser = context.resources.getXml(R.xml.voice_interaction_service)

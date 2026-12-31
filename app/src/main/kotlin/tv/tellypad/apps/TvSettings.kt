@@ -64,11 +64,7 @@ fun TvSetting.intents(context: Context): List<Intent> = when (this) {
     TvSetting.DISPLAY -> listOf(Intent(Settings.ACTION_DISPLAY_SETTINGS))
     TvSetting.CAPTIONS -> listOf(Intent(Settings.ACTION_CAPTIONING_SETTINGS))
     TvSetting.ACCESSIBILITY -> listOf(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-    TvSetting.ASSISTANT -> listOf(
-        Intent(Settings.ACTION_VOICE_INPUT_SETTINGS),
-        Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS),
-        Intent(Settings.ACTION_SETTINGS),
-    )
+    TvSetting.ASSISTANT -> assistantIntents(context)
     TvSetting.NETWORK -> listOf(Intent(Settings.ACTION_WIFI_SETTINGS), Intent(Settings.ACTION_WIRELESS_SETTINGS))
     TvSetting.APPS -> listOf(Intent(Settings.ACTION_APPLICATION_SETTINGS), Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS))
     TvSetting.SCREEN_SAVER -> listOf(Intent(Settings.ACTION_DREAM_SETTINGS))
@@ -99,6 +95,21 @@ fun quickTvSettings(context: Context): List<QuickTvSetting> {
         available = resolved.keys,
         displayAndSoundCombined = display != null && display == sound,
     ).also { TellypadLog.event("settings: %s quick TV shortcuts", safe(it.size)) }
+}
+
+/**
+ * Assistant settings screens, best first. On Android TV, `ACTION_MANAGE_DEFAULT_APPS_SETTINGS`
+ * opens PermissionController's translucent overlay where pressing OK on a row closes the overlay
+ * without opening the chooser, so TV falls back to TV Settings -> Apps instead.
+ */
+private fun assistantIntents(context: Context): List<Intent> = buildList {
+    add(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
+    if (context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) {
+        add(Intent(Settings.ACTION_APPLICATION_SETTINGS))
+    } else {
+        add(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+    }
+    add(Intent(Settings.ACTION_SETTINGS))
 }
 
 /**
