@@ -1,5 +1,7 @@
 package tv.tellypad
 
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.media.MediaMetadata
 import android.media.session.PlaybackState
 import org.junit.Assert.assertEquals
@@ -198,5 +200,66 @@ class PlayingTest {
         yt.state(state(PlaybackState.STATE_PLAYING, 120_000))
         assertEquals("tellypad-art://cached", ytReported.last().art)
         assertEquals(listOf("com.google.android.youtube.tv/Video With Bitmap"), savedBitmaps)
+    }
+
+    private val saved = mutableListOf<String>()
+
+    /** Remembers each picture by its color. */
+    private fun withPictures(packageName: String) = Playing(packageName, { clock }, { clock }, { key, bitmap ->
+        "$key ${Integer.toHexString(bitmap.getPixel(0, 0))}".also { saved += it }
+    }) { reported += it }
+
+    private fun media(title: String, color: Int?) = MediaMetadata.Builder()
+        .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+        .putLong(MediaMetadata.METADATA_KEY_DURATION, 900_000)
+        .apply {
+            if (color != null) {
+                val picture = Bitmap.createBitmap(32, 18, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+                putBitmap(MediaMetadata.METADATA_KEY_ART, picture)
+            }
+        }
+        .build()
+
+    @Test
+    fun `the next video doesn't get the last one's picture while its own is on the way`() {
+        val youTube = withPictures("com.google.android.youtube.tv")
+        youTube.metadata(media("One", Color.RED))
+        youTube.state(state(PlaybackState.STATE_PLAYING, 0))
+        youTube.metadata(media("Two", Color.RED))
+        youTube.state(state(PlaybackState.STATE_PLAYING, 0))
+        assertEquals("Two" to null, reported.last().run { title to art })
+        youTube.metadata(media("Two", Color.BLUE))
+        assertEquals("Two" to "com.google.android.youtube.tv/Two ff0000ff", reported.last().run { title to art })
+        // Back to the first, whose picture is its own again.
+        youTube.metadata(media("One", Color.BLUE))
+        youTube.metadata(media("One", Color.RED))
+        youTube.state(state(PlaybackState.STATE_PLAYING, 0))
+        assertEquals("One" to "com.google.android.youtube.tv/One ffff0000", reported.last().run { title to art })
+    }
+
+    @Test
+    fun `episodes can share a picture, and a later one replaces it`() {
+        val app = withPictures("app")
+        app.metadata(media("One", Color.RED))
+        app.metadata(media("Two", Color.RED))
+        app.state(state(PlaybackState.STATE_PLAYING, 0))
+        assertEquals("app/Two ffff0000", reported.last().art)
+        app.metadata(media("Two", Color.BLUE))
+        assertEquals("app/Two ff0000ff", reported.last().art)
+        // The same one again, or none, changes nothing.
+        app.metadata(media("Two", Color.BLUE))
+        app.metadata(media("Two", null))
+        assertEquals("app/Two ff0000ff", reported.last().art)
+        assertEquals(3, saved.size)
+    }
+
+    @Test
+    fun `the address an app gave isn't replaced by a picture`() {
+        val app = withPictures("app")
+        app.metadata(MediaMetadata.Builder(media("One", null)).putString(MediaMetadata.METADATA_KEY_ART_URI, "https://example.com/one.jpg").build())
+        app.metadata(media("One", Color.RED))
+        app.state(state(PlaybackState.STATE_PLAYING, 0))
+        assertEquals("https://example.com/one.jpg", reported.last().art)
+        assertEquals(emptyList<String>(), saved)
     }
 }
