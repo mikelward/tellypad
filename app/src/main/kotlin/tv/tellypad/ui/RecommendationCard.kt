@@ -33,7 +33,7 @@ import tv.tellypad.data.LocalArt
 
 private val RecommendationCardWidth = 134.dp
 
-/** A recommended film or show in Home's Up next row, or one that [isSaved] for later, which a bookmark says. */
+/** A recommended film or show on Home, or one that [isSaved] for later, which a bookmark says. */
 @Composable
 fun RecommendationCard(
     item: RecommendedTitle,

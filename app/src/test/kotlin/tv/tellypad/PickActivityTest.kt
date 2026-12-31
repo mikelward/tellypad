@@ -4,7 +4,9 @@ import android.content.Intent
 import android.view.KeyEvent
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.AndroidComposeTestRule
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.compose.ui.test.onNodeWithText
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -14,12 +16,19 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import tv.tellypad.core.PickKind
 import tv.tellypad.core.WatchLater
 import tv.tellypad.core.YouTubeVideo
 
 @RunWith(RobolectricTestRunner::class)
 class PickActivityTest {
-    @get:Rule val compose = createAndroidComposeRule<PickActivity>()
+    @get:Rule val compose = AndroidComposeTestRule(
+        ActivityScenarioRule<PickActivity>(PickActivity.intent(ApplicationProvider.getApplicationContext(), PickKind.VIDEO)),
+    ) { rule ->
+        lateinit var activity: PickActivity
+        rule.scenario.onActivity { activity = it }
+        activity
+    }
 
     private val app get() = compose.activity.application as TellypadApp
 

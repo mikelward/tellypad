@@ -75,7 +75,7 @@ fun WatchLaterScreen(
                 )
                 kinds.forEach { (kind, items) ->
                     key(kind) {
-                        SectionHeading(stringResource(heading(kind)))
+                        SectionHeading(stringResource(kind.row))
                         Row(
                             Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Overscan.Horizontal),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -110,11 +110,4 @@ fun WatchLaterScreen(
             )
         }
     }
-}
-
-private fun heading(kind: PickKind?): Int = when (kind) {
-    PickKind.VIDEO -> R.string.videos
-    PickKind.SHOW -> R.string.shows
-    PickKind.MOVIE -> R.string.films
-    PickKind.ANYTHING, null -> R.string.other
 }

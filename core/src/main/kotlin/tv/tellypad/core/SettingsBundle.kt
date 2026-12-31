@@ -190,8 +190,8 @@ data class SettingsBundle(
             }
             cfg.copy(kind = kind, url = normalizedUrl, token = cfg.token.trim())
         }
-        val cleanedOrder = homeOrder?.let { HomeLayout(it, hiddenSections ?: emptySet()).normalizedOrder }
-        val cleanedHidden = hiddenSections?.minus(HomeLayout.ALWAYS_SHOWN)
+        val cleanedOrder = homeOrder?.let { HomeLayout(it).synced().order }
+        val cleanedHidden = hiddenSections?.let { HomeLayout(hidden = it).synced().hidden }
         val cleanedDock = dock?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct()
         val cleanedShownApps = shownApps?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
         val cleanedHiddenApps = hiddenApps?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()

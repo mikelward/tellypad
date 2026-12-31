@@ -33,7 +33,7 @@ data class ProfileData(
     val cachedPlaylistVideos: List<YouTubeChannelVideo> = emptyList(),
     val youtubePlaylistCheckedAtMillis: Long = 0L,
 ) {
-    /** Starting state for a newly added profile: keeps the TV's dock and layout, starts fresh on watching and Up next. */
+    /** Starting state for a newly added profile: keeps the TV's dock and layout, starts fresh on watching, what it follows and Watch later. */
     fun seedForNewProfile(): ProfileData = ProfileData(
         dock = dock,
         homeOrder = homeOrder,
@@ -70,8 +70,8 @@ data class UserProfile(
         name = Profiles.sanitizeName(name).ifEmpty { Profiles.DEFAULT_NAME },
         colorIndex = colorSlot,
         dock = liveData.dock,
-        homeOrder = HomeLayout(liveData.homeOrder, liveData.hiddenSections).normalizedOrder,
-        hiddenSections = liveData.hiddenSections - HomeLayout.ALWAYS_SHOWN,
+        homeOrder = HomeLayout(liveData.homeOrder).synced().order,
+        hiddenSections = HomeLayout(hidden = liveData.hiddenSections).synced().hidden,
         appSort = liveData.appSort,
         shownApps = liveData.shownApps - liveData.hiddenApps,
         hiddenApps = (liveData.hiddenApps - liveData.shownApps) - Home.LIVE_TV,
@@ -86,7 +86,7 @@ data class SyncedProfile(
     val name: String,
     val colorIndex: Int = 0,
     val dock: List<String>? = null,
-    val homeOrder: List<HomeSection> = HomeLayout.ACTIVE_SECTIONS,
+    val homeOrder: List<HomeSection> = HomeLayout.SYNCED_SECTIONS,
     val hiddenSections: Set<HomeSection> = emptySet(),
     val appSort: AppSort = AppSort.MOST_USED,
     val shownApps: Set<String> = emptySet(),
@@ -98,14 +98,14 @@ data class SyncedProfile(
         val slot = ((colorIndex % Profiles.COLOR_COUNT) + Profiles.COLOR_COUNT) % Profiles.COLOR_COUNT
         val cleanHiddenApps = hiddenApps - Home.LIVE_TV
         val cleanShownApps = shownApps - cleanHiddenApps
-        val layout = HomeLayout(homeOrder, hiddenSections)
+        val layout = HomeLayout(homeOrder, hiddenSections).synced()
         return copy(
             id = id.trim(),
             name = cleanName,
             colorIndex = slot,
             dock = dock?.distinct(),
-            homeOrder = layout.normalizedOrder,
-            hiddenSections = layout.hidden - HomeLayout.ALWAYS_SHOWN,
+            homeOrder = layout.order,
+            hiddenSections = layout.hidden,
             shownApps = cleanShownApps,
             hiddenApps = cleanHiddenApps,
             follows = follows.filter { (key, follow) -> key.isNotBlank() && follow.key == key },
@@ -119,14 +119,15 @@ data class SyncedProfile(
         val existingFollows = Follows(base.followedSeries, base.followedYouTubeChannels, base.followedSports)
         val mergedFollows = existingFollows.matching(clean.follows)
         val activeLeagues = mergedFollows.sports.mapTo(HashSet()) { it.leagueId }
+        val nextLayout = HomeLayout(base.homeOrder, base.hiddenSections).withSynced(clean.homeOrder, clean.hiddenSections)
         return UserProfile(
             id = clean.id,
             name = clean.name,
             colorIndex = clean.colorIndex,
             data = base.copy(
                 dock = clean.dock,
-                homeOrder = clean.homeOrder,
-                hiddenSections = clean.hiddenSections,
+                homeOrder = nextLayout.order,
+                hiddenSections = nextLayout.hidden,
                 appSort = clean.appSort,
                 shownApps = clean.shownApps,
                 hiddenApps = clean.hiddenApps,

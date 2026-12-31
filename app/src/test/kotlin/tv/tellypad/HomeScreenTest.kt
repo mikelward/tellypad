@@ -697,41 +697,90 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `Pick for me is first in Up next, and asks what kind of thing`() {
+    fun `Pick for me is first in each row, and picks what's in it`() {
         val picked = mutableListOf<tv.tellypad.core.PickKind>()
         val picking = object : HomeActions by actions {
             override fun pickForMe(kind: tv.tellypad.core.PickKind) { picked += kind }
         }
         var layout by mutableStateOf(tv.tellypad.core.HomeLayout())
+        val clip = tv.tellypad.core.WatchLater.from(tv.tellypad.core.YouTubeVideo("abcdefghijk", "Clip", "Channel", null))
         compose.setContent {
             TellypadTheme {
                 CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
-                    HomeScreen(HomeState(partWatched, home!!, searchesTitles = true, layout = layout), null, "20:14", picking)
+                    HomeScreen(HomeState(partWatched, home!!, searchesTitles = true, layout = layout, later = listOf(clip)), null, "20:14", picking)
                 }
             }
         }
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        assertSelected("Pick for me")
-        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("Anything").assertIsFocused()
-        compose.captureNow("home-pick-menu")
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
-        compose.onNodeWithText("Movie").assertIsFocused()
-        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertEquals(listOf(tv.tellypad.core.PickKind.MOVIE), picked)
-        assertSelected("Pick for me")
+        listOf("Videos", "Shows", "Movies").forEach { row ->
+            compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+            assertSelected("Pick for me, $row")
+            compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        }
+        assertEquals(tv.tellypad.core.PickKind.entries.toList(), picked)
+        compose.press(KeyEvent.KEYCODE_DPAD_UP, 2)
+        compose.captureNow("home-kinds")
 
-        // Hiding Up next hides it too.
-        layout = layout.setVisible(tv.tellypad.core.HomeSection.FOLLOWING, false)
+        // Hiding a row hides its dice too, and the others stay.
+        layout = layout.setVisible(tv.tellypad.core.HomeSection.SHOWS, false)
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("Pick for me").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Pick for me, Shows").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Pick for me, Movies").assertExists()
+    }
+
+    @Test
+    fun `Pick for me in Sports picks one of the games that are on, and another on Roll again`() {
+        fun game(name: String, state: tv.tellypad.core.SportEvent.State = tv.tellypad.core.SportEvent.State.LIVE) = tv.tellypad.core.FollowedGame(
+            tv.tellypad.core.SportEvent(name, "racing/f1", "Formula 1", name, "", startMillis = 0, state = state),
+            tv.tellypad.core.FollowedSport("racing/f1", "Formula 1"),
+            watchOption = tv.tellypad.core.WatchOption("NOW", "now", "GB", included = true),
+        )
+        val over = tv.tellypad.core.SportEvent.State.FINAL
+        val names = listOf("Monaco Grand Prix", "Dutch Grand Prix")
+        var games by mutableStateOf(names.map { game(it) } + game("Italian Grand Prix", over))
+        val opened = mutableListOf<String>()
+        val watching = object : HomeActions by actions {
+            override fun openGame(game: tv.tellypad.core.FollowedGame) { opened += game.event.name }
+        }
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(HomeState(emptyList(), home!!), null, "20:14", watching, followingGames = games)
+                }
+            }
+        }
+        compose.waitForIdle()
+        assertSelected("Pick for me, Sports")
+        fun picked() = names.single { name ->
+            // On its card, and as the menu's title.
+            compose.onAllNodesWithText(name).fetchSemanticsNodes().size == 2
+        }
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Watch").assertIsFocused()
+        val first = picked()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Roll again").assertIsFocused()
+        val second = picked()
+        assertEquals(names.toSet(), setOf(first, second))
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf(second), opened)
+        assertSelected("Pick for me, Sports")
+
+        // They finish while Home is showing: the dice stays put, and says so.
+        games = games.map { it.copy(event = it.event.copy(state = over)) }
+        compose.waitForIdle()
+        assertSelected("Pick for me, Sports")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("No games on right now").assertIsDisplayed()
+        compose.onNodeWithText("Try again").assertIsFocused()
     }
 
     @Test
     fun `Pick for me isn't there with nothing to pick from but Continue watching`() {
         watching = partWatched
         show()
-        compose.onNodeWithContentDescription("Pick for me").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Pick for me", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -1309,18 +1358,25 @@ class HomeScreenTest {
         followingGames = listOf(liveGame)
         compose.waitForIdle()
 
-        // Up next is above Dock by default, so Pick for me is selected first, then the live game.
-        assertSelected("Pick for me")
+        // Shows come first, then Sports, which keeps its dice for as long as Home is showing.
+        assertSelected("Pick for me, Shows")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertSelected("Pick for me, Sports")
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.onNodeWithContentDescription("Chelsea v Arsenal", substring = true).assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("Arsenal at Chelsea"), opened)
 
-        // Hold OK on the live game -> Unfollow Arsenal removes it and moves focus to The Last of Us.
+        // Hold OK on the live game -> Unfollow Arsenal removes it, and with it the row, and moves focus to the row above.
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Unfollow Arsenal").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithContentDescription("Chelsea v Arsenal", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Sports").assertDoesNotExist()
+        compose.press(KeyEvent.KEYCODE_DPAD_UP, 4)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertSelected("Pick for me, Shows")
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.onNodeWithContentDescription("The Last of Us", substring = true).assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("Arsenal at Chelsea", "The Last of Us"), opened)
@@ -1553,6 +1609,7 @@ class HomeScreenTest {
         val recs = listOf(
             tv.tellypad.core.RecommendedTitle(
                 key = "rec/shared/tv/bbc/blue-planet/2017",
+                tmdbId = "tv/74313",
                 title = "Blue Planet II",
                 packageName = "BBC iPlayer",
                 serviceName = "BBC iPlayer",
@@ -1565,6 +1622,7 @@ class HomeScreenTest {
                 profileId = "gb",
             ),
             tv.tellypad.core.RecommendedTitle(
+                tmdbId = "movie/438631",
                 key = "rec/shared/movie/netflix/dune/2021",
                 title = "Dune",
                 packageName = "Netflix",
@@ -1574,6 +1632,7 @@ class HomeScreenTest {
                 year = "2021",
             ),
             tv.tellypad.core.RecommendedTitle(
+                tmdbId = "tv/95396",
                 key = "rec/shared/tv/apple/severance/2022",
                 title = "Severance",
                 packageName = "Apple TV",
@@ -1605,16 +1664,16 @@ class HomeScreenTest {
             }
         }
         compose.waitForIdle()
-        compose.onNodeWithText("Up next").assertIsDisplayed()
+        compose.onNodeWithText("Shows").assertIsDisplayed()
         compose.captureNow("home-recommendations")
 
-        // With Continue watching empty, Up next is the first section so focus starts on Pick for me, then Blue Planet II.
+        // With Continue watching empty, Shows is the first row so focus starts on its dice, then Blue Planet II.
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("rec:Blue Planet II"), did)
 
-        // Right moves to Dune (multi-region Netflix), Hold OK opens region picker.
-        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        // Dune is in Movies (multi-region Netflix), Hold OK opens region picker.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Open in 🇬🇧 London").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
@@ -1622,14 +1681,13 @@ class HomeScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("rec:Blue Planet II", "rec:Dune:us"), did)
 
-        // Hiding Up next (HomeSection.FOLLOWING) removes the merged section cleanly.
-        layout = layout.setVisible(tv.tellypad.core.HomeSection.FOLLOWING, false)
+        layout = layout.setVisible(tv.tellypad.core.HomeSection.MOVIES, false)
         compose.waitForIdle()
-        compose.onNodeWithText("Up next").assertDoesNotExist()
+        compose.onNodeWithText("Movies").assertDoesNotExist()
     }
 
     @Test
-    fun `Hold OK offers Follow series on Continue watching and Follow series plus Hide on Up next recommendations`() {
+    fun `Hold OK offers Follow series on Continue watching and Follow series plus Hide on recommendations`() {
         val watch = WatchItem("Netflix", "Slow Horses", positionMillis = 600_000L, durationMillis = 3_600_000L)
         val recs = listOf(
             tv.tellypad.core.RecommendedTitle(
@@ -1673,7 +1731,7 @@ class HomeScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("follow-watch:Slow Horses"), did)
 
-        // Down moves to Up next TV recommendation ("Dark"): Hold OK offers Open Netflix, Follow series, and Hide.
+        // Down moves to Shows, with a TV recommendation ("Dark"): Hold OK offers Open Netflix, Follow series, and Hide.
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -1683,8 +1741,8 @@ class HomeScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("follow-watch:Slow Horses", "follow-rec:Dark"), did)
 
-        // Right moves to movie recommendation ("Dune"): Hold OK offers Open Netflix, Watch later and Hide (not Follow series).
-        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        // Down moves to Movies ("Dune"): Hold OK offers Open Netflix, Watch later and Hide (not Follow series).
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Open Netflix").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
@@ -1746,7 +1804,7 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `Up next shows followed YouTube uploads with OK to watch and Hold OK menu`() {
+    fun `Videos shows followed YouTube uploads with OK to watch and Hold OK menu`() {
         val youtubeApp = TvApp("com.google.android.youtube.tv", "YouTube")
         val nowMillis = java.time.OffsetDateTime.parse("2026-12-30T18:00:00Z").toInstant().toEpochMilli()
         val channel = tv.tellypad.core.FollowedYouTubeChannel("UC0intLFzLaudFG-xAvUEO-A", "Blender Studio")
@@ -1780,10 +1838,10 @@ class HomeScreenTest {
         }
         compose.waitForIdle()
 
-        compose.onNodeWithText("Up next").assertIsDisplayed()
+        compose.onNodeWithText("Videos").assertIsDisplayed()
         compose.onNodeWithText("Big Buck Bunny 4K").assertIsDisplayed()
         compose.onNodeWithText("New").assertIsDisplayed()
-        compose.captureNow("home-up-next-youtube")
+        compose.captureNow("home-videos")
 
         // OK opens the video directly.
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
@@ -1984,9 +2042,9 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `Hold OK saves something for later, in Up next`() {
-        val slowHorses = WatchItem("Apple TV", "Slow Horses", 600_000L, 3_600_000L, art = "260")
-        val dune = tv.tellypad.core.LaterItem("title:movie/1", "Dune", art = "30", packageName = "Netflix", serviceName = "Netflix")
+    fun `Hold OK saves something for later, in the row for its kind`() {
+        val slowHorses = WatchItem("Apple TV", "Slow Horses", 600_000L, 3_600_000L, art = "260", isMovie = false)
+        val dune = tv.tellypad.core.LaterItem("title:movie/1", "Dune", tmdbId = "movie/1", art = "30", packageName = "Netflix", serviceName = "Netflix")
         var state by mutableStateOf(
             HomeState(listOf(slowHorses), home!!, later = listOf(dune)),
         )
@@ -2014,8 +2072,8 @@ class HomeScreenTest {
         compose.waitForIdle()
         assertEquals(listOf("later:Slow Horses"), did)
 
-        // Continue watching is empty now, so Pick for me is selected, and what's saved is after it.
-        assertSelected("Pick for me")
+        // Continue watching is empty now, so the dice in Shows is selected, and what's saved is after it.
+        assertSelected("Pick for me, Shows")
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.captureNow("home-watch-later")
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -2093,13 +2151,13 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `Up next goes from new episodes to what's saved, then what's coming`() {
+    fun `Shows goes from new episodes to what's saved, then what's coming`() {
         fun update(name: String, kind: tv.tellypad.core.FollowedUpdate.Kind) = tv.tellypad.core.FollowedUpdate(
             tv.tellypad.core.FollowedSeries("tv/$name", name, art = "200", packageName = "Netflix", serviceName = "Netflix"),
             kind,
             tv.tellypad.core.EpisodeInfo(1, 2, "Two", "2026-12-25"),
         )
-        val later = (1..12).map { tv.tellypad.core.LaterItem("title:movie/$it", "Saved $it", art = "${it * 25}", packageName = "Netflix", serviceName = "Netflix") }
+        val later = (1..12).map { tv.tellypad.core.LaterItem("title:tv/$it", "Saved $it", tmdbId = "tv/$it", art = "${it * 25}", packageName = "Netflix", serviceName = "Netflix") }
         var state by mutableStateOf(
             HomeState(
                 emptyList(),
@@ -2112,7 +2170,7 @@ class HomeScreenTest {
             TellypadTheme {
                 CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
                     HomeScreen(state, null, "20:14", object : HomeActions by actions {
-                        override fun openWatchLater() { did += "see-all" }
+                        override fun openWatchLater(section: tv.tellypad.core.HomeSection) { did += "see-all $section" }
                     })
                 }
             }
@@ -2122,7 +2180,7 @@ class HomeScreenTest {
             compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
             compose.onNode(androidx.compose.ui.test.isFocused()).assert(androidx.compose.ui.test.hasContentDescription(title, substring = true))
         }
-        assertSelected("Pick for me")
+        assertSelected("Pick for me, Shows")
         next("Out")
         (1..10).forEach { next("Saved $it, Netflix, Watch later") }
         next("Soon")
@@ -2130,10 +2188,10 @@ class HomeScreenTest {
         state = state.copy(later = later)
         compose.waitForIdle()
         compose.press(KeyEvent.KEYCODE_DPAD_LEFT)
-        assertSelected("See all, Watch later")
-        compose.captureNow("home-up-next-see-all")
+        assertSelected("See all, Watch later, Shows")
+        compose.captureNow("home-see-all")
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertEquals(listOf("see-all"), did)
+        assertEquals(listOf("see-all SHOWS"), did)
         compose.onNodeWithContentDescription("Saved 11", substring = true).assertDoesNotExist()
     }
 
@@ -2141,7 +2199,7 @@ class HomeScreenTest {
     fun `Watch later Hold OK offers Move to profile when multiple profiles exist`() {
         val alex = tv.tellypad.core.UserProfile(id = "alex", name = "Alex", colorIndex = 0)
         val sam = tv.tellypad.core.UserProfile(id = "sam", name = "Sam", colorIndex = 1)
-        val dune = tv.tellypad.core.LaterItem("title:movie/1", "Dune", art = "30", packageName = "Netflix", serviceName = "Netflix")
+        val dune = tv.tellypad.core.LaterItem("title:movie/1", "Dune", tmdbId = "movie/1", art = "30", packageName = "Netflix", serviceName = "Netflix")
         compose.setContent {
             TellypadTheme {
                 CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {

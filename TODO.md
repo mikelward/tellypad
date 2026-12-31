@@ -111,6 +111,9 @@ These are wanted, but come later.
 ## Pick for me
 
 - [x] Add a dice to Up next that picks something to watch, from the user's own lists and then their services.
+- [x] Give each kind of thing its own row and dice on Home: Videos, Shows, Sports and Movies.
+- [ ] Add a setting, off by default, for rows that scroll to the top of the screen, with a **More** card
+      last in each row and in the dock that opens the rest underneath.
 - [ ] Find how long YouTube videos are, so **Something shorter** can pick one that hasn't been started. The
       Data API says (`contentDetails.duration`), but only with a YouTube key.
 

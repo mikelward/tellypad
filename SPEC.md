@@ -41,15 +41,20 @@ From top to bottom:
    only the TV pages this TV resolves (maintainer, 2026-12-25).
 2. **Continue watching**: what you were part-way through. Hidden when it's empty or not
    allowed yet.
-3. **Up next**: one scrolling row combining **Following** (live and upcoming games within 7 days,
-   new and upcoming episodes within 14 days, and recent uploads within 14 days from followed YouTube
-   channels), what's in **Watch later**, and opt-in **TMDB recommendations**
-   (seeded from followed series and Continue watching, falling back to TMDB trending, filtered to
-   Your services and excluding Continue watching and followed series). On-device `PreviewPrograms`
-   rows stay in Search and **Browse catalog** rather than cluttering Home. **Pick for me** is always
-   first. Then come games, what's new, up to ten things from Watch later, episodes that aren't out yet,
-   and recommendations last (maintainer, 2026-12-31). Hidden when there's nothing in it and nothing to
-   pick from.
+3. **Videos, Shows, Sports and Movies**: a scrolling row each of what to watch next (maintainer,
+   2026-12-31). Each is hidden when there's nothing in it and nothing to pick from. In order, a row has:
+   - **Pick for me**, always first.
+   - What's new: uploads within 14 days from followed YouTube channels in Videos, new episodes within
+     14 days in Shows, and live and upcoming games within 7 days in Sports.
+   - Up to ten things from **Watch later**.
+   - In Shows, episodes that aren't out yet, within 14 days.
+   - In Shows and Movies, opt-in **TMDB recommendations** (seeded from followed series and Continue
+     watching, falling back to TMDB trending, filtered to Your services and excluding Continue watching
+     and followed series). On-device `PreviewPrograms` rows stay in Search and **Browse catalog** rather
+     than cluttering Home.
+
+   What's saved for later that no app says the kind of is in a last row, **Other**. These rows were one,
+   Up next, which grew too long to look through.
 4. **The dock**: your main apps.
 5. **Apps**: everything else, most used first.
 
@@ -60,33 +65,33 @@ From top to bottom:
 - **Holding OK** on something in Continue watching offers **Follow series** (when a TMDB key is
   set, looking up the show on TMDB), **Follow channel** on YouTube videos (when a YouTube key is
   set, resolving the channel ID once via the YouTube Data API), and **Remove** (until you watch it
-  again). Holding OK on a recommendation in **Up next** offers **Follow series** (for TV shows) and
+  again). Holding OK on a recommendation offers **Follow series** (for TV shows) and
   **Hide**.
-- **Watch later** (maintainer, 2026-12-31) is one list of films, shows and YouTube videos, in Up next.
-  - **Holding OK** on anything in Continue watching or Up next, except a game, offers **Watch later**.
+- **Watch later** (maintainer, 2026-12-31) is one list of movies, shows and YouTube videos, each in the row for its kind.
+  - **Holding OK** on anything in Continue watching or those rows, except a game, offers **Watch later**.
     That moves it to Watch later.
   - Search and **Browse catalog** offer it too. If none of your services has it, opening it
     searches again.
   - Everything stays in Watch later until you start it or remove it.
-  - Up next has the ten latest, each with a bookmark to tell it from what's new or recommended. What
+  - Each row has the ten latest, each with a bookmark to tell it from what's new or recommended. What
     you saved yourself comes before a linked playlist's videos. A row of its own was one more place to
     look (maintainer, 2026-12-31).
-  - If there are more than ten, **See all** after them opens the whole list, with a row each for
-    videos, shows and films. Those that no app says the kind of are under **Other**.
+  - If a row has more than ten, **See all** after them opens all of that kind.
   - **Remove from Watch later** puts something back where it was. Starting it takes it off the
     list the next time Home comes up. A new episode coming out doesn't.
   - The list, the row's place and whether it's hidden stay on this TV, and don't sync.
-- **Pick for me** (maintainer, 2026-12-31) is a dice in Up next that chooses something to watch.
-  - It asks what kind of thing: **Anything**, **Video**, **Show** or **Movie**. It doesn't ask how
-    long, as **Something shorter** does that job once there's a pick to compare with.
-  - It picks from your own lists first: Up next and everything in Watch later, but not games or
-    episodes that aren't out yet. Once those run out it picks well-rated films and shows on your
+- **Pick for me** (maintainer, 2026-12-31) is a dice in each row that chooses something from it to watch.
+  - It doesn't ask how long, as **Something shorter** does that job once there's a pick to compare with.
+  - It picks from your own lists first: its row and everything of that kind in Watch later, but not
+    episodes that aren't out yet. Once those run out it picks well-rated movies or shows on your
     services, and then starts again. A video only ever comes from your lists.
+  - **In Sports**, it picks one of the games on now that Tellypad knows how to open, and offers **Watch**
+    and **Roll again** over Home. It's only there when a visit starts with two or more on. **Other** has
+    none.
   - It never picks what's in Continue watching, which you've already picked (maintainer, 2026-12-31).
   - Each pick says where it came from, and offers **Watch**, **Roll again**, **Watch later** and, if
     it's known how long it is, **Something shorter**. Later rolls stay shorter too.
-  - Something whose kind isn't known is only picked for **Anything**, and something whose length
-    isn't known is never called shorter. TMDB's own search by length is sometimes wrong, so each
+  - Something whose kind isn't known is never picked, and something whose length isn't known is never called shorter. TMDB's own search by length is sometimes wrong, so each
     title's length is checked.
   - It never sends the name of anything in your lists to TMDB. It looks one up only if its TMDB ID
     is already known.
@@ -101,7 +106,7 @@ From top to bottom:
     manageable under Settings → **Services** → **Followed shows**. Once followed, Tellypad refreshes
     each channel's public Atom RSS feed (`www.youtube.com/feeds/videos.xml?channel_id=...`, 0 API
     quota, no key needed) at most once per hour when Home opens, surfacing up to two unwatched
-    uploads per channel from the last 14 days in **Up next** (never shuffling Home while you're
+    uploads per channel from the last 14 days in **Videos** (never shuffling Home while you're
     looking at it). Pressing OK opens the video directly in YouTube (through Tellyport if mapped);
     Hold OK offers **Open \<channel\>**, **Open YouTube**, **Unfollow \<channel\>**, and **Hide**.
   - **YouTube playlist** optionally linked per profile under Settings → **Home screen** →
@@ -192,9 +197,12 @@ From top to bottom:
 - **Multiple regions per app.** An app mapped to more than one Tellyport profile (such as Netflix
   in both London and New York) shows its regions on Home, offers **Open in \<region\>** in its
   Hold OK menu, and appears as separate per-region options in Search.
-- **Home sections.** Tellypad's settings let you reorder Continue watching, Up next,
-  the dock and Apps, or hide any but Apps (Apps always stays; hiding the dock
-  moves its apps into Apps).
+- **Home sections.** Tellypad's settings let you reorder Continue watching, Videos, Shows, Sports,
+  Movies, Other, the dock and Apps, or hide any but Apps (Apps always stays; hiding the dock moves its
+  apps into Apps). A layout saved when there was one Up next row has the new ones in its place, hidden if
+  it was. **Sync settings** still sends them as that one row, as an older version can't read synced
+  settings that name a section it doesn't know. So their order among themselves, and hiding only some of
+  them, stay on each TV.
 - **Two kinds of settings.** "Tellypad settings" and "TV settings" are separate and named in
   full.
 - **Settings are in groups** (maintainer, 2026-12-26). Tellypad settings opens on six rows, each

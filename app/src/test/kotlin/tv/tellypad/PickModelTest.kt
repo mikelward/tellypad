@@ -67,7 +67,7 @@ class PickModelTest {
     }
 
     private fun saved(title: String, minutes: Int = 0) =
-        later(WatchLater.from(WatchItem("n", title, durationMillis = minutes * 60_000L)))
+        later(WatchLater.from(WatchItem("n", title, durationMillis = minutes * 60_000L, isMovie = true)))
 
     private fun later(item: LaterItem) = Picks.own(emptyList(), emptyList(), emptyList(), emptyList(), listOf(item)).single()
 
@@ -84,7 +84,7 @@ class PickModelTest {
     @Test
     fun `picks everything of the user's own before anything new, each once`() = runTest {
         val films = Films(listOf(100, 110))
-        val model = model(PickKind.ANYTHING, listOf("A", "B", "C").map(::saved), films)
+        val model = model(PickKind.MOVIE, listOf("A", "B", "C").map(::saved), films)
         val first = model.state.value
         assertFalse(first.looking)
         assertEquals("Netflix", first.appName)
@@ -99,7 +99,7 @@ class PickModelTest {
 
     @Test
     fun `goes round again when everything has been picked`() = runTest {
-        val model = model(PickKind.ANYTHING, listOf(saved("A"), saved("B")), titles = null)
+        val model = model(PickKind.MOVIE, listOf(saved("A"), saved("B")), titles = null)
         val first = model.state.value.pick!!.item.title
         val second = roll(model)!!.item.title
         assertFalse(first == second)
@@ -115,7 +115,7 @@ class PickModelTest {
         rolled.zipWithNext().forEach { (one, next) -> assertFalse(one.item.key == next.item.key) }
         assertNull(services.state.value.notice)
 
-        val both = model(PickKind.ANYTHING, listOf(saved("A"), saved("B")), Films(listOf(100, 110)))
+        val both = model(PickKind.MOVIE, listOf(saved("A"), saved("B")), Films(listOf(100, 110)))
         repeat(3) { roll(both) }
         val second = List(4) { roll(both)!!.source }
         assertEquals(setOf(PickSource.WATCH_LATER, PickSource.SERVICES), second.toSet())
@@ -147,7 +147,8 @@ class PickModelTest {
         assertTrue(films.asked.isEmpty())
         assertEquals("tv 0", model(PickKind.SHOW, listOf(saved("A"), video), films).state.value.pick!!.item.title)
         assertTrue(films.asked.none { it.startsWith("films") })
-        assertEquals("movie 0", model(PickKind.MOVIE, listOf(saved("A"), video), films).state.value.pick!!.item.title)
+        assertEquals("A", model(PickKind.MOVIE, listOf(saved("A"), video), films).state.value.pick!!.item.title)
+        assertEquals("movie 0", model(PickKind.MOVIE, listOf(video), films).state.value.pick!!.item.title)
         assertEquals(PickProblem.NOTHING, model(PickKind.VIDEO, listOf(saved("A")), films).state.value.problem)
     }
 
@@ -164,7 +165,7 @@ class PickModelTest {
 
     @Test
     fun `keeps the pick when there's nothing shorter, and still has the rest to roll`() = runTest {
-        val model = model(PickKind.ANYTHING, listOf(saved("A", 20), saved("B", 20), saved("C")), titles = null)
+        val model = model(PickKind.MOVIE, listOf(saved("A", 20), saved("B", 20), saved("C")), titles = null)
         while (model.state.value.pick!!.minutes == null) roll(model)
         val pick = model.state.value.pick!!
         model.shorter()
@@ -177,7 +178,7 @@ class PickModelTest {
 
     @Test
     fun `says when there's nothing else`() = runTest {
-        val model = model(PickKind.ANYTHING, listOf(saved("A")), titles = null)
+        val model = model(PickKind.MOVIE, listOf(saved("A")), titles = null)
         assertEquals("A", roll(model)!!.item.title)
         assertEquals(PickNotice.NOTHING_ELSE, model.state.value.notice)
         assertFalse(model.state.value.looking)
@@ -187,24 +188,24 @@ class PickModelTest {
     fun `finds which service has something saved without one, and skips it if none does`() = runTest {
         val saved = later(WatchLater.from(Title("movie/0", "Dune"), null))
         val films = Films(listOf(155))
-        val pick = model(PickKind.ANYTHING, listOf(saved), films).state.value.pick!!
+        val pick = model(PickKind.MOVIE, listOf(saved), films).state.value.pick!!
         assertEquals("n", pick.item.packageName)
         assertEquals(PickSource.WATCH_LATER, pick.source)
         assertEquals("About movie/0", pick.overview)
 
         films.on = "Hulu"
-        assertEquals(PickProblem.NOTHING, model(PickKind.ANYTHING, listOf(saved), films).state.value.problem)
+        assertEquals(PickProblem.NOTHING, model(PickKind.MOVIE, listOf(saved), films).state.value.problem)
     }
 
     @Test
     fun `shows something of the user's own before its details, and without them if they can't be had`() = runTest {
         val series = later(WatchLater.from(Title("tv/3", "Dark"), null).copy(packageName = "n"))
         val films = Films()
-        val described = model(PickKind.ANYTHING, listOf(series), films).state.value.pick!!
+        val described = model(PickKind.SHOW, listOf(series), films).state.value.pick!!
         assertEquals(30 to "About tv/3", described.minutes to described.overview)
 
         films.fail = IOException("offline")
-        val state = model(PickKind.ANYTHING, listOf(series), films).state.value
+        val state = model(PickKind.SHOW, listOf(series), films).state.value
         assertEquals("Dark", state.pick!!.item.title)
         assertNull(state.pick!!.minutes)
         assertNull(state.problem)
@@ -226,7 +227,7 @@ class PickModelTest {
     @Test
     fun `goes back to the user's own when TMDB can't be reached, and says so`() = runTest {
         val films = Films(listOf(100)).apply { fail = IOException("offline") }
-        val model = model(PickKind.ANYTHING, listOf(saved("A"), saved("B")), films)
+        val model = model(PickKind.MOVIE, listOf(saved("A"), saved("B")), films)
         roll(model)
         assertTrue(roll(model)!!.item.title in setOf("A", "B"))
         assertEquals(PickNotice.UNREACHABLE, model.state.value.notice)

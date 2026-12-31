@@ -27,7 +27,7 @@ data class YouTubeChannelVideo(
     val thumbnail: String? = null,
 )
 
-/** A YouTube channel the user follows so Tellypad can surface new uploads in Up next. */
+/** A YouTube channel the user follows so Tellypad can surface new uploads on Home. */
 @Serializable
 data class FollowedYouTubeChannel(
     val channelId: String,
@@ -46,7 +46,7 @@ data class YouTubeFeed(
     val videos: List<YouTubeChannelVideo>,
 )
 
-/** A surfaced recent upload from a followed YouTube channel for Home's Up next row. */
+/** A surfaced recent upload from a followed YouTube channel for Home's Videos row. */
 data class FollowedYouTubeUpdate(
     val channel: FollowedYouTubeChannel,
     val video: YouTubeChannelVideo,
@@ -64,7 +64,7 @@ data class FollowedYouTubeUpdate(
 
 /** Pure-Kotlin rules for following YouTube channels and parsing their public RSS feeds. */
 object YouTubeChannels {
-    /** Recent uploads stay surfaced in Up next for this many days after publishing. */
+    /** Recent uploads stay surfaced on Home for this many days after publishing. */
     const val NEW_WINDOW_DAYS = 14L
     const val NEW_WINDOW_MILLIS = NEW_WINDOW_DAYS * 24L * 60 * 60 * 1000
 
@@ -77,7 +77,7 @@ object YouTubeChannels {
     /** Number of recent videos cached per channel from its RSS feed. */
     const val MAX_CACHED_VIDEOS = 5
 
-    /** Maximum surfaced uploads per channel in Up next so one active channel doesn't crowd the row. */
+    /** Maximum surfaced uploads per channel on Home so one active channel doesn't crowd the row. */
     const val MAX_PER_CHANNEL = 2
 
     /** Maximum hidden video IDs remembered on disk. */

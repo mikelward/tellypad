@@ -1,5 +1,7 @@
 package tv.tellypad
 
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -15,9 +17,11 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import tv.tellypad.apps.Tellyport
+import tv.tellypad.core.HomeSection
 import tv.tellypad.core.LaterItem
 import tv.tellypad.core.PickKind
 import tv.tellypad.core.TvApp
+import tv.tellypad.core.UpNext
 import tv.tellypad.core.UserProfile
 import tv.tellypad.core.WatchLater
 import tv.tellypad.data.LocalArt
@@ -29,7 +33,7 @@ import tv.tellypad.ui.WatchLaterScreen
 import tv.tellypad.ui.badgeLabel
 import tv.tellypad.ui.nameLabel
 
-/** Everything in Watch later, which Up next shows only the start of. */
+/** Everything in Watch later of one kind, which its row on Home shows only the start of. */
 class WatchLaterActivity : ComponentActivity(), LaterActions {
     private val app get() = application as TellypadApp
 
@@ -42,10 +46,11 @@ class WatchLaterActivity : ComponentActivity(), LaterActions {
     )
 
     private val page by lazy {
+        val section = HomeSection.entries.firstOrNull { it.name == intent.getStringExtra(EXTRA_SECTION) }
         combine(app.home.home.filterNotNull(), app.home.state, app.tellyport.regions, app.tellyport.profiles) { home, saved, regions, profiles ->
             val apps = home.apps.all.associateBy { it.packageName }
             Page(
-                WatchLater.byKind(home.later),
+                WatchLater.byKind(home.later, home.watchingIds).filter { section == null || it.first == UpNext.kind(section) },
                 apps,
                 regions,
                 LaterLabels(
@@ -104,4 +109,12 @@ class WatchLaterActivity : ComponentActivity(), LaterActions {
     }
 
     private fun say(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+
+    companion object {
+        private const val EXTRA_SECTION = "section"
+
+        /** What's saved of the kind [section] has. */
+        fun intent(context: Context, section: HomeSection): Intent =
+            Intent(context, WatchLaterActivity::class.java).putExtra(EXTRA_SECTION, section.name)
+    }
 }

@@ -23,25 +23,25 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import tv.tellypad.R
 
-/** The dice first in Up next. */
+/** The dice first in a row, which picks something from it. */
 @Composable
-internal fun PickCard(modifier: Modifier = Modifier, onFocus: () -> Unit = {}, onClick: () -> Unit) =
-    IconCard(R.drawable.ic_casino, stringResource(R.string.pick_for_me), modifier, onFocus = onFocus, onClick = onClick)
+internal fun PickCard(row: String, modifier: Modifier = Modifier, onFocus: () -> Unit = {}, onClick: () -> Unit) =
+    IconCard(R.drawable.ic_casino, stringResource(R.string.pick_for_me), modifier, "${stringResource(R.string.pick_for_me)}, $row", onFocus = onFocus, onClick = onClick)
 
-/** The way to everything in Watch later, after what Up next shows of it. */
+/** The way to everything of [row]'s in Watch later, after what it shows of it. */
 @Composable
-internal fun SeeAllCard(modifier: Modifier = Modifier, onFocus: () -> Unit = {}, onClick: () -> Unit) {
+internal fun SeeAllCard(row: String, modifier: Modifier = Modifier, onFocus: () -> Unit = {}, onClick: () -> Unit) {
     val label = stringResource(R.string.see_all)
-    IconCard(R.drawable.ic_bookmark, label, modifier, "$label, ${stringResource(R.string.watch_later)}", onFocus, onClick)
+    IconCard(R.drawable.ic_bookmark, label, modifier, "$label, ${stringResource(R.string.watch_later)}, $row", onFocus, onClick)
 }
 
-/** A tile in Up next that isn't something to watch: as big as the cards beside it. */
+/** A tile in a row that isn't something to watch: as big as the cards beside it. */
 @Composable
 private fun IconCard(
     icon: Int,
     label: String,
     modifier: Modifier,
-    description: String = label,
+    description: String,
     onFocus: () -> Unit,
     onClick: () -> Unit,
 ) {

@@ -520,7 +520,7 @@ class SettingsActivityTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Move down").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.waitFor { runBlocking { app.home.state.first().homeLayout.order.first() == tv.tellypad.core.HomeSection.FOLLOWING } }
+        compose.waitFor { runBlocking { app.home.state.first().homeLayout.order.first() == tv.tellypad.core.HomeSection.VIDEOS } }
         // Hide Continue watching via its menu (Move up, Move down, Hide).
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
@@ -532,41 +532,21 @@ class SettingsActivityTest {
     }
 
     @Test
-    fun `Home sections normalizes legacy Recommendations entry into a single Up next row`() {
-        val legacy = tv.tellypad.data.SavedState(
-            homeOrder = listOf(
-                tv.tellypad.core.HomeSection.CONTINUE_WATCHING,
-                tv.tellypad.core.HomeSection.DOCK,
-                tv.tellypad.core.HomeSection.FOLLOWING,
-                tv.tellypad.core.HomeSection.RECOMMENDATIONS,
-                tv.tellypad.core.HomeSection.APPS,
-            ),
-            hiddenSections = setOf(tv.tellypad.core.HomeSection.RECOMMENDATIONS),
-        )
-        assertEquals(
-            listOf(
-                tv.tellypad.core.HomeSection.CONTINUE_WATCHING,
-                tv.tellypad.core.HomeSection.DOCK,
-                tv.tellypad.core.HomeSection.FOLLOWING,
-                tv.tellypad.core.HomeSection.APPS,
-            ),
-            legacy.homeLayout.order,
-        )
-        assertEquals(emptySet<tv.tellypad.core.HomeSection>(), legacy.homeLayout.hidden)
+    fun `settings from a TV that still has Up next hide all the rows that replaced it, and one can be shown again`() {
         val app = compose.activity.application as TellypadApp
         runBlocking {
-            app.home.importSettingsNow(
-                tv.tellypad.core.SettingsBundle(
-                    homeOrder = legacy.homeOrder,
-                    hiddenSections = legacy.hiddenSections,
-                ),
-            )
+            app.home.importSettingsNow(tv.tellypad.core.SettingsBundle(hiddenSections = setOf(tv.tellypad.core.HomeSection.FOLLOWING)))
         }
         compose.openGroup("Home screen")
-        compose.onNodeWithText("Home sections").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.waitFor { compose.onAllNodesWithText("Up next").fetchSemanticsNodes().size == 1 }
-        assertEquals(1, compose.onAllNodesWithText("Up next").fetchSemanticsNodes().size)
+        listOf("Videos", "Shows", "Sports", "Movies", "Other").forEach { compose.onNodeWithText(it).assertExists() }
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.onNodeWithText("Show").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        val kinds = tv.tellypad.core.HomeLayout.KINDS.toSet()
+        compose.waitFor { runBlocking { app.home.state.first().homeLayout.hidden == kinds - tv.tellypad.core.HomeSection.VIDEOS } }
     }
 
     @Test

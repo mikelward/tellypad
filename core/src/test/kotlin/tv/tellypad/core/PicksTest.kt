@@ -40,9 +40,9 @@ class PicksTest {
         )
         assertEquals(
             listOf(
-                Triple("Severance", PickSource.UP_NEXT, PickKind.SHOW),
-                Triple("Bunny", PickSource.UP_NEXT, PickKind.VIDEO),
-                Triple("Dune", PickSource.UP_NEXT, PickKind.MOVIE),
+                Triple("Severance", PickSource.HOME, PickKind.SHOW),
+                Triple("Bunny", PickSource.HOME, PickKind.VIDEO),
+                Triple("Dune", PickSource.HOME, PickKind.MOVIE),
                 Triple("Dark", PickSource.WATCH_LATER, PickKind.SHOW),
             ),
             found.map { Triple(it.item.title, it.source, it.kind) },
@@ -59,7 +59,7 @@ class PicksTest {
                 WatchLater.from(YouTubeVideo("aqz-KE-bpKQ", "Severance", "Channel", null)),
             ),
         )
-        assertEquals(listOf(PickSource.UP_NEXT, PickSource.WATCH_LATER), found.map { it.source })
+        assertEquals(listOf(PickSource.HOME, PickSource.WATCH_LATER), found.map { it.source })
     }
 
     @Test
@@ -115,8 +115,6 @@ class PicksTest {
         )
         assertEquals(listOf(PickKind.MOVIE, PickKind.SHOW, PickKind.SHOW, PickKind.VIDEO, PickKind.MOVIE, null), found.map { it.kind })
         assertEquals("movie/7", found[4].tmdbId)
-        assertTrue(found.all { it.isKind(PickKind.ANYTHING) })
-        assertFalse(found.last().isKind(PickKind.MOVIE))
     }
 
     @Test

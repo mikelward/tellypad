@@ -47,7 +47,7 @@ class PickActivity : ComponentActivity(), PickActions {
     private val holder by viewModels<Holder>()
     private val model by lazy {
         val app = app
-        val kind = PickKind.entries.firstOrNull { it.name == intent.getStringExtra(EXTRA_KIND) } ?: PickKind.ANYTHING
+        val kind = PickKind.valueOf(requireNotNull(intent.getStringExtra(EXTRA_KIND)))
         holder.model { PickModel(kind, app::pickLineup, app::titlesIfOn, it) }
     }
     private var opening: Job? = null
