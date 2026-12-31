@@ -28,6 +28,10 @@ data class ProfileData(
     val shownApps: Set<String> = emptySet(),
     val hiddenApps: Set<String> = emptySet(),
     val watchLater: List<LaterItem> = emptyList(),
+    val youtubePlaylistId: String? = null,
+    val youtubePlaylistName: String? = null,
+    val cachedPlaylistVideos: List<YouTubeChannelVideo> = emptyList(),
+    val youtubePlaylistCheckedAtMillis: Long = 0L,
 ) {
     /** Starting state for a newly added profile: keeps the TV's dock and layout, starts fresh on watching and Up next. */
     fun seedForNewProfile(): ProfileData = ProfileData(
@@ -376,6 +380,9 @@ object Profiles {
         if (profiles.none { it.id == targetId }) return null
         val underlying = item.watching
         val sourceSeen = underlying?.let { u -> currentData.seen.find { it.key == u.key } ?: u }
+        val hidePlaylistVideo = item.youTubeId?.takeIf { ytId ->
+            currentData.cachedPlaylistVideos.any { it.id == ytId }
+        }
         val nextCurrentData = currentData.copy(
             watchLater = WatchLater.remove(currentData.watchLater, item.key),
             seen = if (underlying != null) currentData.seen.filterNot { it.key == underlying.key } else currentData.seen,
@@ -383,6 +390,11 @@ object Profiles {
                 currentData.hidden + (underlying.key to maxOf(underlying.at, nowMillis))
             } else {
                 currentData.hidden
+            },
+            hiddenYouTubeVideos = if (hidePlaylistVideo != null) {
+                YouTubeChannels.rememberHiddenVideos(currentData.hiddenYouTubeVideos, listOf(hidePlaylistVideo))
+            } else {
+                currentData.hiddenYouTubeVideos
             },
         )
         val updated = profiles.map { profile ->

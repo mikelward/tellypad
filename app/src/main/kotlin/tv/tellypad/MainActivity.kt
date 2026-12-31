@@ -262,6 +262,9 @@ class MainActivity : ComponentActivity(), HomeActions {
             launch {
                 app.home.refreshYouTubeChannels(app.youtubeFeeds)
             }
+            launch {
+                app.home.refreshYouTubePlaylist(app.youtubeFeeds)
+            }
         }
     }
 

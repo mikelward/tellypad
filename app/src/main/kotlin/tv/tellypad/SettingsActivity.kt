@@ -101,7 +101,7 @@ class SettingsActivity : ComponentActivity() {
         refresh(advanceSetup = granted > 0)
     }
 
-    private enum class Page { MAIN, SETUP, HOME_GROUP, SERVICES_GROUP, SEARCH_GROUP, REMOTE_GROUP, ACCOUNT_GROUP, DEFAULT_ASSISTANT, PROFILES, PROFILE_NAME, SERVICES, CHANNELS, OTHER_APPS, KEY, OMDB_KEY, YOUTUBE_KEY, STREAMING_AVAILABILITY_KEY, PHONE_KEYS, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_CATEGORY, SPORT_LEAGUE, FOLLOWED_SHOWS, MORE_CHANNELS, GUIDE, GUIDE_GROUP, GUIDE_ADDRESS, LOCAL_TUNER, LOCAL_TUNER_URL, LOCAL_TUNER_TOKEN, TRANSFER, SYNC, ABOUT, BUG_REPORT }
+    private enum class Page { MAIN, SETUP, HOME_GROUP, SERVICES_GROUP, SEARCH_GROUP, REMOTE_GROUP, ACCOUNT_GROUP, DEFAULT_ASSISTANT, PROFILES, PROFILE_NAME, SERVICES, CHANNELS, OTHER_APPS, KEY, OMDB_KEY, YOUTUBE_KEY, YOUTUBE_PLAYLIST, STREAMING_AVAILABILITY_KEY, PHONE_KEYS, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_CATEGORY, SPORT_LEAGUE, FOLLOWED_SHOWS, MORE_CHANNELS, GUIDE, GUIDE_GROUP, GUIDE_ADDRESS, LOCAL_TUNER, LOCAL_TUNER_URL, LOCAL_TUNER_TOKEN, TRANSFER, SYNC, ABOUT, BUG_REPORT }
 
     /** The page Settings opened on, which Back leaves from. */
     private var rootPage = Page.MAIN
@@ -363,6 +363,37 @@ class SettingsActivity : ComponentActivity() {
                         app.home.setYoutubeKey(key)
                         checkSavedKey(tv.tellypad.data.ApiKeyKind.YOUTUBE, key)
                         page = parent
+                    }
+                    Page.YOUTUBE_PLAYLIST -> {
+                        val wlError = stringResource(R.string.youtube_playlist_wl_error)
+                        val invalidError = stringResource(R.string.youtube_playlist_invalid)
+                        PhoneKeyEntry(
+                            label = stringResource(R.string.youtube_playlist_enter),
+                            initial = state.youtubePlaylistId.orEmpty(),
+                            secret = false,
+                            validate = { raw ->
+                                if (raw.trim().isEmpty()) {
+                                    null
+                                } else {
+                                    when (tv.tellypad.core.YouTubePlaylists.parse(raw)) {
+                                        is tv.tellypad.core.YouTubePlaylists.ParseResult.Valid -> null
+                                        tv.tellypad.core.YouTubePlaylists.ParseResult.BuiltInWatchLater -> wlError
+                                        tv.tellypad.core.YouTubePlaylists.ParseResult.Invalid -> invalidError
+                                    }
+                                }
+                            },
+                        ) { entered ->
+                            val trimmed = entered.trim()
+                            if (trimmed.isEmpty()) {
+                                app.home.setYouTubePlaylist(null)
+                            } else {
+                                val parsed = tv.tellypad.core.YouTubePlaylists.parse(trimmed)
+                                if (parsed is tv.tellypad.core.YouTubePlaylists.ParseResult.Valid) {
+                                    app.home.setYouTubePlaylist(parsed.playlistId, app.youtubeFeeds)
+                                }
+                            }
+                            page = parent
+                        }
                     }
                     Page.STREAMING_AVAILABILITY_KEY -> PhoneKeyEntry(
                         label = stringResource(R.string.streaming_availability_key_enter),
@@ -895,6 +926,15 @@ class SettingsActivity : ComponentActivity() {
         ) {
             if (state.usableKey == null) go(Page.KEY) else app.home.setTmdbRecommendations(!state.tmdbRecommendations)
         },
+        SettingItem(
+            stringResource(R.string.youtube_playlist),
+            stringResource(R.string.youtube_playlist_about),
+            when {
+                state.youtubePlaylistId == null -> stringResource(R.string.none)
+                !state.youtubePlaylistName.isNullOrBlank() -> state.youtubePlaylistName
+                else -> stringResource(R.string.youtube_playlist_linked)
+            },
+        ) { go(Page.YOUTUBE_PLAYLIST) },
     )
 
     @Composable

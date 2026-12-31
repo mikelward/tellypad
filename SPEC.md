@@ -98,6 +98,11 @@ From top to bottom:
     uploads per channel from the last 14 days in **Up next** (never shuffling Home while you're
     looking at it). Pressing OK opens the video directly in YouTube (through Tellyport if mapped);
     Hold OK offers **Open \<channel\>**, **Open YouTube**, **Unfollow \<channel\>**, and **Hide**.
+  - **YouTube playlist** optionally linked per profile under Settings → **Home screen** →
+    **YouTube playlist** (Unlisted or Public playlist URL or ID; YouTube's built-in `WL` Watch Later
+    list isn't shared). Tellypad refreshes its public Atom RSS feed
+    (`www.youtube.com/feeds/videos.xml?playlist_id=...`, 0 API quota) at most once per hour and
+    surfaces unwatched videos in **Watch later** for that profile.
   - **Sports teams and leagues** followed in Tellypad settings → **Services** → **Sports and
     leagues**, grouped by sport (Football, Cricket, Tennis including Grand Slams, ATP and WTA, Motorsport including Formula 1,
     IndyCar and NASCAR, Rugby including NRL, Six Nations, International Test Rugby, Premiership Rugby
