@@ -117,10 +117,30 @@ class RecommendationsTest {
             ),
         )
         val blended = Recommendations.blend(localRecs, tmdbRecs)
-        // Local comes first with its directLink; duplicate "Blue Planet II" from TMDB is dropped; "Dark" is appended.
+        // "Blue Planet II" is in both TMDB and local, so it's boosted ahead of plain TMDB "Dark".
+        // Because local is a different app and not purchased, it keeps Netflix (the higher-ranked TMDB option) without mixing links.
         assertEquals(listOf("Blue Planet II", "Dark"), blended.map { it.title })
-        assertEquals("iplayer://bp", blended[0].directLink)
+        assertEquals("rec/tmdb/tv/11", blended[0].key)
+        assertNull(blended[0].directLink)
         assertEquals("rec/tmdb/tv/10", blended[1].key)
+        // Hiding a blended card records both its TMDB ID and absorbed local key so it doesn't return on the next visit.
+        val hideAllKeys = Recommendations.hideKeys(blended[0])
+        assertEquals(setOf("tv/11", "rec/shared/tv/bbc/blue-planet-ii/2017"), hideAllKeys)
+        assertEquals(listOf("Dark"), Recommendations.blend(localRecs, tmdbRecs, hiddenIds = hideAllKeys).map { it.title })
+
+        // When the matching local row is from the same app, its directLink is attached to the boosted TMDB card.
+        val sameAppLocal = listOf(
+            RecommendedTitle(
+                key = "rec/shared/tv/netflix/blue-planet-ii/2017",
+                title = "Blue Planet II",
+                packageName = "com.netflix.ninja",
+                serviceName = "Netflix",
+                directLink = "https://www.netflix.com/title/80220938",
+                year = "2017",
+            ),
+        )
+        val blendedSameApp = Recommendations.blend(sameAppLocal, tmdbRecs)
+        assertEquals("https://www.netflix.com/title/80220938", blendedSameApp[0].directLink)
 
         // Deselecting Netflix in Your services removes cached Netflix TMDB recommendations immediately.
         val afterDeselect = Recommendations.blend(localRecs, tmdbRecs, allowedTmdbPackages = setOf("bbc.iplayer.android"))
@@ -130,15 +150,43 @@ class RecommendationsTest {
         val afterFollow = Recommendations.blend(localRecs, tmdbRecs, followedIds = setOf("tv/10"))
         assertEquals(listOf("Blue Planet II"), afterFollow.map { it.title })
 
-        // Even when local fills the default MAX_ITEMS limit, TMDB picks are interleaved instead of starved.
+        // Non-purchased local items rank below TMDB so lower-quality PreviewPrograms don't crowd out TMDB picks.
         val fullLocal = (1..Recommendations.MAX_ITEMS).map { idx ->
             RecommendedTitle("rec/shared/movie/bbc/film-$idx", "Local Film $idx", "bbc.iplayer.android", "BBC iPlayer")
         }
-        val interleaved = Recommendations.blend(fullLocal, tmdbRecs, limit = Recommendations.MAX_ITEMS)
-        assertEquals(Recommendations.MAX_ITEMS, interleaved.size)
-        assertEquals("Local Film 1", interleaved[0].title)
-        assertEquals("Dark", interleaved[1].title)
-        assertEquals("Local Film 2", interleaved[2].title)
+        val ranked = Recommendations.blend(fullLocal, tmdbRecs, limit = Recommendations.MAX_ITEMS)
+        assertEquals(Recommendations.MAX_ITEMS, ranked.size)
+        assertEquals("Dark", ranked[0].title)
+        assertEquals("Blue Planet II", ranked[1].title)
+        assertEquals("Local Film 1", ranked[2].title)
+
+        // Purchased local items beat both TMDB and regular local rows (and upgrade matching TMDB titles).
+        val purchasedLocal = listOf(
+            RecommendedTitle(
+                key = "rec/shared/tv/google/dark/2017",
+                title = "Dark",
+                packageName = "com.google.android.videos",
+                serviceName = "Google TV",
+                directLink = "https://play.google.com/store/tv/show?id=dark",
+                year = "2017",
+                owned = true,
+            ),
+            RecommendedTitle(
+                key = "rec/shared/movie/google/interstellar/2014",
+                title = "Interstellar",
+                packageName = "com.google.android.videos",
+                serviceName = "Google TV",
+                directLink = "https://play.google.com/store/movies/details?id=interstellar",
+                year = "2014",
+                owned = true,
+            ),
+        )
+        val withPurchased = Recommendations.blend(purchasedLocal + fullLocal.take(2), tmdbRecs)
+        assertEquals(listOf("Dark", "Interstellar", "Blue Planet II", "Local Film 1", "Local Film 2"), withPurchased.map { it.title })
+        assertEquals("com.google.android.videos", withPurchased[0].packageName)
+        assertEquals(true, withPurchased[0].owned)
+        assertEquals("https://play.google.com/store/tv/show?id=dark", withPurchased[0].directLink)
+        assertEquals(true, withPurchased[1].owned)
 
         // Changing an app's Tellyport region excludes cached TMDB recommendations from the old region.
         val cachedUsRec = tmdbRecs[0].copy(regionCountry = "US", profileId = "us-1")
@@ -195,5 +243,104 @@ class RecommendationsTest {
         )
         assertEquals("tv/60622", Following.matchShow("Fargo!", candidates)?.id)
         assertNull(Following.matchShow("Unknown Show", candidates))
+    }
+
+    @Test
+    fun `fromSharedPrograms ranks purchased first, scores metadata quality, caps per app, and classifies movies and shows`() {
+        val programs = listOf(
+            SharedProgram("com.amazon.amazonvideo.livingroom", "Sparse Film", art = null, link = null, year = null, included = true, isMovie = true),
+            SharedProgram("com.amazon.amazonvideo.livingroom", "Rich Film 1", art = "https://example.invalid/1.jpg", link = "prime://1", year = "2024", included = true, isMovie = true),
+            SharedProgram("com.amazon.amazonvideo.livingroom", "Rich Film 2", art = "https://example.invalid/2.jpg", link = "prime://2", year = "2023", included = true, isMovie = true),
+            SharedProgram("com.amazon.amazonvideo.livingroom", "Paid Only", art = "https://example.invalid/p.jpg", link = "prime://p", year = "2025", included = false, owned = false, isMovie = true),
+            SharedProgram("com.google.android.videos", "Owned Film", art = "https://example.invalid/o.jpg", link = "play://o", year = "2022", included = true, owned = true, isMovie = true),
+            SharedProgram("com.google.android.youtube.tv", "YouTube Free Film", art = "https://example.invalid/y.jpg", link = "yt://film", year = "2020", included = true, isMovie = true),
+            SharedProgram("bbc.iplayer.android", "Blue Planet", art = "https://example.invalid/b.jpg", link = "iplayer://b", year = "2017", included = true, isMovie = false),
+        )
+        val appNames = mapOf(
+            "com.amazon.amazonvideo.livingroom" to "Prime Video",
+            "com.google.android.videos" to "Google TV",
+            "com.google.android.youtube.tv" to "YouTube",
+            "bbc.iplayer.android" to "BBC iPlayer",
+        )
+        val built = Recommendations.fromSharedPrograms(
+            programs = programs,
+            appNames = appNames,
+            allowedServicePackages = appNames.keys,
+            maxPerApp = 2,
+        )
+        val (movies, shows) = built.partition(Recommendations::isMovie)
+        assertEquals(listOf("Blue Planet"), shows.map { it.title })
+        // Owned Film first; then Prime Video & YouTube interleaved with highest-quality Prime rows first;
+        // Paid Only excluded; Sparse Film dropped by maxPerApp = 2.
+        assertEquals(listOf("Owned Film", "Rich Film 1", "YouTube Free Film", "Rich Film 2"), movies.map { it.title })
+
+        // WatchLater.kind routes shared movie/show recommendations (even from YouTube) into Movies and Shows, not Videos/Other.
+        val ytMovie = movies.first { it.title == "YouTube Free Film" }
+        assertEquals(PickKind.MOVIE, WatchLater.kind(WatchLater.from(ytMovie)))
+        assertEquals(PickKind.SHOW, WatchLater.kind(WatchLater.from(shows.single())))
+
+        // When maxPerApp is applied in blend() instead of fromSharedPrograms(), hiding top-ranked rows
+        // does not consume the per-app cap and lower-ranked alternatives backfill cleanly.
+        val uncapped = Recommendations.fromSharedPrograms(
+            programs = programs,
+            appNames = appNames,
+            allowedServicePackages = appNames.keys,
+        ).filter(Recommendations::isMovie)
+        val afterHideTop = Recommendations.blend(
+            local = uncapped,
+            tmdb = emptyList(),
+            hiddenIds = setOf(
+                uncapped.first { it.title == "Rich Film 1" }.key,
+                uncapped.first { it.title == "Rich Film 2" }.key,
+            ),
+            maxLocalPerApp = 2,
+        )
+        assertEquals(listOf("Owned Film", "YouTube Free Film", "Sparse Film"), afterHideTop.map { it.title })
+
+        // Following a TV series does not hide a local/purchased film of the same name.
+        val localFargoFilm = RecommendedTitle(
+            key = "rec/shared/movie/google/fargo/1996",
+            title = "Fargo",
+            packageName = "com.google.android.videos",
+            serviceName = "Google TV",
+            year = "1996",
+            owned = true,
+        )
+        val keptMovieWithFollowedShow = Recommendations.blend(
+            local = listOf(localFargoFilm),
+            tmdb = emptyList(),
+            followedSeries = listOf(FollowedSeries(tmdbId = "tv/60622", name = "Fargo")),
+        )
+        assertEquals(listOf(localFargoFilm.key), keptMovieWithFollowedShow.map { it.key })
+
+        // Unmatched local recommendations are deduplicated across apps, preferring purchased and keeping aliasKeys.
+        val primeDune = RecommendedTitle(
+            key = "rec/shared/movie/prime/dune/2021",
+            title = "Dune",
+            packageName = "com.amazon.amazonvideo.livingroom",
+            serviceName = "Prime Video",
+            year = "2021",
+        )
+        val googleDuneOwned = RecommendedTitle(
+            key = "rec/shared/movie/google/dune/2021",
+            title = "Dune",
+            packageName = "com.google.android.videos",
+            serviceName = "Google TV",
+            year = "2021",
+            owned = true,
+        )
+        val dedupedLocal = Recommendations.blend(
+            local = listOf(primeDune, googleDuneOwned),
+            tmdb = emptyList(),
+        )
+        assertEquals(1, dedupedLocal.size)
+        assertEquals("com.google.android.videos", dedupedLocal[0].packageName)
+        assertEquals(true, dedupedLocal[0].owned)
+        assertEquals(setOf(googleDuneOwned.key, primeDune.key), Recommendations.hideKeys(dedupedLocal[0]))
+        // WatchLater.key reconciles local recommendations (rec/shared/...) with Search/Browse catalog saves (shared/...).
+        assertEquals(
+            WatchLater.titleKey("shared/movie/google/dune/2021"),
+            WatchLater.key(googleDuneOwned),
+        )
     }
 }

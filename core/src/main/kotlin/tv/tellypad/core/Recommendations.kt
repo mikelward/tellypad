@@ -22,25 +22,39 @@ data class RecommendedTitle(
     val tmdbId: String? = null,
     /** Wikidata QID from TMDB `external_ids` for direct-link lookup on open, if known. */
     val wikidataId: String? = null,
+    /** True when the app marked this title as already purchased (`AVAILABILITY_PURCHASED`). */
+    val owned: Boolean = false,
+    /** Matching local `PreviewPrograms` keys absorbed when blending with TMDB, so hiding suppresses both. */
+    val aliasKeys: List<String> = emptyList(),
 )
 
 /**
- * Pure-Kotlin builder for Home's single scrolling Recommendations row.
+ * Pure-Kotlin builder for Home's Movies and Shows recommendation rows.
  *
  * Combines on-device `PreviewPrograms` rows shared by installed apps with optional opt-in TMDB
- * recommendations seeded from Followed series and filtered to Your services.
+ * recommendations seeded from Followed series, Continue watching, and Watch later, filtered to
+ * Your services.
  */
 object Recommendations {
     const val MAX_ITEMS = 20
 
+    /** Maximum TMDB recommendations kept per kind (Movies or Shows). */
+    const val MAX_ITEMS_PER_KIND = 10
+
     /** Refresh TMDB recommendations at most once every six hours, matching Followed series. */
     const val TMDB_REFRESH_MILLIS = 6L * 60 * 60 * 1000
 
-    /** Cap the number of followed series queried per refresh to keep TMDB traffic modest. */
+    /** Cap the number of seeds queried per kind per refresh to keep TMDB traffic modest. */
     const val MAX_TMDB_SEEDS = 5
 
     /** Cap the number of TMDB recommendation candidates whose details/providers we look up. */
     const val MAX_TMDB_CANDIDATES = 15
+
+    /** Cap the number of TMDB candidates looked up per kind (Movies or Shows). */
+    const val MAX_TMDB_CANDIDATES_PER_KIND = 10
+
+    /** Cap non-owned on-device PreviewPrograms items per app per kind so one noisy app doesn't dominate. */
+    const val MAX_LOCAL_PER_APP = 4
 
     fun needsTmdbRefresh(checkedAtMillis: Long, nowMillis: Long): Boolean =
         checkedAtMillis == 0L || nowMillis - checkedAtMillis >= TMDB_REFRESH_MILLIS
@@ -55,19 +69,18 @@ object Recommendations {
     fun matchWatchingSeed(item: WatchItem, results: List<Title>): String? {
         val exact = results.filter { Titles.sameName(it.name, item.title) }
         if (exact.isEmpty()) return null
-        val preferred = if (item.isNew) {
-            exact.firstOrNull { it.id.startsWith("tv/") } ?: exact.first()
-        } else {
-            exact.first()
+        val preferred = when {
+            item.isMovie == true -> exact.firstOrNull { it.id.startsWith("movie/") } ?: exact.first()
+            item.isMovie == false || item.isNew -> exact.firstOrNull { it.id.startsWith("tv/") } ?: exact.first()
+            else -> exact.first()
         }
         return preferred.id
     }
 
     /**
-     * Ranks raw TMDB recommendation lists returned for multiple seeds (followed series and
-     * Continue watching), falling back to [trending] when seeds don't fill [limit]. Excludes
-     * already-followed series, [excludedIds] (such as Continue watching seeds), and titles in
-     * [watching].
+     * Ranks raw TMDB recommendation lists returned for multiple seeds (followed series, Continue
+     * watching, and Watch later), falling back to [trending] when seeds don't fill [limit]. Excludes
+     * already-followed series, [excludedIds] (such as seed IDs), and titles in [watching].
      */
     fun selectTmdbCandidates(
         perSeed: List<List<Title>>,
@@ -113,6 +126,102 @@ object Recommendations {
     /** Stable identifier stored when a user hides a recommendation from Home. */
     fun hideKey(item: RecommendedTitle): String = item.tmdbId ?: item.key
 
+    /** All identifiers to store when hiding [item], including any absorbed local `PreviewPrograms` keys. */
+    fun hideKeys(item: RecommendedTitle): Set<String> = buildSet {
+        add(hideKey(item))
+        addAll(item.aliasKeys)
+    }
+
+    /** True for movie recommendations (from TMDB or on-device PreviewPrograms), false for TV shows. */
+    fun isMovie(item: RecommendedTitle): Boolean =
+        item.tmdbId?.startsWith("movie/") == true || item.key.startsWith("rec/shared/movie/")
+
+    /**
+     * Converts on-device [PreviewPrograms] rows into [RecommendedTitle]s for Home, keeping only
+     * included or purchased rows from installed apps in [allowedServicePackages] (when known).
+     * Purchased items come first; remaining items are ranked by metadata quality (artwork, direct
+     * link, release year, non-episode) and interleaved round-robin across apps with a per-app cap
+     * so one noisy app doesn't flood Home.
+     */
+    fun fromSharedPrograms(
+        programs: List<SharedProgram>,
+        appNames: Map<String, String>,
+        appRegions: Map<String, List<AppRegion>> = emptyMap(),
+        allowedServicePackages: Set<String>? = null,
+        maxPerApp: Int? = null,
+    ): List<RecommendedTitle> {
+        if (programs.isEmpty()) return emptyList()
+        val eligible = programs.filter { program ->
+            (program.included || program.owned) &&
+                program.packageName in appNames &&
+                (
+                    allowedServicePackages == null ||
+                        Services.forPackage(program.packageName) == null ||
+                        program.packageName in allowedServicePackages
+                    )
+        }
+        if (eligible.isEmpty()) return emptyList()
+
+        fun toRecommended(program: SharedProgram): RecommendedTitle {
+            val kind = if (program.isMovie) "movie" else "tv"
+            val slug = Search.words(program.title).joinToString("-")
+            val key = if (program.year != null) {
+                "rec/shared/$kind/${program.packageName}/$slug/${program.year}"
+            } else {
+                "rec/shared/$kind/${program.packageName}/$slug"
+            }
+            val region = appRegions[program.packageName]?.singleOrNull()
+            return RecommendedTitle(
+                key = key,
+                title = program.title,
+                packageName = program.packageName,
+                serviceName = appNames[program.packageName] ?: program.packageName,
+                art = program.art,
+                directLink = program.link,
+                year = program.year,
+                rowName = program.rowName,
+                profileId = region?.profileId,
+                regionCountry = region?.country?.ifBlank { null },
+                regionName = region?.name?.ifBlank { null },
+                regionIcon = region?.icon?.trim()?.ifEmpty { null },
+                owned = program.owned,
+            )
+        }
+
+        fun qualityScore(program: SharedProgram): Int =
+            (if (!program.art.isNullOrBlank()) 2 else 0) +
+                (if (!program.link.isNullOrBlank()) 2 else 0) +
+                (if (!program.year.isNullOrBlank()) 1 else 0) +
+                (if (!program.isEpisode) 1 else 0)
+
+        fun rankKind(items: List<SharedProgram>): List<RecommendedTitle> {
+            val (owned, regular) = items.partition { it.owned }
+            val rankedOwned = owned.sortedByDescending(::qualityScore).map(::toRecommended)
+            if (regular.isEmpty() || (maxPerApp != null && maxPerApp <= 0)) return rankedOwned
+            val byApp = regular.groupBy { it.packageName }
+                .values
+                .map { appItems ->
+                    val sorted = appItems.sortedByDescending(::qualityScore)
+                    (if (maxPerApp != null) sorted.take(maxPerApp) else sorted).iterator()
+                }
+            val interleaved = ArrayList<RecommendedTitle>(regular.size)
+            var progressed = true
+            while (progressed) {
+                progressed = false
+                for (iter in byApp) {
+                    if (iter.hasNext()) {
+                        interleaved += toRecommended(iter.next())
+                        progressed = true
+                    }
+                }
+            }
+            return rankedOwned + interleaved
+        }
+
+        val (movies, shows) = eligible.partition { it.isMovie }
+        return rankKind(shows) + rankKind(movies)
+    }
+
     /**
      * Converts detailed TMDB recommendation candidates into [RecommendedTitle]s, keeping only titles
      * included on at least one of the user's installed services in [watchable].
@@ -152,10 +261,12 @@ object Recommendations {
     }
 
     /**
-     * Blends on-device [local] recommendations and opt-in [tmdb] recommendations into one single
-     * scrolling row, keeping [local] items (which carry direct links from the apps) first and
-     * deduplicating any TMDB item that shares a name (and compatible year) with a local item or
-     * is already in [watching] or [hiddenIds].
+     * Blends on-device [local] recommendations and opt-in [tmdb] recommendations, ranking:
+     * 1. Purchased (`owned = true`) titles first (whether from local rows or matched to TMDB).
+     * 2. TMDB recommendations that also appear in an app's on-device row (boosted for relevance,
+     *    inheriting the direct link when from the same app).
+     * 3. Remaining TMDB recommendations.
+     * 4. Remaining on-device [local] recommendations (ranked below TMDB).
      */
     fun blend(
         local: List<RecommendedTitle>,
@@ -167,6 +278,7 @@ object Recommendations {
         hiddenIds: Set<String> = emptySet(),
         watchable: Watchable? = null,
         limit: Int = MAX_ITEMS,
+        maxLocalPerApp: Int? = null,
     ): List<RecommendedTitle> {
         if (limit <= 0) return emptyList()
         val allFollowedIds = if (followedSeries.isEmpty()) {
@@ -177,43 +289,119 @@ object Recommendations {
         fun isFollowed(item: RecommendedTitle): Boolean {
             val id = item.tmdbId
             if (id != null) return id in allFollowedIds
+            if (isMovie(item)) return false
             return followedSeries.any { Titles.sameName(it.name, item.title) }
         }
         fun isHidden(item: RecommendedTitle): Boolean =
             hiddenIds.isNotEmpty() && (hideKey(item) in hiddenIds || item.key in hiddenIds)
+        fun sameTitle(a: RecommendedTitle, b: RecommendedTitle): Boolean =
+            Titles.sameName(a.title, b.title) &&
+                isMovie(a) == isMovie(b) &&
+                (a.year == null || b.year == null || a.year == b.year)
+
         val keptLocal = local.filter { item ->
             !isFollowed(item) && !isHidden(item) && watching.none { Titles.sameName(it.title, item.title) }
         }
-        val keptTmdb = ArrayList<RecommendedTitle>(tmdb.size)
+        val consumedLocal = HashSet<Int>()
+        val ownedMerged = mutableListOf<RecommendedTitle>()
+        val boostedTmdb = mutableListOf<RecommendedTitle>()
+        val plainTmdb = mutableListOf<RecommendedTitle>()
+        val seenTmdb = mutableListOf<RecommendedTitle>()
+
         for (item in tmdb) {
             if (isFollowed(item) || isHidden(item)) continue
             if (allowedTmdbPackages != null && item.packageName !in allowedTmdbPackages) continue
             if (watchable != null && !matchesWatchableRegion(item, watchable)) continue
             if (watching.any { Titles.sameName(it.title, item.title) }) continue
-            val dupOfLocal = keptLocal.any { existing ->
-                Titles.sameName(existing.title, item.title) &&
-                    (existing.year == null || item.year == null || existing.year == item.year)
-            }
-            val dupOfTmdb = keptTmdb.any { existing ->
-                Titles.sameName(existing.title, item.title) &&
-                    (existing.year == null || item.year == null || existing.year == item.year)
-            }
-            if (!dupOfLocal && !dupOfTmdb) {
-                keptTmdb += item
+            if (seenTmdb.any { sameTitle(it, item) }) continue
+            seenTmdb += item
+
+            val matchingLocalIndices = keptLocal.indices.filter { idx -> sameTitle(keptLocal[idx], item) }
+            if (matchingLocalIndices.isNotEmpty()) {
+                matchingLocalIndices.forEach { consumedLocal += it }
+                val matchedLocal = matchingLocalIndices.map { keptLocal[it] }
+                val matchedKeys = matchedLocal.map { it.key }
+                val bestLocal = matchedLocal.firstOrNull { it.owned }
+                    ?: matchedLocal.firstOrNull { it.packageName == item.packageName }
+                    ?: matchedLocal.first()
+                val enriched = when {
+                    bestLocal.owned -> item.copy(
+                        packageName = bestLocal.packageName,
+                        serviceName = bestLocal.serviceName,
+                        directLink = bestLocal.directLink ?: item.directLink,
+                        art = item.art ?: bestLocal.art,
+                        profileId = bestLocal.profileId,
+                        regionCountry = bestLocal.regionCountry,
+                        regionName = bestLocal.regionName,
+                        regionIcon = bestLocal.regionIcon,
+                        owned = true,
+                        aliasKeys = (item.aliasKeys + matchedKeys).distinct(),
+                    )
+                    bestLocal.packageName == item.packageName -> item.copy(
+                        directLink = item.directLink ?: bestLocal.directLink,
+                        art = item.art ?: bestLocal.art,
+                        aliasKeys = (item.aliasKeys + matchedKeys).distinct(),
+                    )
+                    else -> item.copy(aliasKeys = (item.aliasKeys + matchedKeys).distinct())
+                }
+                if (enriched.owned) {
+                    ownedMerged += enriched
+                } else {
+                    boostedTmdb += enriched
+                }
+            } else if (item.owned) {
+                ownedMerged += item
+            } else {
+                plainTmdb += item
             }
         }
-        val result = ArrayList<RecommendedTitle>(minOf(keptLocal.size + keptTmdb.size, limit))
-        var i = 0
-        var j = 0
-        while (result.size < limit && (i < keptLocal.size || j < keptTmdb.size)) {
-            if (i < keptLocal.size) {
-                result += keptLocal[i++]
-            }
-            if (result.size < limit && j < keptTmdb.size) {
-                result += keptTmdb[j++]
+
+        val remainingLocal = mutableListOf<RecommendedTitle>()
+        for (idx in keptLocal.indices) {
+            if (idx in consumedLocal) continue
+            val candidate = keptLocal[idx]
+            val dupIndex = remainingLocal.indexOfFirst { sameTitle(it, candidate) }
+            if (dupIndex < 0) {
+                remainingLocal += candidate
+            } else {
+                val existing = remainingLocal[dupIndex]
+                val preferred = if (!existing.owned && candidate.owned) candidate else existing
+                val absorbed = if (preferred === candidate) existing else candidate
+                val mergedAliases = (preferred.aliasKeys + absorbed.key + absorbed.aliasKeys)
+                    .filterNot { it == preferred.key }
+                    .distinct()
+                remainingLocal[dupIndex] = preferred.copy(
+                    art = preferred.art ?: absorbed.art,
+                    year = preferred.year ?: absorbed.year,
+                    aliasKeys = mergedAliases,
+                )
             }
         }
-        return result
+        val (ownedLocal, rawPlainLocal) = remainingLocal.partition { it.owned }
+        val plainLocal = if (maxLocalPerApp == null) {
+            rawPlainLocal
+        } else if (maxLocalPerApp <= 0) {
+            emptyList()
+        } else {
+            val perApp = HashMap<String, Int>()
+            rawPlainLocal.filter { item ->
+                val count = perApp[item.packageName] ?: 0
+                if (count < maxLocalPerApp) {
+                    perApp[item.packageName] = count + 1
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+
+        return buildList(minOf(ownedMerged.size + ownedLocal.size + boostedTmdb.size + plainTmdb.size + plainLocal.size, limit)) {
+            addAll(ownedMerged)
+            addAll(ownedLocal)
+            addAll(boostedTmdb)
+            addAll(plainTmdb)
+            addAll(plainLocal)
+        }.take(limit)
     }
 
     private fun matchesWatchableRegion(item: RecommendedTitle, watchable: Watchable): Boolean {

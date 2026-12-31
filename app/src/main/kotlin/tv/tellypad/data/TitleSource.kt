@@ -69,6 +69,12 @@ interface TitleSource {
 
     /** Weekly trending films and shows on TMDB. @throws IOException as [search] does. */
     suspend fun trending(): List<Title> = emptyList()
+
+    /** Weekly trending films on TMDB. @throws IOException as [search] does. */
+    suspend fun trendingMovies(): List<Title> = trending().filter { it.id.startsWith("movie/") }
+
+    /** Weekly trending shows on TMDB. @throws IOException as [search] does. */
+    suspend fun trendingShows(): List<Title> = trending().filter { it.id.startsWith("tv/") }
 }
 
 class KeyRefusedException : IOException("The key was refused")
@@ -132,6 +138,10 @@ open class TmdbSource(
     }
 
     override suspend fun trending(): List<Title> = get("trending/all/week", emptyMap(), Tmdb::search)
+
+    override suspend fun trendingMovies(): List<Title> = get("trending/movie/week", emptyMap(), Tmdb::searchMovies)
+
+    override suspend fun trendingShows(): List<Title> = get("trending/tv/week", emptyMap(), Tmdb::searchShows)
 
     override suspend fun discover(
         serviceId: String,

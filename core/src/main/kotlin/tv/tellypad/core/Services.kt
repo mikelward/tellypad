@@ -78,6 +78,7 @@ object Services {
         Service("peacock", "Peacock", listOf("com.peacocktv.peacockandroid"), listOf("peacock", "peacock premium", "peacock premium plus")),
         Service("discovery", "discovery+", listOf("com.discovery.dplay", "com.discovery.discoveryplus.mobile"), listOf("discovery+", "discovery +", "discovery plus")),
         Service("fandango", "Fandango at Home", listOf("air.com.vudu.air.DownloaderTablet"), listOf("fandango at home", "vudu")),
+        Service("googletv", "Google TV", listOf("com.google.android.videos"), listOf("google play movies", "google tv")),
         Service("philo", "Philo", listOf("com.philo.philo.google")),
         Service("fubo", "fuboTV", listOf("com.fubo.firetv.screen", "tv.fubo.mobile"), listOf("fubotv", "fubo")),
         Service("youtubetv", "YouTube TV", listOf("com.google.android.youtube.tvunplugged", "com.google.android.apps.youtube.unplugged")),

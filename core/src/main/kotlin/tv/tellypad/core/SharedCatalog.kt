@@ -28,8 +28,10 @@ data class SharedProgram(
     val year: String? = null,
     /** Full ISO release date (`YYYY-MM-DD`), when the app supplied one. */
     val releaseDate: String? = null,
-    /** False when the app marks the row as paid/rental/purchase (`AVAILABILITY_PAID_CONTENT` or an offer price). */
+    /** False when the app marks the row as paid/rental/purchase (`AVAILABILITY_PAID_CONTENT` or an offer price) without `AVAILABILITY_PURCHASED`. */
     val included: Boolean = true,
+    /** True when the app marks the row as already purchased (`AVAILABILITY_PURCHASED`). */
+    val owned: Boolean = false,
     /** True for films (`TYPE_MOVIE`), false for TV series/seasons/episodes. */
     val isMovie: Boolean = true,
     /** True when the row is a single TV episode (`TYPE_TV_EPISODE`), so a series/season link is preferred. */
@@ -44,6 +46,9 @@ object SharedCatalog {
 
     /** Matches `TvContract.PreviewPrograms.AVAILABILITY_PAID_CONTENT`. */
     const val AVAILABILITY_PAID_CONTENT = 2L
+
+    /** Matches `TvContractCompat.PreviewProgramColumns.AVAILABILITY_PURCHASED`. */
+    const val AVAILABILITY_PURCHASED = 3L
 
     /** Matches `TvContract.PreviewPrograms` film and TV types. */
     const val TYPE_MOVIE = 0L
@@ -68,7 +73,8 @@ object SharedCatalog {
         val link = row.link?.trim()?.takeIf { it.isNotEmpty() }
         val releaseDate = ReleaseDates.normalizeIsoDate(row.releaseDate)
         val year = releaseDate?.take(4) ?: row.releaseDate?.trim()?.let { YEAR.find(it)?.groupValues?.get(1) }
-        val isPaid = row.availability == AVAILABILITY_PAID_CONTENT || !row.offerPrice.isNullOrBlank()
+        val isOwned = row.availability == AVAILABILITY_PURCHASED
+        val isPaid = !isOwned && (row.availability == AVAILABILITY_PAID_CONTENT || !row.offerPrice.isNullOrBlank())
         val rowName = row.rowName?.trim()?.takeIf { it.isNotEmpty() }
         return SharedProgram(
             packageName = pkg,
@@ -78,6 +84,7 @@ object SharedCatalog {
             year = year,
             releaseDate = releaseDate,
             included = !isPaid,
+            owned = isOwned,
             isMovie = isMovie,
             isEpisode = row.type == TYPE_TV_EPISODE,
             rowName = rowName,
@@ -100,11 +107,13 @@ object SharedCatalog {
                 byKey[key] = program
             } else {
                 val takeNewLink = program.link != null && (existing.link == null || (existing.isEpisode && !program.isEpisode))
+                val owned = existing.owned || program.owned
                 byKey[key] = existing.copy(
                     link = if (takeNewLink) program.link else existing.link,
                     art = existing.art ?: program.art,
                     releaseDate = existing.releaseDate ?: program.releaseDate,
-                    included = existing.included && program.included,
+                    included = if (owned) true else existing.included && program.included,
+                    owned = owned,
                     isEpisode = if (takeNewLink) program.isEpisode else existing.isEpisode,
                     rowName = existing.rowName ?: program.rowName,
                 )
@@ -157,6 +166,14 @@ object SharedCatalog {
                 profileId = region?.profileId,
                 directLink = program.link,
                 regionIcon = region?.icon?.trim()?.ifEmpty { null },
+                owned = program.owned,
+            )
+            val optionOrder = compareBy<WatchOption>(
+                { !it.owned },
+                { !it.included },
+                { currentCountry != null && it.country.isNotEmpty() && it.country != currentCountry },
+                { currentProfileId != null && it.profileId != currentProfileId },
+                { rank(it.packageName) },
             )
             val candidates = result.indices.filter { idx ->
                 val title = result[idx].title
@@ -179,23 +196,23 @@ object SharedCatalog {
                 val current = result[index]
                 val optionIndex = current.options.indexOfFirst { it.packageName == program.packageName }
                 val updatedOptions = if (optionIndex >= 0) {
-                    current.options.mapIndexed { i, opt ->
-                        if (i == optionIndex && opt.directLink == null && program.link != null) {
-                            opt.copy(directLink = program.link)
+                    val upgraded = current.options.mapIndexed { i, opt ->
+                        if (i == optionIndex) {
+                            val nextOwned = opt.owned || program.owned
+                            val nextIncluded = if (nextOwned) true else opt.included
+                            val nextLink = opt.directLink ?: program.link
+                            if (nextOwned != opt.owned || nextIncluded != opt.included || nextLink != opt.directLink) {
+                                opt.copy(owned = nextOwned, included = nextIncluded, directLink = nextLink)
+                            } else {
+                                opt
+                            }
                         } else {
                             opt
                         }
                     }
+                    if (program.owned) upgraded.sortedWith(optionOrder) else upgraded
                 } else {
-                    (current.options + option).sortedWith(
-                        compareBy<WatchOption>(
-                            { !it.owned },
-                            { !it.included },
-                            { currentCountry != null && it.country.isNotEmpty() && it.country != currentCountry },
-                            { currentProfileId != null && it.profileId != currentProfileId },
-                            { rank(it.packageName) },
-                        ),
-                    )
+                    (current.options + option).sortedWith(optionOrder)
                 }
                 val updatedArt = current.title.art ?: program.art
                 val updatedYear = current.title.year ?: program.year

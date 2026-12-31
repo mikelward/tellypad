@@ -223,7 +223,7 @@ class MainActivity : ComponentActivity(), HomeActions {
             val h = app.home.home.filterNotNull().first { it.visitId >= visitId }
             val w = app.watchable.first()
             val saved = app.home.state.first()
-            visitRecommendations = visitId to recommendedOnHome(h, saved, w)
+            visitRecommendations = visitId to recommendedOnHome(h, saved, w, app.catalog.value)
             val resolved = if (h.followedSports.isEmpty() || h.sportEvents.isEmpty()) {
                 emptyList()
             } else {
