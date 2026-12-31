@@ -314,7 +314,8 @@ object Profiles {
      * Moves a Continue watching [item] from the active profile to [targetId].
      * Removes it from the active profile's [ProfileData.seen] and hides its key there (so shared
      * TV-wide Watch Next items also disappear for the current profile), while recording it in
-     * [targetId]'s [ProfileData.seen] and unhiding it there.
+     * [targetId]'s [ProfileData.seen] and unhiding it there. [shared] is what apps tell the TV, which can
+     * hold a copy of it under another name.
      */
     fun moveWatchItem(
         profiles: List<UserProfile>,
@@ -323,13 +324,15 @@ object Profiles {
         item: WatchItem,
         targetId: String,
         hiddenAt: Long = item.at,
+        shared: List<WatchItem> = emptyList(),
     ): MoveWatchItemResult? {
         val current = active(profiles, activeId) ?: return null
         if (current.id == targetId) return null
         if (profiles.none { it.id == targetId }) return null
+        val hideKeys = Watching.hideKeys(item, shared + currentData.seen)
         val nextCurrentData = currentData.copy(
             seen = currentData.seen.filterNot { it.key == item.key },
-            hidden = currentData.hidden + (item.key to maxOf(item.at, hiddenAt)),
+            hidden = currentData.hidden + hideKeys.associateWith { maxOf(item.at, hiddenAt) },
         )
         val updated = profiles.map { profile ->
             when (profile.id) {
@@ -347,7 +350,7 @@ object Profiles {
                     profile.copy(
                         data = profile.data.copy(
                             seen = nextSeen,
-                            hidden = profile.data.hidden - item.key,
+                            hidden = profile.data.hidden - hideKeys - Watching.hideKeys(item, profile.data.seen),
                         ),
                     )
                 }
@@ -374,6 +377,7 @@ object Profiles {
         item: LaterItem,
         targetId: String,
         nowMillis: Long,
+        shared: List<WatchItem> = emptyList(),
     ): MoveWatchItemResult? {
         val current = active(profiles, activeId) ?: return null
         if (current.id == targetId) return null
@@ -383,11 +387,12 @@ object Profiles {
         val hidePlaylistVideo = item.youTubeId?.takeIf { ytId ->
             currentData.cachedPlaylistVideos.any { it.id == ytId }
         }
+        val hideKeys = underlying?.let { Watching.hideKeys(it, shared + currentData.seen) }.orEmpty()
         val nextCurrentData = currentData.copy(
             watchLater = WatchLater.remove(currentData.watchLater, item.key),
             seen = if (underlying != null) currentData.seen.filterNot { it.key == underlying.key } else currentData.seen,
             hidden = if (underlying != null) {
-                currentData.hidden + (underlying.key to maxOf(underlying.at, nowMillis))
+                currentData.hidden + hideKeys.associateWith { maxOf(underlying.at, nowMillis) }
             } else {
                 currentData.hidden
             },
@@ -431,7 +436,7 @@ object Profiles {
                         data = profile.data.copy(
                             watchLater = WatchLater.save(profile.data.watchLater, item, savedAt),
                             seen = nextSeen,
-                            hidden = if (underlying != null) profile.data.hidden - underlying.key else profile.data.hidden,
+                            hidden = profile.data.hidden - hideKeys - underlying?.let { Watching.hideKeys(it, profile.data.seen) }.orEmpty(),
                         ),
                     )
                 }

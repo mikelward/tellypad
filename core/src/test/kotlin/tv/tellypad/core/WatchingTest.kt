@@ -22,6 +22,54 @@ class WatchingTest {
         assertEquals(listOf(film, show), Watching.row(listOf(show), listOf(film, seenOnHulu), both, emptyMap()))
     }
 
+    private val youTube = "com.google.android.youtube.tv"
+    private val video = WatchItem(youTube, "How bridges work", positionMillis = 5 * minute, durationMillis = 20 * minute, at = 10, link = "https://www.youtube.com/watch?v=aaaaaaaaaaa")
+    private val otherAccounts = video.copy(title = "A long hike", at = 30, link = "https://www.youtube.com/watch?v=bbbbbbbbbbb")
+
+    private fun youTubeRow(shared: List<WatchItem>, seen: List<WatchItem>, hidden: Map<String, Long> = emptyMap()) =
+        Watching.row(shared, seen, setOf(youTube), hidden)
+
+    @Test
+    fun `videos YouTube leaves out, such as another account's, show beside those it shares`() {
+        assertEquals(listOf(otherAccounts, video), youTubeRow(listOf(video), listOf(otherAccounts)))
+    }
+
+    @Test
+    fun `a video YouTube shares and Tellypad saw shows once, as last watched`() {
+        val shared = video.copy(art = "https://i.ytimg.com/vi/aaaaaaaaaaa/hq.jpg")
+        val renamed = video.copy(title = "How Bridges Work (Full)", positionMillis = 9 * minute, at = 20, channel = "Builders")
+        assertEquals(listOf(renamed.copy(art = shared.art)), youTubeRow(listOf(shared), listOf(renamed)))
+        assertEquals(listOf(shared.copy(at = 40, channel = "Builders")), youTubeRow(listOf(shared.copy(at = 40)), listOf(renamed)))
+        // Without an ID on both, the name says.
+        val unlinked = video.copy(title = "How bridges work!", at = 20, link = null)
+        assertEquals(listOf(unlinked.copy(link = video.link)), youTubeRow(listOf(video), listOf(unlinked)))
+    }
+
+    @Test
+    fun `different videos with nearly the same name both show`() {
+        val another = otherAccounts.copy(title = "How Bridges Work")
+        assertEquals(listOf(another, video), youTubeRow(listOf(video), listOf(another)))
+    }
+
+    @Test
+    fun `a removed video stays away under its other name until it's watched again`() {
+        val renamed = video.copy(title = "How Bridges Work (Full)", at = 20)
+        val hidden = renamed.hideKeys.associateWith { 20L }
+        assertEquals(emptyList<WatchItem>(), youTubeRow(listOf(video), listOf(renamed), hidden))
+        assertEquals(emptyList<WatchItem>(), youTubeRow(listOf(video), emptyList(), hidden))
+        val again = video.copy(at = 21)
+        assertEquals(listOf(again), youTubeRow(listOf(again), listOf(renamed), hidden))
+    }
+
+    @Test
+    fun `a video removed by one name alone stays away when a copy under another name is newer`() {
+        val renamed = video.copy(title = "How Bridges Work (Full)", at = 20)
+        val hidden = mapOf(video.key to 25L)
+        assertEquals(emptyList<WatchItem>(), youTubeRow(listOf(video), listOf(renamed), hidden))
+        val again = renamed.copy(at = 26)
+        assertEquals(listOf(again), youTubeRow(listOf(video), listOf(again), hidden))
+    }
+
     @Test
     fun `a removed item stays away until it's watched again`() {
         val hidden = mapOf(show.key to 10L)

@@ -150,4 +150,16 @@ class WatchLaterTest {
         )
         assertEquals(listOf(PickKind.VIDEO), WatchLater.byKind(listOf(video)).map { it.first })
     }
+
+    @Test
+    fun `a YouTube video put off stays off Continue watching under its other name until it's watched again`() {
+        val shared = WatchItem("com.google.android.youtube.tv", "How bridges work", 300_000, 1_200_000, at = 10, link = "https://www.youtube.com/watch?v=aaaaaaaaaaa")
+        val items = WatchLater.save(emptyList(), WatchLater.from(shared), nowMillis = 30)
+        val renamed = shared.copy(title = "How Bridges Work (Full)", at = 20)
+        assertEquals(emptyList<WatchItem>(), WatchLater.withoutPutOff(listOf(renamed), items))
+        val again = renamed.copy(at = 31)
+        assertEquals(listOf(again), WatchLater.withoutPutOff(listOf(again), items))
+        val another = renamed.copy(link = "https://www.youtube.com/watch?v=bbbbbbbbbbb")
+        assertEquals(listOf(another), WatchLater.withoutPutOff(listOf(another), items))
+    }
 }

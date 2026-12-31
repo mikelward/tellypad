@@ -25,6 +25,7 @@ import tv.tellypad.core.Home
 import tv.tellypad.core.LiveChannel
 import tv.tellypad.core.TvApp
 import tv.tellypad.core.WatchItem
+import tv.tellypad.core.Watching
 import tv.tellypad.core.WatchLater
 import tv.tellypad.data.SavedState
 import tv.tellypad.data.SavedStateSerializer
@@ -262,6 +263,42 @@ class HomeModelTest {
         model.hide(film)
         runCurrent()
         assertEquals(emptyList<WatchItem>(), model.home.value?.watching)
+    }
+
+    @Test
+    fun `removing a YouTube video removes it under the name YouTube shares it by too`() = runTest {
+        val youTube = vlc.copy(packageName = "com.google.android.youtube.tv")
+        installed.emit(listOf(youTube))
+        val link = "https://www.youtube.com/watch?v=aaaaaaaaaaa"
+        val sharedVideo = film.copy(packageName = youTube.packageName, title = "Bridges", link = link)
+        val seenVideo = sharedVideo.copy(title = "Bridges (Full)", at = film.at + 1)
+        val anotherAccounts = seenVideo.copy(title = "A long hike", link = "https://www.youtube.com/watch?v=bbbbbbbbbbb")
+        memory.state.value = SavedState(seen = listOf(seenVideo, anotherAccounts))
+        shared = listOf(sharedVideo)
+        val model = model()
+        runCurrent()
+        assertEquals(setOf(seenVideo, anotherAccounts), model.home.value?.watching?.toSet())
+        model.hide(seenVideo)
+        runCurrent()
+        assertEquals(listOf(anotherAccounts), model.home.value?.watching)
+        assertEquals(seenVideo.hideKeys + sharedVideo.hideKeys, memory.state.value.hidden.keys)
+    }
+
+    @Test
+    fun `a removed YouTube video stays away under its other name once YouTube stops sharing it`() = runTest {
+        val youTube = vlc.copy(packageName = "com.google.android.youtube.tv")
+        installed.emit(listOf(youTube))
+        val sharedVideo = film.copy(packageName = youTube.packageName, title = "Bridges", link = "https://www.youtube.com/watch?v=aaaaaaaaaaa")
+        val seenVideo = sharedVideo.copy(title = "Bridges!", at = film.at - 1, link = null)
+        memory.state.value = SavedState(seen = listOf(seenVideo))
+        shared = listOf(sharedVideo)
+        val model = model()
+        runCurrent()
+        assertEquals(listOf(sharedVideo), model.home.value?.watching)
+        model.hide(sharedVideo)
+        runCurrent()
+        val saved = memory.state.value
+        assertEquals(emptyList<WatchItem>(), Watching.row(emptyList(), saved.seen, setOf(youTube.packageName), saved.hidden))
     }
 
     @Test

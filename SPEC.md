@@ -63,6 +63,10 @@ From top to bottom:
   2026-12-24). In settings these are **See TV listings** and **See what's playing** (maintainer,
   2026-12-31). It uses notification access only for this, and what it sees stays on the TV. Those
   reopen the app rather than the title, and only things at least ten minutes long are kept.
+  YouTube gets both: it shares only what the TV's main account watches (seen on a real TV,
+  2026-12-31), so what Tellypad saw its other accounts play shows beside that, each video once.
+  Those go to the profile that was on at the time; what YouTube shares shows in every profile. A
+  video finished on another device can stay until it's removed, as YouTube doesn't say whose it was.
 - **Holding OK** on something in Continue watching offers **Follow series** (when a TMDB key is
   set, looking up the show on TMDB), **Follow channel** on YouTube videos (when a YouTube key is
   set, resolving the channel ID once via the YouTube Data API), and **Remove** (until you watch it

@@ -342,8 +342,9 @@ class HomeModel(
         scope.launch {
             update("Continue watching") {
                 // Only what's on show or could still come back needs remembering.
-                val current = (it.shared + it.seen + snapshot.value?.run { shared + seen }.orEmpty()).mapTo(HashSet()) { item -> item.key }
-                it.copy(hidden = it.hidden.filterKeys { key -> key in current } + (item.key to at))
+                val items = it.shared + it.seen + snapshot.value?.run { shared + seen }.orEmpty()
+                val current = items.flatMapTo(HashSet()) { current -> current.hideKeys }
+                it.copy(hidden = it.hidden.filterKeys { key -> key in current } + Watching.hideKeys(item, items).associateWith { at })
             }
         }
     }
@@ -1494,6 +1495,7 @@ class HomeModel(
                     item = item,
                     targetId = targetProfileId,
                     hiddenAt = at,
+                    shared = current.shared + snapshot.value?.shared.orEmpty(),
                 ) ?: return@update current
                 moved = true
                 current.withProfileData(result.nextCurrentData).copy(
@@ -1518,6 +1520,7 @@ class HomeModel(
                     item = item,
                     targetId = targetProfileId,
                     nowMillis = at,
+                    shared = current.shared + snapshot.value?.shared.orEmpty(),
                 ) ?: return@update current
                 moved = true
                 current.withProfileData(result.nextCurrentData).copy(
