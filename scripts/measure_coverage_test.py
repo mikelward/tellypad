@@ -54,9 +54,17 @@ class MappingTest(unittest.TestCase):
             "claims": {
                 "P1874": [{"rank": "deprecated", "mainsnak": {"datavalue": {"value": "80057281"}}}],
                 "P9751": [{"rank": "normal", "mainsnak": {"datavalue": {"value": "umc.cmc.123"}}}],
+                "P8298": [
+                    {"rank": "normal", "mainsnak": {"datavalue": {"value": "feature/urn:hbo:feature:dead"}}},
+                    {"rank": "normal", "mainsnak": {"datavalue": {"value": "show/9ec0e921-f78f-42e9-a461-5237794afd78"}}},
+                ],
+                "P7760": [{"rank": "normal", "mainsnak": {"datavalue": {"value": "391453"}}}],
+                "P7334": [{"rank": "normal", "mainsnak": {"datavalue": {"value": "12422"}}}],
             }
         }
-        self.assertEqual(mc.parse_wikidata_services(entity), {"appletv"})
+        self.assertEqual(mc.parse_wikidata_services(entity), {"appletv", "hbomax", "tubi", "fandango"})
+        legacy_only = {"claims": {"P8298": [{"rank": "normal", "mainsnak": {"datavalue": {"value": "feature/urn:hbo:feature:dead"}}}]}}
+        self.assertEqual(mc.parse_wikidata_services(legacy_only), set())
 
 
 class OfflineEvaluationTest(unittest.TestCase):
