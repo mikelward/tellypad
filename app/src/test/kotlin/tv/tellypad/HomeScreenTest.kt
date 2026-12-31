@@ -339,7 +339,7 @@ class HomeScreenTest {
         show()
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
         compose.onNodeWithText("Remove").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertSelected("The Long Way Round the Whole Planet, BBC iPlayer · 1 hr 13 min left")
@@ -1287,6 +1287,8 @@ class HomeScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.onNodeWithContentDescription("Severance", substring = true).assertIsFocused()
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Watch later").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("Unfollow").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithContentDescription("Severance", substring = true).assertDoesNotExist()
@@ -1637,11 +1639,11 @@ class HomeScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("follow-watch:Slow Horses", "follow-rec:Dark"), did)
 
-        // Right moves to movie recommendation ("Dune"): Hold OK offers Open Netflix and Hide (not Follow series).
+        // Right moves to movie recommendation ("Dune"): Hold OK offers Open Netflix, Watch later and Hide (not Follow series).
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Open Netflix").assertIsFocused()
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
         compose.onNodeWithText("Hide").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("follow-watch:Slow Horses", "follow-rec:Dark", "hide-rec:Dune"), did)
@@ -1749,7 +1751,7 @@ class HomeScreenTest {
         compose.onNodeWithText("Open YouTube").assertIsDisplayed()
         compose.onNodeWithText("Unfollow Blender Studio").assertIsDisplayed()
         compose.onNodeWithText("Hide").assertIsDisplayed()
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
         compose.onNodeWithText("Unfollow Blender Studio").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("yt-upload:aqz-KE-bpKQ", "unfollow-yt:Blender Studio"), did)
@@ -1934,5 +1936,47 @@ class HomeScreenTest {
         val betaTop = compose.onNodeWithText("Beta Buds").fetchSemanticsNode().boundsInRoot.top
         val gammaTop = compose.onNodeWithText("Gamma Speaker").fetchSemanticsNode().boundsInRoot.top
         org.junit.Assert.assertTrue("Expected Beta Buds ($betaTop) above Gamma Speaker ($gammaTop)", betaTop < gammaTop)
+    }
+
+    @Test
+    fun `Hold OK puts something off to the Watch later row`() {
+        val slowHorses = WatchItem("Apple TV", "Slow Horses", 600_000L, 3_600_000L, art = "260")
+        val dune = tv.tellypad.core.LaterItem("title:movie/1", "Dune", art = "30", packageName = "Netflix", serviceName = "Netflix")
+        var state by mutableStateOf(
+            HomeState(listOf(slowHorses), home!!, later = listOf(dune)),
+        )
+        val later = object : HomeActions by actions {
+            override fun watchLater(item: tv.tellypad.core.LaterItem) {
+                did += "later:${item.title}"
+                state = state.copy(watching = emptyList(), later = listOf(item) + state.later)
+            }
+            override fun openLater(item: tv.tellypad.core.LaterItem, profileId: String?) { did += "open-later:${item.title}" }
+            override fun removeFromWatchLater(item: tv.tellypad.core.LaterItem) { did += "remove-later:${item.title}" }
+        }
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) { HomeScreen(state, null, "20:14", later) }
+            }
+        }
+        compose.waitForIdle()
+
+        // Continue watching: Open Apple TV, Watch later, Remove.
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNode(androidx.compose.ui.test.hasText("Watch later") and androidx.compose.ui.test.hasClickAction()).assertIsFocused()
+        compose.captureNow("home-watch-later-menu")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitForIdle()
+        assertEquals(listOf("later:Slow Horses"), did)
+
+        // Continue watching is empty now, so Watch later is selected, above the dock.
+        compose.captureNow("home-watch-later")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals("open-later:Slow Horses", did.last())
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Remove from Watch later").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals("remove-later:Slow Horses", did.last())
     }
 }

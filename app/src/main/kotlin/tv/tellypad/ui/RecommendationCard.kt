@@ -105,7 +105,7 @@ private fun recommendationPicture(url: String?, packageName: String): ImageBitma
     val art = LocalArt.current
     val appArt = LocalAppArt.current
     val picture by produceState(url?.let(art::cached), url, packageName) {
-        value = url?.let { art.load(it) } ?: appArt.load(packageName)?.takeIf { it.fillsTile }?.image
+        value = url?.let { art.load(it) } ?: packageName.ifEmpty { null }?.let { appArt.load(it) }?.takeIf { it.fillsTile }?.image
     }
     return picture
 }

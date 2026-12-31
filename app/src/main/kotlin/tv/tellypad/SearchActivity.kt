@@ -75,7 +75,10 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null && wantsVoice(intent)) listen()
+        if (savedInstanceState == null) {
+            intent.getStringExtra(EXTRA_QUERY)?.let(model::edit)
+            if (wantsVoice(intent)) listen()
+        }
         setContent {
             TellypadTheme {
                 CompositionLocalProvider(LocalAppArt provides app.appArt, LocalArt provides app.art) {
@@ -99,6 +102,9 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
                     val followedIds = androidx.compose.runtime.remember(savedState?.followedSeries) {
                         savedState?.followedSeries.orEmpty().mapTo(HashSet()) { it.tmdbId }
                     }
+                    val laterKeys = androidx.compose.runtime.remember(savedState?.watchLater) {
+                        savedState?.watchLater.orEmpty().filterNot { it.done }.mapTo(HashSet()) { it.key }
+                    }
                     val names = home?.apps?.run { dock + others + hidden }.orEmpty().associate { it.packageName to it.label }
                     SearchScreen(
                         query,
@@ -115,6 +121,7 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
                         regionMenuLabels = regionLabels.regionMenuLabels,
                         regionBadgeStyle = regionLabels.badgeStyle,
                         showAppLabels = savedState?.showAppLabels == true,
+                        laterKeys = laterKeys,
                     )
                 }
             }
@@ -123,6 +130,7 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        intent.getStringExtra(EXTRA_QUERY)?.let(::edit)
         if (wantsVoice(intent)) listen()
     }
 
@@ -327,6 +335,10 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
         }
     }
 
+    override fun watchLater(item: tv.tellypad.core.LaterItem) = app.home.watchLater(item)
+
+    override fun removeFromWatchLater(key: String) = app.home.removeFromWatchLater(key)
+
     override fun searchIn(target: SearchTarget, title: Title?) =
         searchIn(target.packageName, target.label, title?.name ?: model.query.value.trim())
 
@@ -344,8 +356,11 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
     companion object {
         private const val EXTRA_VOICE = "voice"
 
-        fun intent(context: Context, byVoice: Boolean): Intent =
-            Intent(context, SearchActivity::class.java).putExtra(EXTRA_VOICE, byVoice)
+        private const val EXTRA_QUERY = "query"
+
+        /** The search page, already searching for [query] if there is one. */
+        fun intent(context: Context, byVoice: Boolean, query: String? = null): Intent =
+            Intent(context, SearchActivity::class.java).putExtra(EXTRA_VOICE, byVoice).putExtra(EXTRA_QUERY, query)
 
         internal fun wantsVoice(intent: Intent): Boolean =
             intent.getBooleanExtra(EXTRA_VOICE, false) ||

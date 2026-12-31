@@ -75,4 +75,13 @@ class WatchingTest {
     fun `next and new episodes are new`() {
         assertEquals(listOf(false, true, true), listOf(0L, 1L, 2L).map { Watching.read(row.copy(type = it))?.isNew })
     }
+
+    @Test
+    fun `something counts as started after a minute, or half of something shorter than two`() {
+        fun started(position: Long, duration: Long) = Watching.isStarted(WatchItem("app", "A Film", position, duration))
+        assertEquals(listOf(false, true), listOf(started(59_000, 6_000_000), started(60_000, 6_000_000)))
+        assertEquals(listOf(false, true), listOf(started(14_000, 30_000), started(15_000, 30_000)))
+        // Its app doesn't say how long it is.
+        assertEquals(listOf(false, true), listOf(started(59_000, 0), started(60_000, 0)))
+    }
 }

@@ -96,6 +96,8 @@ interface SearchActions {
     fun resume(item: WatchItem)
     fun watch(title: Title, option: WatchOption)
     fun toggleFollow(found: FoundTitle) {}
+    fun watchLater(item: tv.tellypad.core.LaterItem) {}
+    fun removeFromWatchLater(key: String) {}
 
     /** Which of [options] open at [title] itself. The rest can only search for it. */
     suspend fun opensDirectly(title: Title, options: List<WatchOption>): Set<WatchOption> = options.filterTo(HashSet()) { it.directLink != null }
@@ -150,6 +152,7 @@ fun SearchScreen(
     regionMenuLabels: Map<String, String> = regionNames,
     regionBadgeStyle: tv.tellypad.core.RegionBadgeStyle = tv.tellypad.core.RegionBadgeStyle.ICON,
     showAppLabels: Boolean = false,
+    laterKeys: Set<String> = emptySet(),
 ) {
     var typing by remember { mutableStateOf(listening == Listening.NO) }
     val onPhone = !LocalContext.current.isTv
@@ -166,6 +169,10 @@ fun SearchScreen(
     // It waits for films and shows, which would push it down.
     val showSearchIn = results.searchIn.isNotEmpty() && !results.searching && (!typing || results.isEmpty)
     var choosing by remember { mutableStateOf<FoundTitle?>(null) }
+    // What the last menu was about, which is selected again once it closes.
+    var heldKey by remember { mutableStateOf<Any?>(null) }
+    val held = remember { FocusRequester() }
+    var choosingVideo by remember { mutableStateOf<tv.tellypad.core.YouTubeVideo?>(null) }
     var focusedTitleId by remember { mutableStateOf<String?>(null) }
     val focusedImdbId = focusedTitleId?.let { id -> results.titles.find { it.title.id == id }?.title?.details?.imdbId }
     val cachedFocusedRatings = focusedImdbId?.let { id -> ratingsSource?.cached(id)?.let(tv.tellypad.core.OmdbResult::Found) }
@@ -208,8 +215,12 @@ fun SearchScreen(
     }
     LaunchedEffect(typing, systemKeyboard) { if (typing) typingFocus.requestFocus() }
     // A result that was selected can go when the TV's apps change.
-    LaunchedEffect(hasFocus, results, choosing) {
-        if (!hasFocus && choosing == null && (listening == Listening.NO || landed)) (if (typing) typingFocus else if (hasResults) bestResult else field).requestFocus()
+    LaunchedEffect(hasFocus, results, choosing, choosingVideo) {
+        if (!hasFocus && choosing == null && choosingVideo == null && (listening == Listening.NO || landed)) {
+            val stillThere = heldKey != null && (results.titles.any { resultKey(it) == heldKey } || (results.youtubeVideos + results.moreYouTubeVideos).any { resultKey(it) == heldKey })
+            (if (typing) typingFocus else if (stillThere) held else if (hasResults) bestResult else field).requestFocus()
+            heldKey = null
+        }
     }
     // The phone hides its keyboard itself, such as for Back, and shows it when the search is tapped.
     val keyboardShown = WindowInsets.isImeVisible
@@ -285,7 +296,10 @@ fun SearchScreen(
             ) {
                 // Where Up from the keyboard goes, and what's selected once something is said.
                 val best = (if (listening == Listening.HEARD) results.best else results.exact) ?: results.first
-                fun Modifier.ifBest(result: Any): Modifier = if (resultKey(result) == best) focusRequester(bestResult) else this
+                fun Modifier.ifBest(result: Any): Modifier = resultKey(result).let { key ->
+                    then(if (key == best) Modifier.focusRequester(bestResult) else Modifier)
+                        .then(if (key == heldKey) Modifier.focusRequester(held) else Modifier)
+                }
 
                 if (results.apps.isNotEmpty() || results.settings.isNotEmpty()) {
                     ResultRow(Modifier.padding(top = 16.dp)) {
@@ -390,9 +404,17 @@ fun SearchScreen(
                                         if (focused) focusedTitleId = found.title.id
                                         else if (focusedTitleId == found.title.id) focusedTitleId = null
                                     },
-                                    onLongClick = { choosing = found },
+                                    onLongClick = {
+                                        heldKey = resultKey(found)
+                                        choosing = found
+                                    },
                                 ) {
-                                    if (found.options.isEmpty() || found.asksWhere) choosing = found else actions.watch(found.title, found.options.first())
+                                    if (found.options.isEmpty() || found.asksWhere) {
+                                        heldKey = resultKey(found)
+                                        choosing = found
+                                    } else {
+                                        actions.watch(found.title, found.options.first())
+                                    }
                                 }
                             }
                         }
@@ -447,7 +469,10 @@ fun SearchScreen(
                                     val videoModifier = Modifier.ifBest(video).let {
                                         if (showMoreYouTube && video.id == firstMoreId) it.focusRequester(firstMoreYouTube) else it
                                     }
-                                    YouTubeVideoCard(video, videoModifier) { actions.open(video) }
+                                    YouTubeVideoCard(video, videoModifier, onLongClick = {
+                                        heldKey = resultKey(video)
+                                        choosingVideo = video
+                                    }) { actions.open(video) }
                                 }
                             }
                             if (!showMoreYouTube && results.moreYouTubeVideos.isNotEmpty()) {
@@ -470,6 +495,10 @@ fun SearchScreen(
             }
         }
     }
+    choosingVideo?.let { video ->
+        val close = { choosingVideo = null }
+        SideMenu(video.title, listOf(watchLaterChoice(tv.tellypad.core.WatchLater.from(video), laterKeys, actions::watchLater, actions::removeFromWatchLater, close)), onDismiss = close)
+    }
     choosing?.let { chosen ->
         // Where to watch it may only have been found since the menu opened.
         val found = results.titles.find { it.title.id == chosen.title.id } ?: chosen
@@ -483,7 +512,7 @@ fun SearchScreen(
             }
         }
         val shownFound = resolved?.let { (options, _) -> found.copy(options = options) } ?: found
-        SectionedSideMenu(shownFound.title.name, choices(shownFound, resolved?.second, results.searchIn, regionMenuLabels, followedIds, actions) { choosing = null }) { choosing = null }
+        SectionedSideMenu(shownFound.title.name, choices(shownFound, resolved?.second, results.searchIn, regionMenuLabels, followedIds, laterKeys, actions) { choosing = null }) { choosing = null }
     }
 }
 
@@ -495,6 +524,7 @@ private fun choices(
     searchIn: List<SearchTarget>,
     regionMenuLabels: Map<String, String>,
     followedIds: Set<String>,
+    laterKeys: Set<String>,
     actions: SearchActions,
     close: () -> Unit,
 ): List<MenuSection> {
@@ -531,13 +561,30 @@ private fun choices(
             )
         }
     }
-    if (!tv.tellypad.core.Following.canFollow(found.title.id)) return watchChoices
+    val later = watchLaterChoice(tv.tellypad.core.WatchLater.from(found.title, found.options.firstOrNull()), laterKeys, actions::watchLater, actions::removeFromWatchLater, close)
+    if (!tv.tellypad.core.Following.canFollow(found.title.id)) return watchChoices + MenuSection(null, listOf(later))
     val followLabel = stringResource(if (found.title.id in followedIds) R.string.unfollow else R.string.follow)
     val follow = MenuItem(followLabel) {
         close()
         actions.toggleFollow(found)
     }
-    return watchChoices + MenuSection(null, listOf(follow))
+    return watchChoices + MenuSection(null, listOf(follow, later))
+}
+
+/** Saves [item] for later, or takes it out again. */
+@Composable
+internal fun watchLaterChoice(
+    item: tv.tellypad.core.LaterItem,
+    laterKeys: Set<String>,
+    save: (tv.tellypad.core.LaterItem) -> Unit,
+    remove: (String) -> Unit,
+    close: () -> Unit,
+): MenuItem {
+    val saved = item.key in laterKeys
+    return MenuItem(stringResource(if (saved) R.string.remove_from_watch_later else R.string.watch_later)) {
+        close()
+        if (saved) remove(item.key) else save(item)
+    }
 }
 
 @Composable
@@ -680,6 +727,7 @@ fun Pill(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
 private fun YouTubeVideoCard(
     video: tv.tellypad.core.YouTubeVideo,
     modifier: Modifier = Modifier,
+    onLongClick: () -> Unit,
     onClick: () -> Unit,
 ) {
     val art = tv.tellypad.data.LocalArt.current
@@ -695,7 +743,7 @@ private fun YouTubeVideoCard(
             modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .selectable(TileCorner, onClick = onClick)
+                .selectable(TileCorner, onLongClick, onClick = onClick)
                 .semantics { contentDescription = description }
                 .clip(RoundedCornerShape(TileCorner))
                 .background(TellypadColors.Surface),

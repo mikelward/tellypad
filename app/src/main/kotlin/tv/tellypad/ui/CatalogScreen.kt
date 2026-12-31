@@ -53,6 +53,8 @@ interface CatalogActions {
     fun watch(entry: CatalogEntry)
     fun searchInApp(entry: CatalogEntry)
     fun toggleFollow(entry: CatalogEntry) {}
+    fun watchLater(item: tv.tellypad.core.LaterItem) {}
+    fun removeFromWatchLater(key: String) {}
     fun openApp(profileId: String?)
     fun setSort(sort: CatalogSort)
     fun setGenre(genre: CatalogGenre?) {}
@@ -68,6 +70,7 @@ fun CatalogScreen(
     state: CatalogUiState,
     actions: CatalogActions,
     followedIds: Set<String> = emptySet(),
+    laterKeys: Set<String> = emptySet(),
     regionBadgeStyle: tv.tellypad.core.RegionBadgeStyle = tv.tellypad.core.RegionBadgeStyle.ICON,
 ) {
     val scroll = rememberScrollState()
@@ -318,6 +321,7 @@ fun CatalogScreen(
                             },
                         )
                     }
+                    add(watchLaterChoice(tv.tellypad.core.WatchLater.from(entry.title, entry.option), laterKeys, actions::watchLater, actions::removeFromWatchLater) { menuFor = null })
                 },
                 onDismiss = { menuFor = null },
             )

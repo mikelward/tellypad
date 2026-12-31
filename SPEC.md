@@ -47,8 +47,9 @@ From top to bottom:
    (seeded from followed series and Continue watching, falling back to TMDB trending, filtered to
    Your services and excluding Continue watching and followed series). On-device `PreviewPrograms`
    rows stay in Search and **Browse catalog** rather than cluttering Home. Hidden when empty.
-4. **The dock**: your main apps.
-5. **Apps**: everything else, most used first.
+4. **Watch later**: what you've saved for later. Hidden when it's empty.
+5. **The dock**: your main apps.
+6. **Apps**: everything else, most used first.
 
 - **Continue watching** comes from the list apps share with Android TV. For apps that don't
   use it, Tellypad remembers what it saw playing, which needs notification access (maintainer,
@@ -59,6 +60,16 @@ From top to bottom:
   set, resolving the channel ID once via the YouTube Data API), and **Remove** (until you watch it
   again). Holding OK on a recommendation in **Up next** offers **Follow series** (for TV shows) and
   **Hide**.
+- **Watch later** (maintainer, 2026-12-31) is one row for films, shows and YouTube videos.
+  - **Holding OK** on anything in Continue watching or Up next, except a game, offers **Watch later**.
+    That moves it to the Watch later row.
+  - Search and **Browse catalog** offer it too. If none of your services has it, opening it
+    searches again.
+  - Everything stays in Watch later until you start it or remove it. It's a list of its own
+    rather than part of Up next, to see how that works (maintainer, 2026-12-31).
+  - **Remove from Watch later** puts something back where it was. Starting it takes it off the
+    list the next time Home comes up. A new episode coming out doesn't.
+  - The list, the row's place and whether it's hidden stay on this TV, and don't sync.
 - **Following** surfaces:
   - **TV series** followed from Search, **Browse catalog**, or Home (Hold OK → **Follow** /
     **Follow series**), and manageable under Settings → **Services** → **Followed shows**.
@@ -156,8 +167,8 @@ From top to bottom:
 - **Multiple regions per app.** An app mapped to more than one Tellyport profile (such as Netflix
   in both London and New York) shows its regions on Home, offers **Open in \<region\>** in its
   Hold OK menu, and appears as separate per-region options in Search.
-- **Home sections.** Tellypad's settings let you reorder Continue watching, Up next, the dock
-  and Apps, or hide Continue watching, Up next or the dock (Apps always stays; hiding the dock
+- **Home sections.** Tellypad's settings let you reorder Continue watching, Up next,
+  Watch later, the dock and Apps, or hide any but Apps (Apps always stays; hiding the dock
   moves its apps into Apps).
 - **Two kinds of settings.** "Tellypad settings" and "TV settings" are separate and named in
   full.

@@ -347,6 +347,8 @@
     <string name="open_app_name">Open %1$s</string>
     <string name="following">Following</string>
     <string name="up_next">Up next</string>
+    <string name="watch_later">Watch later</string>
+    <string name="remove_from_watch_later">Remove from Watch later</string>
     <string name="recommendations">Recommendations</string>
     <string name="tmdb_recommendations">TMDB recommendations</string>
     <string name="tmdb_recommendations_about">Suggest films and shows from what you follow, Continue watching, and TMDB trending.</string>

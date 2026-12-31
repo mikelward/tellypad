@@ -189,6 +189,7 @@ class TitlesTest {
             listOf(
                 HomeSection.CONTINUE_WATCHING,
                 HomeSection.FOLLOWING,
+                HomeSection.WATCH_LATER,
                 HomeSection.DOCK,
                 HomeSection.APPS,
             ),
@@ -199,8 +200,9 @@ class TitlesTest {
         assertEquals(
             listOf(
                 HomeSection.CONTINUE_WATCHING,
-                HomeSection.DOCK,
                 HomeSection.FOLLOWING,
+                HomeSection.DOCK,
+                HomeSection.WATCH_LATER,
                 HomeSection.APPS,
             ),
             dockUp.visible,
@@ -208,7 +210,7 @@ class TitlesTest {
 
         val hidden = dockUp.setVisible(HomeSection.CONTINUE_WATCHING, false).setVisible(HomeSection.APPS, false)
         assertEquals(
-            listOf(HomeSection.DOCK, HomeSection.FOLLOWING, HomeSection.APPS),
+            listOf(HomeSection.FOLLOWING, HomeSection.DOCK, HomeSection.WATCH_LATER, HomeSection.APPS),
             hidden.visible,
         )
         assertTrue(hidden.isVisible(HomeSection.APPS))
@@ -220,7 +222,7 @@ class TitlesTest {
             hidden = setOf(HomeSection.RECOMMENDATIONS),
         )
         assertEquals(
-            listOf(HomeSection.CONTINUE_WATCHING, HomeSection.DOCK, HomeSection.FOLLOWING, HomeSection.APPS),
+            listOf(HomeSection.CONTINUE_WATCHING, HomeSection.WATCH_LATER, HomeSection.DOCK, HomeSection.FOLLOWING, HomeSection.APPS),
             legacy.visible,
         )
     }
