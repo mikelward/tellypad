@@ -356,4 +356,80 @@ object Profiles {
             nextCurrentData = nextCurrentData,
         )
     }
+
+    /**
+     * Moves a Watch later [item] from the active profile to [targetId].
+     * Removes it from the active profile's [ProfileData.watchLater] (and hides any underlying
+     * Continue watching key there so it doesn't reappear), while saving it to [targetId]'s
+     * [ProfileData.watchLater].
+     */
+    fun moveLaterItem(
+        profiles: List<UserProfile>,
+        activeId: String?,
+        currentData: ProfileData,
+        item: LaterItem,
+        targetId: String,
+        nowMillis: Long,
+    ): MoveWatchItemResult? {
+        val current = active(profiles, activeId) ?: return null
+        if (current.id == targetId) return null
+        if (profiles.none { it.id == targetId }) return null
+        val underlying = item.watching
+        val sourceSeen = underlying?.let { u -> currentData.seen.find { it.key == u.key } ?: u }
+        val nextCurrentData = currentData.copy(
+            watchLater = WatchLater.remove(currentData.watchLater, item.key),
+            seen = if (underlying != null) currentData.seen.filterNot { it.key == underlying.key } else currentData.seen,
+            hidden = if (underlying != null) {
+                currentData.hidden + (underlying.key to maxOf(underlying.at, nowMillis))
+            } else {
+                currentData.hidden
+            },
+        )
+        val updated = profiles.map { profile ->
+            when (profile.id) {
+                current.id -> profile.copy(data = nextCurrentData)
+                targetId -> {
+                    val mergedSeen = if (sourceSeen != null) {
+                        val existing = profile.data.seen.find { it.key == sourceSeen.key }
+                        if (existing != null && existing.at > sourceSeen.at) {
+                            existing.copy(
+                                art = existing.art ?: sourceSeen.art,
+                                link = existing.link ?: sourceSeen.link,
+                                channel = existing.channel ?: sourceSeen.channel,
+                            )
+                        } else {
+                            sourceSeen.copy(
+                                art = sourceSeen.art ?: existing?.art,
+                                link = sourceSeen.link ?: existing?.link,
+                                channel = sourceSeen.channel ?: existing?.channel,
+                            )
+                        }
+                    } else {
+                        null
+                    }
+                    val nextSeen = if (mergedSeen != null) {
+                        (listOf(mergedSeen) + profile.data.seen.filterNot { it.key == mergedSeen.key })
+                            .sortedByDescending { it.at }
+                            .take(Watching.MAX_ITEMS)
+                    } else {
+                        profile.data.seen
+                    }
+                    val savedAt = maxOf(nowMillis, mergedSeen?.at ?: 0L)
+                    profile.copy(
+                        data = profile.data.copy(
+                            watchLater = WatchLater.save(profile.data.watchLater, item, savedAt),
+                            seen = nextSeen,
+                            hidden = if (underlying != null) profile.data.hidden - underlying.key else profile.data.hidden,
+                        ),
+                    )
+                }
+                else -> profile
+            }
+        }
+        return MoveWatchItemResult(
+            profiles = updated,
+            activeProfileId = current.id,
+            nextCurrentData = nextCurrentData,
+        )
+    }
 }

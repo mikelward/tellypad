@@ -570,6 +570,11 @@ class MainActivity : ComponentActivity(), HomeActions {
         say(getString(R.string.moved_to_profile, profile.name))
     }
 
+    override fun moveLaterToProfile(item: tv.tellypad.core.LaterItem, profile: tv.tellypad.core.UserProfile) {
+        app.home.moveLaterToProfile(item, profile.id)
+        say(getString(R.string.moved_to_profile, profile.name))
+    }
+
     override fun openAccessibility() = opening(getString(R.string.setting_accessibility)) { app.opener.open(TvSetting.ACCESSIBILITY) }
 
     override fun dismissSetup() = app.home.dismissSetupBanner()

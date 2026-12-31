@@ -91,7 +91,7 @@ These are wanted, but come later.
       rating, how to lock it (such as a PIN), and what to do about apps, which open without
       any filter of ours.
 - [x] When profiles are added, offer **Move to `<profile name>`** in the Home Hold OK menu for
-      Continue watching items.
+      Continue watching and Watch later items.
 - [ ] Let each profile link an Unlisted (or Public) YouTube playlist (`list=PL...`) to surface in
       **Up next** (via YouTube's 0-quota RSS feed or 1-unit `playlistItems.list`; YouTube blocks
       the built-in `WL` Watch Later playlist from both RSS and the Data API).
