@@ -93,7 +93,8 @@ TMDB_PROVIDERS: dict[str, tuple[str, ...]] = {
     "fubo": ("fubotv", "fubo"),
     "youtubetv": ("youtube tv",),
     "amcplus": ("amc+", "amc plus"),
-    "pbs": ("pbs",),
+    "pbs": ("pbs", "thirteen", "weta+", "kqed"),
+    "pbskids": ("pbs kids",),
     "tubi": ("tubi", "tubi tv"),
     "plutotv": ("pluto tv",),
 }
