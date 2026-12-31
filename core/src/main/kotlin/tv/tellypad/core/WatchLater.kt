@@ -167,15 +167,11 @@ object WatchLater {
         val onYouTube = item.youTubeId != null || (item.packageName != null && YouTubeVideos.isYouTubePackage(item.packageName))
         // A film and a video about it can share a name.
         if (onYouTube != YouTubeVideos.isYouTubePackage(played.packageName)) return false
-        val saved = item.youTubeId ?: item.watching?.let(::videoId)
-        val playedId = videoId(played)
+        val saved = item.youTubeId ?: item.watching?.let(YouTubeVideos::idOf)
+        val playedId = YouTubeVideos.idOf(played)
         if (saved != null && playedId != null) return saved == playedId
         return item.watching?.key == played.key || Titles.sameName(played.title, item.title)
     }
-
-    /** From its link alone: its picture may have been found by its title, so can be another video's. */
-    private fun videoId(item: WatchItem): String? =
-        if (YouTubeVideos.isYouTubePackage(item.packageName)) YouTubeVideos.extractVideoId(item.link) else null
 
     private fun trim(items: List<LaterItem>): List<LaterItem> {
         val (done, waiting) = items.partition { it.done }
@@ -216,10 +212,9 @@ object WatchLater {
 
     /** Continue watching without what's been put off, unless it's been watched since, or was started and now has a new episode. */
     fun withoutPutOff(watching: List<WatchItem>, items: List<LaterItem>): List<WatchItem> {
-        val saved = items.associateBy { it.key }
-        return watching.filter {
-            val item = saved[key(it)] ?: return@filter true
-            it.at > item.savedAt && (item.done || !it.isNew)
-        }
+        fun isPutOff(played: WatchItem, item: LaterItem) =
+            (item.key == key(played) || item.watching?.let { Watching.isSame(it, played) } == true) &&
+                (played.at <= item.savedAt || (played.isNew && !item.done))
+        return watching.filter { played -> items.none { isPutOff(played, it) } }
     }
 }

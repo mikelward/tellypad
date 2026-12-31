@@ -61,6 +61,13 @@ object YouTubeVideos {
 
     fun isYouTubePackage(packageName: String): Boolean = packageName in youtubePackages
 
+    /** Apps that share with the TV only what the TV's main account watches (seen on a real TV, 2026-12-31). */
+    fun sharesOneAccount(packageName: String): Boolean =
+        packageName == "com.google.android.youtube.tv" || packageName == "com.google.android.youtube"
+
+    /** From its link alone: its picture may have been found by its title, so can be another video's. */
+    fun idOf(item: WatchItem): String? = if (isYouTubePackage(item.packageName)) extractVideoId(item.link) else null
+
     fun isValidVideoId(id: String): Boolean = validVideoId.matches(id)
 
     /** Standard YouTube watch URL for [videoId]. */

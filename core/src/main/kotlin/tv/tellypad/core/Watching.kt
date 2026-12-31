@@ -26,6 +26,12 @@ data class WatchItem(
     /** The same show stays the same item as it's watched. */
     val key: String get() = "$packageName/$title"
 
+    /**
+     * What removing it remembers: its [key] and, for a YouTube video that says which it is, its ID,
+     * as YouTube and Tellypad can name one video differently.
+     */
+    val hideKeys: Set<String> get() = setOfNotNull(key, YouTubeVideos.idOf(this)?.let { "$packageName#$it" })
+
     /** From 0 to 1, or null when there's nothing to show. */
     val progress: Float?
         get() = if (isNew || durationMillis <= 0 || positionMillis <= 0) null else (positionMillis.toFloat() / durationMillis).coerceAtMost(1f)
@@ -87,16 +93,47 @@ object Watching {
 
     /**
      * The Continue watching row, latest first. [shared] is what apps tell the TV; [seen], what
-     * Tellypad saw playing, fills in for the apps that tell it nothing. [hidden] holds what the
-     * user removed and when, until they watch it again.
+     * Tellypad saw playing, fills in for the apps that tell it nothing, and for YouTube, which
+     * leaves out what its other accounts watch. Something in both shows once, as it was last
+     * watched. [hidden] holds what the user removed and when, by [hideKeys], until they
+     * watch it again.
      */
     fun row(shared: List<WatchItem>, seen: List<WatchItem>, installed: Set<String>, hidden: Map<String, Long>): List<WatchItem> {
         val sharing = shared.mapTo(HashSet()) { it.packageName }
-        return (shared + seen.filter { it.packageName !in sharing })
-            .filter { it.packageName in installed && it.title.isNotBlank() && it.at > (hidden[it.key] ?: Long.MIN_VALUE) }
+        val all = (shared + seen.filter { it.packageName !in sharing || YouTubeVideos.sharesOneAccount(it.packageName) })
+            .filter { it.packageName in installed && it.title.isNotBlank() }
+        return all
             .sortedByDescending { it.at }
-            .distinctBy { it.key }
+            .fold(emptyList(), ::addOnce)
+            .filter { item -> hideKeys(item, all).all { item.at > (hidden[it] ?: Long.MIN_VALUE) } }
             .take(MAX_ITEMS)
+    }
+
+    /** The [WatchItem.hideKeys] of [item] and of every copy of it in [among], as [row] shows them as one. */
+    fun hideKeys(item: WatchItem, among: List<WatchItem>): Set<String> =
+        (among.filter { isSame(item, it) } + item).flatMapTo(LinkedHashSet()) { it.hideKeys }
+
+    /** [row] with [item], or, if it's there already, with whatever only [item] knew about it. */
+    private fun addOnce(row: List<WatchItem>, item: WatchItem): List<WatchItem> {
+        val at = row.indexOfFirst { isSame(it, item) }
+        if (at < 0) return row + item
+        val latest = row[at]
+        val filled = latest.copy(
+            art = latest.art ?: item.art,
+            link = latest.link ?: item.link,
+            channel = latest.channel ?: item.channel,
+            isMovie = latest.isMovie ?: item.isMovie,
+        )
+        return row.toMutableList().also { it[at] = filled }
+    }
+
+    /** By name, or for YouTube by video ID where both have one. */
+    internal fun isSame(a: WatchItem, b: WatchItem): Boolean {
+        if (a.key == b.key) return true
+        if (a.packageName != b.packageName || !YouTubeVideos.sharesOneAccount(a.packageName)) return false
+        val first = YouTubeVideos.idOf(a)
+        val second = YouTubeVideos.idOf(b)
+        return if (first != null && second != null) first == second else Titles.sameName(a.title, b.title)
     }
 
     /**

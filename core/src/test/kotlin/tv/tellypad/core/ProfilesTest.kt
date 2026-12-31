@@ -119,6 +119,65 @@ class ProfilesTest {
     }
 
     @Test
+    fun `a moved YouTube video doesn't stay behind under the name YouTube shares it by`() {
+        val youTube = "com.google.android.youtube.tv"
+        val seen = WatchItem(youTube, "How Bridges Work (Full)", 300_000, 1_200_000, at = 20, link = "https://www.youtube.com/watch?v=aaaaaaaaaaa")
+        val shared = listOf(seen.copy(title = "How bridges work", at = 10))
+        val alex = ProfileData(seen = listOf(seen))
+        val sam = ProfileData(hidden = seen.hideKeys.associateWith { 20L })
+        val profiles = listOf(UserProfile("alex", "Alex", data = alex), UserProfile("sam", "Sam", data = sam))
+        fun row(data: ProfileData) = Watching.row(shared, data.seen, setOf(youTube), data.hidden)
+
+        val moved = Profiles.moveWatchItem(profiles, "alex", alex, seen, "sam")!!
+        assertEquals(emptyList<WatchItem>(), row(moved.nextCurrentData))
+        assertEquals(listOf(seen), row(moved.profiles.first { it.id == "sam" }.data))
+
+        val later = LaterItem(key = WatchLater.key(seen), title = seen.title, packageName = youTube, watching = seen)
+        val movedLater = Profiles.moveLaterItem(profiles, "alex", alex.copy(watchLater = listOf(later)), later, "sam", nowMillis = 30)!!
+        assertEquals(emptyList<WatchItem>(), row(movedLater.nextCurrentData))
+        assertEquals(listOf(seen), row(movedLater.profiles.first { it.id == "sam" }.data))
+    }
+
+    @Test
+    fun `a moved YouTube video takes its copies under other names with it`() {
+        val youTube = "com.google.android.youtube.tv"
+        val video = WatchItem(youTube, "How bridges work", 300_000, 1_200_000, at = 20, link = "https://www.youtube.com/watch?v=aaaaaaaaaaa")
+        val older = video.copy(title = "How bridges work!", at = 10, link = null)
+        val alex = ProfileData(seen = listOf(older))
+        val profiles = listOf(UserProfile("alex", "Alex", data = alex), UserProfile("sam", "Sam"))
+        fun row(shared: List<WatchItem>, data: ProfileData) = Watching.row(shared, data.seen, setOf(youTube), data.hidden)
+
+        val moved = Profiles.moveWatchItem(profiles, "alex", alex, video, "sam")!!
+        assertEquals(emptyList<WatchItem>(), row(emptyList(), moved.nextCurrentData))
+
+        val seen = ProfileData(seen = listOf(video))
+        val movedShared = Profiles.moveWatchItem(profiles, "alex", seen, video, "sam", shared = listOf(older))!!
+        assertEquals(emptyList<WatchItem>(), row(listOf(older), movedShared.nextCurrentData))
+        assertEquals(listOf(video), row(listOf(older), movedShared.profiles.first { it.id == "sam" }.data))
+
+        val later = LaterItem(key = WatchLater.key(video), title = video.title, packageName = youTube, watching = video)
+        val movedLater = Profiles.moveLaterItem(profiles, "alex", seen.copy(watchLater = listOf(later)), later, "sam", nowMillis = 30, shared = listOf(older))!!
+        assertEquals(emptyList<WatchItem>(), row(listOf(older), movedLater.nextCurrentData))
+    }
+
+    @Test
+    fun `a YouTube video moved to a profile that removed it under another name shows there`() {
+        val youTube = "com.google.android.youtube.tv"
+        val video = WatchItem(youTube, "How bridges work", 300_000, 1_200_000, at = 20, link = "https://www.youtube.com/watch?v=aaaaaaaaaaa")
+        val theirs = video.copy(title = "How Bridges Work (Full)", at = 10)
+        val alex = ProfileData(seen = listOf(video))
+        val sam = ProfileData(seen = listOf(theirs), hidden = theirs.hideKeys.associateWith { 30L })
+        val profiles = listOf(UserProfile("alex", "Alex", data = alex), UserProfile("sam", "Sam", data = sam))
+        fun samsRow(moved: Profiles.MoveWatchItemResult?) = moved!!.profiles.first { it.id == "sam" }.data.let {
+            Watching.row(emptyList(), it.seen, setOf(youTube), it.hidden)
+        }
+
+        assertEquals(listOf(video), samsRow(Profiles.moveWatchItem(profiles, "alex", alex, video, "sam")))
+        val later = LaterItem(key = WatchLater.key(video), title = video.title, packageName = youTube, watching = video)
+        assertEquals(listOf(video), samsRow(Profiles.moveLaterItem(profiles, "alex", alex.copy(watchLater = listOf(later)), later, "sam", nowMillis = 30)))
+    }
+
+    @Test
     fun `rename, recolor, initial, and sanitizeName handle edge cases`() {
         val profiles = listOf(UserProfile(id = "a", name = "Alex", colorIndex = 0))
         val renamed = Profiles.rename(profiles, "a", "  Alex   Smith  ")
