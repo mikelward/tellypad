@@ -74,16 +74,17 @@ From top to bottom:
 - **Pick for me** (maintainer, 2026-12-31) is a dice in Up next that chooses something to watch.
   - It asks what kind of thing: **Anything**, **Video**, **Show** or **Movie**. It doesn't ask how
     long, as **Something shorter** does that job once there's a pick to compare with.
-  - It picks from your own lists first: Continue watching, Up next and Watch later, whichever of them
-    are on Home, but not games. Once those run out it picks well-rated films and shows on your
+  - It picks from your own lists first: Up next and Watch later, if they're on Home, but not games or
+    episodes that aren't out yet. Once those run out it picks well-rated films and shows on your
     services, and then starts again. A video only ever comes from your lists.
+  - It never picks what's in Continue watching, which you've already picked (maintainer, 2026-12-31).
   - Each pick says where it came from, and offers **Watch**, **Roll again**, **Watch later** and, if
     it's known how long it is, **Something shorter**. Later rolls stay shorter too.
   - Something whose kind isn't known is only picked for **Anything**, and something whose length
     isn't known is never called shorter. TMDB's own search by length is sometimes wrong, so each
     title's length is checked.
-  - It never sends the names of what's in Continue watching to TMDB. It looks one up only if its
-    TMDB ID is already known.
+  - It never sends the name of anything in your lists to TMDB. It looks one up only if its TMDB ID
+    is already known.
 - **Following** surfaces:
   - **TV series** followed from Search, **Browse catalog**, or Home (Hold OK → **Follow** /
     **Follow series**), and manageable under Settings → **Services** → **Followed shows**.
@@ -508,8 +509,8 @@ The TV going to sleep on Home doesn't count as leaving it.
   a home LAN: whether Plex's `/livetv/dvrs` + `/{epgIdentifier}/grid` and Tvheadend's Basic Auth
   work cleanly, and whether the HDHomeRun (`com.silicondust.view`) and TVHClient
   (`org.tvheadend.tvhclient`) apps accept direct stream URLs or open their main screen.
-- **Pick for me.** Which apps say whether something in Continue watching is a film or a show
-  (`COLUMN_TYPE`), so it can be picked by kind, and how long **Something shorter** takes.
+- **Pick for me.** Which apps say whether something moved from Continue watching to Watch
+  later is a film or a show (`COLUMN_TYPE`), so it can be picked by kind, and how long **Something shorter** takes.
 - **Search in.** Which apps take a search, and whether they show results or just open
   (in particular Prime Video's mobile app `com.amazon.avod.thirdpartyclient` with `ACTION_SEARCH`
   or `www.primevideo.com/search?phrase=`, and TV `com.amazon.amazonvideo.livingroom` with

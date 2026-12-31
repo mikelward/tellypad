@@ -206,7 +206,7 @@ class HomeScreenTest {
         show()
         compose.captureNow("home-live-tv")
         compose.press(KeyEvent.KEYCODE_DPAD_UP)
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
         assertSelected("Live TV")
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("open Live TV"), did)
@@ -685,12 +685,10 @@ class HomeScreenTest {
         watching = partWatched
         show()
         assertSelected("An Office of Spies, Apple TV · 18 min left")
-        // Up to the top search bar, then Down through Continue watching -> Up next -> Dock -> Apps.
+        // Up to the top search bar, then Down through Continue watching -> Dock -> Apps.
         compose.press(KeyEvent.KEYCODE_DPAD_UP)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         assertSelected("An Office of Spies, Apple TV · 18 min left")
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        assertSelected("Pick for me")
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         assertSelected("YouTube")
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
@@ -707,7 +705,7 @@ class HomeScreenTest {
         compose.setContent {
             TellypadTheme {
                 CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
-                    HomeScreen(HomeState(partWatched, home!!, layout = layout), null, "20:14", picking)
+                    HomeScreen(HomeState(partWatched, home!!, searchesTitles = true, layout = layout), null, "20:14", picking)
                 }
             }
         }
@@ -729,7 +727,8 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `Pick for me isn't there with nothing to pick from`() {
+    fun `Pick for me isn't there with nothing to pick from but Continue watching`() {
+        watching = partWatched
         show()
         compose.onNodeWithContentDescription("Pick for me").assertDoesNotExist()
     }
