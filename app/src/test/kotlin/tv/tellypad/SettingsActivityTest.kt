@@ -1096,18 +1096,22 @@ class SettingsActivityTest {
     }
 
     @Test
-    fun `Default assistant requests ROLE_ASSISTANT when available`() {
-        val roleManager = compose.activity.getSystemService(android.app.role.RoleManager::class.java)
-        shadowOf(roleManager).addAvailableRole(android.app.role.RoleManager.ROLE_ASSISTANT)
-        val expected = roleManager.createRequestRoleIntent(android.app.role.RoleManager.ROLE_ASSISTANT)
+    fun `Default assistant shows ADB guidance page on TV when voice input settings are absent`() {
+        shadowOf(compose.activity.packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true)
         compose.openGroup("Remote and accessories", 2)
         compose.onNodeWithText("Default assistant").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        val shadowAct = shadowOf(compose.activity)
-        compose.waitFor { shadowAct.peekNextStartedActivity() != null }
-        val started = shadowAct.nextStartedActivity
-        assertEquals(expected.action, started.action)
-        assertEquals(expected.extras?.keySet(), started.extras?.keySet())
+        compose.waitFor { compose.onAllNodesWithText("ADB command").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("ADB command").assertIsFocused()
+        compose.onNodeWithText("adb shell cmd role add-role-holder android.app.role.ASSISTANT ${compose.activity.packageName}").assertIsDisplayed()
+        compose.onNodeWithText("Open TV Apps settings").assertIsDisplayed()
+        compose.captureNow("settings-default-assistant")
+
+        // Done returns to Remote and accessories on Default assistant.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.onNodeWithText("Done").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Default assistant").assertIsFocused()
     }
 
     @Test
