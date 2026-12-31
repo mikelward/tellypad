@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.media.tv.TvContract
 import android.net.Uri
 import android.provider.Settings
@@ -219,16 +220,23 @@ class Opener(
         return false
     }
 
-    /** Where Tellypad is given notification access, on TVs that have such a page. */
-    suspend fun openNotificationAccess(): Boolean =
-        start(
-            Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
-                Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
-                ComponentName(context, PlaybackListener::class.java).flattenToString(),
-            ),
-            "notification access",
-            logTarget = true,
-        ) || start(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), "notification access list", logTarget = true)
+    /**
+     * Where Tellypad is given notification access. TVs get the list of every app first: Google TV's
+     * settings have no page for one app, and what opens instead ignores the remote (Google TV
+     * Streamer, 2026-12-31).
+     */
+    suspend fun openNotificationAccess(): Boolean {
+        val list = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) to "notification access list"
+        val ownPage = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
+            Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+            ComponentName(context, PlaybackListener::class.java).flattenToString(),
+        ) to "notification access"
+        val isTv = withContext(dispatcher) { context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) }
+        for ((intent, what) in if (isTv) listOf(list, ownPage) else listOf(ownPage, list)) {
+            if (start(intent, what, logTarget = true)) return true
+        }
+        return false
+    }
 
     private suspend fun start(intent: Intent, what: String, logTarget: Boolean = false): Boolean = withContext(dispatcher) {
         val action = intent.action ?: "none"
