@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.runtime.Composable
@@ -19,12 +20,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import tv.tellypad.apps.GuideState
 import tv.tellypad.apps.SearchIn
 import tv.tellypad.apps.SharedWatching
 import tv.tellypad.core.GuideChannel
+import tv.tellypad.core.GuideFilter
+import tv.tellypad.core.GuideProgram
 import tv.tellypad.core.LiveChannel
 import tv.tellypad.core.TvSetting
 import tv.tellypad.data.LocalArt
@@ -67,6 +72,8 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Kept on coming back from a channel, and not the next time Live TV is opened.
+        if (savedInstanceState == null) app.guideFilter.value = GuideFilter.ALL to cameUpAt
         lifecycleScope.launch {
             listingsAvailable = withContext(Dispatchers.IO) { app.sharedWatching.isAvailable() }
         }
@@ -80,13 +87,14 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
                     val lineup by app.lineup.collectAsStateWithLifecycle()
                     val sources by app.channelSources.collectAsStateWithLifecycle()
                     val channelApps by app.channelApps.collectAsStateWithLifecycle()
+                    val saved by app.home.state.collectAsStateWithLifecycle(null)
                     val format = remember { DateFormat.getTimeFormat(this) }
                     val formatTime: (Long) -> String = remember(format) { { format.format(Date(it)) } }
                     val current = lineup
                     if (current == null) {
                         GuideLoading(cameUpAt = cameUpAt, now = currentMinute(), formatTime = formatTime)
                     } else {
-                        Page(current, sources, channelApps, formatTime)
+                        Page(current, sources, channelApps, formatTime, canFollow = saved?.usableKey != null)
                     }
                 }
             }
@@ -115,7 +123,9 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
         sources: Map<String, String>,
         channelApps: Map<String, String>,
         formatTime: (Long) -> String,
+        canFollow: Boolean,
     ) {
+        BackHandler(enabled = lineup.filter != GuideFilter.ALL) { filter(GuideFilter.ALL) }
         when (val guide = lineup.guide) {
             GuideState.Loading -> GuideLoading(cameUpAt = cameUpAt, now = currentMinute(), formatTime = formatTime)
             GuideState.NotAllowed -> if (lineup.isLoading) {
@@ -174,6 +184,21 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
                             MenuItem(stringResource(R.string.more_channels)) { startActivity(SettingsActivity.moreChannelsIntent(this)) },
                         ),
                     )
+                    channels.size == 0 && lineup.filter != GuideFilter.ALL -> if (lineup.isLoading && lineup.filter.kind != null) {
+                        GuideLoading(cameUpAt = cameUpAt, now = currentMinute(), formatTime = formatTime)
+                    } else {
+                        GuideMessage(
+                            stringResource(
+                                when (lineup.filter) {
+                                    GuideFilter.FILMS -> R.string.no_films_listed
+                                    GuideFilter.SPORT -> R.string.no_sport_listed
+                                    else -> R.string.no_favorite_channels
+                                },
+                            ),
+                            null,
+                            listOf(MenuItem(stringResource(R.string.show_all_channels)) { filter(GuideFilter.ALL) }),
+                        )
+                    }
                     channels.size == 0 -> GuideMessage(
                         stringResource(R.string.channels_hidden),
                         null,
@@ -189,8 +214,10 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
                             sources = sources,
                             channelApps = channelApps,
                             arrangement = lineup.arrangement,
-                            hasHidden = channels.size < guide.channels.size,
+                            hasHidden = lineup.hasHidden,
                             loading = lineup.isLoading,
+                            filter = lineup.filter,
+                            canFollow = canFollow,
                         )
                     }
                 }
@@ -203,12 +230,24 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
         // First, as the rows ask for their logos again once the time changes.
         app.art.lookForLogosAgain()
         cameUpAt = System.currentTimeMillis()
+        app.guideFilter.update { (filter, _) -> filter to cameUpAt }
         app.home.needed()
         app.refreshGuide()
         lifecycleScope.launch { app.tellyport.prepare() }
     }
 
     override fun watch(channel: LiveChannel, title: String?) = opening(channel.label) { app.opener.openLiveChannel(channel, title) }
+
+    override fun filter(filter: GuideFilter) { app.guideFilter.value = filter to cameUpAt }
+
+    private var following: Job? = null
+
+    override fun follow(program: GuideProgram) {
+        if (following?.isActive == true) return
+        following = lifecycleScope.launch {
+            app.followShow(program.showName, program.art, packageName = null)?.let { Toast.makeText(this@LiveTvActivity, it, Toast.LENGTH_LONG).show() }
+        }
+    }
 
     override fun setFavorite(channel: GuideChannel, favorite: Boolean) = app.home.setFavoriteChannel(channel.key, favorite)
 

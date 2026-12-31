@@ -323,38 +323,7 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     override fun followWatching(item: WatchItem) {
         if (followingWatching?.isActive == true) return
-        followingWatching = lifecycleScope.launch {
-            val saved = app.home.state.first()
-            val key = saved.usableKey ?: return@launch
-            val source = app.titles.value ?: tv.tellypad.data.TmdbSource(key)
-            val match = try {
-                withContext(Dispatchers.IO) {
-                    tv.tellypad.core.Following.matchShow(item.title, source.search(item.title))
-                }
-            } catch (e: IOException) {
-                TellypadLog.failure(e, "following: couldn't look up Continue watching show")
-                say(getString(R.string.could_not_open, item.title))
-                return@launch
-            }
-            if (match == null) {
-                say(getString(R.string.no_tv_series_found, item.title))
-                return@launch
-            }
-            val current = app.home.state.first()
-            if (tv.tellypad.core.Following.isFollowed(current.followedSeries, match.id)) {
-                say(getString(R.string.already_following_show, match.name))
-                return@launch
-            }
-            val watchable = app.watchable.firstOrNull()
-            val series = FollowedSeries(
-                tmdbId = match.id,
-                name = match.name,
-                art = match.art ?: item.art,
-                packageName = item.packageName,
-            )
-            app.home.toggleFollow(series, source, watchable, app.episodeFallback)
-            say(getString(R.string.following_show, match.name))
-        }
+        followingWatching = lifecycleScope.launch { app.followShow(item.title, item.art, item.packageName)?.let(::say) }
     }
 
     private var followingChannel: Job? = null

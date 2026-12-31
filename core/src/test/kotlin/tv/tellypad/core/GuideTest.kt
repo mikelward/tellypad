@@ -227,4 +227,46 @@ class GuideTest {
         assertTrue(program.isOn(start))
         assertFalse(program.isOn(start + 30 * min))
     }
+
+    private val hour = 60 * 60_000L
+
+    private fun showing(id: Long, name: String, vararg programs: GuideProgram) = GuideChannel(LiveChannel(id, null, name, "tuner"), programs.toList())
+
+    private fun film(from: Long, until: Long) = GuideProgram("Film", from * hour, until * hour, kind = ProgramKind.FILM)
+
+    @Test
+    fun `films are in the order they start, those already on in the user's order`() {
+        val channels = listOf(
+            showing(1, "Later", film(3, 5)),
+            showing(2, "None", GuideProgram("News", 0, 9 * hour)),
+            showing(3, "Over", film(0, 1)),
+            showing(4, "On", film(1, 3)),
+            showing(5, "On longer", film(0, 4)),
+            showing(6, "Tomorrow", film(20, 22)),
+            GuideChannel(LiveChannel(7, null, "Unread", "tuner"), null),
+        )
+        val nobody = ChannelArrangement()
+        assertEquals(listOf("On", "On longer", "Later"), Guide.filter(channels, nobody, GuideFilter.FILMS, 2 * hour).map { it.channel.name })
+        assertEquals(emptyList<GuideChannel>(), Guide.filter(channels, nobody, GuideFilter.SPORT, 2 * hour))
+        assertEquals(channels, Guide.filter(channels, nobody, GuideFilter.ALL, 2 * hour))
+        val favorite = ChannelArrangement(ChannelChoices(favorites = listOf(channels[1].key)))
+        assertEquals(listOf("None"), Guide.filter(channels, favorite, GuideFilter.FAVORITES, 2 * hour).map { it.channel.name })
+    }
+
+    @Test
+    fun `coming to a channel selects the next film, or the last one`() {
+        val cells = Guide.cells(listOf(GuideProgram("News", 0, 2 * hour), film(2, 4), film(5, 7)), 0, 12 * hour)
+        fun landing(at: Long, now: Long = 0) = Guide.landing(cells, ProgramKind.FILM, at, now)
+        assertEquals(2 * hour, landing(hour))
+        assertEquals(3 * hour, landing(3 * hour))
+        assertEquals(5 * hour, landing(9 * hour))
+        assertEquals("what's on is selected at now", 3 * hour, landing(hour, now = 3 * hour))
+        assertEquals("nothing moves without a filter", hour, Guide.landing(cells, null, hour, 0))
+    }
+
+    @Test
+    fun `a show is looked up without what the listings add`() {
+        assertEquals("The Smurfs", GuideProgram("New: The Smurfs", 0, 1).showName)
+        assertEquals("Severance", GuideProgram("Severance: Cold Harbor", 0, 1, show = "Severance").showName)
+    }
 }

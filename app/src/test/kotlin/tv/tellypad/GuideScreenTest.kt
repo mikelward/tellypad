@@ -32,9 +32,11 @@ import tv.tellypad.core.ChannelArrangement
 import tv.tellypad.core.ChannelChoices
 import tv.tellypad.core.Guide
 import tv.tellypad.core.GuideChannel
+import tv.tellypad.core.GuideFilter
 import tv.tellypad.core.GuideProgram
 import tv.tellypad.core.LiveChannel
 import tv.tellypad.core.OrderedChannels
+import tv.tellypad.core.ProgramKind
 import tv.tellypad.core.Services
 import tv.tellypad.core.UkGuide
 import tv.tellypad.core.Listings
@@ -90,6 +92,8 @@ class GuideScreenTest {
     private var choices by mutableStateOf(ChannelChoices())
     private var loading by mutableStateOf(true)
     private var full = false
+    private var canFollow = false
+    private var filter by mutableStateOf(GuideFilter.ALL)
     private val did = mutableListOf<String>()
     private var watched: String? = null
 
@@ -110,6 +114,12 @@ class GuideScreenTest {
         }
         override fun hide(channel: GuideChannel) { channels = channels - channel }
         override fun showHidden() { channels = lineup }
+        override fun filter(filter: GuideFilter) {
+            did += "filter $filter"
+            this@GuideScreenTest.filter = filter
+            channels = Guide.filter(lineup, ChannelArrangement(choices), filter, cameUpAt)
+        }
+        override fun follow(program: GuideProgram) { did += "follow ${program.showName}" }
     }
 
     private val pictures = object : ArtLoader(ApplicationProvider.getApplicationContext()) {
@@ -139,11 +149,11 @@ class GuideScreenTest {
 
     private fun time(at: Long) = "%02d:%02d".format(java.util.Locale.ROOT, at / (60 * min) % 24, at / min % 60)
 
-    private fun show() {
+    private fun show(actions: GuideActions = this.actions) {
         compose.setContent {
             TellypadTheme {
                 CompositionLocalProvider(LocalArt provides pictures, LocalAppArt provides appPictures, LocalShimmerEnabled provides false) {
-                    GuideScreen(remember(channels) { OrderedChannels(channels) }, cameUpAt, now, ::time, actions, Services.names + mapOf("pluto" to "Pluto TV", "newyork" to "New York"), Services.installedFor(installed), remember(choices) { ChannelArrangement(choices) }, channels.size < lineup.size, loading = loading)
+                    GuideScreen(remember(channels) { OrderedChannels(channels) }, cameUpAt, now, ::time, actions, Services.names + mapOf("pluto" to "Pluto TV", "newyork" to "New York"), Services.installedFor(installed), remember(choices) { ChannelArrangement(choices) }, channels.size < lineup.size && filter == GuideFilter.ALL, loading = loading, filter = filter, canFollow = canFollow)
                 }
             }
         }
@@ -287,7 +297,6 @@ class GuideScreenTest {
     @Test
     fun `the edges hold the selection, and the guide scrolls to what's selected`() {
         show()
-        compose.press(KeyEvent.KEYCODE_DPAD_UP)
         compose.press(KeyEvent.KEYCODE_DPAD_LEFT)
         assertSelected("BBC One, The Harbour, 20:00–20:30")
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 9)
@@ -497,7 +506,7 @@ class GuideScreenTest {
                     if (showSkeleton) {
                         GuideLoading(cameUpAt = cameUpAt, now = now, formatTime = ::time)
                     } else {
-                        GuideScreen(remember(channels) { OrderedChannels(channels) }, cameUpAt, now, ::time, actions, Services.names + mapOf("pluto" to "Pluto TV", "newyork" to "New York"), Services.installedFor(installed), remember(choices) { ChannelArrangement(choices) }, channels.size < lineup.size, loading = loading)
+                        GuideScreen(remember(channels) { OrderedChannels(channels) }, cameUpAt, now, ::time, actions, Services.names + mapOf("pluto" to "Pluto TV", "newyork" to "New York"), Services.installedFor(installed), remember(choices) { ChannelArrangement(choices) }, channels.size < lineup.size && filter == GuideFilter.ALL, loading = loading, filter = filter, canFollow = canFollow)
                     }
                 }
             }
@@ -540,5 +549,122 @@ class GuideScreenTest {
         } finally {
             Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, previous)
         }
+    }
+
+    private fun isFilm(program: GuideProgram) = program.title in setOf("The Long Shift", "The Last Ferry", "Two Trains")
+
+    private fun withFilms() = lineup.map { channel ->
+        channel.copy(programs = channel.programs?.map { if (isFilm(it)) it.copy(kind = ProgramKind.FILM) else it })
+    }
+
+    @Test
+    fun `hiding a channel when showing films selects the next channel's film`() {
+        filter = GuideFilter.FILMS
+        channels = Guide.filter(withFilms(), ChannelArrangement(choices), filter, cameUpAt)
+        show()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertSelected("Movies 2, Two Trains, 19:00–21:00")
+        choose("Hide channel")
+        assertSelected("ITV1, The Long Shift, 21:00–22:00")
+        // The channel's still selected at its film when coming back.
+        cameUpAt = now + min
+        compose.waitForIdle()
+        assertSelected("ITV1, The Long Shift, 21:00–22:00")
+    }
+
+    @Test
+    fun `up from the first channel filters to films, each selected at its film`() {
+        val films = withFilms()
+        channels = films
+        val filtering = object : GuideActions by actions {
+            override fun filter(filter: GuideFilter) {
+                this@GuideScreenTest.filter = filter
+                channels = Guide.filter(films, ChannelArrangement(choices), filter, cameUpAt)
+            }
+        }
+        show(filtering)
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.onNodeWithText("All channels").assertIsFocused()
+        // Nothing's past it, and down goes back to what was selected.
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.press(KeyEvent.KEYCODE_DPAD_LEFT)
+        compose.onNodeWithText("All channels").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertSelected("BBC One, The Harbour, 20:00–20:30")
+
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        // The minute passing leaves the filter selected.
+        now += min
+        compose.waitForIdle()
+        compose.onNodeWithText("All channels").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.captureNow("live-tv-guide-filter-menu")
+        compose.onNodeWithText("Films").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertSelected("Movies, The Last Ferry, 19:00–21:00")
+        compose.captureNow("live-tv-guide-films")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        assertSelected("ITV1, The Long Shift, 21:00–22:00")
+        // Coming back from a channel, too.
+        cameUpAt = now
+        compose.waitForIdle()
+        assertSelected("ITV1, The Long Shift, 21:00–22:00")
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        assertSelected("Movies 2, Two Trains, 19:00–21:00")
+
+        // Films are in the order they start, so there's no moving them.
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Move").assertDoesNotExist()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
+        compose.onNodeWithText("Filter").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(GuideFilter.ALL, filter)
+        assertSelected("BBC One, The Harbour, 20:00–20:30")
+    }
+
+    @Test
+    fun `Back from the filters leaves the filter selected and the guide as it was`() {
+        show()
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithText("All channels").assertIsFocused()
+        assertEquals(emptyList<String>(), did)
+    }
+
+    @Test
+    fun `the channel buttons move a screenful`() {
+        show()
+        compose.press(KeyEvent.KEYCODE_CHANNEL_DOWN)
+        assertSelected("Movies, The Last Ferry, 19:00–21:00")
+        compose.press(KeyEvent.KEYCODE_CHANNEL_DOWN)
+        assertSelected("Movies 2, Two Trains, 19:00–21:00")
+        compose.press(KeyEvent.KEYCODE_CHANNEL_DOWN)
+        assertSelected("Movies 2, Two Trains, 19:00–21:00")
+        compose.press(KeyEvent.KEYCODE_CHANNEL_UP)
+        assertSelected("BBC Two, Gardens of the North, 19:30–21:00")
+        compose.press(KeyEvent.KEYCODE_CHANNEL_UP)
+        assertSelected("BBC One, The Harbour, 20:00–20:30")
+    }
+
+    @Test
+    fun `holding OK follows a series, but not a film or what isn't listed`() {
+        canFollow = true
+        channels = withFilms()
+        show()
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Follow series").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("follow The Harbour"), did)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 4)
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Follow series").assertDoesNotExist()
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Follow series").assertDoesNotExist()
     }
 }

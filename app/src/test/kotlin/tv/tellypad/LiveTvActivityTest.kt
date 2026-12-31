@@ -156,8 +156,7 @@ class LiveTvActivityTest {
         }
         repeat(2) {
             compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
-            compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 4)
-            compose.press(KeyEvent.KEYCODE_DPAD_UP, it)
+            compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
             compose.onNodeWithText("Hide channel").assertIsFocused()
             compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
             compose.waitFor { compose.onAllNodes(hasContentDescription("Channel", substring = true)).fetchSemanticsNodes().size == 2 - 2 * it }
@@ -371,5 +370,43 @@ class LiveTvActivityTest {
         assertEquals(listOf(3L) + (22L..40L), parts.single().channels.filter { it.programs == null }.map { it.channel.id })
         assertEquals(listOf(3L), guide.channels.filter { it.programs == null }.map { it.channel.id })
         assertEquals(listOf("Show 40", "Later 40"), guide.channels.last().programs?.map { it.title })
+    }
+
+    @Test
+    fun `a filter with nothing in it says so, and Back or OK shows every channel`() {
+        allowed(channels = 2)
+        waitForText("About 1")
+        for (leave in listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_BACK)) {
+            compose.press(KeyEvent.KEYCODE_DPAD_UP)
+            compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+            compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+            compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+            waitForText("No favorite channels")
+            compose.onNodeWithText("Show all channels").assertIsFocused()
+            compose.press(leave)
+            waitForText("About 1")
+        }
+    }
+
+    @Test
+    fun `the filter is kept on coming back from a channel`() {
+        allowed(channels = 2)
+        waitForText("About 1")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        // It's first once it's saved.
+        compose.waitFor { compose.onAllNodes(hasContentDescription("Favorite")).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { compose.onAllNodes(hasContentDescription("Channel", substring = true)).fetchSemanticsNodes().size == 2 }
+        comeBack()
+        compose.waitForIdle()
+        compose.onNodeWithText("Favorites").assertIsDisplayed()
+        compose.onNodeWithText("Show 1").assertDoesNotExist()
     }
 }

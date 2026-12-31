@@ -10,7 +10,13 @@ data class GuideProgram(
     val endMillis: Long,
     val description: String? = null,
     val art: String? = null,
+    val kind: ProgramKind? = null,
+    /** The show it's an episode of, where [title] has the episode's name too. */
+    val show: String? = null,
 ) {
+    /** What to look its show up by. Listings can put "New: " before the title. */
+    val showName: String get() = show ?: title.removePrefix("New: ")
+
     fun isOn(at: Long): Boolean = at in startMillis until endMillis
 
     /** Rounded up, so the last minute isn't "0 min left". */
@@ -135,7 +141,7 @@ object Guide {
         val title = row.title.orNull() ?: return null
         val start = row.startMillis ?: return null
         val end = row.endMillis?.takeIf { it > start } ?: return null
-        return GuideProgram(title, start, end, row.description.orNull(), row.art)
+        return GuideProgram(title, start, end, row.description.orNull(), row.art, ProgramKind.of(row.genres))
     }
 
     /** [channels] in the user's order: favorites, then the rest, without those hidden. */
@@ -144,6 +150,33 @@ object Guide {
         val rest = withNew(choices.order, channels).places()
         return channels.filter { it.key !in choices.hidden }
             .sortedWith(compareBy({ favorites[it.key] ?: Int.MAX_VALUE }, { rest[it.key] }))
+    }
+
+    /**
+     * The [channels] to show for [filter] when the guide comes up at [now]. Films and sport are in the
+     * order they start, what's already on first, and otherwise the order stays as it is.
+     */
+    fun filter(channels: List<GuideChannel>, arrangement: ChannelArrangement, filter: GuideFilter, now: Long): List<GuideChannel> {
+        if (filter == GuideFilter.FAVORITES) return channels.filter(arrangement::isFavorite)
+        val kind = filter.kind ?: return channels
+        val end = startAt(now) + LENGTH
+        return channels
+            .mapNotNull { channel ->
+                channel.programs?.firstOrNull { it.kind == kind && it.endMillis > now && it.startMillis < end }?.let { channel to maxOf(it.startMillis, now) }
+            }
+            .sortedBy { it.second }
+            .map { it.first }
+    }
+
+    /**
+     * The time to select in [cells] on coming to their channel at [at]: that, or when showing only [kind], the
+     * next of those, or the last if there are no more.
+     */
+    fun landing(cells: List<GuideCell>, kind: ProgramKind?, at: Long, now: Long): Long {
+        if (kind == null) return at
+        val wanted = cells.filter { it.program?.kind == kind && it.endMillis > now }
+        val cell = wanted.firstOrNull { it.endMillis > at } ?: wanted.lastOrNull() ?: return at
+        return if (at in cell.startMillis until cell.endMillis) at else timeIn(cell, now)
     }
 
     private fun List<String>.places() = withIndex().associate { it.value to it.index }

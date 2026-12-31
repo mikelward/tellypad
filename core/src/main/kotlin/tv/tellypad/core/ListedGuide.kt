@@ -122,8 +122,9 @@ abstract class ListedGuide internal constructor(
         private var end = 0L
         private var title: String? = null
         private var description: String? = null
+        private val categories = ArrayList<String>()
 
-        /** What's being read, while it's a title or description that's wanted. */
+        /** What's being read, while it's something that's wanted. */
         private var text: StringBuilder? = null
 
         /** Never fetches what a file refers to. */
@@ -135,6 +136,7 @@ abstract class ListedGuide internal constructor(
                     channel = null
                     title = null
                     description = null
+                    categories.clear()
                     val id = attributes.getValue("channel")?.takeIf { it in known } ?: return
                     start = time(attributes.getValue("start")) ?: return
                     end = time(attributes.getValue("stop")) ?: return
@@ -145,6 +147,7 @@ abstract class ListedGuide internal constructor(
                 // The first of each, where there are several languages.
                 "title" -> if (channel != null && title == null) text = StringBuilder()
                 "desc" -> if (channel != null && description == null) text = StringBuilder()
+                "category" -> if (channel != null) text = StringBuilder()
             }
         }
 
@@ -156,9 +159,10 @@ abstract class ListedGuide internal constructor(
             when (qName) {
                 "title" -> text?.let { title = it.toString().orNull() }
                 "desc" -> text?.let { description = it.toString().replace("\\n", "\n").orNull() }
+                "category" -> text?.let { categories += it.toString() }
                 "programme" -> {
                     val name = title
-                    channel?.let { if (name != null) programs.getOrPut(it) { mutableListOf() } += GuideProgram(name, start, end, description) }
+                    channel?.let { if (name != null) programs.getOrPut(it) { mutableListOf() } += GuideProgram(name, start, end, description, kind = ProgramKind.of(categories)) }
                     channel = null
                 }
                 else -> return

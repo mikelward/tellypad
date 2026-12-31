@@ -42,6 +42,14 @@
     <string name="remove_from_favorites">Remove from favorites</string>
     <string name="favorite">Favorite</string>
     <string name="move">Move</string>
+    <string name="filter_channels">Filter</string>
+    <string name="all_channels">All channels</string>
+    <string name="favorites">Favorites</string>
+    <string name="sport">Sport</string>
+    <string name="show_all_channels">Show all channels</string>
+    <string name="no_favorite_channels">No favorite channels</string>
+    <string name="no_films_listed">No films listed</string>
+    <string name="no_sport_listed">No sport listed</string>
     <string name="move_not_saved">Couldn\'t save the new order</string>
     <string name="moving_channel">Press up or down to move it, then OK.</string>
     <string name="hide_channel">Hide channel</string>
