@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import tv.tellypad.core.TellypadLog
+import tv.tellypad.core.Tmdb
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
@@ -35,9 +36,16 @@ open class ArtLoader(private val context: Context, private val dispatcher: Corou
     fun cached(address: String): ImageBitmap? = loaded.get(address)
 
     /** Null if there's no picture there, or it can't be reached. */
-    open suspend fun load(address: String): ImageBitmap? = cached(address) ?: withContext(dispatcher) {
+    open suspend fun load(address: String): ImageBitmap? = load(address, address, WIDTH)
+
+    /** [load], but sharp enough for a third of the screen. */
+    open suspend fun loadLarge(address: String): ImageBitmap? = load(Tmdb.largePicture(address), "large:$address", LARGE_WIDTH)
+
+    fun cachedLarge(address: String): ImageBitmap? = loaded.get("large:$address")
+
+    private suspend fun load(address: String, key: String, width: Int): ImageBitmap? = loaded.get(key) ?: withContext(dispatcher) {
         try {
-            decode(read(address))?.asImageBitmap()?.also { loaded.put(address, it) }
+            decode(read(address), width)?.asImageBitmap()?.also { loaded.put(key, it) }
         } catch (e: IOException) {
             TellypadLog.failure(e, "art: couldn't load a picture")
             null
@@ -215,6 +223,7 @@ open class ArtLoader(private val context: Context, private val dispatcher: Corou
         const val CACHED_SCHEME = "tellypad-art"
         val CACHED_NAME = Regex("^[0-9a-f]{64}$")
         const val WIDTH = 340
+        const val LARGE_WIDTH = 640
         const val JPEG_QUALITY = 85
         const val LOGO_WIDTH = 96
         const val BADGE_WIDTH = 224

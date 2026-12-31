@@ -222,24 +222,7 @@ class MainActivity : ComponentActivity(), HomeActions {
             val h = app.home.home.filterNotNull().first { it.visitId >= visitId }
             val w = app.watchable.first()
             val saved = app.home.state.first()
-            val allApps = h.apps.dock + h.apps.others + h.apps.hidden
-            val appPackages = allApps.mapTo(HashSet()) { it.packageName }
-            val allowedServices = w.packages.values.toSet()
-            val tmdbRecs = if (saved.tmdbRecommendations && saved.usableKey != null) {
-                saved.cachedTmdbRecommendations.filter { it.packageName in appPackages }
-            } else {
-                emptyList()
-            }
-            visitRecommendations = visitId to tv.tellypad.core.Recommendations.blend(
-                local = emptyList(),
-                tmdb = tmdbRecs,
-                watching = h.watching + h.later.mapNotNull { it.watching },
-                allowedTmdbPackages = allowedServices,
-                followedIds = saved.followedSeries.mapTo(HashSet()) { it.tmdbId },
-                followedSeries = (saved.followedSeries + h.following.map { it.series }).distinctBy { it.tmdbId },
-                hiddenIds = saved.hiddenRecommendations,
-                watchable = w,
-            )
+            visitRecommendations = visitId to recommendedOnHome(h, saved, w)
             val resolved = if (h.followedSports.isEmpty() || h.sportEvents.isEmpty()) {
                 emptyList()
             } else {
@@ -479,23 +462,7 @@ class MainActivity : ComponentActivity(), HomeActions {
         openRecommendationInRegion(item, item.profileId)
 
     override fun openRecommendationInRegion(item: tv.tellypad.core.RecommendedTitle, profileId: String?) =
-        opening(item.title) {
-            val link = item.directLink ?: withContext(Dispatchers.IO) {
-                val country = item.regionCountry ?: tv.tellypad.apps.homeCountry()
-                val streamingLink = item.tmdbId?.let { id ->
-                    app.streamingLinksSource()?.deepLink(id, item.packageName, country)
-                        ?.takeIf { app.opener.takesLink(item.packageName, it) }
-                }
-                streamingLink ?: if (item.wikidataId != null && WikidataLinks.supportsPackage(item.packageName)) {
-                    val isMovie = item.tmdbId?.startsWith("movie/") == true
-                    app.directLinks.deepLink(item.wikidataId!!, item.packageName, isMovie = isMovie)
-                } else {
-                    null
-                }
-            }
-            app.opener.openTitle(item.packageName, item.title, link, profileId)
-                .also { if (it) app.home.opened(item.packageName) }
-        }
+        opening(item.title) { app.openRecommended(item, profileId) }
 
     override fun followRecommendation(item: tv.tellypad.core.RecommendedTitle) {
         val tmdbId = item.tmdbId ?: return
@@ -540,16 +507,15 @@ class MainActivity : ComponentActivity(), HomeActions {
     override fun removeFromWatchLater(item: tv.tellypad.core.LaterItem) = app.home.removeFromWatchLater(item.key)
 
     override fun openLater(item: tv.tellypad.core.LaterItem, profileId: String?) {
-        val watching = item.watching
-        val video = item.toYouTubeVideo()
-        when {
-            watching != null -> resumeInRegion(watching, profileId)
-            video != null -> opening(item.title) { app.opener.openYouTubeVideo(video) }
+        if (item.packageName == null && item.youTubeId == null) {
             // None of the user's apps had it when it was saved. One may by now, so look again.
-            item.packageName == null -> startActivity(SearchActivity.intent(this, byVoice = false, query = item.title))
-            else -> openRecommendationInRegion(item.toRecommendedTitle(), profileId)
+            startActivity(SearchActivity.intent(this, byVoice = false, query = item.title))
+        } else {
+            opening(item.title) { app.openSaved(item, profileId) }
         }
     }
+
+    override fun pickForMe(kind: tv.tellypad.core.PickKind) = startActivity(PickActivity.intent(this, kind))
 
     override fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
 

@@ -133,6 +133,40 @@ class TmdbSourceTest {
     }
 
     @Test
+    fun `asks once for the well-rated titles on every service in a country, a page at a time`() = runTest {
+        val requests = java.util.Collections.synchronizedList(mutableListOf<Uri>())
+        val src = object : TmdbSource("short") {
+            override fun fetch(address: String, authorization: String?): String {
+                val uri = Uri.parse(address)
+                requests += uri
+                return if (uri.path!!.startsWith("/3/watch/providers")) {
+                    """{"results": [{"provider_id": 8, "provider_name": "Netflix"}, {"provider_id": 591, "provider_name": "Now TV"}, {"provider_id": 9, "provider_name": "Amazon Prime Video"}, {"provider_id": 1794, "provider_name": "Starz Amazon Channel"}, {"provider_id": 196, "provider_name": "BritBox Amazon Channel"}]}"""
+                } else {
+                    """{"total_pages": 27, "results": [{"id": 10, "title": "Dune", "overview": "Sand."}]}"""
+                }
+            }
+        }
+        val page = src.wellRated(setOf("netflix", "now"), "GB", emptySet(), setOf("prime-starz"), isMovie = true, page = 3)
+        assertEquals(27, page.pages)
+        assertEquals(listOf("movie/10" to "Sand."), page.titles.map { it.id to it.overview })
+        val asked = requests.last()
+        assertEquals("/3/discover/movie", asked.path)
+        assertEquals("8|591", asked.getQueryParameter("with_watch_providers"))
+        assertEquals("GB", asked.getQueryParameter("watch_region"))
+        assertEquals("7", asked.getQueryParameter("vote_average.gte"))
+        assertEquals("200", asked.getQueryParameter("vote_count.gte"))
+        assertEquals("3", asked.getQueryParameter("page"))
+
+        // A channel bought inside a service is asked about along with it.
+        src.wellRated(setOf("prime"), "GB", emptySet(), setOf("prime-starz"), isMovie = true, page = 1)
+        assertEquals("9|1794", requests.last().getQueryParameter("with_watch_providers"))
+
+        requests.clear()
+        assertEquals(0, src.wellRated(setOf("hulu"), "GB", emptySet(), emptySet(), isMovie = true, page = 1).pages)
+        assertEquals(emptyList<Uri>(), requests)
+    }
+
+    @Test
     fun `marks partialFailure when one of movie or tv discovery fails`() = runTest {
         val src = object : TmdbSource("short") {
             override fun fetch(address: String, authorization: String?): String {

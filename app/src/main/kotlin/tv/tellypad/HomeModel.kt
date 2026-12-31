@@ -67,7 +67,27 @@ data class HomeState(
     val later: List<tv.tellypad.core.LaterItem> = emptyList(),
     /** Everything put off or dealt with, by [tv.tellypad.core.LaterItem.key], which the other rows leave out. */
     val laterKeys: Set<String> = emptySet(),
-)
+) {
+    /** Whether **Pick for me** has anywhere to pick from, not counting recommendations. */
+    val canPick: Boolean = searchesTitles || following.isNotEmpty() || youtubeUpdates.isNotEmpty() ||
+        (watching.isNotEmpty() && layout.isVisible(tv.tellypad.core.HomeSection.CONTINUE_WATCHING)) ||
+        (later.isNotEmpty() && layout.isVisible(tv.tellypad.core.HomeSection.WATCH_LATER))
+}
+
+/** The recommendations in Up next. They don't leave out what's been saved for later since [home] came up. */
+internal fun recommendedOnHome(home: HomeState, saved: SavedState, watchable: Watchable): List<tv.tellypad.core.RecommendedTitle> {
+    val installed = home.apps.all.mapTo(HashSet()) { it.packageName }
+    return tv.tellypad.core.Recommendations.blend(
+        local = emptyList(),
+        tmdb = if (saved.tmdbRecommendations && saved.usableKey != null) saved.cachedTmdbRecommendations.filter { it.packageName in installed } else emptyList(),
+        watching = home.watching + home.later.mapNotNull { it.watching },
+        allowedTmdbPackages = watchable.packages.values.toSet(),
+        followedIds = saved.followedSeries.mapTo(HashSet()) { it.tmdbId },
+        followedSeries = (saved.followedSeries + home.following.map { it.series }).distinctBy { it.tmdbId },
+        hiddenIds = saved.hiddenRecommendations,
+        watchable = watchable,
+    )
+}
 
 /** What Home shows and the changes it makes. Lives as long as the process, like the launcher itself. */
 class HomeModel(

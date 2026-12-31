@@ -117,12 +117,14 @@ fun TitleCard(
 @Composable
 internal fun runningTime(title: Title): String? {
     val minutes = title.details?.runtimeMinutes ?: return null
-    val length = when {
-        minutes < 60 -> stringResource(R.string.minutes_long, minutes)
-        minutes % 60 == 0 -> stringResource(R.string.hours_long, minutes / 60)
-        else -> stringResource(R.string.hours_minutes_long, minutes / 60, minutes % 60)
-    }
-    return if (title.id.startsWith("tv/")) stringResource(R.string.per_episode, length) else length
+    return length(minutes).let { if (title.id.startsWith("tv/")) stringResource(R.string.per_episode, it) else it }
+}
+
+@Composable
+internal fun length(minutes: Int): String = when {
+    minutes < 60 -> stringResource(R.string.minutes_long, minutes)
+    minutes % 60 == 0 -> stringResource(R.string.hours_long, minutes / 60)
+    else -> stringResource(R.string.hours_minutes_long, minutes / 60, minutes % 60)
 }
 
 /** What the selected [title] is about and how long it is. As tall with nothing selected, so what's below holds still. */

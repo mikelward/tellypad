@@ -20,6 +20,8 @@ data class WatchItem(
     val link: String? = null,
     /** Channel or creator name (such as a YouTube channel), when the playback session provides one. */
     val channel: String? = null,
+    /** Whether it's a film, not a show. Null when the app doesn't say. */
+    val isMovie: Boolean? = null,
 ) {
     /** The same show stays the same item as it's watched. */
     val key: String get() = "$packageName/$title"
@@ -45,6 +47,8 @@ data class SharedRow(
     val poster: String? = null,
     val thumbnail: String? = null,
     val link: String? = null,
+    /** What kind of thing it is, as in [SharedCatalog]. */
+    val programType: Long? = null,
 )
 
 object Watching {
@@ -66,6 +70,11 @@ object Watching {
             isNew = (row.type ?: TYPE_CONTINUE) != TYPE_CONTINUE,
             art = row.poster?.trim()?.ifEmpty { null } ?: row.thumbnail?.trim()?.ifEmpty { null },
             link = row.link?.trim()?.ifEmpty { null },
+            isMovie = when (row.programType) {
+                SharedCatalog.TYPE_MOVIE -> true
+                SharedCatalog.TYPE_TV_SERIES, SharedCatalog.TYPE_TV_SEASON, SharedCatalog.TYPE_TV_EPISODE -> false
+                else -> null
+            },
         )
     }
 

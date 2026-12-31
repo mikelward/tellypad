@@ -46,7 +46,8 @@ From top to bottom:
    channels) first, followed by opt-in **TMDB recommendations**
    (seeded from followed series and Continue watching, falling back to TMDB trending, filtered to
    Your services and excluding Continue watching and followed series). On-device `PreviewPrograms`
-   rows stay in Search and **Browse catalog** rather than cluttering Home. Hidden when empty.
+   rows stay in Search and **Browse catalog** rather than cluttering Home. **Pick for me** is always
+   first. Hidden when there's nothing in it and nothing to pick from.
 4. **Watch later**: what you've saved for later. Hidden when it's empty.
 5. **The dock**: your main apps.
 6. **Apps**: everything else, most used first.
@@ -70,6 +71,19 @@ From top to bottom:
   - **Remove from Watch later** puts something back where it was. Starting it takes it off the
     list the next time Home comes up. A new episode coming out doesn't.
   - The list, the row's place and whether it's hidden stay on this TV, and don't sync.
+- **Pick for me** (maintainer, 2026-12-31) is a dice in Up next that chooses something to watch.
+  - It asks what kind of thing: **Anything**, **Video**, **Show** or **Movie**. It doesn't ask how
+    long, as **Something shorter** does that job once there's a pick to compare with.
+  - It picks from your own lists first: Continue watching, Up next and Watch later, whichever of them
+    are on Home, but not games. Once those run out it picks well-rated films and shows on your
+    services, and then starts again. A video only ever comes from your lists.
+  - Each pick says where it came from, and offers **Watch**, **Roll again**, **Watch later** and, if
+    it's known how long it is, **Something shorter**. Later rolls stay shorter too.
+  - Something whose kind isn't known is only picked for **Anything**, and something whose length
+    isn't known is never called shorter. TMDB's own search by length is sometimes wrong, so each
+    title's length is checked.
+  - It never sends the names of what's in Continue watching to TMDB. It looks one up only if its
+    TMDB ID is already known.
 - **Following** surfaces:
   - **TV series** followed from Search, **Browse catalog**, or Home (Hold OK → **Follow** /
     **Follow series**), and manageable under Settings → **Services** → **Followed shows**.
@@ -489,6 +503,8 @@ The TV going to sleep on Home doesn't count as leaving it.
   a home LAN: whether Plex's `/livetv/dvrs` + `/{epgIdentifier}/grid` and Tvheadend's Basic Auth
   work cleanly, and whether the HDHomeRun (`com.silicondust.view`) and TVHClient
   (`org.tvheadend.tvhclient`) apps accept direct stream URLs or open their main screen.
+- **Pick for me.** Which apps say whether something in Continue watching is a film or a show
+  (`COLUMN_TYPE`), so it can be picked by kind, and how long **Something shorter** takes.
 - **Search in.** Which apps take a search, and whether they show results or just open
   (in particular Prime Video's mobile app `com.amazon.avod.thirdpartyclient` with `ACTION_SEARCH`
   or `www.primevideo.com/search?phrase=`, and TV `com.amazon.amazonvideo.livingroom` with

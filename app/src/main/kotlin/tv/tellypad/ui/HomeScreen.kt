@@ -68,6 +68,7 @@ import tv.tellypad.core.RecommendedTitle
 import tv.tellypad.core.TvApp
 import tv.tellypad.core.TvSetting
 import tv.tellypad.core.LaterItem
+import tv.tellypad.core.PickKind
 import tv.tellypad.core.WatchItem
 import tv.tellypad.core.WatchLater
 import tv.tellypad.core.title
@@ -105,6 +106,8 @@ interface HomeActions {
     fun hideRecommendation(item: RecommendedTitle) {}
     fun watchLater(item: LaterItem) {}
     fun openLater(item: LaterItem, profileId: String? = item.profileId) {}
+
+    fun pickForMe(kind: PickKind) {}
 
     /** Takes [item] out of Watch later, back to the row it was in. */
     fun removeFromWatchLater(item: LaterItem) {}
@@ -199,6 +202,7 @@ fun HomeScreen(
     val visibleSections = remember(home) { home?.layout?.visible.orEmpty() }
     val showDock = HomeSection.DOCK in visibleSections
     val gridApps = remember(home, showDock) { home?.let { if (showDock) it.apps.others else it.apps.dock + it.apps.others }.orEmpty() }
+    val canPick = home?.canPick == true || recommendations.isNotEmpty()
     val all = remember(home, visibleSections, gridApps, followingGames, recommendations, hiddenApps, showMoreApps) {
         home?.let { h ->
             visibleSections.flatMap { section ->
@@ -206,7 +210,7 @@ fun HomeScreen(
                     HomeSection.CONTINUE_WATCHING -> h.watching.map { it.key }
                     HomeSection.DOCK -> h.apps.dock.map { it.packageName }
                     HomeSection.WATCH_LATER -> h.later.map { it.focusKey }
-                    HomeSection.FOLLOWING -> followingGames.map { it.key } + h.following.map { it.key } + h.youtubeUpdates.map { it.key } + recommendations.map { it.key }
+                    HomeSection.FOLLOWING -> listOfNotNull(PICK_KEY.takeIf { canPick }) + followingGames.map { it.key } + h.following.map { it.key } + h.youtubeUpdates.map { it.key } + recommendations.map { it.key }
                     HomeSection.RECOMMENDATIONS -> emptyList()
                     HomeSection.APPS -> buildList {
                         addAll(gridApps.map { it.packageName })
@@ -388,7 +392,7 @@ fun HomeScreen(
                             HomeSection.CONTINUE_WATCHING -> home.watching.isNotEmpty()
                             HomeSection.DOCK -> home.apps.dock.isNotEmpty()
                             HomeSection.WATCH_LATER -> home.later.isNotEmpty()
-                            HomeSection.FOLLOWING -> followingGames.isNotEmpty() || home.following.isNotEmpty() || home.youtubeUpdates.isNotEmpty() || recommendations.isNotEmpty()
+                            HomeSection.FOLLOWING -> canPick || followingGames.isNotEmpty() || home.following.isNotEmpty() || home.youtubeUpdates.isNotEmpty() || recommendations.isNotEmpty()
                             HomeSection.RECOMMENDATIONS -> false
                             HomeSection.APPS -> true
                         }
@@ -476,17 +480,26 @@ fun HomeScreen(
                                     home.later.forEachIndexed { index, item -> LaterCard(item, upFromFirstRow(index)) }
                                 }
                             }
-                            HomeSection.FOLLOWING -> if (followingGames.isNotEmpty() || home.following.isNotEmpty() || home.youtubeUpdates.isNotEmpty() || recommendations.isNotEmpty()) {
+                            HomeSection.FOLLOWING -> if (canPick || followingGames.isNotEmpty() || home.following.isNotEmpty() || home.youtubeUpdates.isNotEmpty() || recommendations.isNotEmpty()) {
                                 SectionHeading(stringResource(R.string.up_next))
                                 Row(
                                     Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = horizontalMargin),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
+                                    if (canPick) {
+                                        key(PICK_KEY) {
+                                            PickCard(
+                                                Modifier.focusRequester(requester(PICK_KEY)).then(upFromFirstRow(0)),
+                                                onFocus = { onSelected(PICK_KEY) },
+                                            ) { menuFor = PickMenu }
+                                        }
+                                    }
+                                    val pickCount = if (canPick) 1 else 0
                                     followingGames.forEachIndexed { index, game ->
                                         key(game.key) {
                                             GameCard(
                                                 game,
-                                                Modifier.focusRequester(requester(game.key)).then(upFromFirstRow(index)),
+                                                Modifier.focusRequester(requester(game.key)).then(upFromFirstRow(pickCount + index)),
                                                 regionBadgeStyle = regionBadgeStyle,
                                                 titleStyle = gameTitleStyle,
                                                 onLongClick = { menuFor = game },
@@ -494,7 +507,7 @@ fun HomeScreen(
                                             ) { actions.openGame(game) }
                                         }
                                     }
-                                    val gameCount = followingGames.size
+                                    val gameCount = pickCount + followingGames.size
                                     home.following.forEachIndexed { index, update ->
                                         key(update.key) {
                                             val series = update.series
@@ -643,6 +656,16 @@ fun HomeScreen(
                     onDismiss = { menuFor = null },
                 )
             }
+            PickMenu -> SideMenu(
+                stringResource(R.string.pick_for_me),
+                PickKind.entries.map { kind ->
+                    MenuItem(stringResource(kind.label)) {
+                        menuFor = null
+                        actions.pickForMe(kind)
+                    }
+                },
+                onDismiss = { menuFor = null },
+            )
             SettingsMenu -> {
                 // As it was when the menu opened: a choice added later would move the others.
                 val offersUpdate = remember { updateAvailable }
@@ -1032,12 +1055,14 @@ private fun bluetoothDeviceSubtitle(device: PairedBluetoothAudio): String = when
 
 private class Selection(var key: String? = null, var place: Int = 0)
 private data object SettingsMenu
+private data object PickMenu
 private data object ProfileMenu
 private data class RegionPicker(val app: TvApp)
 private const val TOP_AUDIO_KEY = "top:audio"
 private const val TOP_SETTINGS_KEY = "top:settings"
 private const val TOP_PROFILE_KEY = "top:profile"
 private const val MORE_APPS_KEY = "apps:more"
+private const val PICK_KEY = "pick"
 
 /** Compact top-right dropdown menu for switching household profiles without leaving Home. */
 @Composable
