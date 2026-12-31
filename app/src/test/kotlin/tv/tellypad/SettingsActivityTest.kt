@@ -1096,6 +1096,21 @@ class SettingsActivityTest {
     }
 
     @Test
+    fun `Default assistant requests ROLE_ASSISTANT when available`() {
+        val roleManager = compose.activity.getSystemService(android.app.role.RoleManager::class.java)
+        shadowOf(roleManager).addAvailableRole(android.app.role.RoleManager.ROLE_ASSISTANT)
+        val expected = roleManager.createRequestRoleIntent(android.app.role.RoleManager.ROLE_ASSISTANT)
+        compose.openGroup("Remote and accessories", 2)
+        compose.onNodeWithText("Default assistant").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        val shadowAct = shadowOf(compose.activity)
+        compose.waitFor { shadowAct.peekNextStartedActivity() != null }
+        val started = shadowAct.nextStartedActivity
+        assertEquals(expected.action, started.action)
+        assertEquals(expected.extras?.keySet(), started.extras?.keySet())
+    }
+
+    @Test
     @org.robolectric.annotation.Config(qualifiers = PHONE)
     fun `Settings renders comfortably scaled on a phone`() {
         compose.onNodeWithText("Home screen").assertIsFocused()
