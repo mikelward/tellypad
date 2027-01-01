@@ -1368,10 +1368,21 @@ class SettingsActivityTest {
         compose.onNodeWithText("Color: Purple").assertIsDisplayed()
         compose.captureNow("settings-profile-menu")
 
-        // Move down through row 2 of the palette to Delete profile -> switches back to Default.
+        // Move down through row 2 of the palette to Age range -> pick Older kids (up to 12).
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithContentDescription("Coral").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Age range").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("All ages").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.onNodeWithText("Older kids (up to 12)").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { app.saved.activeProfile?.ageRange == tv.tellypad.core.ProfileAgeRange.OLDER_KIDS }
+        compose.onNodeWithText("Older kids (up to 12)").assertIsDisplayed()
+
+        // Navigate down to Delete profile -> switches back to Default.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 4)
         compose.onNodeWithText("Delete profile").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { app.saved.profiles.size == 1 && app.saved.activeProfile?.name == "Default" }

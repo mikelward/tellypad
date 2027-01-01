@@ -525,4 +525,9 @@
     <string name="profile_color_green">Green</string>
     <string name="profile_color_indigo">Indigo</string>
     <string name="profile_color_coral">Coral</string>
+    <string name="profile_age_range">Age range</string>
+    <string name="profile_age_all">All ages</string>
+    <string name="profile_age_young_kids">Young kids (up to 7)</string>
+    <string name="profile_age_older_kids">Older kids (up to 12)</string>
+    <string name="profile_age_teens">Teens (up to 15)</string>
 </resources>

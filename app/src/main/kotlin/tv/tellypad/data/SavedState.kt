@@ -390,12 +390,19 @@ data class SavedState(
             val mergedProfiles = incomingProfiles.mapIndexed { index, synced ->
                 val existing = existingById[synced.id]
                     ?: if (adoptLocalData && index == 0) {
-                        tv.tellypad.core.UserProfile(synced.id, synced.name, synced.colorIndex, currentProfileData())
+                        tv.tellypad.core.UserProfile(
+                            synced.id,
+                            synced.name,
+                            synced.colorIndex,
+                            tv.tellypad.core.ProfileAgeRange.ALL,
+                            currentProfileData(),
+                        )
                     } else {
                         null
                     }
                 val merged = synced.toUserProfile(existing)
-                if (keepTmdbCache) {
+                val ageRangeChanged = existing != null && existing.ageRange != merged.ageRange
+                if (keepTmdbCache && !ageRangeChanged) {
                     merged
                 } else {
                     merged.copy(

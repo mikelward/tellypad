@@ -101,6 +101,7 @@ object SettingsSync {
     private val PROFILE_SETTING_FIELDS = setOf(
         "name",
         "colorIndex",
+        "ageRange",
         "dock",
         "homeOrder",
         "hiddenSections",
@@ -474,6 +475,7 @@ object SettingsSync {
 
                 val mergedName = mergeProfileSetting("name", localProfile?.name ?: baseProfile.name, remoteProfile?.name ?: baseProfile.name, baseProfile.name)
                 val mergedColor = mergeProfileSetting("colorIndex", localProfile?.colorIndex ?: baseProfile.colorIndex, remoteProfile?.colorIndex ?: baseProfile.colorIndex, baseProfile.colorIndex)
+                val mergedAgeRange = mergeProfileSetting("ageRange", localProfile?.ageRange ?: baseProfile.ageRange, remoteProfile?.ageRange ?: baseProfile.ageRange, baseProfile.ageRange)
                 val mergedDock = mergeProfileSetting("dock", localProfile?.dock, remoteProfile?.dock, baseProfile.dock)
                 val mergedHomeOrder = mergeProfileSetting("homeOrder", localProfile?.homeOrder ?: baseProfile.homeOrder, remoteProfile?.homeOrder ?: baseProfile.homeOrder, baseProfile.homeOrder)
                 val mergedHiddenSections = mergeProfileSetting("hiddenSections", localProfile?.hiddenSections ?: baseProfile.hiddenSections, remoteProfile?.hiddenSections ?: baseProfile.hiddenSections, baseProfile.hiddenSections)
@@ -543,6 +545,7 @@ object SettingsSync {
                 baseProfile.copy(
                     name = mergedName,
                     colorIndex = mergedColor,
+                    ageRange = mergedAgeRange,
                     dock = mergedDock,
                     homeOrder = mergedHomeOrder,
                     hiddenSections = mergedHiddenSections,
@@ -678,6 +681,7 @@ object SettingsSync {
                 } else {
                     if (pBefore.name != pAfter.name) add(profileSettingFieldKey(pid, "name"))
                     if (pBefore.colorIndex != pAfter.colorIndex) add(profileSettingFieldKey(pid, "colorIndex"))
+                    if (pBefore.ageRange != pAfter.ageRange) add(profileSettingFieldKey(pid, "ageRange"))
                     if (pBefore.dock != pAfter.dock) add(profileSettingFieldKey(pid, "dock"))
                     if (pBefore.homeOrder != pAfter.homeOrder) add(profileSettingFieldKey(pid, "homeOrder"))
                     if (pBefore.hiddenSections != pAfter.hiddenSections) add(profileSettingFieldKey(pid, "hiddenSections"))

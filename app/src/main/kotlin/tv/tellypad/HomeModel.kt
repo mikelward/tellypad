@@ -1136,6 +1136,7 @@ class HomeModel(
             val allSeedIds = showSeeds + movieSeeds
             val skipIds = allSeedIds + savedState.hiddenRecommendations
 
+            val ageRange = savedState.activeProfile?.ageRange ?: tv.tellypad.core.ProfileAgeRange.ALL
             val shelves = tv.tellypad.core.Picks.servicesByCountry(watchable)
 
             suspend fun resolvePool(
@@ -1159,6 +1160,7 @@ class HomeModel(
                     watching = watching,
                     excludedIds = skipIds,
                     limit = tv.tellypad.core.Recommendations.MAX_TMDB_CANDIDATES_PER_KIND,
+                    ageRange = ageRange,
                 )
                 val trending = if (seedCandidates.size < tv.tellypad.core.Recommendations.MAX_TMDB_CANDIDATES_PER_KIND) {
                     try {
@@ -1178,6 +1180,7 @@ class HomeModel(
                         trending = trending,
                         excludedIds = skipIds,
                         limit = tv.tellypad.core.Recommendations.MAX_TMDB_CANDIDATES_PER_KIND,
+                        ageRange = ageRange,
                     )
                 } else {
                     emptyList()
@@ -1200,6 +1203,7 @@ class HomeModel(
                         watchable = watchable,
                         hiddenIds = savedState.hiddenRecommendations,
                         limit = tv.tellypad.core.Recommendations.MAX_ITEMS_PER_KIND,
+                        ageRange = ageRange,
                     )
                 } else {
                     emptyList()
@@ -1241,6 +1245,7 @@ class HomeModel(
                     trending = discovered,
                     excludedIds = triedIds,
                     limit = backfillLimit,
+                    ageRange = ageRange,
                 )
                 val backfillDetailed = mutableListOf<Title>()
                 for (candidate in backfillCandidates) {
@@ -1260,6 +1265,7 @@ class HomeModel(
                         watchable = watchable,
                         hiddenIds = savedState.hiddenRecommendations,
                         limit = remaining,
+                        ageRange = ageRange,
                     )
                 } else {
                     emptyList()
@@ -1272,6 +1278,7 @@ class HomeModel(
             if (resolvedShows == null && resolvedMovies == null) return@launch
             update("TMDB recommendations") { latest ->
                 val choicesUnchanged = latest.activeProfileId == savedState.activeProfileId &&
+                    (latest.activeProfile?.ageRange ?: tv.tellypad.core.ProfileAgeRange.ALL) == ageRange &&
                     latest.tmdbRecommendations &&
                     latest.notMyServices == savedState.notMyServices &&
                     latest.myChannels == savedState.myChannels &&
@@ -1891,6 +1898,28 @@ class HomeModel(
         scope.launch {
             update("profile color") { current ->
                 current.copy(profiles = tv.tellypad.core.Profiles.setColor(current.profiles, profileId, colorIndex))
+            }
+        }
+    }
+
+    /** Updates [profileId]'s age range and clears its cached TMDB recommendations when changed. */
+    fun setProfileAgeRange(profileId: String, ageRange: tv.tellypad.core.ProfileAgeRange) {
+        scope.launch {
+            update("profile age range") { current ->
+                val activeId = current.activeProfile?.id
+                val existing = current.profiles.firstOrNull { it.id == profileId } ?: return@update current
+                if (existing.ageRange == ageRange) return@update current
+                val updatedProfiles = tv.tellypad.core.Profiles.setAgeRange(current.profiles, profileId, ageRange)
+                if (profileId == activeId) {
+                    tmdbRecommendationsRefresh?.cancel()
+                    current.copy(
+                        profiles = updatedProfiles,
+                        cachedTmdbRecommendations = emptyList(),
+                        tmdbRecommendationsCheckedAtMillis = 0L,
+                    )
+                } else {
+                    current.copy(profiles = updatedProfiles)
+                }
             }
         }
     }

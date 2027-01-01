@@ -26,6 +26,8 @@ data class Title(
     val releaseDate: String? = null,
     /** What it's about, in a few sentences. */
     val overview: String? = null,
+    /** TMDB genre IDs (such as 27 for Horror), when present in the TMDB response. */
+    val genreIds: Set<Int> = emptySet(),
 )
 
 data class TitleDetails(
@@ -46,6 +48,8 @@ data class TitleDetails(
     val runtimeMinutes: Int? = null,
     /** What it's about, in a few sentences. */
     val overview: String? = null,
+    /** TMDB genre IDs from the title's `genres` list. */
+    val genreIds: Set<Int> = emptySet(),
 )
 
 /** A page of titles, out of [pages]. */
@@ -209,6 +213,9 @@ object Tmdb {
         val popularity = (item["popularity"] as? JsonPrimitive)?.doubleOrNull?.coerceAtLeast(0.0) ?: 0.0
         val rawDate = item.text("release_date") ?: item.text("first_air_date")
         val releaseDate = ReleaseDates.normalizeIsoDate(rawDate)
+        val genreIds = (item["genre_ids"] as? JsonArray).orEmpty()
+            .mapNotNull { (it as? JsonPrimitive)?.intOrNull }
+            .toSet()
         return Title(
             id = "$type/$id",
             name = item.text("title") ?: item.text("name") ?: return null,
@@ -220,6 +227,7 @@ object Tmdb {
             votes = votes,
             releaseDate = releaseDate,
             overview = item.text("overview"),
+            genreIds = genreIds,
         )
     }
 
@@ -275,6 +283,9 @@ object Tmdb {
         val lastAirDate = ReleaseDates.normalizeIsoDate(answer.text("last_air_date"))
         val lastEpisode = parseEpisode(answer["last_episode_to_air"] as? JsonObject)
         val nextEpisode = parseEpisode(answer["next_episode_to_air"] as? JsonObject)
+        val genreIds = answer.list("genres")
+            .mapNotNull { (it["id"] as? JsonPrimitive)?.intOrNull }
+            .toSet()
         return TitleDetails(
             offers,
             (films + shows).toMap(),
@@ -285,6 +296,7 @@ object Tmdb {
             nextEpisode = nextEpisode,
             runtimeMinutes = runtime(answer),
             overview = answer.text("overview"),
+            genreIds = genreIds,
         )
     }
 
