@@ -225,6 +225,8 @@ class MainActivity : ComponentActivity(), HomeActions {
             val h = app.home.home.filterNotNull().first { it.visitId >= visitId }
             val w = app.watchable.first()
             val saved = app.home.state.first()
+            val installed = h.apps.all.mapTo(HashSet()) { it.packageName }
+            fun liveHere() = tv.tellypad.core.LiveTv.onThisTv(app.liveChannels.value, installed)
             visitRecommendations = visitId to recommendedOnHome(h, saved, w, app.catalog.value)
             val resolved = if (h.followedSports.isEmpty() || h.sportEvents.isEmpty()) {
                 emptyList()
@@ -236,14 +238,14 @@ class MainActivity : ComponentActivity(), HomeActions {
                     h.followedSports,
                     h.sportEvents,
                     latestWatchable,
-                    app.liveChannels.value,
+                    liveHere(),
                     h.snapshotAtMillis,
                     h.sportsCheckedAtMillis,
                 )
             }
             val liveGameChannelIds = resolved.filter { it.event.isLive }.mapNotNull { it.liveChannel?.id }.toSet()
             val initialLive = tv.tellypad.core.LiveTv.homeChannels(
-                app.liveChannels.value,
+                liveHere(),
                 saved.channelChoices,
                 excludeChannelIds = liveGameChannelIds,
                 nowMillis = h.snapshotAtMillis,
@@ -253,7 +255,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                 launch {
                     guideRefresh.join()
                     val loaded = tv.tellypad.core.LiveTv.homeChannels(
-                        app.liveChannels.value,
+                        liveHere(),
                         saved.channelChoices,
                         excludeChannelIds = liveGameChannelIds,
                         nowMillis = System.currentTimeMillis(),
