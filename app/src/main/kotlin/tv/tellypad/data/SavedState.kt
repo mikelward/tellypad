@@ -38,6 +38,8 @@ data class SavedState(
     val shared: List<WatchItem> = emptyList(),
     /** What Tellypad saw playing. */
     val seen: List<WatchItem> = emptyList(),
+    /** The videos and films Tellypad saw play to the end, the latest first, so they aren't recommended again. They stay on this TV. */
+    val finished: List<WatchItem> = emptyList(),
     /** What the user removed from Continue watching, by [WatchItem.key], and when it was last watched. */
     val hidden: Map<String, Long> = emptyMap(),
     val searchesTitles: Boolean = true,
@@ -162,6 +164,7 @@ data class SavedState(
         usage = usage,
         dock = dock,
         seen = seen,
+        finished = finished,
         hidden = hidden,
         homeOrder = homeOrder,
         hiddenSections = hiddenSections,
@@ -191,6 +194,7 @@ data class SavedState(
         usage = data.usage,
         dock = data.dock,
         seen = data.seen,
+        finished = data.finished,
         hidden = data.hidden,
         homeOrder = data.homeOrder,
         hiddenSections = data.hiddenSections,

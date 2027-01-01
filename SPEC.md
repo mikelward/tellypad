@@ -65,6 +65,10 @@ From top to bottom:
      ratios, or TikTok) are included in **Videos** by default and can be hidden via **Show Shorts**
      under Settings → **YouTube**.
 
+   Once Tellypad has seen a recommended video or film play to the end, it's left out from the next time Home
+   opens, and isn't picked (maintainer, 2027-01-01). Seeing that needs notification access. Few apps say what's a
+   film, so anything an hour or longer counts as one unless its app has said it's a show.
+
    What's saved for later that no app says the kind of is in a last row, **Other**. These rows were one,
    Up next, which grew too long to look through.
 4. **The dock**: your main apps.
@@ -73,7 +77,7 @@ From top to bottom:
 - **Continue watching** comes from the list apps share with Android TV. For apps that don't
   use it, Tellypad remembers what it saw playing, which needs notification access (maintainer,
   2026-12-24). In settings these are **Use this TV's channels and listings** and **Remember what I watch** (maintainer,
-  2026-12-31). It uses notification access only for this, and what it sees stays on the TV. Those
+  2026-12-31). It uses notification access only for this and for leaving out finished recommendations, and what it sees stays on the TV. Those
   reopen the app rather than the title, and only things at least ten minutes long are kept.
   YouTube gets both: it shares only what the TV's main account watches (seen on a real TV,
   2026-12-31), so what Tellypad saw its other accounts play shows beside that, each video once.

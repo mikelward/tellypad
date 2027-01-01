@@ -11,6 +11,33 @@ class WatchingTest {
     private val both = setOf("hulu", "netflix")
 
     @Test
+    fun `remembers the videos that were finished, each once`() {
+        val youTube = "com.google.android.youtube.tv"
+        val clip = WatchItem(youTube, "A Clip", 120_000, 120_000, at = 1, art = "file:///picture", channel = "Someone")
+        val kept = WatchItem(youTube, "A Clip", at = 1)
+        assertEquals(listOf(kept), Watching.recordFinished(emptyList(), clip))
+        // Again, and then saying which it is.
+        assertEquals(listOf(kept.copy(at = 2)), Watching.recordFinished(listOf(kept), clip.copy(at = 2)))
+        val named = clip.copy(link = "https://www.youtube.com/watch?v=aaaaaaaaaaa")
+        assertEquals(listOf(kept.copy(link = named.link)), Watching.recordFinished(listOf(kept), named))
+
+        assertEquals(emptyList<WatchItem>(), Watching.recordFinished(emptyList(), clip.copy(positionMillis = 60_000)))
+        assertEquals(emptyList<WatchItem>(), Watching.recordFinished(emptyList(), clip.copy(durationMillis = 0)))
+
+        // Elsewhere, what's as long as a film is one, unless the app says.
+        val film = WatchItem("com.example.films", "A Film", 60 * 60_000, 60 * 60_000, at = 1)
+        val short = film.copy(positionMillis = 59 * 60_000, durationMillis = 59 * 60_000)
+        val keptFilm = WatchItem("com.example.films", "A Film", at = 1, isMovie = true)
+        assertEquals(listOf(keptFilm), Watching.recordFinished(emptyList(), film))
+        assertEquals(emptyList<WatchItem>(), Watching.recordFinished(emptyList(), short))
+        assertEquals(listOf(keptFilm), Watching.recordFinished(emptyList(), short, isMovie = true))
+        assertEquals(emptyList<WatchItem>(), Watching.recordFinished(emptyList(), film, isMovie = false))
+
+        val many = (1..Watching.MAX_FINISHED).map { kept.copy(title = "Video $it") }
+        assertEquals(listOf(kept) + many.dropLast(1), Watching.recordFinished(many, clip))
+    }
+
+    @Test
     fun `the row is latest first, without apps that are gone`() {
         assertEquals(listOf(film, show), Watching.row(listOf(show, film), emptyList(), both, emptyMap()))
         assertEquals(listOf(show), Watching.row(listOf(show, film), emptyList(), setOf("hulu"), emptyMap()))

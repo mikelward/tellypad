@@ -12,6 +12,7 @@ data class ProfileData(
     val usage: Map<String, Usage> = emptyMap(),
     val dock: List<String>? = null,
     val seen: List<WatchItem> = emptyList(),
+    val finished: List<WatchItem> = emptyList(),
     val hidden: Map<String, Long> = emptyMap(),
     val homeOrder: List<HomeSection> = HomeLayout.ACTIVE_SECTIONS,
     val hiddenSections: Set<HomeSection> = emptySet(),

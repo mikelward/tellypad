@@ -5,14 +5,14 @@ settings across TVs is off unless you turn it on.
 
 **On the TV only**: which apps you have and how often you open them from Tellypad, your dock,
 the TV channels you moved or hid in Live TV, and, if you turn on **Use this TV's channels and listings** or **Remember what I watch**, the titles in Continue watching and how
-far through them you are. So are what's in Watch later and the programs you set reminders for. The channels you made favorites, and the TV series, YouTube channels and
+far through them you are, and the videos and films you finished. So are what's in Watch later and the programs you set reminders for. The channels you made favorites, and the TV series, YouTube channels and
 sports teams or leagues you follow, also stay there unless you turn on **Sync settings** or export them
 with **Copy settings to another TV**.
 Android's backup is turned off, so none of it is copied elsewhere. Clearing Tellypad's data in
 the TV's settings deletes it.
 
 **Notification access** (**Remember what I watch** in Tellypad's settings), if you give it, is used only to see what's playing in other apps, for
-Continue watching. Tellypad doesn't read notifications. Taking the access away deletes what it
+Continue watching and to stop recommending videos and films you've finished. Tellypad doesn't read notifications. Taking the access away deletes what it
 remembered.
 
 **Display over other apps**, if you allow it, is used only to show a small banner when something you

@@ -131,6 +131,15 @@ class PickModelTest {
     }
 
     @Test
+    fun `a film watched to the end isn't picked from the services, but a show of that name is`() = runTest {
+        val finished = listOf(WatchItem("n", "Movie 0", isMovie = true), WatchItem("n", "TV 0", isMovie = true))
+        val lineup = PickLineup(finishedMovies = finished, watchable = watchable)
+        fun picked(kind: PickKind) = PickModel(kind, { lineup }, { Films(listOf(100, 110), shows = 1) }, this, Random(1)).also { advanceUntilIdle() }.state.value.pick!!.item.title
+        assertEquals("movie 1", picked(PickKind.MOVIE))
+        assertEquals("tv 0", picked(PickKind.SHOW))
+    }
+
+    @Test
     fun `asks for what's on the user's plans and add-on channels too`() = runTest {
         val films = Films(listOf(100))
         val prime = Watchable("US", mapOf("prime" to "p"), channels = setOf("prime-starz"), plans = setOf("a-plan"))

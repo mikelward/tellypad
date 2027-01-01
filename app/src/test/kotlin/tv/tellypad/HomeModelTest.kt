@@ -375,6 +375,58 @@ class HomeModelTest {
     }
 
     @Test
+    fun `a recommended video goes once it's watched to the end, until notification access does`() = runTest {
+        val youTube = TvApp("com.google.android.youtube.tv", "YouTube")
+        installed.emit(listOf(youTube))
+        fun clip(id: String, title: String) = tv.tellypad.core.SharedProgram(youTube.packageName, title, link = "https://www.youtube.com/watch?v=$id", isMovie = false, isClip = true)
+        val shared = listOf(clip("aaaaaaaaaaa", "A Clip"), clip("bbbbbbbbbbb", "Another"), clip("ccccccccccc", "A Third"))
+        val watchable = tv.tellypad.core.Watchable(home = "GB", packages = mapOf("youtube" to youTube.packageName), names = mapOf(youTube.packageName to youTube.label))
+        val model = model()
+        suspend fun recommended() = recommendedOnHome(model.home.value!!, memory.state.value, watchable, shared).map { it.title }
+        model.shown()
+        runCurrent()
+        assertEquals(listOf("A Clip", "Another", "A Third"), recommended())
+
+        // Two minutes long. YouTube doesn't always say which video it is, and the last is only part-watched.
+        model.sawPlaying(WatchItem(youTube.packageName, "A Clip", 119_000, 120_000, at = 10))
+        model.sawPlaying(WatchItem(youTube.packageName, "Renamed", 120_000, 120_000, at = 11, link = "https://www.youtube.com/watch?v=bbbbbbbbbbb"))
+        model.sawPlaying(WatchItem(youTube.packageName, "A Third", 60_000, 120_000, at = 12))
+        model.shown()
+        runCurrent()
+        assertEquals(listOf("A Third"), recommended())
+
+        mayRemember = false
+        model.shown()
+        runCurrent()
+        assertEquals(listOf("A Clip", "Another", "A Third"), recommended())
+    }
+
+    @Test
+    fun `a recommended film goes once it's watched to the end, but not for an episode of the same name`() = runTest {
+        installed.emit(listOf(vlc))
+        fun recommended(title: String, isMovie: Boolean = true) =
+            tv.tellypad.core.SharedProgram(vlc.packageName, title, link = "https://example.com/${title.length}", isMovie = isMovie)
+        val catalog = listOf(recommended("A Film"), recommended("Short Episode"), recommended("Long Episode"), recommended("Left Early"), recommended("A Film", isMovie = false))
+        val watchable = tv.tellypad.core.Watchable(home = "GB", packages = mapOf("vlc" to vlc.packageName), names = mapOf(vlc.packageName to vlc.label))
+        val minute = 60_000L
+        // The app has told the TV that this one's a show.
+        shared = listOf(WatchItem(vlc.packageName, "Long Episode", minute, 70 * minute, at = 1, isMovie = false))
+        val model = model()
+        model.shown()
+        runCurrent()
+        shared = emptyList()
+        for ((title, watched, length) in listOf(Triple("A Film", 99, 100), Triple("Short Episode", 50, 50), Triple("Long Episode", 70, 70), Triple("Left Early", 60, 100))) {
+            model.sawPlaying(WatchItem(vlc.packageName, title, watched * minute, length * minute, at = 10))
+        }
+        runCurrent()
+        val state = memory.state.value.copy(seen = emptyList(), shared = emptyList())
+        val home = model.home.value!!.copy(watching = emptyList())
+        val (movies, shows) = recommendedOnHome(home, state, watchable, catalog).partition(tv.tellypad.core.Recommendations::isMovie)
+        assertEquals(setOf("Short Episode", "Long Episode", "Left Early"), movies.mapTo(HashSet()) { it.title })
+        assertEquals("a show isn't finished with its episode", listOf("A Film"), shows.map { it.title })
+    }
+
+    @Test
     fun `saved state survives being written and read`() = runTest {
         val state = SavedState(dock = listOf("a"), apps = listOf(vlc))
         val bytes = ByteArrayOutputStream().also { SavedStateSerializer.writeTo(state, it) }.toByteArray()
