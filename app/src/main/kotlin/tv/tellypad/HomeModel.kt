@@ -520,7 +520,9 @@ class HomeModel(
 
     /** Adding a key is asking to use it. */
     fun setTmdbKey(key: String) {
-        scope.launch { update("the TMDB key") { it.copy(tmdbKey = key, searchesTitles = true) } }
+        val cleaned = key.trim()
+        if (cleaned.isEmpty()) return
+        scope.launch { update("the TMDB key") { it.copy(tmdbKey = cleaned, searchesTitles = true) } }
     }
 
     fun setChecksForUpdates(on: Boolean) {
@@ -932,17 +934,19 @@ class HomeModel(
         source: TitleSource?,
         watchable: Watchable,
         forceId: String? = null,
+        forceAll: Boolean = false,
         episodeFallback: tv.tellypad.data.EpisodeFallbackSource? = null,
         dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
     ) {
         if (source == null) return
+        if (forceId == null && !forceAll && followingRefresh?.isActive == true) return
         followingRefresh?.cancel()
         followingRefresh = scope.launch(dispatcher) {
             val savedAtStart = state.first()
             val originProfileId = savedAtStart.activeProfileId
             val current = savedAtStart.followedSeries
             val at = now()
-            val due = current.filter { it.tmdbId == forceId || Following.needsRefresh(it, at) }
+            val due = current.filter { it.tmdbId == forceId || forceAll || Following.needsRefresh(it, at) }
             if (due.isEmpty()) return@launch
             val refreshed = HashMap<String, FollowedSeries>(due.size)
             for (series in due) {
@@ -1003,6 +1007,7 @@ class HomeModel(
         dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
     ) {
         if (source == null) return
+        if (!force && tmdbRecommendationsRefresh?.isActive == true) return
         tmdbRecommendationsRefresh?.cancel()
         tmdbRecommendationsRefresh = scope.launch(dispatcher) {
             val savedState = state.first()
@@ -1219,9 +1224,11 @@ class HomeModel(
      */
     fun refreshYouTubeThumbnails(
         youtube: tv.tellypad.data.YouTubeSource?,
+        force: Boolean = false,
         dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
     ) {
         if (youtube == null) return
+        if (!force && youtubeThumbnailsRefresh?.isActive == true) return
         youtubeThumbnailsRefresh?.cancel()
         youtubeThumbnailsRefresh = scope.launch(dispatcher) {
             val savedState = state.first()
@@ -1240,7 +1247,7 @@ class HomeModel(
                 val key = tv.tellypad.core.YouTubeVideos.watchingThumbnailCacheKey(item.title)
                 if (key.isEmpty()) continue
                 val existing = updatedThumbs[key]
-                if (existing != null) {
+                if (existing != null && (!force || existing.isNotEmpty())) {
                     if (existing.isNotEmpty()) anyArtResolved = true
                     continue
                 }
@@ -1525,6 +1532,7 @@ class HomeModel(
     /** Sets or clears the active profile's linked Unlisted/Public YouTube playlist for Watch later. */
     fun setYouTubePlaylist(playlistId: String?, feedSource: tv.tellypad.data.YouTubeFeedSource? = null) {
         val cleaned = playlistId?.trim()?.takeIf { tv.tellypad.core.YouTubePlaylists.isValidPlaylistId(it) }
+        if (cleaned == null) youtubePlaylistRefresh?.cancel()
         scope.launch {
             update("YouTube playlist", sync = false) { current ->
                 if (cleaned == current.youtubePlaylistId) {
@@ -1553,6 +1561,7 @@ class HomeModel(
         force: Boolean = false,
         dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
     ) {
+        if (!force && youtubePlaylistRefresh?.isActive == true) return
         youtubePlaylistRefresh?.cancel()
         youtubePlaylistRefresh = scope.launch(dispatcher) {
             val savedAtStart = state.first()
@@ -1568,13 +1577,19 @@ class HomeModel(
                 TellypadLog.failure(e, "youtube-playlist: couldn't refresh playlist feed")
                 null
             }
+            val videos = feed?.videos?.take(tv.tellypad.core.YouTubePlaylists.MAX_CACHED_VIDEOS)
+            if (videos != null) {
+                TellypadLog.event("youtube-playlist: refreshed %s videos", safe(videos.size))
+            } else {
+                TellypadLog.event("youtube-playlist: no feed returned")
+            }
             update("YouTube playlist", sync = false) { savedState ->
                 if (savedState.activeProfileId != originProfileId || savedState.youtubePlaylistId != playlistId) {
                     savedState
-                } else if (feed != null) {
+                } else if (feed != null && videos != null) {
                     savedState.copy(
                         youtubePlaylistName = feed.name?.trim()?.ifEmpty { null } ?: savedState.youtubePlaylistName,
-                        cachedPlaylistVideos = feed.videos.take(tv.tellypad.core.YouTubePlaylists.MAX_CACHED_VIDEOS),
+                        cachedPlaylistVideos = videos,
                         youtubePlaylistCheckedAtMillis = at,
                     )
                 } else {
