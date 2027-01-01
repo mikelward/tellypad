@@ -8,10 +8,14 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.provider.Settings
 import android.view.KeyEvent
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -23,6 +27,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,13 +45,16 @@ import tv.tellypad.core.UkGuide
 class SettingsActivityTest {
     @get:Rule val compose = createAndroidComposeRule<SettingsActivity>()
 
+    @Before
+    fun opened() = compose.waitForSettings()
+
     @Test
     fun screenshot() = compose.captureNow("settings")
 
     @Test
     fun `every group opens with the remote, and Back returns to its row`() {
         // The last row, About Tellypad, has its own tests.
-        val firstRows = listOf("Home sections", "Your services", "Search movies and shows", "Home button opens Tellypad", "Profiles")
+        val firstRows = listOf("Allow permissions", "Home sections", "Streaming services", "Use this TV's channels and listings", "Connect YouTube", "Set up API keys on your phone", "Home button opens Tellypad", "Profiles")
         SettingsGroups.zip(firstRows).forEachIndexed { row, (group, firstRow) ->
             if (row > 0) compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
             compose.onNodeWithText(group).assertIsFocused()
@@ -60,14 +68,14 @@ class SettingsActivityTest {
 
     @Test
     fun `a group keeps its place while a setting is open, and starts at the top next time`() {
-        compose.openGroup("Search", 2)
+        compose.openGroup("Search and ratings", 3)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_BACK)
-        compose.onNodeWithText("OMDb key").assertIsFocused()
+        compose.onNodeWithText("IMDb and Rotten Tomatoes scores").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_BACK)
-        compose.onNodeWithText("Search").assertIsFocused()
+        compose.onNodeWithText("Search and ratings").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("Search movies and shows").assertIsFocused()
+        compose.onNodeWithText("Set up API keys on your phone").assertIsFocused()
     }
 
     @Test
@@ -84,8 +92,8 @@ class SettingsActivityTest {
 
     @Test
     fun `asks to see what apps share`() {
-        compose.openGroup("Home screen", 1)
-        compose.onNodeWithText("See TV listings").assertIsFocused()
+        compose.openGroup("Live TV and sports")
+        compose.onNodeWithText("Use this TV's channels and listings").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         val asked = shadowOf(compose.activity).nextStartedActivity
         assertEquals(listOf(SharedWatching.PERMISSION), asked.getStringArrayExtra("android.content.pm.extra.REQUEST_PERMISSIONS_NAMES")?.toList())
@@ -120,10 +128,10 @@ class SettingsActivityTest {
         assertEquals(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS, openedForWhatsPlaying())
     }
 
-    /** What pressing OK on **See what's playing** opens. */
+    /** What pressing OK on **Remember what I watch** opens. */
     private fun openedForWhatsPlaying(): String? {
-        compose.openGroup("Home screen", 2)
-        compose.onNodeWithText("See what's playing").assertIsFocused()
+        compose.openGroup("Movies and shows", 2)
+        compose.onNodeWithText("Remember what I watch").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         val app = shadowOf(compose.activity.application)
         compose.waitFor { app.peekNextStartedActivity() != null }
@@ -132,7 +140,7 @@ class SettingsActivityTest {
 
     @Test
     fun `asks for a key to search films and shows, and keeps it`() {
-        compose.openGroup("Search")
+        compose.openGroup("Search and ratings", 1)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithContentDescription("Type or paste your TMDB key").assertIsFocused().performTextInput(" abc123 ")
         compose.onNodeWithContentDescription("Type or paste your TMDB key").performImeAction()
@@ -147,7 +155,7 @@ class SettingsActivityTest {
 
     @Test
     fun `Back leaves the key as it was`() {
-        compose.openGroup("Search", 1)
+        compose.openGroup("Search and ratings", 2)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithText("TMDB key").assertIsFocused()
@@ -159,14 +167,14 @@ class SettingsActivityTest {
         app.keyVerifier = { kind, _ ->
             if (kind == tv.tellypad.data.ApiKeyKind.OMDB) tv.tellypad.data.KeyCheckResult.REFUSED else tv.tellypad.data.KeyCheckResult.WORKING
         }
-        compose.openGroup("Search", 2)
-        compose.onNodeWithText("OMDb key").assertIsFocused()
+        compose.openGroup("Search and ratings", 3)
+        compose.onNodeWithText("IMDb and Rotten Tomatoes scores").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithContentDescription("Type or paste your OMDb key").assertIsFocused().performTextInput(" omdb-123 ")
         compose.onNodeWithContentDescription("Type or paste your OMDb key").performImeAction()
         compose.waitFor { runBlocking { app.home.state.first().omdbKey == "omdb-123" } }
         compose.waitFor { compose.onAllNodesWithText("Refused").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("OMDb key").assertIsFocused()
+        compose.onNodeWithText("IMDb and Rotten Tomatoes scores").assertIsFocused()
         compose.captureNow("settings-key-status")
         // Replacing the key via import invalidates the stale "Refused" status for the previous key.
         runBlocking {
@@ -185,7 +193,7 @@ class SettingsActivityTest {
     fun `saves a YouTube key from settings and keeps it when offline or over quota`() {
         val app = compose.activity.application as TestTellypadApp
         app.keyVerifier = { _, _ -> tv.tellypad.data.KeyCheckResult.UNREACHABLE }
-        compose.openGroup("Search", 3)
+        compose.openGroup("YouTube", 4)
         compose.onNodeWithText("YouTube key").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithContentDescription("Type or paste your YouTube API key (leave blank to clear)").assertIsFocused().performTextInput(" yt-key-456 ")
@@ -211,35 +219,41 @@ class SettingsActivityTest {
                 tv.tellypad.data.KeyCheckResult.UNREACHABLE
             }
         }
-        compose.openGroup("Search", 4)
-        compose.onNodeWithText("Streaming Availability key").assertIsFocused()
+        compose.openGroup("Search and ratings", 4)
+        compose.onNodeWithText("Open titles directly in apps").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         val field = "Type or paste your Streaming Availability API key (leave blank to clear)"
         compose.onNodeWithContentDescription(field).assertIsFocused()
         // Back returns to the Streaming Availability row without saving.
         compose.press(KeyEvent.KEYCODE_BACK)
-        compose.onNodeWithText("Streaming Availability key").assertIsFocused()
+        compose.onNodeWithText("Open titles directly in apps").assertIsFocused()
         // Save a key and verify focus returns to the row with Working status.
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithContentDescription(field).assertIsFocused().performTextInput(" sa-key-123 ")
         compose.onNodeWithContentDescription(field).performImeAction()
         compose.waitFor { runBlocking { app.home.state.first().streamingAvailabilityKey == "sa-key-123" } }
         compose.waitFor { compose.onAllNodesWithText("Working").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Streaming Availability key").assertIsFocused()
+        compose.onNodeWithText("Open titles directly in apps").assertIsFocused()
         // Clearing the key returns the row to None and keeps focus.
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithContentDescription(field).assertIsFocused().performImeAction()
         compose.waitFor { runBlocking { app.home.state.first().streamingAvailabilityKey == null } }
         compose.waitFor { compose.onAllNodesWithText("Working").fetchSemanticsNodes().isEmpty() }
-        compose.onNodeWithText("Streaming Availability key").assertIsFocused()
+        compose.onNodeWithText("Open titles directly in apps").assertIsFocused()
+    }
+
+    /** Has Tellypad list its apps again, as Android does once [packageName] is installed. */
+    private fun TellypadApp.installed(packageName: String) {
+        sendBroadcast(Intent(Intent.ACTION_PACKAGE_ADDED, android.net.Uri.parse("package:$packageName")).setPackage(this.packageName))
+        home.shown()
     }
 
     private val TellypadApp.saved get() = runBlocking { home.state.first() }
 
     @Test
-    fun `reminders over other apps opens Android's screen for it`() {
-        compose.openGroup("Services", 5)
-        compose.onNodeWithText("Reminders over other apps").assertIsFocused()
+    fun `reminders while watching opens Android's screen for it`() {
+        compose.openGroup("Live TV and sports", 3)
+        compose.onNodeWithText("Show reminders while watching").assertIsFocused()
         compose.captureNow("settings-reminders")
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         val opened = org.robolectric.Shadows.shadowOf(compose.activity).nextStartedActivity
@@ -247,7 +261,7 @@ class SettingsActivityTest {
     }
 
     private fun openMoreChannels(row: Int): TellypadApp {
-        compose.openGroup("Services", 2)
+        compose.openGroup("Live TV and sports", 1)
         compose.onNodeWithText("More channels").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, row)
@@ -358,7 +372,7 @@ class SettingsActivityTest {
     }
 
     @Test
-    fun `configures home server or tuner under More channels and reuses Personal library`() {
+    fun `configures home server or tuner under More channels and reuses the media server`() {
         val app = openMoreChannels(row = 6)
         compose.onNodeWithText("Home server or tuner").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -405,7 +419,7 @@ class SettingsActivityTest {
 
     @Test
     fun `Send bug report opens from About, and Back returns to it`() {
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 6)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 8)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 4)
         compose.onNodeWithText("Get Tellyport").assertIsFocused()
@@ -420,7 +434,7 @@ class SettingsActivityTest {
 
     @Test
     fun `opens Sports and leagues, toggles a league, and returns with Back`() {
-        compose.openGroup("Services", 3)
+        compose.openGroup("Live TV and sports", 2)
         compose.onNodeWithText("Sports and leagues").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Football").assertIsFocused()
@@ -441,23 +455,23 @@ class SettingsActivityTest {
     }
 
     @Test
-    fun `opens Transfer settings and returns with Done and Back`() {
-        compose.openGroup("Account and backup", 1)
-        compose.onNodeWithText("Transfer settings").assertIsFocused()
+    fun `opens Copy settings and returns with Done and Back`() {
+        compose.openGroup("Profiles and sync", 1)
+        compose.onNodeWithText("Copy settings to another TV").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Done").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("Transfer settings").assertIsFocused()
+        compose.onNodeWithText("Copy settings to another TV").assertIsFocused()
 
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Done").assertIsFocused()
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
-        compose.onNodeWithText("Transfer settings").assertIsFocused()
+        compose.onNodeWithText("Copy settings to another TV").assertIsFocused()
     }
 
     @Test
     fun `credits TMDB and JustWatch in About, and Back returns to it`() {
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 6)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 8)
         compose.onNodeWithText("About Tellypad").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Version").assertIsFocused()
@@ -479,8 +493,8 @@ class SettingsActivityTest {
     @Test
     fun `configures a personal Jellyfin library from settings`() {
         val app = compose.activity.application as TellypadApp
-        compose.openGroup("Services", 1)
-        compose.onNodeWithText("Personal library").assertIsFocused()
+        compose.openGroup("Movies and shows", 1)
+        compose.onNodeWithText("Plex, Jellyfin or Emby").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Server").assertIsFocused()
         // Cycle Off -> Plex -> Jellyfin.
@@ -524,12 +538,12 @@ class SettingsActivityTest {
         assertEquals("http://192.0.2.10:8096", runBlocking { app.home.state.first().mediaServer?.normalizedUrl })
         assertEquals("tok-123", runBlocking { app.home.state.first().mediaServer?.token })
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
-        compose.onNodeWithText("Personal library").assertIsFocused()
+        compose.onNodeWithText("Plex, Jellyfin or Emby").assertIsFocused()
     }
 
     @Test
     fun `asks for Bluetooth permission to show headphone battery`() {
-        compose.openGroup("Remote and accessories", 4)
+        compose.openGroup("Remote and headphones", 4)
         compose.onNodeWithText("Headphone battery").assertIsFocused()
         compose.captureNow("settings-headphone-battery")
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -540,7 +554,7 @@ class SettingsActivityTest {
     @Test
     fun `apps can be sorted by name, and back`() {
         val app = compose.activity.application as TellypadApp
-        compose.openGroup("Home screen", 3)
+        compose.openGroup("Home screen", 1)
         compose.onNodeWithText("Sort apps").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { runBlocking { app.home.state.first().appSort == tv.tellypad.core.AppSort.NAME } }
@@ -609,9 +623,10 @@ class SettingsActivityTest {
             },
         )
         packages.addIntentFilterForActivity(youtube, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER) })
-        compose.activityRule.scenario.recreate()
-        compose.waitFor { compose.onAllNodesWithText("YouTube").fetchSemanticsNodes().isNotEmpty() }
-        compose.openGroup("Services")
+        app.installed(youtube.packageName)
+        // The group, and the app in Movies and shows' summary.
+        compose.waitFor { compose.onAllNodesWithText("YouTube").fetchSemanticsNodes().size == 2 }
+        compose.openGroup("Movies and shows")
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("YouTube").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
@@ -629,7 +644,7 @@ class SettingsActivityTest {
     @Test
     fun `explains the access the Home button needs, and asks only if the user agrees`() {
         val app = compose.activity.application as TellypadApp
-        compose.openGroup("Remote and accessories")
+        compose.openGroup("Remote and headphones")
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Continue").assertIsFocused()
         compose.captureNow("settings-buttons")
@@ -662,14 +677,14 @@ class SettingsActivityTest {
             },
         )
         packages.addIntentFilterForActivity(google, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_HOME) })
-        compose.openGroup("Remote and accessories", 3)
+        compose.openGroup("Remote and headphones", 3)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { shadowOf(app).peekNextStartedActivity() != null }
         assertEquals(google, shadowOf(app).nextStartedActivity.component)
     }
 
     @Test
-    fun `add-on channels under Your services can be toggled with the remote`() {
+    fun `add-on channels under Streaming services can be toggled with the remote`() {
         val app = compose.activity.application as TellypadApp
         val packages = shadowOf(app.packageManager)
         val prime = ComponentName("com.amazon.amazonvideo.livingroom", "Main")
@@ -685,11 +700,11 @@ class SettingsActivityTest {
             },
         )
         packages.addIntentFilterForActivity(prime, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER) })
-        app.home.shown()
+        app.installed(prime.packageName)
         compose.waitFor { compose.onAllNodesWithText("Prime Video").fetchSemanticsNodes().isNotEmpty() }
 
-        compose.openGroup("Services")
-        compose.onNodeWithText("Your services").assertIsFocused()
+        compose.openGroup("Movies and shows")
+        compose.onNodeWithText("Streaming services").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Prime Video").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
@@ -718,7 +733,7 @@ class SettingsActivityTest {
         compose.waitFor { compose.onAllNodesWithText("Prime Video channels").fetchSemanticsNodes().isEmpty() }
         compose.onNodeWithText("Prime Video").assertIsFocused()
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
-        compose.onNodeWithText("Your services").assertIsFocused()
+        compose.onNodeWithText("Streaming services").assertIsFocused()
     }
 
     @Test
@@ -741,10 +756,10 @@ class SettingsActivityTest {
             packages.addIntentFilterForActivity(ComponentName(id, "Main"), IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER) })
         }
         fun appOrder() = runBlocking { app.watchable.first().appOrder }
-        app.home.shown()
+        app.installed(services.keys.last())
         compose.waitFor { compose.onAllNodesWithText("Apple TV, Netflix, Prime Video").fetchSemanticsNodes().isNotEmpty() }
 
-        compose.openGroup("Services")
+        compose.openGroup("Movies and shows")
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         // Past Apple TV, its channels and Netflix.
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
@@ -767,7 +782,7 @@ class SettingsActivityTest {
 
     @Test
     fun `cycles Game titles with the remote`() {
-        compose.openGroup("Services", 3)
+        compose.openGroup("Live TV and sports", 2)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, tv.tellypad.core.Sports.categories.size)
         compose.onNodeWithText("Game titles").assertIsFocused()
@@ -790,7 +805,7 @@ class SettingsActivityTest {
     fun `cycles Region badges preference with the remote when Tellyport is installed`() {
         val app = compose.activity.application as TellypadApp
         shadowOf(app.packageManager).installPackage(android.content.pm.PackageInfo().apply { packageName = "tv.tellyport" })
-        compose.openGroup("Services")
+        compose.openGroup("Movies and shows")
         // Trigger onResume so SettingsActivity re-checks installed Tellyport.
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
@@ -813,15 +828,15 @@ class SettingsActivityTest {
     }
 
     @Test
-    fun `See TV listings explains what to change when opening App info`() {
+    fun `TV listings explains what to change when opening App info`() {
         val app = compose.activity.application as TellypadApp
         shadowOf(app).grantPermissions(SharedWatching.PERMISSION)
-        compose.openGroup("Home screen", 1)
+        compose.openGroup("Live TV and sports")
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
         compose.waitFor { compose.onAllNodesWithText("On").fetchSemanticsNodes().isNotEmpty() }
 
-        compose.onNodeWithText("See TV listings").assertIsFocused()
+        compose.onNodeWithText("Use this TV's channels and listings").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         val shadowApp = shadowOf(app)
         compose.waitFor { shadowApp.peekNextStartedActivity() != null }
@@ -832,10 +847,10 @@ class SettingsActivityTest {
 
     @Test
     @org.robolectric.annotation.Config(qualifiers = PHONE)
-    fun `See TV listings says TV only on a phone and explains instead of opening App info`() {
-        compose.openGroup("Home screen", 1)
+    fun `TV listings says TV only on a phone and explains instead of opening App info`() {
+        compose.openGroup("Live TV and sports")
         compose.waitFor { compose.onAllNodesWithText("TV only").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("See TV listings").assertIsFocused()
+        compose.onNodeWithText("Use this TV's channels and listings").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitForIdle()
         assertNull(shadowOf(compose.activity).peekNextStartedActivity())
@@ -859,7 +874,7 @@ class SettingsActivityTest {
         activeSink.start(installCrashHandler = false)
         app.diagnosticSink = activeSink
 
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 6)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 8)
         compose.onNodeWithText("About Tellypad").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 5)
@@ -888,7 +903,7 @@ class SettingsActivityTest {
     @org.robolectric.annotation.Config(qualifiers = PHONE)
     fun `Send bug report on a phone falls back to the QR page when no share sheet opens`() {
         compose.activity.deliverBugReport = { com.mikelward.androidlog.android.ShareOutcome.COPIED_ONLY }
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 6)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 8)
         compose.onNodeWithText("About Tellypad").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 5)
@@ -902,10 +917,10 @@ class SettingsActivityTest {
     }
 
     @Test
-    fun `Open rows on Home is off until it's turned on`() {
+    fun `Move selected row to top is off until it's turned on`() {
         val app = compose.activity.application as TellypadApp
-        compose.openGroup("Home screen", 5)
-        compose.onNodeWithText("Open rows on Home").assertIsFocused()
+        compose.openGroup("Home screen", 4)
+        compose.onNodeWithText("Move selected row to top").assertIsFocused()
         assertEquals(false, runBlocking { app.home.state.first().openingRows })
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { runBlocking { app.home.state.first().openingRows } }
@@ -916,7 +931,7 @@ class SettingsActivityTest {
     @Test
     fun `App labels setting toggles labels on and off`() {
         val app = compose.activity.application as TellypadApp
-        compose.openGroup("Home screen", 6)
+        compose.openGroup("Home screen", 3)
         compose.onNodeWithText("App labels").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { runBlocking { app.home.state.first().showAppLabels } }
@@ -925,20 +940,20 @@ class SettingsActivityTest {
     }
 
     @Test
-    fun `TMDB recommendations opens key entry when no key is saved, and toggles on and off with a key`() {
+    fun `Suggested movies and shows opens key entry when no key is saved, and toggles on and off with a key`() {
         val app = compose.activity.application as TellypadApp
-        compose.openGroup("Home screen", 7)
-        compose.onNodeWithText("TMDB recommendations").assertIsFocused()
+        compose.openGroup("Movies and shows", 4)
+        compose.onNodeWithText("Suggested movies and shows").assertIsFocused()
         // Without a TMDB key, activating opens the TMDB key screen.
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithContentDescription("Type or paste your TMDB key").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_BACK)
-        compose.waitFor { compose.onAllNodesWithText("TMDB recommendations").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitFor { compose.onAllNodesWithText("Suggested movies and shows").fetchSemanticsNodes().isNotEmpty() }
 
         // With a key saved, D-Pad OK toggles TMDB recommendations on and off.
         app.home.setTmdbKey("test-tmdb-key")
         compose.waitFor { runBlocking { app.home.state.first().usableKey == "test-tmdb-key" } }
-        compose.onNodeWithText("TMDB recommendations").assertIsFocused()
+        compose.onNodeWithText("Suggested movies and shows").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { runBlocking { app.home.state.first().tmdbRecommendations } }
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -946,7 +961,7 @@ class SettingsActivityTest {
     }
 
     @Test
-    fun `opens More apps, toggles hidden apps on and off, and returns with Back`() {
+    fun `opens Hidden and phone apps, toggles hidden apps on and off, and returns with Back`() {
         val app = compose.activity.application as TellypadApp
         val packages = shadowOf(app.packageManager)
         fun installPhoneApp(pkg: String, label: String) {
@@ -966,15 +981,11 @@ class SettingsActivityTest {
         }
         installPhoneApp("com.example.calc", "Calculator")
         installPhoneApp("com.example.notes", "Notes")
-        app.sendBroadcast(
-            Intent(Intent.ACTION_PACKAGE_ADDED, android.net.Uri.parse("package:com.example.notes"))
-                .setPackage(app.packageName),
-        )
-        app.home.shown()
-        compose.openGroup("Home screen", 4)
+        app.installed("com.example.notes")
+        compose.openGroup("Home screen", 2)
         compose.waitFor { compose.onAllNodesWithText("2 hidden").fetchSemanticsNodes().isNotEmpty() }
 
-        compose.onNodeWithText("More apps").assertIsFocused()
+        compose.onNodeWithText("Hidden and phone apps").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Calculator").assertIsFocused()
         compose.captureNow("settings-more-apps")
@@ -982,17 +993,17 @@ class SettingsActivityTest {
         // Turn Calculator on, then turn it back off.
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { runBlocking { "com.example.calc" in app.home.state.first().shownApps } }
-        compose.waitFor { compose.onAllNodesWithText("On").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("On").assertIsDisplayed()
+        compose.waitFor { compose.onAllNodesWithContentDescription("On").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("On").assertIsDisplayed()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { runBlocking { "com.example.calc" !in app.home.state.first().shownApps } }
 
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
-        compose.onNodeWithText("More apps").assertIsFocused()
+        compose.onNodeWithText("Hidden and phone apps").assertIsFocused()
     }
 
     @Test
-    fun `streaming service moved to More stays in Your services and watchable`() {
+    fun `streaming service moved to More stays in Streaming services and watchable`() {
         val app = compose.activity.application as TellypadApp
         val packages = shadowOf(app.packageManager)
         val netflix = ComponentName("com.netflix.ninja", "com.netflix.ninja.Main")
@@ -1008,11 +1019,7 @@ class SettingsActivityTest {
             },
         )
         packages.addIntentFilterForActivity(netflix, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER) })
-        app.sendBroadcast(
-            Intent(Intent.ACTION_PACKAGE_ADDED, android.net.Uri.parse("package:com.netflix.ninja"))
-                .setPackage(app.packageName),
-        )
-        app.home.shown()
+        app.installed("com.netflix.ninja")
         compose.waitFor { compose.onAllNodesWithText("Netflix").fetchSemanticsNodes().isNotEmpty() }
 
         // Move Netflix to More (hidden from Home).
@@ -1025,8 +1032,8 @@ class SettingsActivityTest {
         // Netflix must remain available in watchable playback targets and Your services.
         val watchable = runBlocking { app.watchable.first { "netflix" in it.packages } }
         assertEquals("com.netflix.ninja", watchable.packages["netflix"])
-        compose.openGroup("Services")
-        compose.onNodeWithText("Your services").assertIsFocused()
+        compose.openGroup("Movies and shows")
+        compose.onNodeWithText("Streaming services").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Netflix").assertIsFocused()
     }
@@ -1042,26 +1049,23 @@ class SettingsActivityTest {
             ),
         )
         compose.waitFor { runBlocking { app.home.state.first().followedSeries.size == 1 } }
-        compose.openGroup("Services", 4)
+        compose.openGroup("Movies and shows", 3)
         compose.onNodeWithText("Followed shows").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("Connect YouTube").assertIsFocused()
-        compose.captureNow("settings-followed-shows")
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("Severance").assertIsFocused()
+        compose.captureNow("settings-followed-shows")
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Unfollow").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { runBlocking { app.home.state.first().followedSeries.isEmpty() } }
         compose.waitFor { compose.onAllNodesWithText("None").fetchSemanticsNodes().isNotEmpty() }
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("None").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Followed shows").assertIsFocused()
     }
 
     @Test
-    fun `Followed shows page lists followed YouTube channels and lets you dismiss and unfollow with the remote`() {
+    fun `Followed channels page lists YouTube channels and lets you dismiss and unfollow with the remote`() {
         val app = compose.activity.application as TellypadApp
         app.home.followYouTubeChannel(
             tv.tellypad.core.FollowedYouTubeChannel(
@@ -1077,11 +1081,9 @@ class SettingsActivityTest {
             ),
         )
         compose.waitFor { runBlocking { app.home.state.first().followedYouTubeChannels.size == 2 } }
-        compose.openGroup("Services", 4)
-        compose.onNodeWithText("Followed shows").assertIsFocused()
+        compose.openGroup("YouTube", 1)
+        compose.onNodeWithText("Followed channels").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("Connect YouTube").assertIsFocused()
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("Blender Studio").assertIsFocused()
 
         // Move to second channel, open its menu, and dismiss with Back (focus returns to list).
@@ -1091,34 +1093,31 @@ class SettingsActivityTest {
         compose.onNodeWithText("Unfollow").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_BACK)
         compose.waitFor { compose.onAllNodesWithText("Unfollow").fetchSemanticsNodes().isEmpty() }
-        compose.onNodeWithText("Connect YouTube").assertIsFocused()
+        compose.onNodeWithText("Blender Studio").assertIsFocused()
         assertEquals(2, runBlocking { app.home.state.first().followedYouTubeChannels.size })
 
         // Unfollow the first channel; focus returns to list and remaining channel stays.
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("Blender Studio").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Unfollow").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { runBlocking { app.home.state.first().followedYouTubeChannels.size == 1 } }
         compose.waitFor { compose.onAllNodesWithText("Blender Studio").fetchSemanticsNodes().isEmpty() }
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("Science Channel").assertIsFocused()
 
-        // Unfollow the last channel; None appears below Connect YouTube.
+        // Unfollow the last channel; None appears.
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Unfollow").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { runBlocking { app.home.state.first().followedYouTubeChannels.isEmpty() } }
         compose.waitFor { compose.onAllNodesWithText("None").fetchSemanticsNodes().isNotEmpty() }
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("None").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("Followed shows").assertIsFocused()
+        compose.onNodeWithText("Followed channels").assertIsFocused()
     }
 
     @Test
-    fun `Followed shows page shows connected YouTube menu and lets you disconnect with the remote`() {
+    fun `YouTube settings shows connected YouTube menu and lets you disconnect with the remote`() {
         val app = compose.activity.application as TellypadApp
         runBlocking {
             app.home.importYouTubeSubscriptions(
@@ -1129,9 +1128,7 @@ class SettingsActivityTest {
             )
         }
         compose.waitFor { runBlocking { app.home.state.first().youtubeAccount != null } }
-        compose.openGroup("Services", 4)
-        compose.onNodeWithText("Followed shows").assertIsFocused()
-        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.openGroup("YouTube")
         compose.onNodeWithText("YouTube subscriptions").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Refresh now").assertIsFocused()
@@ -1147,7 +1144,7 @@ class SettingsActivityTest {
 
     @Test
     fun `persistent Setup opens from Settings, opens Phone API key setup, and returns with Done and Back`() {
-        compose.openGroup("Setup")
+        compose.openGroup("Finish setting up")
         compose.onNodeWithText("Set up Tellypad").assertIsDisplayed()
         compose.onNodeWithText("Allow permissions").assertIsFocused()
 
@@ -1174,13 +1171,13 @@ class SettingsActivityTest {
 
         // Back from Setup returns to Settings main screen on Setup.
         compose.press(KeyEvent.KEYCODE_BACK)
-        compose.onNodeWithText("Setup").assertIsFocused()
+        compose.onNodeWithText("Finish setting up").assertIsFocused()
     }
 
     @Test
     fun `Default assistant shows ADB guidance page on TV when voice input settings are absent`() {
         shadowOf(compose.activity.packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true)
-        compose.openGroup("Remote and accessories", 2)
+        compose.openGroup("Remote and headphones", 2)
         compose.onNodeWithText("Default assistant").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { compose.onAllNodesWithText("ADB command").fetchSemanticsNodes().isNotEmpty() }
@@ -1189,7 +1186,7 @@ class SettingsActivityTest {
         compose.onNodeWithText("Open TV Apps settings").assertIsDisplayed()
         compose.captureNow("settings-default-assistant")
 
-        // Done returns to Remote and accessories on Default assistant.
+        // Done returns to Remote and headphones on Default assistant.
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
         compose.onNodeWithText("Done").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -1197,9 +1194,9 @@ class SettingsActivityTest {
     }
 
     @Test
-    fun `Account Profiles adds, recolors, switches, and deletes a profile with the remote`() {
+    fun `Profiles adds, recolors, switches, and deletes a profile with the remote`() {
         val app = compose.activity.application as TellypadApp
-        compose.openGroup("Account and backup", 0)
+        compose.openGroup("Profiles and sync")
         compose.onNodeWithText("Profiles").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Add profile").assertIsFocused()
@@ -1232,14 +1229,14 @@ class SettingsActivityTest {
     @Test
     @org.robolectric.annotation.Config(qualifiers = PHONE)
     fun `Settings renders comfortably scaled on a phone`() {
-        compose.onNodeWithText("Home screen").assertIsFocused()
+        compose.onNodeWithText("Finish setting up").assertIsFocused()
         compose.captureNow("phone-settings")
     }
 
     @Test
-    fun `Home screen YouTube playlist setting rejects WL and saves a valid playlist link`() {
+    fun `YouTube playlist setting rejects WL and saves a valid playlist link`() {
         val app = compose.activity.application as TellypadApp
-        compose.openGroup("Home screen", 8)
+        compose.openGroup("YouTube", 2)
         compose.onNodeWithText("YouTube playlist").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
 
@@ -1256,9 +1253,9 @@ class SettingsActivityTest {
     }
 
     @Test
-    fun `Show Shorts toggles off and on in Home screen settings`() {
+    fun `Show Shorts toggles off and on in YouTube settings`() {
         val app = compose.activity.application as TellypadApp
-        compose.openGroup("Home screen", 9)
+        compose.openGroup("YouTube", 3)
         compose.onNodeWithText("Show Shorts").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { runBlocking { !app.home.state.first().showShorts } }
@@ -1267,7 +1264,7 @@ class SettingsActivityTest {
     }
 
     @Test
-    fun `Followed shows row caps long channel lists on the right hand side`() {
+    fun `Followed channels row caps long channel lists on the right hand side`() {
         val app = compose.activity.application as TellypadApp
         val channels = (1..20).map { i ->
             tv.tellypad.core.FollowedYouTubeChannel("UC0000000000000000000%03d".format(i), "Channel $i")
@@ -1278,8 +1275,49 @@ class SettingsActivityTest {
                 channels = channels.map { tv.tellypad.core.YouTubeChannelRef(it.channelId, it.name) },
             )
         }
-        compose.openGroup("Services", 4)
-        compose.onNodeWithText("Followed shows").assertIsFocused()
+        compose.openGroup("YouTube", 1)
+        compose.onNodeWithText("Followed channels").assertIsFocused()
         compose.onNodeWithText("Channel 1, Channel 2, +18 more", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `Setup moves to Profiles and sync once its banner is dismissed, and Back returns there`() {
+        val app = compose.activity.application as TellypadApp
+        app.home.dismissSetupBanner()
+        compose.waitFor { compose.onAllNodesWithText("Finish setting up").fetchSemanticsNodes().isEmpty() }
+        compose.captureNow("settings-after-setup")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, SettingsGroups.indexOf("Profiles and sync") - 1)
+        compose.onNodeWithText("Profiles and sync").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.onNodeWithText("Set up Tellypad").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Allow permissions").assertIsFocused()
+        // A page opened from Setup goes back to it first.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Continue").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithText("Home button opens Tellypad").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithText("Set up Tellypad").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithText("Profiles and sync").assertIsFocused()
+    }
+
+    @Test
+    fun `settings say what they need instead of Off`() {
+        val app = compose.activity.application as TellypadApp
+        compose.openGroup("Movies and shows", 4)
+        compose.onNodeWithText("Suggested movies and shows").assert(hasText("Needs a key"))
+        compose.onNodeWithText("Remember what I watch").assert(hasText("Needs permission"))
+        compose.onNodeWithText("Remember what I watch").assert(hasContentDescription("Opens Android settings"))
+        // With a key it's a switch.
+        app.home.setTmdbKey("test-tmdb-key")
+        compose.waitFor { compose.onAllNodesWithText("Needs a key").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("Suggested movies and shows").assert(hasContentDescription("Off"))
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { app.saved.tmdbRecommendations }
+        compose.onNodeWithText("Suggested movies and shows").assert(hasContentDescription("On"))
     }
 }

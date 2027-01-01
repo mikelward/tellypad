@@ -55,7 +55,7 @@ Then turn on **Home button opens Tellypad** in Tellypad's settings, under **Remo
 accessories**.
 
 To go back to Google's home screen, open **Google's home screen** in Tellypad's settings, under
-**Remote and accessories**, turn the Home button setting off, or uninstall Tellypad.
+**Remote and headphones**, turn the Home button setting off, or uninstall Tellypad.
 
 The build from GitHub and a developer's debug build (`./gradlew assembleDebug`) are both
 signed with the same debug key, committed as `app/debug.keystore` (Android's standard debug

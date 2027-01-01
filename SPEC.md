@@ -50,7 +50,7 @@ From top to bottom:
      games within 7 days in Sports.
    - Up to ten things from **Watch later**.
    - In Shows, episodes that aren't out yet, within 14 days.
-   - In Shows and Movies, opt-in **TMDB recommendations** (fetched separately for Shows and Movies
+   - In Shows and Movies, opt-in **Suggested movies and shows** from TMDB (fetched separately for Shows and Movies
      so followed shows don't crowd out Movies: Shows seeded from followed series and Continue watching;
      Movies from Continue watching, each falling back to TMDB trending and topping up from TMDB
      `/discover` filtered to Your services so in-theater trending films don't leave Movies empty)
@@ -63,7 +63,7 @@ From top to bottom:
      clip recommendations are available, each channel is capped to 1 video. Shorts (detected from
      `/shorts/` links in YouTube RSS and `PreviewPrograms`, duration ≤ 150 s, vertical aspect
      ratios, or TikTok) are included in **Videos** by default and can be hidden via **Show Shorts**
-     under **Settings → Home**.
+     under Settings → **YouTube**.
 
    What's saved for later that no app says the kind of is in a last row, **Other**. These rows were one,
    Up next, which grew too long to look through.
@@ -72,7 +72,7 @@ From top to bottom:
 
 - **Continue watching** comes from the list apps share with Android TV. For apps that don't
   use it, Tellypad remembers what it saw playing, which needs notification access (maintainer,
-  2026-12-24). In settings these are **See TV listings** and **See what's playing** (maintainer,
+  2026-12-24). In settings these are **Use this TV's channels and listings** and **Remember what I watch** (maintainer,
   2026-12-31). It uses notification access only for this, and what it sees stays on the TV. Those
   reopen the app rather than the title, and only things at least ten minutes long are kept.
   YouTube gets both: it shares only what the TV's main account watches (seen on a real TV,
@@ -115,14 +115,14 @@ From top to bottom:
     is already known.
 - **Following** surfaces:
   - **TV series** followed from Search, **Browse catalog**, or Home (Hold OK → **Follow** /
-    **Follow series**), and manageable under Settings → **Services** → **Followed shows**.
+    **Follow series**), and manageable under Settings → **Movies and shows** → **Followed shows**.
     When Home opens, Tellypad refreshes followed series' latest and next episodes from TMDB at most
     once every six hours (never shuffling Home while you're looking at it). Pressing OK opens the
     show in its best service (trying Wikidata direct links first, or via Tellyport if in another
     region); Hold OK offers **Unfollow**.
   - **YouTube channels** followed from Home (Hold OK on a YouTube video → **Follow channel**), or
     imported from a Google account per profile via optional **Connect YouTube** under Settings →
-    **Services** → **Followed shows** (using read-only `youtube.readonly` OAuth to read
+    **YouTube**, and manageable in **Followed channels** there (using read-only `youtube.readonly` OAuth to read
     `subscriptions.list`, storing the linked on-device Google account locally per profile for silent
     daily refreshes while discarding the access token after each call). Once followed, Tellypad
     refreshes each channel's public Atom RSS feed (`www.youtube.com/feeds/videos.xml?channel_id=...`,
@@ -131,12 +131,12 @@ From top to bottom:
     to six when sparse (never shuffling Home while you're looking at it; no overlay badge over
     thumbnails). Pressing OK opens the video directly in YouTube (through Tellyport if mapped);
     Hold OK offers **Open \<channel\>**, **Open YouTube**, **Unfollow \<channel\>**, and **Hide**.
-  - **YouTube playlist** optionally linked per profile under Settings → **Home screen** →
+  - **YouTube playlist** optionally linked per profile under Settings → **YouTube** →
     **YouTube playlist** (Unlisted or Public playlist URL or ID; YouTube's built-in `WL` Watch Later
     list isn't shared). Tellypad refreshes its public Atom RSS feed
     (`www.youtube.com/feeds/videos.xml?playlist_id=...`, 0 API quota) at most once per hour and
     surfaces unwatched videos in **Watch later** for that profile.
-  - **Sports teams and leagues** followed in Tellypad settings → **Services** → **Sports and
+  - **Sports teams and leagues** followed in Tellypad settings → **Live TV and sports** → **Sports and
     leagues**, grouped by sport (Football, Cricket, Tennis including Grand Slams, ATP and WTA, Motorsport including Formula 1,
     IndyCar and NASCAR, Rugby including NRL, Six Nations, International Test Rugby, Premiership Rugby
     and Super Rugby Pacific, Australian rules, Golf, Basketball, American football, Baseball, Ice
@@ -204,7 +204,7 @@ From top to bottom:
   streaming presets), apps declaring a TV banner, Android's video/audio category,
   `MediaBrowserService`, or `TvInputService`, and apps mapped to a Tellyport VPN profile
   (maintainer, 2026-12-25). A **More** tile at the end of **Apps** reveals hidden apps,
-  holding OK on any app offers **Move to Main** or **Move to More**, and **More apps** in
+  holding OK on any app offers **Move to Main** or **Move to More**, and **Hidden and phone apps** in
   Tellypad's settings toggles them individually (synced via `SettingsBundle`).
 - **App icons without a TV banner** use a rectangular adaptive fill (background layer across the
   16:9 tile with the foreground centered) for Android adaptive icons, or a centered icon for
@@ -228,7 +228,7 @@ From top to bottom:
   Hold OK menu, and appears as separate per-region options in Search.
 - **Up and Down** go to the next line, to what's nearest to straight above or below, however short that line is.
   Left and Right stop at its ends.
-- **Open rows on Home** is a setting (synced via `SettingsBundle`), off by default, to try another way through long rows (maintainer, 2026-12-31).
+- **Move selected row to top** is a setting (synced via `SettingsBundle`), off by default, to try another way through long rows (maintainer, 2026-12-31).
   - The selected row moves to the top of the screen, so what's above it scrolls away. The first row keeps the top bar.
   - A row with more than seven things shows six, then a chevron in the margin. Going right past the sixth
     slides in a page with the rest, six to a line. A page rather than opening them underneath, so that
@@ -249,11 +249,20 @@ From top to bottom:
   them, stay on each TV.
 - **Two kinds of settings.** "Tellypad settings" and "TV settings" are separate and named in
   full.
-- **Settings are in groups** (maintainer, 2026-12-26). Tellypad settings opens on six rows, each
-  showing what's set in it: **Home screen**, **Services**, **Search**, **Remote and accessories**,
-  **Account and backup** and **About Tellypad**. Each opens a page of its settings, short enough
-  for a TV screen without scrolling. Subpages rather than headings in one long list, which had 24
-  rows, or two panes, which a phone has no room for. Back returns to the row that led there.
+- **Settings are in groups** (maintainer, 2026-12-26), by what they're about rather than how they
+  work (maintainer, 2027-01-01). Tellypad settings opens on eight rows, each showing what's set in
+  it: **Home screen**, **Movies and shows**, **Live TV and sports**, **YouTube**, **Search and
+  ratings**, **Remote and headphones**, **Profiles and sync** and **About Tellypad**. Each opens a
+  page of its settings, short enough for a TV screen without scrolling. Subpages rather than headings
+  in one long list, which had 24 rows, or two panes, which a phone has no room for. Back returns to
+  the row that led there.
+  - **Finish setting up** is above them until the essentials are on or the setup banner is dismissed.
+    Setup is then in Profiles and sync, as About Tellypad has no room for it beside its credits.
+  - A row says what choosing it does: a switch turns on or off, a chevron opens a page, and an
+    arrow out of a box opens Android's settings. One that can't be on yet says **Needs permission**
+    or **Needs a key**, not Off.
+  - Labels say what a setting gets you, not which service or permission it uses: **IMDb and Rotten
+    Tomatoes scores** rather than OMDb key. The service to get a key from is in the line below.
 - **New version.** Settings in the top bar has a dot when there's a new version, and its menu then
   offers **Update available**, which opens the update in About Tellypad. Tellypad checks GitHub at
   most once a day, when Home comes up; About Tellypad can turn that off. A dot rather than a banner,
@@ -267,8 +276,8 @@ From top to bottom:
 - **Setup banner.** Until Home button and TV listings are set up (or the banner is
   dismissed), Home shows a compact **Finish setting up** banner that opens a single-page setup
   checklist with one-click **Allow permissions** (requesting missing runtime permissions together),
-  Home/mic button and Default assistant controls, See TV listings, See what's playing, Headphone battery, Tellyport
-  access (when installed), and Sync/Transfer settings. Returning from Accessibility or Notification
+  Home/mic button and Default assistant controls, Use this TV's channels and listings, Remember what I watch, Headphone battery, Tellyport
+  access (when installed), and Sync/Copy settings. Returning from Accessibility or Notification
   access while it is still off explains what to turn on (and notes on GitHub builds that Android
   may block sideloaded apps). If the Home or mic button is on and allowed but Android doesn't start Tellypad's
   accessibility service (for example after a sideloaded update), Home shows a **Fix** banner
@@ -323,7 +332,7 @@ OK opens the best service, chosen in this order:
 1. The one you were last watching it on.
 2. One of your services that includes it, before any that only rent or sell it.
 3. Among those, one that doesn't need a region switch.
-4. Among those, the one highest under **Your services**. Holding OK on a service there moves it up or
+4. Among those, the one highest under **Streaming services**. Holding OK on a service there moves it up or
    down. The order is separate from the dock's, so moving an app in the dock doesn't change where
    movies open (maintainer, 2026-12-26). It starts with the services Tellypad can most often link
    straight to a title in, going by Wikidata, then those it can search, then the rest.
@@ -359,9 +368,9 @@ When **Continue watching** is allowed (`READ_TV_LISTINGS`), Search also searches
 shows apps already publish to this TV's home screen rows (`PreviewPrograms`) and live TV channels
 and currently-airing programs (`Channels` and `Programs` from the TV's tuner/guide and live-channel
 apps such as Pluto TV and Plex) locally — nothing leaves the TV, matching titles work even without
-a TMDB key, and their direct app or channel links are used first when opening. If you add your own **OMDb key** in Tellypad's settings, focusing a movie or
+a TMDB key, and their direct app or channel links are used first when opening. If you add your own OMDb key under **IMDb and Rotten Tomatoes scores** in Tellypad's settings, focusing a movie or
 show lazily fetches its IMDb, Rotten Tomatoes and Metacritic scores from OMDb and shows them beside
-the **Movies and shows** heading. If you configure a **Personal library** server (Plex, Jellyfin or
+the **Movies and shows** heading. If you configure a **Plex, Jellyfin or Emby** server (Plex, Jellyfin or
 Emby) in Tellypad's settings, Search also queries your server and puts matching movies and shows you
 own first, opening them in the Plex, Jellyfin or Emby app. If you add your own **YouTube key**
 (YouTube Data API v3, about 100 searches per day on the free 10,000-unit quota) in Tellypad's
@@ -434,7 +443,7 @@ Live TV is in Apps.
   - **Home server or tuner**: live TV channels and EPG from your own Plex, Jellyfin, Emby, HDHomeRun,
     or Tvheadend server on the home network, refreshed every 15 minutes when Live TV opens and cached
     locally. Plex, Jellyfin, and Emby reuse the server address and API token configured under
-    **Personal library**; HDHomeRun needs only its local address (`lineup.json`, channels only, so
+    **Plex, Jellyfin or Emby**; HDHomeRun needs only its local address (`lineup.json`, channels only, so
     nothing leaves the home network); Tvheadend takes an optional `username:password` login. Search and
     Followed sports match these channels too. OK opens the channel in its app (trying the local stream
     link for HDHomeRun and Tvheadend, falling back to the app or Google Play).
@@ -467,7 +476,7 @@ Live TV is in Apps.
     It says what's starting, when and on which channel. The remote keeps working the app underneath, so the
     banner can't be selected.
   - It needs Android's **Display over other apps**, asked for the first time and in Settings →
-    **Services** after that. Without it, the reminder is an ordinary notification.
+    **Live TV and sports** after that. Without it, the reminder is an ordinary notification.
   - Android picks the moment in those ten minutes. An exact one would need another permission.
   - Reminders don't turn the TV on. One that was due while it was off shows later, if the program is still on.
   - Reminders belong to the TV: they show for everyone who uses it, whoever set them (maintainer, 2026-12-31).
@@ -557,7 +566,7 @@ The TV going to sleep on Home doesn't count as leaving it.
   on the dark background.
 - **Live TV's filters and channel buttons.** Whether channels from the TV's tuner and apps mark movies and
   sport (`COLUMN_CANONICAL_GENRE`), and whether the remote's channel buttons reach Tellypad.
-- **Open rows on Home.** Whether moving each row to the top and sliding in a page stay smooth on a slow
+- **Move selected row to top.** Whether moving each row to the top and sliding in a page stay smooth on a slow
   TV, and whether the chevrons are clear enough from the couch.
 - **Reminders.** Whether the TV has a **Display over other apps** screen, whether the banner shows over
   video in other apps, including protected video, and whether a notification shows without opening the TV's list of them. How

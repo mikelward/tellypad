@@ -3,8 +3,10 @@ package tv.tellypad.ui
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -28,6 +31,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -36,7 +40,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import tv.tellypad.R
 
-/** One setting, or a group of them. [value] is how it stands now, and [about] what it does. One of several to choose from is [chosen] instead. */
+/** Where choosing a setting leads, if it doesn't just change it. */
+enum class Opens { PAGE, ANDROID }
+
+/**
+ * One setting, or a group of them. [value] is how it stands now, and [about] what it does. One of several to choose
+ * from is [chosen] instead, and one that choosing it turns on or off has [isOn], shown as a switch.
+ */
 data class SettingItem(
     val title: String,
     val about: String?,
@@ -44,6 +54,8 @@ data class SettingItem(
     val onLongClick: (() -> Unit)? = null,
     @DrawableRes val icon: Int? = null,
     val chosen: Boolean = false,
+    val isOn: Boolean? = null,
+    val opens: Opens? = null,
     val onClick: () -> Unit,
 )
 
@@ -96,9 +108,32 @@ fun SettingsScreen(title: String, items: List<SettingItem>, start: Int = 0, abou
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (item.chosen) Icon(painterResource(R.drawable.ic_check), stringResource(R.string.chosen), Modifier.size(16.dp), tint = TellypadColors.Accent)
+                    if (item.isOn != null) OnOffSwitch(item.isOn)
+                    when (item.opens) {
+                        Opens.PAGE -> Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, Modifier.size(20.dp), tint = TellypadColors.TextSecondary)
+                        Opens.ANDROID -> Icon(painterResource(R.drawable.ic_open_in_new), stringResource(R.string.opens_android_settings), Modifier.size(20.dp), tint = TellypadColors.TextSecondary)
+                        null -> Unit
+                    }
                 }
             }
             below()
         }
+    }
+}
+
+/** How a setting that's on or off stands. The whole row turns it, so this is only a picture of a switch. */
+@Composable
+private fun OnOffSwitch(isOn: Boolean) {
+    val label = stringResource(if (isOn) R.string.on else R.string.off)
+    Box(
+        Modifier
+            .size(36.dp, 20.dp)
+            .background(if (isOn) TellypadColors.Accent else TellypadColors.Background, CircleShape)
+            .border(2.dp, if (isOn) TellypadColors.Accent else TellypadColors.TextSecondary, CircleShape)
+            .padding(4.dp)
+            .semantics { contentDescription = label },
+        contentAlignment = if (isOn) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
+        Box(Modifier.size(12.dp).background(if (isOn) TellypadColors.Background else TellypadColors.TextSecondary, CircleShape))
     }
 }

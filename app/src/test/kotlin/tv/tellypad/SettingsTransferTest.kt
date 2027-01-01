@@ -97,7 +97,7 @@ class SettingsTransferTest {
                 )
             }
         }
-        compose.onNodeWithText("Transfer settings").assertIsDisplayed()
+        compose.onNodeWithText("Copy settings to another TV").assertIsDisplayed()
         compose.onNodeWithText(url).assertIsDisplayed()
         compose.onNodeWithText("Done").assertIsFocused()
         compose.captureNow("settings-transfer")
