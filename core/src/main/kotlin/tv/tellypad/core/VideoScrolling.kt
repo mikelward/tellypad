@@ -68,11 +68,10 @@ object VideoScrolling {
     fun isHideable(card: UpNext): Boolean = card is UpNext.Upload || card is UpNext.Recommendation
 
     /**
-     * Returns the videos in [cards] (laid out [perLine] to a row) that were moved past when focus
-     * moved from [fromKey] to [toKey]:
-     * - Moving right on the same row hides the video(s) left behind on that row.
-     * - Moving down to a later row hides every hideable video on the previous row(s).
-     * - Moving left, moving up, or moving to/from outside [cards] hides nothing.
+     * Returns the hideable items in [cards] (laid out [perLine] to a row) on the previous row(s)
+     * scrolled out of view when focus moves down from [fromKey] to [toKey]:
+     * - Moving down to a later row hides every hideable item on the previous row(s).
+     * - Moving right, left, up, or to/from outside [cards] hides nothing.
      */
     fun scrolledPast(
         cards: List<UpNext>,
@@ -85,16 +84,12 @@ object VideoScrolling {
         }
         val fromIndex = cards.indexOfFirst { it.key == fromKey }
         val toIndex = cards.indexOfFirst { it.key == toKey }
-        if (fromIndex < 0 || toIndex < 0 || toIndex <= fromIndex) return emptyList()
+        if (fromIndex < 0 || toIndex < 0) return emptyList()
         val fromLine = fromIndex / perLine
         val toLine = toIndex / perLine
-        val range = if (toLine == fromLine) {
-            cards.subList(fromIndex, toIndex)
-        } else {
-            val start = fromLine * perLine
-            val end = minOf(toLine * perLine, cards.size)
-            cards.subList(start, end)
-        }
-        return range.filter(::isHideable)
+        if (toLine <= fromLine) return emptyList()
+        val start = fromLine * perLine
+        val end = minOf(toLine * perLine, cards.size)
+        return cards.subList(start, end).filter(::isHideable)
     }
 }

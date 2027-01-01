@@ -64,10 +64,10 @@ From top to bottom:
      `/shorts/` links in YouTube RSS and `PreviewPrograms`, duration ≤ 150 s, vertical aspect
      ratios, or TikTok) are included in **Videos** by default and can be hidden via **Show Shorts**
      under Settings → **YouTube**. An optional **Hide when scrolled past** setting (off
-     by default, under Settings → **Home screen**) hides un-saved titles and videos as you move right
-     past them in **Videos**, **Shows**, **Movies**, or **Other**, and hides all un-saved items on
-     the previous row when you move down a row on any of their pages so the next row moves up into
-     view (maintainer, 2027-01-01).
+     by default, under Settings → **Home screen**) hides all un-saved titles and videos on the
+     previous row when you page from Home to the **Videos**, **Shows**, **Movies**, or **Other**
+     page or move down a row on that page, without hiding individual items on Left/Right moves
+     within a row or touching **Sports and Live** or **Watch later** (maintainer, 2027-01-01).
 
    Once Tellypad has seen a recommended video or film play to the end, it's left out from the next time Home
    opens, and isn't picked (maintainer, 2027-01-01). Seeing that needs notification access. Few apps say what's a

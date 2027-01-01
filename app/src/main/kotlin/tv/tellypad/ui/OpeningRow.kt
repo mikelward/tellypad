@@ -154,6 +154,10 @@ internal class RowPages {
     var opened by mutableStateOf<HomeSection?>(null)
         private set
 
+    /** Keys hidden from Home's row when opening [opened], so the page keeps starting at the next card. */
+    var hiddenFromHome by mutableStateOf(emptySet<String>())
+        private set
+
     /** What was pressed while the page wasn't ready. */
     private val kept = mutableListOf<KeyEvent>()
 
@@ -169,14 +173,16 @@ internal class RowPages {
         linesDrawn = 1
     }
 
-    fun open(section: HomeSection) {
+    fun open(section: HomeSection, hiddenFromHome: Set<String> = emptySet()) {
         kept.clear()
         draw(section)
+        this.hiddenFromHome = hiddenFromHome
         opened = section
     }
 
     fun close() {
         kept.clear()
+        hiddenFromHome = emptySet()
         opened = null
     }
 

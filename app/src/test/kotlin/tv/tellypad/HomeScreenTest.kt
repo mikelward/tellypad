@@ -2813,7 +2813,7 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `Hide when scrolled past hides videos moved right past on Home and keeps focus on the next video`() {
+    fun `Hide when scrolled past does not hide individual videos on Right presses`() {
         val channel = tv.tellypad.core.FollowedYouTubeChannel("UC1234567890123456789012", "Tech Talk")
         val allUploads = (1..4).map { i ->
             tv.tellypad.core.FollowedYouTubeUpdate(
@@ -2847,23 +2847,17 @@ class HomeScreenTest {
         }
         compose.waitForIdle()
 
-        // Move from Pick for me onto Video 1 (Pick is not a video, so nothing is hidden).
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertSelectedStarts("Video 1")
-        assertEquals(emptyList<String>(), hiddenIds)
-
-        // Moving right past Video 1 hides it and keeps focus on Video 2.
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertSelectedStarts("Video 2")
-        assertEquals(listOf("vid00000001"), hiddenIds)
-
-        // Moving left back to Pick does not hide Video 2.
         compose.press(KeyEvent.KEYCODE_DPAD_LEFT)
-        assertEquals(listOf("vid00000001"), hiddenIds)
+        assertSelectedStarts("Video 1")
+        assertEquals(emptyList<String>(), hiddenIds)
     }
 
     @Test
-    fun `Hide when scrolled past hides the whole previous row when moving down on the Videos page`() {
+    fun `Hide when scrolled past hides Home row when paging to Videos page and hides previous row on Down`() {
         val channel = tv.tellypad.core.FollowedYouTubeChannel("UC1234567890123456789012", "Tech Talk")
         // 5 uploads on Home's row (after Pick, AT_ONCE = 6) + 12 uploads on the Videos page (2 rows of 6).
         val allUploads = (1..17).map { i ->
@@ -2873,7 +2867,6 @@ class HomeScreenTest {
             )
         }
         var uploads by mutableStateOf(allUploads)
-        var hideScrolled by mutableStateOf(false)
         val hiddenIds = mutableListOf<String>()
         compose.setContent {
             TellypadTheme {
@@ -2892,38 +2885,41 @@ class HomeScreenTest {
                             }
                         },
                         openingRows = true,
-                        hideScrolledVideos = hideScrolled,
+                        hideScrolledVideos = true,
                     )
                 }
             }
         }
         compose.waitForIdle()
 
-        // Navigate onto the Videos page (with hideScrolled off so Home's row stays intact).
+        // Moving right across Home's Videos row hides nothing until paging to the full page.
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 5)
         compose.mainClock.advanceTimeBy(2_000)
         compose.waitForIdle()
         assertSelectedStarts("Video 5")
+        assertEquals(emptyList<String>(), hiddenIds)
+
+        // Paging from Home to the Videos page hides Home's row (Video 1..5) and lands on Video 6 without skipping.
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.waitForIdle()
         assertSelectedStarts("Video 6")
-        assertEquals(emptyList<String>(), hiddenIds)
+        assertEquals((1..5).map { "vid00000%03d".format(it) }, hiddenIds)
 
-        // Turn on Hide when scrolled past, then move down from row 0 (Video 6..11) to row 1 (Video 12..17).
-        hideScrolled = true
+        // Moving right within row 0 of the Videos page does not hide Video 6.
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.waitForIdle()
+        assertSelectedStarts("Video 7")
+        assertEquals((1..5).map { "vid00000%03d".format(it) }, hiddenIds)
+
+        // Moving down from row 0 (Video 6..11) to row 1 (Video 12..17) hides Video 6..11 and focuses Video 13.
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.waitForIdle()
-
-        assertSelectedStarts("Video 12")
-        assertEquals(
-            (6..11).map { "vid00000%03d".format(it) },
-            hiddenIds,
-        )
+        assertSelectedStarts("Video 13")
+        assertEquals((1..11).map { "vid00000%03d".format(it) }, hiddenIds)
     }
 
     @Test
-    fun `Hide when scrolled past also hides recommended movies when moving right or down`() {
+    fun `Hide when scrolled past also hides recommended movies when paging from Home and moving down`() {
         val allMovies = (1..17).map { i ->
             tv.tellypad.core.RecommendedTitle(
                 key = "rec/tmdb/movie/$i",
@@ -2934,7 +2930,6 @@ class HomeScreenTest {
             )
         }
         var recs by mutableStateOf(allMovies)
-        var hideScrolled by mutableStateOf(false)
         val hiddenKeys = mutableListOf<String>()
         compose.setContent {
             TellypadTheme {
@@ -2955,35 +2950,90 @@ class HomeScreenTest {
                         },
                         recommendations = recs,
                         openingRows = true,
-                        hideScrolledVideos = hideScrolled,
+                        hideScrolledVideos = true,
                     )
                 }
             }
         }
         compose.waitForIdle()
 
-        // Navigate onto the Movies page, then turn on Hide when scrolled past and move right then down.
+        // Moving right across Home's Movies row hides nothing; paging to the Movies page hides Movie 1..5.
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 5)
         compose.mainClock.advanceTimeBy(2_000)
         compose.waitForIdle()
         assertSelectedStarts("Movie 5")
+        assertEquals(emptyList<String>(), hiddenKeys)
+
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.waitForIdle()
         assertSelectedStarts("Movie 6")
+        assertEquals((1..5).map { "rec/tmdb/movie/$it" }, hiddenKeys)
 
-        hideScrolled = true
-        compose.waitForIdle()
+        // Pressing Right within row 0 hides nothing; pressing Down hides Movie 6..11.
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.waitForIdle()
         assertSelectedStarts("Movie 7")
-        assertEquals(listOf("rec/tmdb/movie/6"), hiddenKeys)
+        assertEquals((1..5).map { "rec/tmdb/movie/$it" }, hiddenKeys)
 
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.waitForIdle()
         assertSelectedStarts("Movie 13")
-        assertEquals(
-            (6..12).map { "rec/tmdb/movie/$it" },
-            hiddenKeys,
-        )
+        assertEquals((1..11).map { "rec/tmdb/movie/$it" }, hiddenKeys)
+    }
+
+    @Test
+    fun `closing Other page after hiding all Home cards restores focus to a surviving Home card`() {
+        val allOther = (1..10).map { i ->
+            tv.tellypad.core.RecommendedTitle(
+                key = "rec/shared/other/com.example.app/$i",
+                title = "Other $i",
+                packageName = "com.example.app",
+                serviceName = "Example",
+            )
+        }
+        var recs by mutableStateOf(allOther)
+        val hiddenKeys = mutableListOf<String>()
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        HomeState(emptyList(), home!!),
+                        audio = null,
+                        time = "20:14",
+                        actions = object : HomeActions by actions {
+                            override fun hideVideos(
+                                videoIds: Collection<String>,
+                                recommendations: Collection<tv.tellypad.core.RecommendedTitle>,
+                            ) {
+                                val keys = recommendations.map { it.key }
+                                hiddenKeys += keys
+                                recs = recs.filterNot { it.key in keys }
+                            }
+                        },
+                        recommendations = recs,
+                        openingRows = true,
+                        hideScrolledVideos = true,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        // Other has no Pick card, so its Home row is 6 recommendations (Other 1..6).
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 5)
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        assertSelectedStarts("Other 6")
+
+        // Paging to Other page hides all 6 Home cards and lands on Other 7.
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.waitForIdle()
+        assertSelectedStarts("Other 7")
+        assertEquals((1..6).map { "rec/shared/other/com.example.app/$it" }, hiddenKeys)
+
+        // Pressing Back closes the page and restores focus to a surviving Home card without crashing.
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.waitForIdle()
+        assertSelectedStarts("Other 10")
     }
 }
