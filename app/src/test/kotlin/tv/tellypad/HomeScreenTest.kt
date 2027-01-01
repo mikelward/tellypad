@@ -2965,7 +2965,7 @@ class HomeScreenTest {
                             }
                         },
                         openingRows = false,
-                        hideScrolledVideos = true,
+                        hideScrolledMode = tv.tellypad.core.HideScrolledMode.WHEN_YOU_LEAVE,
                     )
                 }
             }
@@ -3049,7 +3049,7 @@ class HomeScreenTest {
                             }
                         },
                         openingRows = true,
-                        hideScrolledVideos = true,
+                        hideScrolledMode = tv.tellypad.core.HideScrolledMode.WHEN_YOU_LEAVE,
                     )
                 }
             }
@@ -3131,7 +3131,7 @@ class HomeScreenTest {
                         },
                         recommendations = recs,
                         openingRows = true,
-                        hideScrolledVideos = true,
+                        hideScrolledMode = tv.tellypad.core.HideScrolledMode.WHEN_YOU_LEAVE,
                     )
                 }
             }
@@ -3201,7 +3201,7 @@ class HomeScreenTest {
                         },
                         recommendations = recs,
                         openingRows = true,
-                        hideScrolledVideos = true,
+                        hideScrolledMode = tv.tellypad.core.HideScrolledMode.WHEN_YOU_LEAVE,
                     )
                 }
             }
@@ -3224,5 +3224,141 @@ class HomeScreenTest {
         compose.press(KeyEvent.KEYCODE_BACK)
         compose.waitForIdle()
         assertSelectedStarts("Other 10")
+    }
+
+    @Test
+    fun `Hide when scrolled past Right away removes scrolled-off page items immediately and keeps tail columns aligned`() {
+        val channel = tv.tellypad.core.FollowedYouTubeChannel("UC1234567890123456789012", "Tech Talk")
+        // 5 uploads on Home's row (after Pick) + 2 uploads on row 0 of the Videos page.
+        val allUploads = (1..7).map { i ->
+            tv.tellypad.core.FollowedYouTubeUpdate(
+                channel = channel,
+                video = tv.tellypad.core.YouTubeChannelVideo("vid00000%03d".format(i), "Video $i", 2_000L - i),
+            )
+        }
+        val savedClip = tv.tellypad.core.WatchLater.from(
+            tv.tellypad.core.YouTubeVideo("savedclip01", "Saved Clip", "Channel", null),
+        )
+        // Row 0 on Videos page: [Video 6, Video 7, Saved Clip, Rec 1, Rec 2, Rec 3]
+        // Row 1: [Rec 4..9], Row 2: [Rec 10..15], Row 3: [Rec 16..21], Row 4: [Rec 22..27], Row 5: [Rec 28..33]
+        val allRecs = (1..33).map { i ->
+            tv.tellypad.core.RecommendedTitle(
+                key = "rec/yt/$i",
+                title = "Rec $i",
+                packageName = "com.google.android.youtube.tv",
+                serviceName = "YouTube",
+            )
+        }
+        var uploads by mutableStateOf(allUploads)
+        var recs by mutableStateOf(allRecs)
+        val hiddenVideoIds = mutableListOf<String>()
+        val hiddenRecKeys = mutableListOf<String>()
+        val deferredFlags = mutableListOf<Boolean>()
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        HomeState(emptyList(), home!!, youtubeUpdates = uploads, later = listOf(savedClip)),
+                        audio = null,
+                        time = "20:14",
+                        actions = object : HomeActions by actions {
+                            override fun hideVideos(
+                                videoIds: Collection<String>,
+                                recommendations: Collection<tv.tellypad.core.RecommendedTitle>,
+                                deferInView: Boolean,
+                            ) {
+                                deferredFlags += deferInView
+                                hiddenVideoIds += videoIds
+                                val recKeys = recommendations.map { it.key }
+                                hiddenRecKeys += recKeys
+                                if (!deferInView) {
+                                    uploads = uploads.filterNot { it.video.id in videoIds }
+                                    recs = recs.filterNot { it.key in recKeys }
+                                }
+                            }
+                        },
+                        recommendations = recs,
+                        openingRows = true,
+                        hideScrolledMode = tv.tellypad.core.HideScrolledMode.RIGHT_AWAY,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 5)
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        assertSelectedStarts("Video 5")
+
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.waitForIdle()
+        assertSelectedStarts("Video 6")
+
+        // Scroll down four rows so row 0 scrolls fully off the top.
+        repeat(4) {
+            compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+            compose.mainClock.advanceTimeBy(1_000)
+            compose.waitForIdle()
+        }
+        assertSelectedStarts("Rec 22")
+        assertEquals((1..7).map { "vid00000%03d".format(it) }, hiddenVideoIds)
+        assertEquals((1..3).map { "rec/yt/$it" }, hiddenRecKeys)
+        assertTrue("Right away mode must pass deferInView = false", deferredFlags.all { !it })
+
+        // Because Saved Clip stays in a sparse row above, Rec 22's column is preserved: Up lands on Rec 16.
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        assertSelectedStarts("Rec 16")
+    }
+
+    @Test
+    fun `Hide when scrolled past Right away removes scroll-row videos immediately once off the left edge`() {
+        val channel = tv.tellypad.core.FollowedYouTubeChannel("UC1234567890123456789012", "Tech Talk")
+        val allUploads = (1..12).map { i ->
+            tv.tellypad.core.FollowedYouTubeUpdate(
+                channel = channel,
+                video = tv.tellypad.core.YouTubeChannelVideo("vid00000%03d".format(i), "Video $i", 1_000L - i),
+            )
+        }
+        var uploads by mutableStateOf(allUploads)
+        val hiddenIds = mutableListOf<String>()
+        val deferredFlags = mutableListOf<Boolean>()
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        HomeState(emptyList(), home!!, youtubeUpdates = uploads),
+                        audio = null,
+                        time = "20:14",
+                        actions = object : HomeActions by actions {
+                            override fun hideVideos(
+                                videoIds: Collection<String>,
+                                recommendations: Collection<tv.tellypad.core.RecommendedTitle>,
+                                deferInView: Boolean,
+                            ) {
+                                deferredFlags += deferInView
+                                hiddenIds += videoIds
+                                if (!deferInView) {
+                                    uploads = uploads.filterNot { it.video.id in videoIds }
+                                }
+                            }
+                        },
+                        openingRows = false,
+                        hideScrolledMode = tv.tellypad.core.HideScrolledMode.RIGHT_AWAY,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 8)
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        assertSelectedStarts("Video 8")
+        assertTrue("Expected Video 1 to be hidden off the left edge, got $hiddenIds", "vid00000001" in hiddenIds)
+        assertFalse("Focused Video 8 must stay visible", "vid00000008" in hiddenIds)
+        assertTrue("Right away mode must pass deferInView = false", deferredFlags.all { !it })
     }
 }

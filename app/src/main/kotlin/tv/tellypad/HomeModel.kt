@@ -588,7 +588,18 @@ class HomeModel(
     }
 
     fun setHideScrolledVideos(hide: Boolean) {
-        scope.launch { update("hide scrolled videos") { it.copy(hideScrolledVideos = hide) } }
+        setHideScrolledMode(if (hide) tv.tellypad.core.HideScrolledMode.WHEN_YOU_LEAVE else tv.tellypad.core.HideScrolledMode.OFF)
+    }
+
+    fun setHideScrolledMode(mode: tv.tellypad.core.HideScrolledMode) {
+        scope.launch {
+            update("hide scrolled videos") {
+                it.copy(
+                    hideScrolledVideos = mode.isEnabled,
+                    hideScrolledMode = mode,
+                )
+            }
+        }
     }
 
     fun setTmdbRecommendations(on: Boolean) {

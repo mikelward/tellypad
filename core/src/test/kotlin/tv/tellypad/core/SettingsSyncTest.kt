@@ -802,4 +802,37 @@ class SettingsSyncTest {
         assertEquals(emptyList<String>(), mergedProfiles.single().favoriteChannels)
         assertEquals(emptyList<String>(), merged.bundle.favoriteChannels)
     }
+
+    @Test
+    fun `fresh install inherits legacy cloud hideScrolledVideos true as When you leave`() {
+        val freshLocal = SettingsBundle(
+            hideScrolledVideos = false,
+            hideScrolledMode = HideScrolledMode.OFF,
+            presentFields = SettingsBundle.KNOWN_SETTING_KEYS,
+        )
+        val legacyRemote = SettingsBundle(
+            hideScrolledVideos = true,
+            hideScrolledMode = null,
+            presentFields = setOf("hideScrolledVideos"),
+        )
+        val remote = CloudSettings(
+            bundle = legacyRemote,
+            updatedAtMillis = 500L,
+            fieldUpdatedAt = mapOf("hideScrolledVideos" to 500L),
+        )
+        val decision = SettingsSync.reconcile(
+            local = freshLocal,
+            localUpdatedAtMillis = 0L,
+            remote = remote,
+            nowMillis = 1_000L,
+            localFieldUpdatedAt = emptyMap(),
+        )
+        val merged = when (decision) {
+            is SyncDecision.Pull -> decision.bundle
+            is SyncDecision.Merge -> decision.bundle
+            else -> error("Expected Pull or Merge, got $decision")
+        }
+        assertEquals(HideScrolledMode.WHEN_YOU_LEAVE, merged.hideScrolledMode)
+        assertEquals(true, merged.hideScrolledVideos)
+    }
 }

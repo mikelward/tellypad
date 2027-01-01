@@ -1251,12 +1251,18 @@ class SettingsActivity : ComponentActivity() {
         ) {
             app.home.setOpeningRows(!state.openingRows)
         },
-        switch(
+        SettingItem(
             stringResource(R.string.hide_scrolled_videos),
             stringResource(R.string.hide_scrolled_videos_about),
-            state.hideScrolledVideos,
+            "",
+            options = listOf(
+                stringResource(R.string.off),
+                stringResource(R.string.hide_scrolled_when_you_leave),
+                stringResource(R.string.hide_scrolled_right_away),
+            ),
+            selectedOption = state.effectiveHideScrolledMode.ordinal,
         ) {
-            app.home.setHideScrolledVideos(!state.hideScrolledVideos)
+            app.home.setHideScrolledMode(state.effectiveHideScrolledMode.next())
         },
     )
 
@@ -2586,7 +2592,8 @@ class SettingsActivity : ComponentActivity() {
         "Sort apps by name" to (state.appSort == AppSort.NAME),
         "Open rows on Home" to state.openingRows,
         "Show Shorts" to state.showShorts,
-        "Hide when scrolled past" to state.hideScrolledVideos,
+        "Hide when scrolled past" to state.effectiveHideScrolledMode.isEnabled,
+        "Hide when scrolled past right away" to (state.effectiveHideScrolledMode == tv.tellypad.core.HideScrolledMode.RIGHT_AWAY),
         "TMDB recommendations" to state.tmdbRecommendations,
         "Headphone battery" to showsBattery,
         "Reminders over other apps" to remindsOverApps,

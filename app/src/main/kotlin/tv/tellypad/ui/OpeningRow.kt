@@ -10,8 +10,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -56,6 +55,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
@@ -110,16 +110,17 @@ internal fun <T> CardRow(
     onOpenPage: (() -> Unit)? = null,
     onScrollChanged: ((viewport: LayoutCoordinates, cardCoords: Map<String, LayoutCoordinates>, scrollValue: Int) -> Unit)? = null,
     isMarkedHidden: ((String) -> Boolean)? = null,
+    scroll: ScrollState = rememberScrollState(),
+    waitForScrollStop: Boolean = false,
     card: @Composable (index: Int, card: T) -> Unit,
 ) {
-    val rowScroll = rememberScrollState()
     var viewport by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val cardCoords = remember { mutableMapOf<String, LayoutCoordinates>() }
     val scrollChanged = rememberUpdatedState(onScrollChanged)
-    LaunchedEffect(rowScroll, onScrollChanged != null) {
+    LaunchedEffect(scroll, onScrollChanged != null, waitForScrollStop) {
         if (onScrollChanged == null) return@LaunchedEffect
-        snapshotFlow { rowScroll.value }.collect { value ->
-            if (value > 0) {
+        snapshotFlow { scroll.value to scroll.isScrollInProgress }.collect { (value, scrolling) ->
+            if (value > 0 && (!waitForScrollStop || !scrolling)) {
                 val coords = viewport?.takeIf { it.isAttached } ?: return@collect
                 scrollChanged.value?.invoke(coords, cardCoords, value)
             }
@@ -159,7 +160,7 @@ internal fun <T> CardRow(
         Row(
             Modifier
                 .then(if (dragPastEnd != null) Modifier.nestedScroll(dragPastEnd) else Modifier)
-                .horizontalScroll(rowScroll)
+                .horizontalScroll(scroll)
                 .padding(start = margin, end = if (chevron == null) margin else 0.dp),
         ) {
             cards.forEachIndexed { index, it ->
@@ -275,8 +276,11 @@ internal fun InFront(isInFront: () -> Boolean, modifier: Modifier, content: @Com
     Box(modifier.then(if (isInFront()) Modifier else Modifier.clearAndSetSemantics {})) { content() }
 }
 
-/** What didn't fit in a row, on its page, [perLine] to a line. */
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * What didn't fit in a row, on its page, [perLine] to a line. When [anchorKey] is set, items
+ * before it collapse into rows of [perLine] with the last kept row left sparse so [anchorKey]
+ * and everything below keep their columns.
+ */
 @Composable
 internal fun <T> CardGrid(
     cards: List<T>,
@@ -284,29 +288,61 @@ internal fun <T> CardGrid(
     margin: Dp,
     perLine: Int,
     pages: RowPages,
+    anchorKey: String? = null,
     onCardPlaced: ((String, LayoutCoordinates) -> Unit)? = null,
     isMarkedHidden: ((String) -> Boolean)? = null,
     card: @Composable (T) -> Unit,
 ) {
-    FlowRow(
-        Modifier.padding(horizontal = margin),
-        horizontalArrangement = Arrangement.spacedBy(CardGap),
-        verticalArrangement = Arrangement.spacedBy(CardGap),
-        maxItemsInEachRow = perLine,
-    ) {
-        cards.forEachIndexed { index, item ->
-            val itemKey = keyOf(item)
-            key(itemKey) {
-                InTurn(index / perLine, pages) {
-                    if (onCardPlaced != null || isMarkedHidden != null) {
-                        val wrapModifier = Modifier
-                            .then(if (onCardPlaced != null) Modifier.onPlaced { coords -> onCardPlaced(itemKey, coords) } else Modifier)
-                            .then(if (isMarkedHidden != null) Modifier.dimWhenScrolledOff { isMarkedHidden(itemKey) } else Modifier)
-                        Box(wrapModifier) { card(item) }
-                    } else {
-                        card(item)
+    val gapPx = with(LocalDensity.current) { CardGap.roundToPx() }
+    val rows = tv.tellypad.core.VideoScrolling.gridRows(cards, perLine, anchorKey, keyOf)
+    val rowSizes = rows.map { it.size }
+    Layout(
+        content = {
+            rows.forEachIndexed { rowIndex, row ->
+                row.forEach { item ->
+                    val itemKey = keyOf(item)
+                    key(itemKey) {
+                        InTurn(rowIndex, pages) {
+                            if (onCardPlaced != null || isMarkedHidden != null) {
+                                val wrapModifier = Modifier
+                                    .then(if (onCardPlaced != null) Modifier.onPlaced { coords -> onCardPlaced(itemKey, coords) } else Modifier)
+                                    .then(if (isMarkedHidden != null) Modifier.dimWhenScrolledOff { isMarkedHidden(itemKey) } else Modifier)
+                                Box(wrapModifier) { card(item) }
+                            } else {
+                                card(item)
+                            }
+                        }
                     }
                 }
+            }
+        },
+        modifier = Modifier.padding(horizontal = margin),
+    ) { measurables, constraints ->
+        val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+        val placeables = measurables.map { it.measure(childConstraints) }
+        val lines = buildList {
+            var cursor = 0
+            for (size in rowSizes) {
+                if (cursor >= placeables.size) break
+                val end = minOf(cursor + size, placeables.size)
+                add(placeables.subList(cursor, end))
+                cursor = end
+            }
+        }
+        val rowWidths = lines.map { line -> line.sumOf { it.width } + gapPx * (line.size - 1).coerceAtLeast(0) }
+        val rowHeights = lines.map { line -> line.maxOf { it.height } }
+        val width = (rowWidths.maxOrNull() ?: 0).coerceIn(constraints.minWidth, constraints.maxWidth)
+        val totalHeight = rowHeights.sum() + gapPx * (lines.size - 1).coerceAtLeast(0)
+        val height = totalHeight.coerceIn(constraints.minHeight, constraints.maxHeight)
+        layout(width, height) {
+            var y = 0
+            lines.forEachIndexed { rowIndex, line ->
+                var x = 0
+                line.forEach { placeable ->
+                    placeable.placeRelative(x, y)
+                    x += placeable.width + gapPx
+                }
+                y += rowHeights[rowIndex] + gapPx
             }
         }
     }
@@ -321,20 +357,21 @@ internal fun RowPage(
     backIsNext: () -> Boolean,
     onBack: () -> Unit,
     onScrollChanged: ((viewport: LayoutCoordinates, scrollValue: Int) -> Unit)? = null,
+    scroll: ScrollState = rememberScrollState(),
+    waitForScrollStop: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val back = @Composable { Chevron(R.drawable.ic_chevron_left, stringResource(R.string.back), backIsNext, onBack) }
-    val scroll = rememberScrollState()
     var viewport by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val backOnSwipe = rememberUpdatedState(onBack)
     val awayNow = rememberUpdatedState(isAway)
     val scrollChanged = rememberUpdatedState(onScrollChanged)
     val swipeThresholdPx = with(LocalDensity.current) { DragOpenThreshold.toPx() }
     LaunchedEffect(scroll) { snapshotFlow(isAway).collect { if (it) scroll.scrollTo(0) } }
-    LaunchedEffect(scroll, onScrollChanged != null) {
+    LaunchedEffect(scroll, onScrollChanged != null, waitForScrollStop) {
         if (onScrollChanged == null) return@LaunchedEffect
-        snapshotFlow { scroll.value }.collect { value ->
-            if (value > 0 && !awayNow.value()) {
+        snapshotFlow { scroll.value to scroll.isScrollInProgress }.collect { (value, scrolling) ->
+            if (value > 0 && !awayNow.value() && (!waitForScrollStop || !scrolling)) {
                 val coords = viewport?.takeIf { it.isAttached } ?: return@collect
                 scrollChanged.value?.invoke(coords, value)
             }
