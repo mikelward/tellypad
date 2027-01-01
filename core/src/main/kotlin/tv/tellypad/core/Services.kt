@@ -87,6 +87,7 @@ object Services {
         Service("pbskids", "PBS Kids", listOf("org.pbskids.video")),
         Service("tubi", "Tubi", listOf("com.tubitv"), listOf("tubi", "tubi tv")),
         Service("plutotv", "Pluto TV", listOf("tv.pluto.android")),
+        Service("curiositystream", "Curiosity Stream", listOf("com.curiosity.curiositystream.androidtv", "com.curiosity.curiositystream"), listOf("curiosity stream", "curiositystream")),
         Service("plex", "Plex", listOf("com.plexapp.android"), emptyList()),
     )
 

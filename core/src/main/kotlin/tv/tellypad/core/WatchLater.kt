@@ -69,7 +69,7 @@ object WatchLater {
     fun key(item: WatchItem): String = "watching:${item.key}"
     fun key(update: FollowedUpdate): String = "episode:${update.series.tmdbId}:${update.episode.code}"
     fun key(item: RecommendedTitle): String {
-        if (Recommendations.isVideo(item)) {
+        if (Recommendations.isVideo(item) && YouTubeVideos.isYouTubePackage(item.packageName)) {
             val videoId = YouTubeVideos.extractVideoId(item.directLink) ?: YouTubeVideos.extractVideoId(item.art)
             if (videoId != null) return videoKey(videoId)
         }
@@ -219,7 +219,7 @@ object WatchLater {
     private fun startedSince(item: LaterItem, watching: List<WatchItem>) =
         !item.done && watching.any { !it.isNew && it.at > item.savedAt && isSame(item, it) }
 
-    /** Whether [played] is [item]: by video ID where both have one, or else by name. */
+    /** Whether [played] is [item]: by video ID or clip link identity where both have one, or else by name. */
     private fun isSame(item: LaterItem, played: WatchItem): Boolean {
         // Without an app, it's a film or show that no service had.
         val onYouTube = item.youTubeId != null || (item.packageName != null && YouTubeVideos.isYouTubePackage(item.packageName))
@@ -228,6 +228,16 @@ object WatchLater {
         val saved = item.youTubeId ?: item.watching?.let(YouTubeVideos::idOf)
         val playedId = YouTubeVideos.idOf(played)
         if (saved != null && playedId != null) return saved == playedId
+        if (item.key.startsWith("title:shared/video/")) {
+            if (item.packageName != null && item.packageName != played.packageName) return false
+            val savedClipId = SharedCatalog.clipIdentity(
+                item.packageName ?: played.packageName,
+                item.link ?: item.watching?.link,
+                item.art,
+            )
+            val playedClipId = SharedCatalog.clipIdentity(played.packageName, played.link, played.art)
+            if (savedClipId != null && playedClipId != null) return savedClipId == playedClipId
+        }
         return item.watching?.key == played.key || Titles.sameName(played.title, item.title)
     }
 
@@ -237,7 +247,9 @@ object WatchLater {
     }
 
     internal fun isVideo(item: LaterItem): Boolean =
-        item.youTubeId != null || item.packageName?.let(YouTubeVideos::isYouTubePackage) == true
+        item.youTubeId != null ||
+            item.key.startsWith("title:shared/video/") ||
+            item.packageName?.let(YouTubeVideos::isYouTubePackage) == true
 
     /** What [item] is, or null if that isn't known. [watchingIds] are TMDB IDs by [Recommendations.watchingSeedKey]. */
     fun kind(item: LaterItem, watchingIds: Map<String, String>): PickKind? = kind(item, tmdbId(item, watchingIds))

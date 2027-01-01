@@ -57,8 +57,8 @@ These are wanted, but come later.
 - [x] Add a built-in TV app (dockable, movable, and in the default dock) that opens an EPG built
       from Android TV's live channels and program guide (`TvContract.Channels` and
       `TvContract.Programs`), tuning directly to a channel on OK.
-- [ ] Allow `TYPE_CLIP` `PreviewPrograms` rows from other standalone video apps (SmartTube, Nebula,
-      Twitch, Vimeo, TikTok, Dailymotion, and similar video-first apps) in Home's **Videos** row,
+- [x] Allow `TYPE_CLIP` `PreviewPrograms` rows from other standalone video apps (SmartTube, Nebula,
+      Curiosity Stream, Twitch, Vimeo, TikTok, Dailymotion, TED) in Home's **Videos** row,
       while keeping movie/TV streaming apps' trailers and promos out.
 
 - [ ] Show "Red flag" on a stopped Formula 1 session (maintainer, 2026-12-27). ESPN's scoreboard doesn't
