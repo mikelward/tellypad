@@ -203,6 +203,27 @@ object Watching {
     fun isFinished(item: WatchItem): Boolean =
         item.durationMillis > 0 && item.positionMillis >= item.durationMillis * FINISHED
 
+    /** Episodes are mostly shorter than this, and films longer. */
+    private const val MIN_FILM_MILLIS = 60L * 60 * 1000
+
+    /** How many finished videos and films are remembered. An app's rows have moved on long before that many. */
+    const val MAX_FINISHED = 200
+
+    /**
+     * [finished] after [item] was seen playing: with it first, if it's a video or film that was watched to the end,
+     * as the app that recommended it can go on doing so. Videos count however short they are. Few apps say
+     * what's a film, so anything as long as one is taken for one unless [isMovie] says not.
+     */
+    fun recordFinished(finished: List<WatchItem>, item: WatchItem, isMovie: Boolean? = item.isMovie): List<WatchItem> {
+        val isVideo = SharedCatalog.isVideoClipPackage(item.packageName)
+        val isFilm = !isVideo && (isMovie ?: (item.durationMillis >= MIN_FILM_MILLIS))
+        if (item.title.isBlank() || !(isVideo || isFilm) || !isFinished(item)) return finished
+        // Only what tells which it was.
+        val kept = WatchItem(item.packageName, item.title, at = item.at, link = item.link, isMovie = if (isFilm) true else null)
+        val others = finished.filterNot { it.packageName == kept.packageName && it.title == kept.title && (it.link == kept.link || it.link == null) }
+        return (listOf(kept) + others).take(MAX_FINISHED)
+    }
+
     /** Whether enough of [item] has played to say it was started: a minute, or half of something shorter than two. */
     fun isStarted(item: WatchItem): Boolean =
         item.positionMillis >= if (item.durationMillis > 0) minOf(MIN_WATCHED_MILLIS, item.durationMillis / 2) else MIN_WATCHED_MILLIS

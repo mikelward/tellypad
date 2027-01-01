@@ -29,6 +29,8 @@ data class PickLineup(
     val own: List<Pick> = emptyList(),
     /** What's in Continue watching, which is never picked. */
     val watching: List<WatchItem> = emptyList(),
+    /** Films watched to the end. */
+    val finishedMovies: List<WatchItem> = emptyList(),
     /** Everything saved for later, started or not. */
     val saved: List<LaterItem> = emptyList(),
     val hiddenIds: Set<String> = emptySet(),
@@ -256,7 +258,9 @@ class PickModel(
             return false
         }
         val found = page.filter { offered.add(it.id) }
-        pool += Picks.unseen(found, lineup.own, lineup.watching, lineup.saved, lineup.hiddenIds, lineup.followedIds).shuffled(random)
+        // A show can share its name with a film.
+        val watched = if (kind == PickKind.MOVIE) lineup.watching + lineup.finishedMovies else lineup.watching
+        pool += Picks.unseen(found, lineup.own, watched, lineup.saved, lineup.hiddenIds, lineup.followedIds).shuffled(random)
         return true
     }
 

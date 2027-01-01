@@ -110,10 +110,11 @@ internal fun recommendedOnHome(
         watchable = watchable,
         maxLocalPerApp = tv.tellypad.core.Recommendations.MAX_LOCAL_PER_APP,
     )
+    val (finishedMovies, finishedVideos) = saved.finished.partition { it.isMovie == true }
     val movies = tv.tellypad.core.Recommendations.blend(
         local = localMovies,
         tmdb = tmdbMovies,
-        watching = watching,
+        watching = watching + finishedMovies,
         allowedTmdbPackages = allowedPackages,
         followedIds = followedIds,
         followedSeries = followedSeries,
@@ -123,7 +124,7 @@ internal fun recommendedOnHome(
     )
     val videos = tv.tellypad.core.Recommendations.blendVideos(
         local = localVideos,
-        watching = watching,
+        watching = watching + finishedVideos,
         uploads = home.youtubeUpdates,
         watchLater = saved.watchLater + home.later,
         hiddenVideoIds = saved.hiddenYouTubeVideos,
@@ -134,6 +135,9 @@ internal fun recommendedOnHome(
     )
     return shows + movies + videos
 }
+
+private val SavedState.remembersPlaying get() = seen.isNotEmpty() || finished.isNotEmpty()
+private val tv.tellypad.core.ProfileData.remembersPlaying get() = seen.isNotEmpty() || finished.isNotEmpty()
 
 /** What Home shows and the changes it makes. Lives as long as the process, like the launcher itself. */
 class HomeModel(
@@ -321,13 +325,14 @@ class HomeModel(
             val last = state.first()
             val remembers = mayRememberPlaying()
             // Without notification access, what it told Tellypad goes — across every stored profile too.
-            if (!remembers && (last.seen.isNotEmpty() || last.profiles.any { it.data.seen.isNotEmpty() })) {
+            if (!remembers && (last.remembersPlaying || last.profiles.any { it.data.remembersPlaying })) {
                 update("what was playing") { current ->
                     current.copy(
                         seen = emptyList(),
+                        finished = emptyList(),
                         profiles = current.profiles.map { profile ->
-                            if (profile.data.seen.isEmpty()) profile
-                            else profile.copy(data = profile.data.copy(seen = emptyList()))
+                            if (!profile.data.remembersPlaying) profile
+                            else profile.copy(data = profile.data.copy(seen = emptyList(), finished = emptyList()))
                         },
                     )
                 }
@@ -410,6 +415,11 @@ class HomeModel(
                     deferHiddenUpdates(it.hidden, nextHidden)
                     it.copy(
                         seen = Watching.record(it.seen, enriched),
+                        finished = Watching.recordFinished(
+                            it.finished,
+                            item,
+                            isMovie = item.isMovie ?: it.shared.find { known -> known.key == item.key }?.isMovie,
+                        ),
                         // Now, as what's short or watched to the end isn't kept in what was seen.
                         watchLater = if (Watching.isStarted(enriched)) WatchLater.finishStarted(it.watchLater, listOf(enriched)) else it.watchLater,
                         hidden = nextHidden,

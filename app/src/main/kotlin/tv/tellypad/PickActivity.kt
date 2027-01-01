@@ -118,6 +118,7 @@ private suspend fun TellypadApp.pickLineup(): PickLineup {
             watchingIds = saved.watchingTmdbIds,
         ),
         watching = shown.watching,
+        finishedMovies = saved.finished.filter { it.isMovie == true },
         saved = saved.watchLater,
         hiddenIds = saved.hiddenRecommendations,
         followedIds = saved.followedSeries.mapTo(HashSet()) { it.tmdbId },
