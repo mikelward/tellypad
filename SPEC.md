@@ -44,13 +44,16 @@ From top to bottom:
 3. **Videos, Shows, Sports and Movies**: a scrolling row each of what to watch next (maintainer,
    2026-12-31). Each is hidden when there's nothing in it and nothing to pick from. In order, a row has:
    - **Pick for me**, always first.
-   - What's new: uploads within 14 days from followed YouTube channels in Videos, new episodes within
-     14 days in Shows, and live and upcoming games within 7 days in Sports.
+   - What's new: recent uploads from followed YouTube channels in Videos (preferring up to two per
+     channel from the last 14 days, backfilling older recent uploads up to six when sparse; no
+     overlay badge on thumbnails), new episodes within 14 days in Shows, and live and upcoming
+     games within 7 days in Sports.
    - Up to ten things from **Watch later**.
    - In Shows, episodes that aren't out yet, within 14 days.
    - In Shows and Movies, opt-in **TMDB recommendations** (fetched separately for Shows and Movies
      so followed shows don't crowd out Movies: Shows seeded from followed series and Continue watching;
-     Movies from Continue watching, each falling back to TMDB trending and filtered to Your services)
+     Movies from Continue watching, each falling back to TMDB trending and topping up from TMDB
+     `/discover` filtered to Your services so in-theater trending films don't leave Movies empty)
      blended with on-device `PreviewPrograms` rows from Your services (purchased `AVAILABILITY_PURCHASED`
      rows first, then TMDB recommendations boosted and linked when also featured on-device, then
      quality-ranked local rows deduplicated across apps and capped per app).
@@ -114,8 +117,9 @@ From top to bottom:
     manageable under Settings → **Services** → **Followed shows**. Once followed, Tellypad refreshes
     each channel's public Atom RSS feed (`www.youtube.com/feeds/videos.xml?channel_id=...`, 0 API
     quota, no key needed) at most once per hour when Home opens, surfacing up to two unwatched
-    uploads per channel from the last 14 days in **Videos** (never shuffling Home while you're
-    looking at it). Pressing OK opens the video directly in YouTube (through Tellyport if mapped);
+    uploads per channel from the last 14 days in **Videos** and backfilling older recent uploads up
+    to six when sparse (never shuffling Home while you're looking at it; no overlay badge over
+    thumbnails). Pressing OK opens the video directly in YouTube (through Tellyport if mapped);
     Hold OK offers **Open \<channel\>**, **Open YouTube**, **Unfollow \<channel\>**, and **Hide**.
   - **YouTube playlist** optionally linked per profile under Settings → **Home screen** →
     **YouTube playlist** (Unlisted or Public playlist URL or ID; YouTube's built-in `WL` Watch Later

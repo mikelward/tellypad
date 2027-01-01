@@ -1021,8 +1021,11 @@ class HomeModel(
             val allSeedIds = showSeeds + movieSeeds
             val skipIds = allSeedIds + savedState.hiddenRecommendations
 
+            val shelves = tv.tellypad.core.Picks.servicesByCountry(watchable)
+
             suspend fun resolvePool(
                 seeds: Set<String>,
+                isMovie: Boolean,
                 fetchTrending: suspend () -> List<Title>,
             ): List<tv.tellypad.core.RecommendedTitle>? {
                 val perSeed = mutableListOf<List<Title>>()
@@ -1052,15 +1055,18 @@ class HomeModel(
                 } else {
                     emptyList()
                 }
-                if (!poolSucceeded) return null
-                val candidates = tv.tellypad.core.Recommendations.selectTmdbCandidates(
-                    perSeed = perSeed,
-                    followedIds = followedIds,
-                    watching = watching,
-                    trending = trending,
-                    excludedIds = skipIds,
-                    limit = tv.tellypad.core.Recommendations.MAX_TMDB_CANDIDATES_PER_KIND,
-                )
+                val candidates = if (poolSucceeded) {
+                    tv.tellypad.core.Recommendations.selectTmdbCandidates(
+                        perSeed = perSeed,
+                        followedIds = followedIds,
+                        watching = watching,
+                        trending = trending,
+                        excludedIds = skipIds,
+                        limit = tv.tellypad.core.Recommendations.MAX_TMDB_CANDIDATES_PER_KIND,
+                    )
+                } else {
+                    emptyList()
+                }
                 val detailed = mutableListOf<Title>()
                 var poolDetailSucceeded = false
                 for (candidate in candidates) {
@@ -1071,19 +1077,83 @@ class HomeModel(
                         TellypadLog.failure(e, "recommendations: couldn't look up a recommended title")
                     }
                 }
-                if (candidates.isNotEmpty() && !poolDetailSucceeded) return null
-                return tv.tellypad.core.Recommendations.fromTmdbCandidates(
-                    detailed = detailed,
-                    followedIds = followedIds + allSeedIds,
+                val resolved = if (detailed.isNotEmpty()) {
+                    tv.tellypad.core.Recommendations.fromTmdbCandidates(
+                        detailed = detailed,
+                        followedIds = followedIds + allSeedIds,
+                        watching = watching,
+                        watchable = watchable,
+                        hiddenIds = savedState.hiddenRecommendations,
+                        limit = tv.tellypad.core.Recommendations.MAX_ITEMS_PER_KIND,
+                    )
+                } else {
+                    emptyList()
+                }
+                val remaining = tv.tellypad.core.Recommendations.MAX_ITEMS_PER_KIND - resolved.size
+                if (remaining <= 0 || shelves.isEmpty()) {
+                    if (!poolSucceeded || (candidates.isNotEmpty() && !poolDetailSucceeded)) return null
+                    return resolved
+                }
+
+                // Trending movies are mostly in theaters; top up from TMDB /discover filtered to Your services.
+                val backfillLimit = (remaining + 4).coerceAtMost(tv.tellypad.core.Recommendations.MAX_TMDB_CANDIDATES_PER_KIND)
+                val triedIds = skipIds + candidates.map { it.id }
+                val discovered = mutableListOf<Title>()
+                for ((country, services) in shelves) {
+                    if (discovered.size >= backfillLimit * 2) break
+                    try {
+                        val page = source.wellRated(
+                            serviceIds = services,
+                            country = country,
+                            plans = watchable.plans,
+                            channels = watchable.channels,
+                            isMovie = isMovie,
+                            page = 1,
+                        )
+                        if (page.titles.isNotEmpty()) {
+                            discovered += page.titles
+                            poolSucceeded = true
+                        }
+                    } catch (e: IOException) {
+                        TellypadLog.failure(e, "recommendations: couldn't fetch TMDB discover backfill")
+                    }
+                }
+                if (!poolSucceeded) return null
+                val backfillCandidates = tv.tellypad.core.Recommendations.selectTmdbCandidates(
+                    perSeed = emptyList(),
+                    followedIds = followedIds,
                     watching = watching,
-                    watchable = watchable,
-                    hiddenIds = savedState.hiddenRecommendations,
-                    limit = tv.tellypad.core.Recommendations.MAX_ITEMS_PER_KIND,
+                    trending = discovered,
+                    excludedIds = triedIds,
+                    limit = backfillLimit,
                 )
+                val backfillDetailed = mutableListOf<Title>()
+                for (candidate in backfillCandidates) {
+                    try {
+                        backfillDetailed += candidate.copy(details = source.freshDetails(candidate.id))
+                        poolDetailSucceeded = true
+                    } catch (e: IOException) {
+                        TellypadLog.failure(e, "recommendations: couldn't look up a backfilled title")
+                    }
+                }
+                if ((candidates.isNotEmpty() || backfillCandidates.isNotEmpty()) && !poolDetailSucceeded) return null
+                val backfillResolved = if (backfillDetailed.isNotEmpty()) {
+                    tv.tellypad.core.Recommendations.fromTmdbCandidates(
+                        detailed = backfillDetailed,
+                        followedIds = followedIds + allSeedIds,
+                        watching = watching,
+                        watchable = watchable,
+                        hiddenIds = savedState.hiddenRecommendations,
+                        limit = remaining,
+                    )
+                } else {
+                    emptyList()
+                }
+                return resolved + backfillResolved
             }
 
-            val resolvedShows = resolvePool(showSeeds, source::trendingShows)
-            val resolvedMovies = resolvePool(movieSeeds, source::trendingMovies)
+            val resolvedShows = resolvePool(showSeeds, isMovie = false, fetchTrending = source::trendingShows)
+            val resolvedMovies = resolvePool(movieSeeds, isMovie = true, fetchTrending = source::trendingMovies)
             if (resolvedShows == null && resolvedMovies == null) return@launch
             update("TMDB recommendations") { latest ->
                 val choicesUnchanged = latest.activeProfileId == savedState.activeProfileId &&

@@ -1553,4 +1553,69 @@ class HomeModelTest {
         runCurrent()
         assertEquals(emptyList<String>(), model.home.value?.watching?.map { it.title })
     }
+
+    @Test
+    fun `refreshTmdbRecommendations backfills Movies from wellRated discover when trending movies are not on Your services`() = runTest {
+        val netflix = TvApp("com.netflix.ninja", "Netflix")
+        installed.emit(listOf(netflix))
+        memory.state.value = SavedState(
+            apps = listOf(netflix),
+            tmdbRecommendations = true,
+        )
+        val model = model()
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val onNetflix = tv.tellypad.core.TitleDetails(
+            offers = listOf(tv.tellypad.core.Offer(country = "GB", provider = "Netflix", included = true)),
+        )
+        val inTheatersOnly = tv.tellypad.core.TitleDetails()
+        val source = object : tv.tellypad.data.TitleSource {
+            override suspend fun search(query: String): List<tv.tellypad.core.Title> = emptyList()
+            override suspend fun trendingMovies(): List<tv.tellypad.core.Title> = listOf(
+                tv.tellypad.core.Title("movie/1", "Theater Film"),
+                tv.tellypad.core.Title("movie/2", "Trending Netflix Film"),
+            )
+            override suspend fun trendingShows(): List<tv.tellypad.core.Title> = listOf(
+                tv.tellypad.core.Title("tv/10", "Trending Show"),
+            )
+            override suspend fun wellRated(
+                serviceIds: Set<String>,
+                country: String,
+                plans: Set<String>,
+                channels: Set<String>,
+                isMovie: Boolean,
+                page: Int,
+            ): tv.tellypad.core.TitlePage = if (isMovie) {
+                tv.tellypad.core.TitlePage(
+                    titles = listOf(
+                        tv.tellypad.core.Title("movie/2", "Trending Netflix Film"),
+                        tv.tellypad.core.Title("movie/3", "Discovered Netflix Film A"),
+                        tv.tellypad.core.Title("movie/4", "Discovered Netflix Film B"),
+                    ),
+                    pages = 1,
+                )
+            } else {
+                tv.tellypad.core.TitlePage(
+                    titles = listOf(tv.tellypad.core.Title("tv/11", "Discovered Netflix Show")),
+                    pages = 1,
+                )
+            }
+            override suspend fun details(id: String): tv.tellypad.core.TitleDetails = when (id) {
+                "movie/1" -> inTheatersOnly
+                else -> onNetflix
+            }
+        }
+        val watchable = tv.tellypad.core.Watchable(
+            home = "GB",
+            packages = mapOf("netflix" to netflix.packageName),
+        )
+
+        model.refreshTmdbRecommendations(source, watchable, force = true, dispatcher = dispatcher)
+        runCurrent()
+
+        val cached = memory.state.value.cachedTmdbRecommendations
+        val movies = cached.filter { it.tmdbId?.startsWith("movie/") == true }.map { it.title }
+        val shows = cached.filter { it.tmdbId?.startsWith("tv/") == true }.map { it.title }
+        assertEquals(listOf("Trending Netflix Film", "Discovered Netflix Film A", "Discovered Netflix Film B"), movies)
+        assertEquals(listOf("Trending Show", "Discovered Netflix Show"), shows)
+    }
 }

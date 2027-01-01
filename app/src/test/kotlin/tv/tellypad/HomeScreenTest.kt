@@ -1844,7 +1844,8 @@ class HomeScreenTest {
 
         compose.onNodeWithText("Videos").assertIsDisplayed()
         compose.onNodeWithText("Big Buck Bunny 4K").assertIsDisplayed()
-        compose.onNodeWithText("New").assertIsDisplayed()
+        compose.onNodeWithText("New").assertDoesNotExist()
+        assertTrue(compose.onAllNodesWithText("Dec", substring = true).fetchSemanticsNodes().isEmpty())
         compose.captureNow("home-videos")
 
         // OK opens the video directly.

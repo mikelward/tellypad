@@ -471,7 +471,6 @@ fun HomeScreen(
                     val update = card.update
                     YouTubeUploadCard(
                         update = update,
-                        nowMillis = home?.snapshotAtMillis ?: 0,
                         modifier = cardModifier,
                         youtubePackage = youtubeApp?.packageName,
                         regionBadge = youtubeApp?.let { regionBadges[it.packageName] },
