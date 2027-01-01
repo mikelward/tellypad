@@ -37,13 +37,13 @@ class VideoScrollingTest {
     )
 
     @Test
-    fun movingRightOnRowHidesVideoLeftBehind() {
+    fun movingRightOnSameRowNeverHidesItems() {
         val v1 = upload("aaaaaaaaaaa")
         val v2 = upload("bbbbbbbbbbb")
         val cards = listOf(UpNext.Pick(HomeSection.VIDEOS), v1, v2)
 
         assertEquals(emptyList<UpNext>(), VideoScrolling.scrolledPast(cards, cards.size, cards[0].key, v1.key))
-        assertEquals(listOf(v1), VideoScrolling.scrolledPast(cards, cards.size, v1.key, v2.key))
+        assertEquals(emptyList<UpNext>(), VideoScrolling.scrolledPast(cards, cards.size, v1.key, v2.key))
     }
 
     @Test

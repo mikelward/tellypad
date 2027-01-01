@@ -265,9 +265,20 @@ fun HomeScreen(
         val available = (screenWidth - horizontalMargin - maxOf(horizontalMargin, ChevronSize)).coerceAtLeast(1.dp)
         ((available + CardGap) / (CardWidth + CardGap)).toInt().coerceAtLeast(1)
     }
+    val pages = remember { RowPages() }
     fun <T> splitRow(cards: List<T>) = if (openingRows) OpeningRows.split(cards, atOnce = cardsInRow, allowOneExtra = isTv) else cards to emptyList()
+    fun <T> splitRowFor(section: HomeSection, cards: List<T>, keyOf: (T) -> String): Pair<List<T>, List<T>> {
+        if (!openingRows) return cards to emptyList()
+        val hiddenOnOpen = pages.hiddenFromHome
+        if (hiddenOnOpen.isNotEmpty() && pages.opened == section) {
+            val remaining = cards.filterNot { keyOf(it) in hiddenOnOpen }
+            val keepOnHome = (cardsInRow - hiddenOnOpen.size).coerceAtLeast(0)
+            return remaining.take(keepOnHome) to remaining.drop(keepOnHome)
+        }
+        return OpeningRows.split(cards, atOnce = cardsInRow, allowOneExtra = isTv)
+    }
     /** The keys of what's in each section, and of what's on its page. */
-    val sectionKeys = remember(home, kindRows, visibleSections, gridApps, hiddenApps, showMoreApps, openingRows, dockOpens, cardsInRow, isTv) {
+    val sectionKeys = remember(home, kindRows, visibleSections, gridApps, hiddenApps, showMoreApps, openingRows, dockOpens, cardsInRow, isTv, pages.hiddenFromHome) {
         val apps = buildList {
             addAll(gridApps.map { it.packageName })
             if (hiddenApps.isNotEmpty()) {
@@ -280,7 +291,9 @@ fun HomeScreen(
                 HomeSection.CONTINUE_WATCHING -> splitRow(home?.watching.orEmpty().map { it.key })
                 HomeSection.DOCK -> home?.apps?.dock.orEmpty().map { it.packageName } to if (dockOpens) apps else emptyList()
                 HomeSection.APPS -> (if (dockOpens) emptyList() else apps) to emptyList()
-                else -> splitRow(kindRows[section].orEmpty().map { it.key })
+                else -> splitRowFor(section, kindRows[section].orEmpty(), UpNext::key).let { (row, page) ->
+                    row.map(UpNext::key) to page.map(UpNext::key)
+                }
             }
         }
     }
@@ -288,7 +301,6 @@ fun HomeScreen(
     val withPages = remember(sectionKeys, dockOpens) {
         sectionKeys.filter { (section, keys) -> (section == HomeSection.DOCK && dockOpens) || keys.second.isNotEmpty() }.keys
     }
-    val pages = remember { RowPages() }
     SideEffect { pages.available = withPages }
     val homeKeys = remember(sectionKeys) { sectionKeys.values.flatMap { it.first } }
     /** Everything that can be selected now, in order. Not for composition: see [RowPages]. */
@@ -328,27 +340,15 @@ fun HomeScreen(
         selection.place = place
         val openSection = pages.inFront()
         if (openSection == null) pages.near = withPages.firstOrNull { key in sectionKeys.getValue(it).first }
-        if (hideScrolledVideos && previousKey != null && previousKey != key) {
-            val toHide = if (openSection != null) {
-                kindRows[openSection]?.let { cards ->
-                    tv.tellypad.core.VideoScrolling.scrolledPast(
-                        cards = splitRow(cards).second,
-                        perLine = perLine,
-                        fromKey = previousKey,
-                        toKey = key,
-                    )
-                }.orEmpty()
-            } else {
-                kindRows.values.firstNotNullOfOrNull { cards ->
-                    val rowCards = splitRow(cards).first
-                    tv.tellypad.core.VideoScrolling.scrolledPast(
-                        cards = rowCards,
-                        perLine = rowCards.size,
-                        fromKey = previousKey,
-                        toKey = key,
-                    ).takeIf { it.isNotEmpty() }
-                }.orEmpty()
-            }
+        if (hideScrolledVideos && openSection != null && previousKey != null && previousKey != key) {
+            val toHide = kindRows[openSection]?.let { cards ->
+                tv.tellypad.core.VideoScrolling.scrolledPast(
+                    cards = splitRowFor(openSection, cards, UpNext::key).second,
+                    perLine = perLine,
+                    fromKey = previousKey,
+                    toKey = key,
+                )
+            }.orEmpty()
             if (toHide.isNotEmpty()) {
                 val videoIds = toHide.mapNotNull { (it as? UpNext.Upload)?.update?.video?.id }
                 val recs = toHide.mapNotNull { (it as? UpNext.Recommendation)?.title }
@@ -358,13 +358,44 @@ fun HomeScreen(
     }
     fun selectFirstOn(page: HomeSection) = select(sectionKeys[page]?.second?.firstOrNull() ?: TELLYPAD_SETTINGS_KEY)
     fun openPage(section: HomeSection) {
-        pages.open(section)
+        val hiddenKeys = if (hideScrolledVideos) {
+            val rowCards = kindRows[section]?.let { splitRow(it).first }.orEmpty()
+            val toHide = rowCards.filter(tv.tellypad.core.VideoScrolling::isHideable)
+            if (toHide.isNotEmpty()) {
+                val videoIds = toHide.mapNotNull { (it as? UpNext.Upload)?.update?.video?.id }
+                val recs = toHide.mapNotNull { (it as? UpNext.Recommendation)?.title }
+                actions.hideVideos(videoIds, recs)
+                toHide.mapTo(HashSet()) { it.key }
+            } else {
+                emptySet()
+            }
+        } else {
+            emptySet()
+        }
+        pages.open(section, hiddenKeys)
         if (!pages.isOpening) selectFirstOn(section)
     }
+    var pendingCloseFocus by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(pendingCloseFocus) {
+        val target = pendingCloseFocus ?: return@LaunchedEffect
+        pendingCloseFocus = null
+        if (pages.inFront() == null && target in selectable()) select(target)
+    }
     fun closePage() {
-        val row = pages.opened?.let { sectionKeys[it] }?.first
+        val opened = pages.opened
+        val hidden = pages.hiddenFromHome
+        val row = opened?.let { sectionKeys[it] }?.first.orEmpty()
         pages.close()
-        select(row?.lastOrNull())
+        if (row.isNotEmpty()) {
+            select(row.last())
+        } else {
+            val restored = opened?.let { section ->
+                kindRows[section]?.filterNot { it.key in hidden }?.let { splitRow(it).first.lastOrNull()?.key }
+            }
+            val fallback = restored ?: homeKeys.firstOrNull()
+            selection.key = fallback
+            pendingCloseFocus = fallback
+        }
     }
     val slide = remember { Animatable(0f) }
     LaunchedEffect(pages) {
@@ -872,7 +903,7 @@ fun HomeScreen(
                             else -> kindRows[section]?.let { allCards ->
                                 val rowName = stringResource(section.kindName)
                                 SectionHeading(rowName)
-                                val cards = splitRow(allCards).first
+                                val cards = splitRowFor(section, allCards, UpNext::key).first
                                 CardRow(cards, UpNext::key, horizontalMargin, chevron?.let { { it(rowName) } }, openThisPage) { index, card ->
                                     upNextCard(section, rowName, card, upFromFirstRow(index.coerceAtMost(1)).then(tile(card.key)))
                                 }
@@ -907,7 +938,7 @@ fun HomeScreen(
                             HomeSection.CONTINUE_WATCHING -> CardGrid(splitRow(home.watching).second, WatchItem::key, horizontalMargin, perLine, pages) {
                                 watchCard(it, tile(it.key, lines))
                             }
-                            else -> CardGrid(splitRow(kindRows[shown].orEmpty()).second, UpNext::key, horizontalMargin, perLine, pages) {
+                            else -> CardGrid(splitRowFor(shown, kindRows[shown].orEmpty(), UpNext::key).second, UpNext::key, horizontalMargin, perLine, pages) {
                                 upNextCard(shown, rowName, it, tile(it.key, lines))
                             }
                         }
