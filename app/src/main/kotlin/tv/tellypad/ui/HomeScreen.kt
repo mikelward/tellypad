@@ -451,6 +451,42 @@ fun HomeScreen(
         select(homeKeys.firstOrNull())
         scroll.animateScrollTo(0)
     }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val currentHome by androidx.compose.runtime.rememberUpdatedState(home)
+    val currentKindRows by androidx.compose.runtime.rememberUpdatedState(kindRows)
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val provider: () -> LaterItem? = {
+            val key = selection.key
+            if (key == null) {
+                null
+            } else {
+                currentHome?.watching?.firstOrNull { it.key == key }?.let(WatchLater::from)
+                    ?: currentKindRows.values.asSequence().flatten().firstOrNull { it.key == key }?.let { item ->
+                        when (item) {
+                            is UpNext.Episode -> WatchLater.from(item.update)
+                            is UpNext.Upload -> WatchLater.from(item.update.toYouTubeVideo())
+                            is UpNext.Recommendation -> WatchLater.from(item.title)
+                            else -> null
+                        }
+                    }
+            }
+        }
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> tv.tellypad.apps.ButtonService.setFocusedWatchLaterProvider(provider)
+                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> tv.tellypad.apps.ButtonService.setFocusedWatchLaterProvider(null)
+                else -> Unit
+            }
+        }
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+            tv.tellypad.apps.ButtonService.setFocusedWatchLaterProvider(provider)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            tv.tellypad.apps.ButtonService.setFocusedWatchLaterProvider(null)
+        }
+    }
 
     Box(
         Modifier.fillMaxSize().onFocusChanged { hasFocus = it.hasFocus }.onPreviewKeyEvent { pages.isOpening && pages.keep(it) },

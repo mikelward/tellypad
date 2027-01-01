@@ -24,6 +24,8 @@ class ButtonsTest {
             override fun openHome() { did += "home" }
             override fun openTvSettings() { did += "settings" }
             override fun openVoiceSearch() { did += "voice" }
+            override fun cycleProfile() { did += "profiles" }
+            override fun addToWatchLater() { did += "watchLater" }
         },
         { _, action ->
             waiting = action
@@ -35,8 +37,10 @@ class ButtonsTest {
         micOn = true
     }
 
-    private fun down(code: Int, repeat: Int = 0) = presses.key(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, repeat))
-    private fun up(code: Int) = presses.key(KeyEvent(KeyEvent.ACTION_UP, code))
+    private fun down(code: Int, repeat: Int = 0, scanCode: Int = 0) =
+        presses.key(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, repeat, 0, 0, scanCode))
+    private fun up(code: Int, scanCode: Int = 0) =
+        presses.key(KeyEvent(0, 0, KeyEvent.ACTION_UP, code, 0, 0, 0, scanCode))
 
     @Test
     fun `Home opens Tellypad when let go`() {
@@ -64,6 +68,72 @@ class ButtonsTest {
             assertTrue(up(code))
         }
         assertEquals(List(3) { "voice" }, did)
+    }
+
+    @Test
+    fun `assigned shortcuts cycle profiles and add to Watch later by keyCode or scanCode`() {
+        presses.shortcuts = listOf(
+            tv.tellypad.core.ButtonShortcut(
+                tv.tellypad.core.RemoteButton(keyCode = KeyEvent.KEYCODE_PROG_RED, scanCode = 398),
+                tv.tellypad.core.ButtonAction.CycleProfile,
+            ),
+            tv.tellypad.core.ButtonShortcut(
+                tv.tellypad.core.RemoteButton(keyCode = KeyEvent.KEYCODE_UNKNOWN, scanCode = 240),
+                tv.tellypad.core.ButtonAction.AddToWatchLater,
+            ),
+        )
+        assertTrue(down(KeyEvent.KEYCODE_PROG_RED, scanCode = 398))
+        assertTrue(down(KeyEvent.KEYCODE_PROG_RED, repeat = 1, scanCode = 398))
+        assertTrue(up(KeyEvent.KEYCODE_PROG_RED, scanCode = 398))
+        assertEquals(listOf("profiles"), did)
+
+        assertFalse(down(KeyEvent.KEYCODE_UNKNOWN, scanCode = 241))
+        assertTrue(down(KeyEvent.KEYCODE_UNKNOWN, scanCode = 240))
+        assertTrue(down(KeyEvent.KEYCODE_UNKNOWN, repeat = 1, scanCode = 240))
+        assertTrue(up(KeyEvent.KEYCODE_UNKNOWN, scanCode = 240))
+        assertEquals(listOf("profiles", "watchLater"), did)
+    }
+
+    @Test
+    fun `capture mode intercepts assignable buttons and passes Back through`() {
+        val captured = mutableListOf<Pair<Int, Int>>()
+        presses.capture = { code, scan ->
+            captured += code to scan
+            true
+        }
+        assertFalse(down(KeyEvent.KEYCODE_BACK))
+        assertFalse(up(KeyEvent.KEYCODE_BACK))
+        assertTrue(down(KeyEvent.KEYCODE_BUTTON_1, scanCode = 188))
+        assertTrue(up(KeyEvent.KEYCODE_BUTTON_1, scanCode = 188))
+        assertEquals(listOf(KeyEvent.KEYCODE_BUTTON_1 to 188), captured)
+        assertEquals(emptyList<String>(), did)
+    }
+
+    @Test
+    fun `reserved keycodes in core match Android KeyEvent constants`() {
+        val expected = setOf(
+            KeyEvent.KEYCODE_HOME,
+            KeyEvent.KEYCODE_BACK,
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_VOLUME_UP,
+            KeyEvent.KEYCODE_VOLUME_DOWN,
+            KeyEvent.KEYCODE_POWER,
+            KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_SEARCH,
+            KeyEvent.KEYCODE_MUTE,
+            KeyEvent.KEYCODE_ESCAPE,
+            KeyEvent.KEYCODE_NUMPAD_ENTER,
+            KeyEvent.KEYCODE_VOLUME_MUTE,
+            KeyEvent.KEYCODE_ASSIST,
+            KeyEvent.KEYCODE_SLEEP,
+            KeyEvent.KEYCODE_WAKEUP,
+            KeyEvent.KEYCODE_VOICE_ASSIST,
+        )
+        assertEquals(expected, tv.tellypad.core.RemoteButtons.RESERVED_KEYCODES)
     }
 
     @Test

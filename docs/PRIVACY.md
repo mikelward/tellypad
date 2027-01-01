@@ -19,9 +19,9 @@ remembered.
 set a reminder for is about to start. Tellypad can't see what's under it. Without it, the reminder is a
 notification, if you allow those.
 
-**The Home and mic buttons** need accessibility access, which is off until you turn it on. Android
+**The Home, mic and shortcut buttons** need accessibility access, which is off until you turn it on. Android
 then tells Tellypad about every button you press and which screen opens. Tellypad acts only on
-Home, the mic button and Google's home screen opening. It can't see what's on your screen, and
+Home, the mic button, any button shortcuts you assign, and Google's home screen opening. It can't see what's on your screen, and
 doesn't keep or send any of this. If you also choose Tellypad as the TV's default
 assistant (in **Mic button**), Tellypad disables screen text and screenshot sharing (`SHOW_WITH_ASSIST` and
 `SHOW_WITH_SCREENSHOT`) and only opens voice search.

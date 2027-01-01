@@ -261,6 +261,37 @@ class MainActivityTest {
         assertEquals("Couldn't disconnect Pixel Buds Pro", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
     }
 
+    @Test
+    fun `cycleProfileIntent cycles to the next profile and opens Profiles settings when only one exists`() {
+        val app = compose.activity.application as TellypadApp
+        compose.waitFor { count("Live TV") > 0 }
+
+        // With only one profile, opens Profiles settings.
+        compose.runOnUiThread {
+            compose.activity.handleCycleProfileIntent(MainActivity.cycleProfileIntent(compose.activity))
+        }
+        val shadowApp = shadowOf(compose.activity.application)
+        compose.waitFor { shadowApp.peekNextStartedActivity() != null }
+        assertEquals(SettingsActivity::class.java.name, shadowApp.nextStartedActivity.component?.className)
+
+        // With multiple profiles, cycles through them and wraps around.
+        app.home.addProfile("Sam", defaultName = "Alex")
+        compose.waitFor { runBlocking { app.home.state.first().profiles.size } == 2 }
+        val firstId = runBlocking { app.home.state.first().activeProfileId }
+
+        compose.runOnUiThread {
+            compose.activity.handleCycleProfileIntent(MainActivity.cycleProfileIntent(compose.activity))
+        }
+        compose.waitFor { org.robolectric.shadows.ShadowToast.getTextOfLatestToast() == "Switched to Sam" }
+        org.junit.Assert.assertNotEquals(firstId, runBlocking { app.home.state.first().activeProfileId })
+
+        compose.runOnUiThread {
+            compose.activity.handleCycleProfileIntent(MainActivity.cycleProfileIntent(compose.activity))
+        }
+        compose.waitFor { org.robolectric.shadows.ShadowToast.getTextOfLatestToast() == "Switched to Alex" }
+        assertEquals(firstId, runBlocking { app.home.state.first().activeProfileId })
+    }
+
     /** The Home button is on and allowed; no service ever starts under Robolectric. */
     private fun setUp() {
         val app = compose.activity.application as TellypadApp

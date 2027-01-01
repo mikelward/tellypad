@@ -62,6 +62,8 @@ data class SavedState(
     /** Whether the Home and mic buttons open Tellypad, once the user also allows it in Android's settings. */
     val homeButton: Boolean = false,
     val micButton: Boolean = false,
+    /** Remapped remote button shortcuts (cycle profile or open an app) stored on this TV only. */
+    val buttonShortcuts: List<tv.tellypad.core.ButtonShortcut> = emptyList(),
     /** Order of sections on Home; defaults to [tv.tellypad.core.HomeLayout.ACTIVE_SECTIONS]. */
     val homeOrder: List<tv.tellypad.core.HomeSection> = tv.tellypad.core.HomeLayout.ACTIVE_SECTIONS,
     /** Sections the user chose to hide on Home (Apps can never be hidden). */

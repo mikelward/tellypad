@@ -36,8 +36,9 @@ object Setup {
         buttonsLost: Boolean,
         sharesWatching: Boolean,
         setupBannerDismissed: Boolean,
+        buttonShortcuts: Boolean = false,
     ): SetupPrompt? = when {
-        (homeButton || micButton) && buttonsAllowed && buttonsLost -> SetupPrompt.REBIND_BUTTONS
+        (homeButton || micButton || buttonShortcuts) && buttonsAllowed && buttonsLost -> SetupPrompt.REBIND_BUTTONS
         !setupBannerDismissed && (!(homeButton && buttonsAllowed) || !sharesWatching) -> SetupPrompt.FINISH_SETUP
         else -> null
     }

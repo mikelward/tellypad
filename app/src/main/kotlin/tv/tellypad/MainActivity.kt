@@ -2,6 +2,7 @@ package tv.tellypad
 
 import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
@@ -112,6 +113,7 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleCycleProfileIntent(intent)
         setContent {
             val state by app.home.state.collectAsStateWithLifecycle(null)
             TellypadTheme(profileColorSlot = state?.activeProfile?.colorSlot) {
@@ -145,6 +147,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                                 buttonsLost = it.buttonsLost && !buttonsConnected,
                                 sharesWatching = it.watching,
                                 setupBannerDismissed = saved.setupBannerDismissed,
+                                buttonShortcuts = saved.buttonShortcuts.isNotEmpty(),
                             )
                         }
                     }
@@ -336,7 +339,27 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (handleCycleProfileIntent(intent)) return
         if (intent.hasCategory(Intent.CATEGORY_HOME)) homePresses++
+    }
+
+    internal fun handleCycleProfileIntent(intent: Intent?): Boolean {
+        if (intent?.getBooleanExtra(EXTRA_CYCLE_PROFILE, false) != true) return false
+        intent.removeExtra(EXTRA_CYCLE_PROFILE)
+        lifecycleScope.launch {
+            val saved = app.home.state.first()
+            val next = tv.tellypad.core.Profiles.nextProfile(saved.profiles, saved.activeProfileId)
+            if (next != null) {
+                followingWatching?.cancel()
+                followingChannel?.cancel()
+                if (app.home.switchProfileNow(next.id)) {
+                    say(getString(R.string.switched_to_profile, next.name))
+                }
+            } else {
+                openProfiles()
+            }
+        }
+        return true
     }
 
     override fun open(app: TvApp) = opening(app.label) {
@@ -813,6 +836,16 @@ class MainActivity : ComponentActivity(), HomeActions {
     override fun setAppVisible(app: TvApp, visible: Boolean) = this.app.home.setAppVisible(app, visible)
 
     private fun say(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+
+    companion object {
+        const val EXTRA_CYCLE_PROFILE = "tv.tellypad.extra.CYCLE_PROFILE"
+
+        fun cycleProfileIntent(context: Context): Intent =
+            Intent(context, MainActivity::class.java)
+                .setAction(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_HOME)
+                .putExtra(EXTRA_CYCLE_PROFILE, true)
+    }
 }
 
 /** The time in the TV's own format, changing on the minute while Home is showing. */

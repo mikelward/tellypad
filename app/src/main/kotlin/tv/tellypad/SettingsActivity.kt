@@ -2,6 +2,7 @@ package tv.tellypad
 
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -11,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts.RequestPermissi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -108,7 +110,7 @@ class SettingsActivity : ComponentActivity() {
         refresh(advanceSetup = granted > 0)
     }
 
-    private enum class Page { MAIN, SETUP, HOME_GROUP, MOVIES_GROUP, LIVE_TV_GROUP, YOUTUBE_GROUP, SEARCH_GROUP, REMOTE_GROUP, ACCOUNT_GROUP, MIC_BUTTON, DEFAULT_ASSISTANT, PROFILES, PROFILE_NAME, SERVICES, CHANNELS, OTHER_APPS, KEY, OMDB_KEY, YOUTUBE_KEY, YOUTUBE_PLAYLIST, STREAMING_AVAILABILITY_KEY, PHONE_KEYS, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_CATEGORY, SPORT_LEAGUE, FOLLOWED_SHOWS, FOLLOWED_CHANNELS, MORE_CHANNELS, GUIDE, GUIDE_GROUP, GUIDE_ADDRESS, LOCAL_TUNER, LOCAL_TUNER_URL, LOCAL_TUNER_TOKEN, TRANSFER, SYNC, ABOUT, BUG_REPORT }
+    private enum class Page { MAIN, SETUP, HOME_GROUP, MOVIES_GROUP, LIVE_TV_GROUP, YOUTUBE_GROUP, SEARCH_GROUP, REMOTE_GROUP, ACCOUNT_GROUP, MIC_BUTTON, BUTTON_SHORTCUTS, CAPTURE_BUTTON_SHORTCUT, BUTTON_SHORTCUT_ACTION, DEFAULT_ASSISTANT, PROFILES, PROFILE_NAME, SERVICES, CHANNELS, OTHER_APPS, KEY, OMDB_KEY, YOUTUBE_KEY, YOUTUBE_PLAYLIST, STREAMING_AVAILABILITY_KEY, PHONE_KEYS, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_CATEGORY, SPORT_LEAGUE, FOLLOWED_SHOWS, FOLLOWED_CHANNELS, MORE_CHANNELS, GUIDE, GUIDE_GROUP, GUIDE_ADDRESS, LOCAL_TUNER, LOCAL_TUNER_URL, LOCAL_TUNER_TOKEN, TRANSFER, SYNC, ABOUT, BUG_REPORT }
 
     /** The page Settings opened on, which Back leaves from. */
     private var rootPage = Page.MAIN
@@ -156,6 +158,8 @@ class SettingsActivity : ComponentActivity() {
     /** The row last left in Mic button, and the page that led there. */
     private var leftMic = 0
     private var micFrom = Page.REMOTE_GROUP
+    private var shortcutCaptureReserved by mutableStateOf(false)
+    private var editingShortcutButton by mutableStateOf<tv.tellypad.core.RemoteButton?>(null)
 
     /** The app whose channels are showing, by service ID and name, and its row in Your services. */
     private var channelsApp by mutableStateOf("" to "")
@@ -395,6 +399,8 @@ class SettingsActivity : ComponentActivity() {
                         }
                         Page.SETUP -> setupFrom
                         Page.MIC_BUTTON -> micFrom
+                        Page.BUTTON_SHORTCUTS -> Page.REMOTE_GROUP
+                        Page.CAPTURE_BUTTON_SHORTCUT, Page.BUTTON_SHORTCUT_ACTION -> Page.BUTTON_SHORTCUTS
                         Page.LIBRARY -> libraryFrom
                         Page.HOME_GROUP, Page.MOVIES_GROUP, Page.LIVE_TV_GROUP, Page.YOUTUBE_GROUP, Page.SEARCH_GROUP, Page.REMOTE_GROUP, Page.ACCOUNT_GROUP -> Page.MAIN
                         else -> parent
@@ -418,6 +424,17 @@ class SettingsActivity : ComponentActivity() {
                     Page.REMOTE_GROUP -> GroupPage(R.string.settings_remote, remoteItems(state))
                     Page.ACCOUNT_GROUP -> GroupPage(R.string.settings_account, accountItems(state))
                     Page.MIC_BUTTON -> SettingsScreen(stringResource(R.string.settings_mic_button), micItems(state), leftMic)
+                    Page.BUTTON_SHORTCUTS -> key(state.buttonShortcuts.size) {
+                        SettingsScreen(stringResource(R.string.button_shortcuts), buttonShortcutItems(state))
+                    }
+                    Page.CAPTURE_BUTTON_SHORTCUT -> CaptureButtonShortcutPage()
+                    Page.BUTTON_SHORTCUT_ACTION -> editingShortcutButton?.let { button ->
+                        SettingsScreen(
+                            remoteButtonLabel(button),
+                            buttonShortcutActionItems(state, button),
+                            about = stringResource(R.string.button_shortcut_action_title),
+                        )
+                    }
                     Page.DEFAULT_ASSISTANT -> DefaultAssistantPage()
                     Page.PROFILES -> ProfilesPage(state)
                     Page.PROFILE_NAME -> {
@@ -799,6 +816,7 @@ class SettingsActivity : ComponentActivity() {
         val buttons = listOfNotNull(
             R.string.settings_home_button.takeIf { usesButtons && state.homeButton },
             R.string.settings_mic_button.takeIf { micSearches(state) },
+            R.string.settings_button_shortcuts.takeIf { usesButtons && state.buttonShortcuts.isNotEmpty() },
             R.string.headphone_battery.takeIf { showsBattery },
         )
         val account = when {
@@ -1443,6 +1461,163 @@ class SettingsActivity : ComponentActivity() {
     ).returningTo { leftMic = it }
 
     @Composable
+    private fun buttonShortcutsItem(state: SavedState): SettingItem {
+        val summary = when {
+            !usesButtons -> stringResource(R.string.needs_permission)
+            state.buttonShortcuts.isEmpty() -> stringResource(R.string.off)
+            state.buttonShortcuts.size == 1 -> buttonActionLabel(state.buttonShortcuts.single().action)
+            else -> "${state.buttonShortcuts.size}"
+        }
+        return SettingItem(
+            stringResource(R.string.button_shortcuts),
+            stringResource(R.string.button_shortcuts_about),
+            summary,
+            opens = Opens.PAGE,
+        ) {
+            if (usesButtons) {
+                go(Page.BUTTON_SHORTCUTS)
+            } else {
+                onAgree = {}
+                go(Page.BUTTONS)
+            }
+        }
+    }
+
+    @Composable
+    private fun buttonShortcutItems(state: SavedState): List<SettingItem> = buildList {
+        add(
+            SettingItem(
+                stringResource(R.string.button_shortcut_add),
+                stringResource(R.string.button_shortcut_add_about),
+                "",
+                opens = Opens.PAGE,
+            ) {
+                shortcutCaptureReserved = false
+                go(Page.CAPTURE_BUTTON_SHORTCUT)
+            },
+        )
+        for (shortcut in state.buttonShortcuts) {
+            add(
+                SettingItem(
+                    remoteButtonLabel(shortcut.button),
+                    null,
+                    buttonActionLabel(shortcut.action),
+                    opens = Opens.PAGE,
+                ) {
+                    editingShortcutButton = shortcut.button
+                    go(Page.BUTTON_SHORTCUT_ACTION)
+                },
+            )
+        }
+    }
+
+    @Composable
+    private fun buttonShortcutActionItems(
+        state: SavedState,
+        button: tv.tellypad.core.RemoteButton,
+    ): List<SettingItem> {
+        val existing = state.buttonShortcuts.firstOrNull { it.button.sameAs(button) }
+        return buildList {
+            add(
+                SettingItem(
+                    stringResource(R.string.button_action_switch_profile),
+                    stringResource(R.string.button_action_switch_profile_about),
+                    if (existing?.action == tv.tellypad.core.ButtonAction.CycleProfile) stringResource(R.string.on) else "",
+                ) {
+                    app.home.setButtonShortcut(tv.tellypad.core.ButtonShortcut(button, tv.tellypad.core.ButtonAction.CycleProfile))
+                    editingShortcutButton = null
+                    page = Page.BUTTON_SHORTCUTS
+                },
+            )
+            add(
+                SettingItem(
+                    stringResource(R.string.button_action_watch_later),
+                    stringResource(R.string.button_action_watch_later_about),
+                    if (existing?.action == tv.tellypad.core.ButtonAction.AddToWatchLater) stringResource(R.string.on) else "",
+                ) {
+                    app.home.setButtonShortcut(tv.tellypad.core.ButtonShortcut(button, tv.tellypad.core.ButtonAction.AddToWatchLater))
+                    editingShortcutButton = null
+                    page = Page.BUTTON_SHORTCUTS
+                },
+            )
+            if (existing != null) {
+                add(
+                    SettingItem(stringResource(R.string.remove), null, "") {
+                        app.home.removeButtonShortcut(button)
+                        editingShortcutButton = null
+                        page = Page.BUTTON_SHORTCUTS
+                    },
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun CaptureButtonShortcutPage() {
+        val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+        DisposableEffect(lifecycleOwner) {
+            val listener: (Int, Int) -> Boolean = { keyCode, scanCode -> handleButtonShortcutCapture(keyCode, scanCode) }
+            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                when (event) {
+                    androidx.lifecycle.Lifecycle.Event.ON_RESUME -> ButtonService.setCapture(listener)
+                    androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> ButtonService.setCapture(null)
+                    else -> Unit
+                }
+            }
+            if (lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                ButtonService.setCapture(listener)
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(observer)
+                ButtonService.setCapture(null)
+            }
+        }
+        val about = stringResource(
+            if (shortcutCaptureReserved) R.string.button_shortcut_reserved else R.string.button_shortcut_capture_about,
+        )
+        SettingsScreen(
+            stringResource(R.string.button_shortcuts),
+            listOf(
+                SettingItem(stringResource(R.string.button_shortcut_cancel), null, "") {
+                    page = Page.BUTTON_SHORTCUTS
+                },
+            ),
+            about = about,
+        )
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (page == Page.CAPTURE_BUTTON_SHORTCUT && event.repeatCount == 0 && handleButtonShortcutCapture(keyCode, event.scanCode)) {
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    /** Captures a remappable button press; leaves Back, Home, Power, Volume, and OK free so the user is never trapped. */
+    private fun handleButtonShortcutCapture(keyCode: Int, scanCode: Int): Boolean {
+        if (tv.tellypad.core.RemoteButtons.isAssignable(keyCode, scanCode)) {
+            ButtonService.setCapture(null)
+            shortcutCaptureReserved = false
+            editingShortcutButton = tv.tellypad.core.RemoteButton(keyCode, scanCode)
+            page = Page.BUTTON_SHORTCUT_ACTION
+            return true
+        }
+        if (keyCode in PASS_THROUGH_CAPTURE_KEYS) return false
+        shortcutCaptureReserved = true
+        return true
+    }
+
+    @Composable
+    private fun buttonActionLabel(action: tv.tellypad.core.ButtonAction): String = when (action) {
+        tv.tellypad.core.ButtonAction.CycleProfile -> stringResource(R.string.button_action_switch_profile)
+        tv.tellypad.core.ButtonAction.AddToWatchLater -> stringResource(R.string.button_action_watch_later)
+    }
+
+    private fun remoteButtonLabel(button: tv.tellypad.core.RemoteButton): String =
+        tv.tellypad.core.RemoteButtons.label(button, KeyEvent.keyCodeToString(button.keyCode))
+
+    @Composable
     private fun batteryItem() = access(R.string.headphone_battery, R.string.headphone_battery_about, showsBattery) {
         if (showsBattery) openAppInfo(R.string.app_info_bluetooth) else requestRuntimePermission(android.Manifest.permission.BLUETOOTH_CONNECT, askForBluetooth)
     }
@@ -1451,6 +1626,7 @@ class SettingsActivity : ComponentActivity() {
     private fun remoteItems(state: SavedState): List<SettingItem> = listOf(
         homeButtonItem(state),
         micButtonItem(state),
+        buttonShortcutsItem(state),
         SettingItem(stringResource(R.string.google_home), stringResource(R.string.google_home_about), stringResource(R.string.open)) {
             ButtonService.visitGoogle(true)
             opening(getString(R.string.google_home)) { app.opener.openGoogleHome() }
@@ -2592,6 +2768,21 @@ class SettingsActivity : ComponentActivity() {
         private const val STATE_PAGE = "tv.tellypad.STATE_PAGE"
         private const val STATE_PENDING_YOUTUBE_ACCOUNT = "tv.tellypad.STATE_PENDING_YOUTUBE_ACCOUNT"
         private const val STATE_PENDING_YOUTUBE_PROFILE = "tv.tellypad.STATE_PENDING_YOUTUBE_PROFILE"
+        private val PASS_THROUGH_CAPTURE_KEYS = setOf(
+            KeyEvent.KEYCODE_BACK,
+            KeyEvent.KEYCODE_ESCAPE,
+            KeyEvent.KEYCODE_HOME,
+            KeyEvent.KEYCODE_POWER,
+            KeyEvent.KEYCODE_SLEEP,
+            KeyEvent.KEYCODE_WAKEUP,
+            KeyEvent.KEYCODE_VOLUME_UP,
+            KeyEvent.KEYCODE_VOLUME_DOWN,
+            KeyEvent.KEYCODE_VOLUME_MUTE,
+            KeyEvent.KEYCODE_MUTE,
+            KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_NUMPAD_ENTER,
+        )
 
         fun setupIntent(context: android.content.Context): android.content.Intent =
             android.content.Intent(context, SettingsActivity::class.java).putExtra(EXTRA_SETUP, true)
