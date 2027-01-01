@@ -244,8 +244,19 @@ fun HomeScreen(
     // The rest of the apps are what's past the end of the dock. Without one, or where there's no room beside it, they're a section as usual.
     val isTv = LocalContext.current.isTv
     val dockOpens = isTv && openingRows && showDock && HomeSection.APPS in visibleSections && home?.apps?.dock?.isNotEmpty() == true
+    val horizontalMargin = Overscan.Horizontal
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val screenWidth = maxWidth
+    val screenHeight = maxHeight
+    val cardsInRow = if (isTv) {
+        OpeningRows.AT_ONCE
+    } else {
+        val available = (screenWidth - horizontalMargin - maxOf(horizontalMargin, ChevronSize)).coerceAtLeast(1.dp)
+        ((available + CardGap) / (CardWidth + CardGap)).toInt().coerceAtLeast(1)
+    }
+    fun <T> splitRow(cards: List<T>) = if (openingRows) OpeningRows.split(cards, atOnce = cardsInRow, allowOneExtra = isTv) else cards to emptyList()
     /** The keys of what's in each section, and of what's on its page. */
-    val sectionKeys = remember(home, kindRows, visibleSections, gridApps, hiddenApps, showMoreApps, openingRows, dockOpens) {
+    val sectionKeys = remember(home, kindRows, visibleSections, gridApps, hiddenApps, showMoreApps, openingRows, dockOpens, cardsInRow, isTv) {
         val apps = buildList {
             addAll(gridApps.map { it.packageName })
             if (hiddenApps.isNotEmpty()) {
@@ -253,13 +264,12 @@ fun HomeScreen(
                 if (showMoreApps) addAll(hiddenApps.map { it.packageName })
             }
         }
-        fun row(keys: List<String>) = if (openingRows) OpeningRows.split(keys) else keys to emptyList()
         visibleSections.associateWith { section ->
             when (section) {
-                HomeSection.CONTINUE_WATCHING -> row(home?.watching.orEmpty().map { it.key })
+                HomeSection.CONTINUE_WATCHING -> splitRow(home?.watching.orEmpty().map { it.key })
                 HomeSection.DOCK -> home?.apps?.dock.orEmpty().map { it.packageName } to if (dockOpens) apps else emptyList()
                 HomeSection.APPS -> (if (dockOpens) emptyList() else apps) to emptyList()
-                else -> row(kindRows[section].orEmpty().map { it.key })
+                else -> splitRow(kindRows[section].orEmpty().map { it.key })
             }
         }
     }
@@ -358,12 +368,11 @@ fun HomeScreen(
         scroll.animateScrollTo(0)
     }
 
-    BoxWithConstraints(
+    Box(
         Modifier.fillMaxSize().onFocusChanged { hasFocus = it.hasFocus }.onPreviewKeyEvent { pages.isOpening && pages.keep(it) },
     ) {
         val density = LocalDensity.current
-        val horizontalMargin = Overscan.Horizontal
-        val contentWidth = (maxWidth - horizontalMargin * 2).coerceAtLeast(1.dp)
+        val contentWidth = (screenWidth - horizontalMargin * 2).coerceAtLeast(1.dp)
         val contentWidthPx = with(density) { contentWidth.toPx().toInt() }.coerceAtLeast(1)
         val gapPx = with(density) { TileGap.roundToPx() }
         val dockTileModifier = if (isTv) {
@@ -387,10 +396,10 @@ fun HomeScreen(
         }
         val spec = with(density) { remember { KeepClearOfEdges(44.dp.toPx()) } }
         val pageSpec = remember { ScreenfulsToTop(spec) }
-        val screen = with(density) { maxHeight.toPx() }
+        val screen = with(density) { screenHeight.toPx() }
         val topMargin = with(density) { Overscan.Vertical.toPx() }
         val aboveSection = with(density) { (Overscan.Vertical - SectionTop).toPx() }
-        val lastSectionHeight = maxHeight - Overscan.Vertical * 2 + SectionTop
+        val lastSectionHeight = screenHeight - Overscan.Vertical * 2 + SectionTop
         val belowSelected = with(density) { 44.dp.toPx() }
         val perLine = ((contentWidth + CardGap) / (CardWidth + CardGap)).toInt().coerceAtLeast(1)
         // Each line of tiles from top to bottom, for Up and Down to go to the one that's next, however short it is.
@@ -764,12 +773,13 @@ fun HomeScreen(
                             .then(SectionToTop(section == firstVisibleSection, screen, aboveSection, topMargin, belowSelected))
                             // Tall enough that the last one can be at the top too.
                             .then(if (section == lastVisibleSection) Modifier.heightIn(min = lastSectionHeight) else Modifier)
+                        val openThisPage: (() -> Unit)? = if (section in withPages) ({ if (pages.inFront() == null) openPage(section) }) else null
                         CompositionLocalProvider(LocalBringIntoViewSpec provides spec) { Column(sectionModifier) { when (section) {
                             HomeSection.CONTINUE_WATCHING -> if (home.watching.isNotEmpty()) {
                                 val rowName = stringResource(R.string.continue_watching)
                                 SectionHeading(rowName)
-                                val cards = if (openingRows) OpeningRows.split(home.watching).first else home.watching
-                                CardRow(cards, WatchItem::key, horizontalMargin, chevron?.let { { it(rowName) } }) { index, item ->
+                                val cards = splitRow(home.watching).first
+                                CardRow(cards, WatchItem::key, horizontalMargin, chevron?.let { { it(rowName) } }, openThisPage) { index, item ->
                                     watchCard(item, upFromFirstRow(index).then(tile(item.key)))
                                 }
                             }
@@ -805,8 +815,8 @@ fun HomeScreen(
                             else -> kindRows[section]?.let { allCards ->
                                 val rowName = stringResource(section.kindName)
                                 SectionHeading(rowName)
-                                val cards = if (openingRows) OpeningRows.split(allCards).first else allCards
-                                CardRow(cards, UpNext::key, horizontalMargin, chevron?.let { { it(rowName) } }) { index, card ->
+                                val cards = splitRow(allCards).first
+                                CardRow(cards, UpNext::key, horizontalMargin, chevron?.let { { it(rowName) } }, openThisPage) { index, card ->
                                     upNextCard(section, rowName, card, upFromFirstRow(index.coerceAtMost(1)).then(tile(card.key)))
                                 }
                             }
@@ -837,10 +847,10 @@ fun HomeScreen(
                     ) {
                         when (shown) {
                             HomeSection.DOCK -> appGrid(lines) { Modifier }
-                            HomeSection.CONTINUE_WATCHING -> CardGrid(OpeningRows.split(home.watching).second, WatchItem::key, horizontalMargin, perLine, pages) {
+                            HomeSection.CONTINUE_WATCHING -> CardGrid(splitRow(home.watching).second, WatchItem::key, horizontalMargin, perLine, pages) {
                                 watchCard(it, tile(it.key, lines))
                             }
-                            else -> CardGrid(OpeningRows.split(kindRows[shown].orEmpty()).second, UpNext::key, horizontalMargin, perLine, pages) {
+                            else -> CardGrid(splitRow(kindRows[shown].orEmpty()).second, UpNext::key, horizontalMargin, perLine, pages) {
                                 upNextCard(shown, rowName, it, tile(it.key, lines))
                             }
                         }
@@ -1169,6 +1179,7 @@ fun HomeScreen(
                 AudioMenu(audioOverlay, actions)
             }
         }
+    }
     }
 }
 

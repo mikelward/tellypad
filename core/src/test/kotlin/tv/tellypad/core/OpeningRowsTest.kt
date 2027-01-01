@@ -8,6 +8,8 @@ class OpeningRowsTest {
     fun `a row with only one card too many shows it, rather than have a page for it`() {
         assertEquals((1..7).toList() to emptyList<Int>(), OpeningRows.split((1..7).toList()))
         assertEquals((1..6).toList() to listOf(7, 8), OpeningRows.split((1..8).toList()))
+        assertEquals((1..5).toList() to emptyList<Int>(), OpeningRows.split((1..5).toList(), atOnce = 5, allowOneExtra = false))
+        assertEquals((1..5).toList() to listOf(6), OpeningRows.split((1..6).toList(), atOnce = 5, allowOneExtra = false))
     }
 
     @Test
