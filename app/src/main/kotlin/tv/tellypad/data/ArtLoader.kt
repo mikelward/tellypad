@@ -27,13 +27,33 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 /** Loads the pictures of shows and films, keeping them in memory and in the app's cache folder. */
-open class ArtLoader(private val context: Context, private val dispatcher: CoroutineDispatcher = Dispatchers.IO) {
+open class ArtLoader(
+    private val context: Context,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val maxFiles: Int = MAX_FILES,
+    private val maxSessionFiles: Int = MAX_SESSION_FILES,
+) {
     private val loaded = object : LruCache<String, ImageBitmap>(24 * 1024) {
         override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4 / 1024
     }
     private val folder get() = File(context.cacheDir, "art")
+    private val sessionFolder get() = File(context.filesDir, "session-art")
+    private val diskLock = Any()
 
     fun cached(address: String): ImageBitmap? = loaded.get(address)
+
+    /**
+     * False when [address] is a `tellypad-art://` session thumbnail whose backing file is no
+     * longer present, so callers can recover artwork from another source.
+     */
+    open fun hasArt(address: String): Boolean {
+        val uri = Uri.parse(address)
+        if (uri.scheme != CACHED_SCHEME) return true
+        if (loaded.get(address) != null) return true
+        val host = uri.host.orEmpty()
+        if (!CACHED_NAME.matches(host)) return false
+        return File(sessionFolder, host).exists() || File(folder, host).exists()
+    }
 
     /** Null if there's no picture there, or it can't be reached. */
     open suspend fun load(address: String): ImageBitmap? = load(address, address, WIDTH)
@@ -133,8 +153,9 @@ open class ArtLoader(private val context: Context, private val dispatcher: Corou
     private fun logoAddress(channelId: Long) = TvContract.buildChannelLogoUri(channelId).toString()
 
     /**
-     * Saves an in-memory [bitmap] (such as a MediaSession thumbnail) to Tellypad's art cache folder
-     * and memory LRU, returning a `tellypad-art://` address that [load] can read back across restarts.
+     * Saves an in-memory [bitmap] (such as a MediaSession thumbnail) to Tellypad's persistent
+     * session-art folder and memory LRU, returning a `tellypad-art://` address that [load] can
+     * read back across restarts without being evicted by the download cache.
      * A different picture for the same [key] gets a different address, so what shows the old one changes.
      * Call off the main thread.
      */
@@ -158,7 +179,7 @@ open class ArtLoader(private val context: Context, private val dispatcher: Corou
         if (bytes.isEmpty() || bytes.size > MAX_BYTES) return null
         val fileName = name("session:$key".encodeToByteArray() + bytes)
         val address = "$CACHED_SCHEME://$fileName"
-        save(File(folder, fileName), bytes)
+        save(File(sessionFolder, fileName), bytes, sessionFolder, maxSessionFiles)
         decode(bytes)?.asImageBitmap()?.let { loaded.put(address, it) }
         return address
     }
@@ -168,13 +189,32 @@ open class ArtLoader(private val context: Context, private val dispatcher: Corou
         return when (uri.scheme) {
             "https" -> {
                 val file = File(folder, name(address))
-                if (file.exists()) file.readBytes() else download(address).also { save(file, it) }
+                if (file.exists()) {
+                    try {
+                        file.setLastModified(System.currentTimeMillis())
+                        return file.readBytes()
+                    } catch (e: FileNotFoundException) {
+                        // Evicted between exists() and readBytes(); download again below.
+                        TellypadLog.event("art: cached picture evicted during read, re-downloading")
+                    }
+                }
+                download(address).also { save(file, it) }
             }
             CACHED_SCHEME -> {
                 val host = uri.host.orEmpty()
                 if (!CACHED_NAME.matches(host)) throw IOException("Invalid cached art address")
-                val file = File(folder, host)
-                if (file.exists()) file.readBytes() else throw FileNotFoundException("Cached art expired")
+                val persistent = File(sessionFolder, host)
+                if (persistent.exists()) {
+                    persistent.setLastModified(System.currentTimeMillis())
+                    persistent.readBytes()
+                } else {
+                    val legacy = File(folder, host)
+                    if (legacy.exists()) {
+                        legacy.readBytes().also { save(persistent, it, sessionFolder, maxSessionFiles) }
+                    } else {
+                        throw FileNotFoundException("Cached art expired")
+                    }
+                }
             }
             ContentResolver.SCHEME_CONTENT -> {
                 fun readProvider() = context.contentResolver.openInputStream(uri)?.use { it.readUpTo(MAX_BYTES) }
@@ -226,12 +266,25 @@ open class ArtLoader(private val context: Context, private val dispatcher: Corou
         }
     }
 
-    private fun save(file: File, bytes: ByteArray) {
+    private fun save(
+        file: File,
+        bytes: ByteArray,
+        dir: File = folder,
+        limit: Int = maxFiles,
+    ) {
         try {
-            folder.mkdirs()
-            val files = folder.listFiles().orEmpty()
-            if (files.size >= MAX_FILES) files.sortedBy { it.lastModified() }.take(MAX_FILES / 4).forEach { it.delete() }
-            val partial = File.createTempFile("art", null, folder)
+            synchronized(diskLock) {
+                dir.mkdirs()
+                val files = dir.listFiles().orEmpty().filter { CACHED_NAME.matches(it.name) }
+                if (files.size >= limit) {
+                    val drop = (limit / 4).coerceAtLeast(1)
+                    files.map { it to it.lastModified() }
+                        .sortedBy { it.second }
+                        .take(drop)
+                        .forEach { (old, _) -> old.delete() }
+                }
+            }
+            val partial = File.createTempFile("art", null, dir)
             partial.writeBytes(bytes)
             if (!partial.renameTo(file)) partial.delete()
         } catch (e: IOException) {
@@ -266,6 +319,7 @@ open class ArtLoader(private val context: Context, private val dispatcher: Corou
         const val FAINT = 8
         const val MAX_BYTES = 8 * 1024 * 1024
         const val MAX_FILES = 400
+        const val MAX_SESSION_FILES = 100
         const val TIMEOUT_MILLIS = 10_000
         const val CONTENT_CACHE_MAX_AGE_MILLIS = 7L * 24 * 60 * 60 * 1000
     }

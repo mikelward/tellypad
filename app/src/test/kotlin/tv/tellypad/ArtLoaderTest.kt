@@ -12,6 +12,9 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -184,5 +187,65 @@ class ArtLoaderTest {
         val red = save(Color.RED)
         assertNotEquals(red, save(Color.BLUE))
         assertEquals(red, save(Color.RED))
+    }
+
+    @Test
+    fun `session thumbnails survive download cache eviction and hasArt detects missing files`() = runTest {
+        val smallCacheLoader = object : ArtLoader(context, maxFiles = 4) {
+            override fun download(address: String): ByteArray =
+                ByteArrayOutputStream().also { createBitmap(400, 200).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        }
+        val bitmap = createBitmap(640, 360).apply { eraseColor(Color.GREEN) }
+        val sessionUri = smallCacheLoader.cacheBitmap("com.google.android.youtube.tv/Survives", bitmap)!!
+        assertTrue(smallCacheLoader.hasArt(sessionUri))
+
+        // Fill and evict the download cache several times over.
+        for (i in 1..12) {
+            assertNotNull(smallCacheLoader.load("https://example.com/poster-$i.png"))
+        }
+
+        offline = true
+        val fresh = loader()
+        assertTrue(fresh.hasArt(sessionUri))
+        assertNotNull(fresh.load(sessionUri))
+
+        // A tellypad-art:// address whose backing file was removed reports hasArt = false.
+        val missingUri = "tellypad-art://${"0".repeat(64)}"
+        assertTrue(!fresh.hasArt(missingUri))
+        assertTrue(fresh.hasArt("https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg"))
+    }
+
+    @Test
+    fun `legacy session thumbnail in cacheDir is still loaded and migrated to persistent storage`() = runTest {
+        val bytes = ByteArrayOutputStream().also { createBitmap(320, 180).compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+        val hash = "a".repeat(64)
+        val legacyDir = File(context.cacheDir, "art").apply { mkdirs() }
+        File(legacyDir, hash).writeBytes(bytes)
+        val address = "tellypad-art://$hash"
+
+        offline = true
+        val fresh = loader()
+        assertTrue(fresh.hasArt(address))
+        assertNotNull(fresh.load(address))
+        // Deleting the legacy copy should not lose the migrated thumbnail.
+        assertTrue(File(legacyDir, hash).delete())
+        assertTrue(loader().hasArt(address))
+        assertNotNull(loader().load(address))
+    }
+
+    @Test
+    fun `concurrent downloads past the cache limit do not fail with TimSort errors`() = runTest {
+        val png = ByteArrayOutputStream().also { createBitmap(400, 200).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        val loader = object : ArtLoader(context, Dispatchers.IO, maxFiles = 8) {
+            override fun download(address: String): ByteArray = png
+        }
+        val results = coroutineScope {
+            (1..32).map { i ->
+                async(Dispatchers.IO) {
+                    loader.load("https://example.com/concurrent-$i.png")
+                }
+            }.map { it.await() }
+        }
+        assertTrue(results.all { it != null })
     }
 }

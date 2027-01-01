@@ -189,4 +189,25 @@ class WatchingTest {
         // Its app doesn't say how long it is.
         assertEquals(listOf(false, true), listOf(started(59_000, 0), started(60_000, 0)))
     }
+
+    @Test
+    fun `shared YouTube rows upgrade http art and fall back to a thumbnail from their watch link`() {
+        val httpArt = Watching.read(
+            SharedRow(
+                packageName = youTube,
+                title = "HTTP Thumb",
+                poster = "http://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg",
+            ),
+        )
+        assertEquals("https://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg", httpArt?.art)
+
+        val linkOnly = Watching.read(
+            SharedRow(
+                packageName = youTube,
+                title = "Link Only",
+                link = "https://www.youtube.com/watch?v=bbbbbbbbbbb",
+            ),
+        )
+        assertEquals("https://i.ytimg.com/vi/bbbbbbbbbbb/mqdefault.jpg", linkOnly?.art)
+    }
 }

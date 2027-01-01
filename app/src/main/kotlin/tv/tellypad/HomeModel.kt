@@ -1312,6 +1312,7 @@ class HomeModel(
         youtube: tv.tellypad.data.YouTubeSource?,
         force: Boolean = false,
         dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
+        hasArt: (String) -> Boolean = { true },
     ) {
         if (youtube == null) return
         if (!force && youtubeThumbnailsRefresh?.isActive == true) return
@@ -1321,7 +1322,9 @@ class HomeModel(
             val installedPackages = savedState.apps.mapTo(HashSet()) { it.packageName }
             val watching = Watching.row(savedState.shared, savedState.seen, installedPackages, savedState.hidden)
             val missing = watching.filter {
-                tv.tellypad.core.YouTubeVideos.isYouTubePackage(it.packageName) && it.art == null
+                val art = it.art
+                tv.tellypad.core.YouTubeVideos.isYouTubePackage(it.packageName) &&
+                    (art == null || !hasArt(art))
             }
             if (missing.isEmpty()) return@launch
 
@@ -1330,6 +1333,11 @@ class HomeModel(
             var anyArtResolved = false
 
             for (item in missing) {
+                val fromLink = tv.tellypad.core.YouTubeVideos.idOf(item)?.let(tv.tellypad.core.YouTubeVideos::thumbnailUrl)
+                if (fromLink != null) {
+                    anyArtResolved = true
+                    continue
+                }
                 val key = tv.tellypad.core.YouTubeVideos.watchingThumbnailCacheKey(item.title)
                 if (key.isEmpty()) continue
                 val existing = updatedThumbs[key]
@@ -1363,15 +1371,15 @@ class HomeModel(
 
             update("YouTube thumbnails") { latest ->
                 latest.copy(
-                    seen = applyCachedYouTubeThumbs(latest.seen, prunedThumbs),
-                    shared = applyCachedYouTubeThumbs(latest.shared, prunedThumbs),
+                    seen = applyCachedYouTubeThumbs(latest.seen, prunedThumbs, hasArt),
+                    shared = applyCachedYouTubeThumbs(latest.shared, prunedThumbs, hasArt),
                     watchingYouTubeThumbs = prunedThumbs,
                 )
             }
             if (anyArtResolved) {
                 snapshot.value?.let { current ->
-                    val enrichedSeen = applyCachedYouTubeThumbs(current.seen, prunedThumbs)
-                    val enrichedShared = applyCachedYouTubeThumbs(current.shared, prunedThumbs)
+                    val enrichedSeen = applyCachedYouTubeThumbs(current.seen, prunedThumbs, hasArt)
+                    val enrichedShared = applyCachedYouTubeThumbs(current.shared, prunedThumbs, hasArt)
                     if (enrichedSeen != current.seen || enrichedShared != current.shared) {
                         snapshot.value = current.copy(seen = enrichedSeen, shared = enrichedShared)
                     }
@@ -1383,11 +1391,15 @@ class HomeModel(
     private fun applyCachedYouTubeThumbs(
         items: List<WatchItem>,
         thumbs: Map<String, String>,
+        hasArt: (String) -> Boolean = { true },
     ): List<WatchItem> = items.map { item ->
-        if (item.art != null || !tv.tellypad.core.YouTubeVideos.isYouTubePackage(item.packageName)) {
+        val art = item.art
+        val artMissing = art == null || !hasArt(art)
+        if (!artMissing || !tv.tellypad.core.YouTubeVideos.isYouTubePackage(item.packageName)) {
             item
         } else {
-            val url = thumbs[tv.tellypad.core.YouTubeVideos.watchingThumbnailCacheKey(item.title)]
+            val url = tv.tellypad.core.YouTubeVideos.idOf(item)?.let(tv.tellypad.core.YouTubeVideos::thumbnailUrl)
+                ?: thumbs[tv.tellypad.core.YouTubeVideos.watchingThumbnailCacheKey(item.title)]
             if (!url.isNullOrBlank()) item.copy(art = url) else item
         }
     }

@@ -287,7 +287,7 @@ class MainActivity : ComponentActivity(), HomeActions {
             }
             launch {
                 val yt = app.youtube.filterNotNull().first()
-                app.home.refreshYouTubeThumbnails(yt)
+                app.home.refreshYouTubeThumbnails(yt, hasArt = app.art::hasArt)
             }
             launch {
                 app.home.refreshYouTubeSubscriptionsIfDue(

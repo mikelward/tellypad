@@ -825,6 +825,70 @@ class HomeModelTest {
         assertTrue(memory.state.value.watchingYouTubeThumbs.isEmpty())
     }
 
+    @Test
+    fun `refreshYouTubeThumbnails recovers expired cached YouTube art via link or search`() = runTest {
+        val youtubeApp = TvApp("com.google.android.youtube.tv", "YouTube")
+        val expiredWithLink = WatchItem(
+            youtubeApp.packageName,
+            "Linked Video",
+            120_000,
+            900_000,
+            300,
+            art = "tellypad-art://${"1".repeat(64)}",
+            link = "https://www.youtube.com/watch?v=aaaaaaaaaaa",
+        )
+        val expiredWithoutLink = WatchItem(
+            youtubeApp.packageName,
+            "Searched Video",
+            120_000,
+            900_000,
+            200,
+            art = "tellypad-art://${"2".repeat(64)}",
+        )
+        val intactCached = WatchItem(
+            youtubeApp.packageName,
+            "Intact Video",
+            120_000,
+            900_000,
+            100,
+            art = "tellypad-art://${"3".repeat(64)}",
+        )
+        val memory = Memory(
+            SavedState(
+                apps = listOf(youtubeApp),
+                seen = listOf(expiredWithLink, expiredWithoutLink, intactCached),
+            ),
+        )
+        val installed = MutableStateFlow(listOf(youtubeApp))
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val model = HomeModel(memory, installed, backgroundScope, { emptyList() }, { true }, now = { 1000 })
+        backgroundScope.launch(dispatcher) { model.home.collect {} }
+        model.shown()
+        runCurrent()
+
+        val lookups = mutableListOf<String>()
+        val fakeYouTube = object : tv.tellypad.data.YouTubeSource {
+            override suspend fun search(query: String): List<tv.tellypad.core.YouTubeVideo> {
+                lookups += query
+                return listOf(tv.tellypad.core.YouTubeVideo("bbbbbbbbbbb", query, "Creator", null))
+            }
+        }
+
+        model.refreshYouTubeThumbnails(
+            fakeYouTube,
+            dispatcher = dispatcher,
+            hasArt = { it == intactCached.art },
+        )
+        runCurrent()
+
+        // The linked video recovers directly from its video ID without spending an API call.
+        assertEquals(listOf("Searched Video"), lookups)
+        val watching = model.home.value!!.watching.associateBy { it.title }
+        assertEquals("https://i.ytimg.com/vi/aaaaaaaaaaa/mqdefault.jpg", watching["Linked Video"]?.art)
+        assertEquals("https://i.ytimg.com/vi/bbbbbbbbbbb/mqdefault.jpg", watching["Searched Video"]?.art)
+        assertEquals(intactCached.art, watching["Intact Video"]?.art)
+    }
+
     private val severance = tv.tellypad.core.FollowedSeries("tv/1", "Severance", packageName = "atv", checkedAtMillis = 900)
     private val arsenal = tv.tellypad.core.FollowedSport("eng.1", "Premier League", "359", "Arsenal")
 
