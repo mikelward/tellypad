@@ -141,17 +141,30 @@ class YouTubeChannelsTest {
             ),
         )
 
-        val updates = YouTubeChannels.updates(
+        val uncappedBackfill = YouTubeChannels.updates(
+            followed = listOf(ch1, ch2),
+            nowMillis = nowMillis,
+            watching = watching,
+            hiddenVideoIds = setOf("vidHidden03"),
+            minUpdates = 0,
+        )
+        assertEquals(
+            listOf("vidNew00001", "vidOther008", "vidSameTit9", "vidSecond04"),
+            uncappedBackfill.map { it.video.id },
+        )
+        assertEquals("https://www.youtube.com/watch?v=vidNew00001", uncappedBackfill.first().toYouTubeVideo().watchUrl)
+
+        // When fewer than MIN_UPDATES fresh uploads exist, older and additional uploads backfill the row.
+        val backfilled = YouTubeChannels.updates(
             followed = listOf(ch1, ch2),
             nowMillis = nowMillis,
             watching = watching,
             hiddenVideoIds = setOf("vidHidden03"),
         )
         assertEquals(
-            listOf("vidNew00001", "vidOther008", "vidSameTit9", "vidSecond04"),
-            updates.map { it.video.id },
+            listOf("vidNew00001", "vidOther008", "vidSameTit9", "vidSecond04", "vidThird005", "vidTooOld06"),
+            backfilled.map { it.video.id },
         )
-        assertEquals("https://www.youtube.com/watch?v=vidNew00001", updates.first().toYouTubeVideo().watchUrl)
     }
 
     @Test

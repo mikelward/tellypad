@@ -64,21 +64,21 @@ data class FollowedYouTubeUpdate(
 
 /** Pure-Kotlin rules for following YouTube channels and parsing their public RSS feeds. */
 object YouTubeChannels {
-    /** Recent uploads stay surfaced on Home for this many days after publishing. */
+    /** Recent uploads stay surfaced on Home for this many days after publishing before backfilling. */
     const val NEW_WINDOW_DAYS = 14L
     const val NEW_WINDOW_MILLIS = NEW_WINDOW_DAYS * 24L * 60 * 60 * 1000
-
-    /** Uploads published within this window show a "New" badge instead of a date. */
-    const val FRESH_BADGE_MILLIS = 48L * 60 * 60 * 1000
 
     /** Minimum interval between background public RSS refreshes for a followed channel. */
     const val REFRESH_INTERVAL_MILLIS = 60L * 60 * 1000L
 
     /** Number of recent videos cached per channel from its RSS feed. */
-    const val MAX_CACHED_VIDEOS = 5
+    const val MAX_CACHED_VIDEOS = 10
 
-    /** Maximum surfaced uploads per channel on Home so one active channel doesn't crowd the row. */
+    /** Maximum fresh uploads per channel on Home so one active channel doesn't crowd the row. */
     const val MAX_PER_CHANNEL = 2
+
+    /** Minimum surfaced uploads before backfilling older or additional uploads from followed channels. */
+    const val MIN_UPDATES = 6
 
     /** Maximum hidden video IDs remembered on disk. */
     const val MAX_HIDDEN_VIDEOS = 100
@@ -218,9 +218,10 @@ object YouTubeChannels {
     }
 
     /**
-     * Returns recent uploads for [followed] channels as of [nowMillis], newest first, excluding
-     * uploads older than [NEW_WINDOW_DAYS], uploads in [hiddenVideoIds], and videos already in
-     * [watching].
+     * Returns recent uploads for [followed] channels as of [nowMillis], newest first. Prefers up to
+     * [maxPerChannel] uploads per channel from the last [NEW_WINDOW_DAYS] days; when fewer than
+     * [minUpdates] fresh uploads exist, backfills with the newest remaining uploads from followed
+     * channels. Always excludes uploads in [hiddenVideoIds] and videos already in [watching].
      */
     fun updates(
         followed: List<FollowedYouTubeChannel>,
@@ -228,6 +229,7 @@ object YouTubeChannels {
         watching: List<WatchItem> = emptyList(),
         hiddenVideoIds: Set<String> = emptySet(),
         maxPerChannel: Int = MAX_PER_CHANNEL,
+        minUpdates: Int = MIN_UPDATES,
     ): List<FollowedYouTubeUpdate> {
         if (followed.isEmpty() || maxPerChannel <= 0) return emptyList()
         val watchingYouTube = watching.filter { YouTubeVideos.isYouTubePackage(it.packageName) }
@@ -241,31 +243,52 @@ object YouTubeChannels {
                 unidentifiedWatching += item
             }
         }
+        fun isEligible(channel: FollowedYouTubeChannel, video: YouTubeChannelVideo): Boolean =
+            video.id !in hiddenVideoIds &&
+                video.id !in watchingIds &&
+                unidentifiedWatching.none { item ->
+                    (item.channel.isNullOrBlank() || Titles.sameName(item.channel, channel.name)) &&
+                        Titles.sameName(item.title, video.title)
+                }
+
+        val order = compareByDescending<FollowedYouTubeUpdate> { it.video.publishedAtMillis }
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.channel.name }
+            .thenBy { it.video.id }
+
         val out = ArrayList<FollowedYouTubeUpdate>()
+        val selectedIds = HashSet<String>()
         for (channel in followed) {
             val fresh = channel.latestVideos
                 .asSequence()
                 .filter { video ->
                     val age = nowMillis - video.publishedAtMillis
-                    age in 0..NEW_WINDOW_MILLIS &&
-                        video.id !in hiddenVideoIds &&
-                        video.id !in watchingIds &&
-                        unidentifiedWatching.none { item ->
-                            (item.channel.isNullOrBlank() || Titles.sameName(item.channel, channel.name)) &&
-                                Titles.sameName(item.title, video.title)
-                        }
+                    age in 0..NEW_WINDOW_MILLIS && isEligible(channel, video)
                 }
                 .sortedByDescending { it.publishedAtMillis }
                 .take(maxPerChannel)
             for (video in fresh) {
-                out += FollowedYouTubeUpdate(channel, video)
+                if (selectedIds.add(video.id)) {
+                    out += FollowedYouTubeUpdate(channel, video)
+                }
             }
         }
-        return out.sortedWith(
-            compareByDescending<FollowedYouTubeUpdate> { it.video.publishedAtMillis }
-                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.channel.name }
-                .thenBy { it.video.id },
-        )
+        if (out.size < minUpdates) {
+            val extras = ArrayList<FollowedYouTubeUpdate>()
+            val seenExtraIds = HashSet(selectedIds)
+            for (channel in followed) {
+                for (video in channel.latestVideos) {
+                    if (video.publishedAtMillis <= nowMillis &&
+                        isEligible(channel, video) &&
+                        seenExtraIds.add(video.id)
+                    ) {
+                        extras += FollowedYouTubeUpdate(channel, video)
+                    }
+                }
+            }
+            extras.sortWith(order)
+            out += extras.take(minUpdates - out.size)
+        }
+        return out.sortedWith(order)
     }
 
     private fun SAXParserFactory.setFeatureSafely(name: String, value: Boolean) {

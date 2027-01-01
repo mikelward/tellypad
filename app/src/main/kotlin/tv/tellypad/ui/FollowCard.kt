@@ -146,7 +146,6 @@ fun FollowCard(
 @Composable
 fun YouTubeUploadCard(
     update: tv.tellypad.core.FollowedYouTubeUpdate,
-    nowMillis: Long,
     modifier: Modifier = Modifier,
     youtubePackage: String? = null,
     regionBadge: String? = null,
@@ -157,16 +156,8 @@ fun YouTubeUploadCard(
 ) {
     val video = update.video
     val channel = update.channel
-    val locale = LocalLocale.current.platformLocale
-    val isFresh = nowMillis - video.publishedAtMillis in 0..tv.tellypad.core.YouTubeChannels.FRESH_BADGE_MILLIS
-    val badge = if (isFresh) {
-        stringResource(R.string.new_episode)
-    } else {
-        formatPublishedDate(video.publishedAtMillis, locale)
-    }
     val description = listOfNotNull(
         video.title,
-        badge,
         channel.name.ifBlank { null },
     ).joinToString(", ")
 
@@ -184,22 +175,6 @@ fun YouTubeUploadCard(
             if (picture != null) {
                 Image(picture, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
-            Text(
-                badge,
-                fontSize = TextSize.Badge,
-                fontWeight = if (isFresh) FontWeight.Bold else FontWeight.Medium,
-                color = if (isFresh) TellypadColors.Background else TellypadColors.Text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(6.dp)
-                    .background(
-                        if (isFresh) TellypadColors.Accent else Color.Black.copy(alpha = 0.72f),
-                        RoundedCornerShape(4.dp),
-                    )
-                    .padding(horizontal = 5.dp, vertical = 1.dp),
-            )
             if (!regionBadge.isNullOrBlank()) {
                 Text(
                     regionBadge,
@@ -232,12 +207,6 @@ fun YouTubeUploadCard(
         )
     }
 }
-
-internal fun formatPublishedDate(
-    publishedAtMillis: Long,
-    locale: Locale,
-    zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
-): String = formatRecentDate(java.time.Instant.ofEpochMilli(publishedAtMillis).atZone(zone).toLocalDate(), locale)
 
 @Composable
 private fun followPicture(artUrl: String?, packageName: String?): ImageBitmap? {
