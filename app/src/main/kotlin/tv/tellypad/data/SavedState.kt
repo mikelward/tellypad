@@ -117,6 +117,8 @@ data class SavedState(
     val openingRows: Boolean = true,
     /** Whether short-form videos (Shorts) appear in Home's Videos row. */
     val showShorts: Boolean = true,
+    /** Whether moving past a video in the Videos row or page hides it. */
+    val hideScrolledVideos: Boolean = false,
     /** Opt-in: show TMDB recommendations seeded from followed shows, Continue watching, and trending on Home. */
     val tmdbRecommendations: Boolean = false,
     /** Last fetched TMDB recommendations, drawn immediately when Home opens. */
@@ -320,6 +322,7 @@ data class SavedState(
             hiddenApps = primary?.hiddenApps ?: hiddenApps,
             openingRows = openingRows,
             showShorts = showShorts,
+            hideScrolledVideos = hideScrolledVideos,
             tmdbRecommendations = tmdbRecommendations,
             follows = primary?.follows ?: follows.toSynced(),
             favoriteChannels = favoriteChannels,
@@ -370,6 +373,7 @@ data class SavedState(
             moreListings = clean.moreListings ?: moreListings,
             openingRows = clean.openingRows ?: openingRows,
             showShorts = clean.showShorts ?: showShorts,
+            hideScrolledVideos = clean.hideScrolledVideos ?: hideScrolledVideos,
             tmdbRecommendations = nextTmdbRecs,
             cachedTmdbRecommendations = if (keepTmdbCache) cachedTmdbRecommendations else emptyList(),
             tmdbRecommendationsCheckedAtMillis = if (keepTmdbCache) tmdbRecommendationsCheckedAtMillis else 0L,

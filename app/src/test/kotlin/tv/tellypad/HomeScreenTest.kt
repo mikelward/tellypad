@@ -2809,4 +2809,114 @@ class HomeScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("move-later:Dune:sam"), did)
     }
+
+    @Test
+    fun `Hide when scrolled past hides videos moved right past on Home and keeps focus on the next video`() {
+        val channel = tv.tellypad.core.FollowedYouTubeChannel("UC1234567890123456789012", "Tech Talk")
+        val allUploads = (1..4).map { i ->
+            tv.tellypad.core.FollowedYouTubeUpdate(
+                channel = channel,
+                video = tv.tellypad.core.YouTubeChannelVideo("vid0000000$i", "Video $i", 1_000L - i),
+            )
+        }
+        var uploads by mutableStateOf(allUploads)
+        val hiddenIds = mutableListOf<String>()
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        HomeState(emptyList(), home!!, youtubeUpdates = uploads),
+                        audio = null,
+                        time = "20:14",
+                        actions = object : HomeActions by actions {
+                            override fun hideVideos(
+                                videoIds: Collection<String>,
+                                recommendations: Collection<tv.tellypad.core.RecommendedTitle>,
+                            ) {
+                                hiddenIds += videoIds
+                                uploads = uploads.filterNot { it.video.id in videoIds }
+                            }
+                        },
+                        openingRows = false,
+                        hideScrolledVideos = true,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        // Move from Pick for me onto Video 1 (Pick is not a video, so nothing is hidden).
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertSelectedStarts("Video 1")
+        assertEquals(emptyList<String>(), hiddenIds)
+
+        // Moving right past Video 1 hides it and keeps focus on Video 2.
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertSelectedStarts("Video 2")
+        assertEquals(listOf("vid00000001"), hiddenIds)
+
+        // Moving left back to Pick does not hide Video 2.
+        compose.press(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertEquals(listOf("vid00000001"), hiddenIds)
+    }
+
+    @Test
+    fun `Hide when scrolled past hides the whole previous row when moving down on the Videos page`() {
+        val channel = tv.tellypad.core.FollowedYouTubeChannel("UC1234567890123456789012", "Tech Talk")
+        // 5 uploads on Home's row (after Pick, AT_ONCE = 6) + 12 uploads on the Videos page (2 rows of 6).
+        val allUploads = (1..17).map { i ->
+            tv.tellypad.core.FollowedYouTubeUpdate(
+                channel = channel,
+                video = tv.tellypad.core.YouTubeChannelVideo("vid00000%03d".format(i), "Video $i", 2_000L - i),
+            )
+        }
+        var uploads by mutableStateOf(allUploads)
+        var hideScrolled by mutableStateOf(false)
+        val hiddenIds = mutableListOf<String>()
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        HomeState(emptyList(), home!!, youtubeUpdates = uploads),
+                        audio = null,
+                        time = "20:14",
+                        actions = object : HomeActions by actions {
+                            override fun hideVideos(
+                                videoIds: Collection<String>,
+                                recommendations: Collection<tv.tellypad.core.RecommendedTitle>,
+                            ) {
+                                hiddenIds += videoIds
+                                uploads = uploads.filterNot { it.video.id in videoIds }
+                            }
+                        },
+                        openingRows = true,
+                        hideScrolledVideos = hideScrolled,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        // Navigate onto the Videos page (with hideScrolled off so Home's row stays intact).
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 5)
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        assertSelectedStarts("Video 5")
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.waitForIdle()
+        assertSelectedStarts("Video 6")
+        assertEquals(emptyList<String>(), hiddenIds)
+
+        // Turn on Hide when scrolled past, then move down from row 0 (Video 6..11) to row 1 (Video 12..17).
+        hideScrolled = true
+        compose.waitForIdle()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.waitForIdle()
+
+        assertSelectedStarts("Video 12")
+        assertEquals(
+            (6..11).map { "vid00000%03d".format(it) },
+            hiddenIds,
+        )
+    }
 }

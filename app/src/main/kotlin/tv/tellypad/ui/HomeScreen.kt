@@ -124,6 +124,13 @@ interface HomeActions : LaterActions {
     fun openRecommendationInRegion(item: RecommendedTitle, profileId: String?) = openRecommendation(item)
     fun followRecommendation(item: RecommendedTitle) {}
     fun hideRecommendation(item: RecommendedTitle) {}
+    fun hideVideos(
+        videoIds: Collection<String>,
+        recommendations: Collection<RecommendedTitle>,
+    ) {
+        videoIds.forEach(::hideYouTubeVideo)
+        recommendations.forEach(::hideRecommendation)
+    }
     fun watchLater(item: LaterItem) {}
     fun openWatchLater(section: HomeSection) {}
     fun pickForMe(kind: PickKind) {}
@@ -188,6 +195,8 @@ fun HomeScreen(
     tellyportInstalled: Boolean = false,
     /** Going right past a row's end opens the rest on a full page instead of scrolling the row. */
     openingRows: Boolean = true,
+    /** Moving past a video in the Videos row or page hides it. */
+    hideScrolledVideos: Boolean = false,
     canFollowFromHome: Boolean = false,
     canFollowYouTubeChannel: Boolean = false,
     audioOverlay: AudioOverlayState = AudioOverlayState(),
@@ -248,6 +257,8 @@ fun HomeScreen(
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val screenWidth = maxWidth
     val screenHeight = maxHeight
+    val contentWidth = (screenWidth - horizontalMargin * 2).coerceAtLeast(1.dp)
+    val perLine = ((contentWidth + CardGap) / (CardWidth + CardGap)).toInt().coerceAtLeast(1)
     val cardsInRow = if (isTv) {
         OpeningRows.AT_ONCE
     } else {
@@ -312,9 +323,37 @@ fun HomeScreen(
     fun onSelected(key: String) {
         val place = selectable().indexOf(key)
         if (place < 0) return
+        val previousKey = selection.key
         selection.key = key
         selection.place = place
-        if (pages.inFront() == null) pages.near = withPages.firstOrNull { key in sectionKeys.getValue(it).first }
+        val openSection = pages.inFront()
+        if (openSection == null) pages.near = withPages.firstOrNull { key in sectionKeys.getValue(it).first }
+        if (hideScrolledVideos && previousKey != null && previousKey != key) {
+            val videoCards = kindRows[HomeSection.VIDEOS].orEmpty()
+            val toHide = when (openSection) {
+                HomeSection.VIDEOS -> tv.tellypad.core.VideoScrolling.scrolledPast(
+                    cards = splitRow(videoCards).second,
+                    perLine = perLine,
+                    fromKey = previousKey,
+                    toKey = key,
+                )
+                null -> {
+                    val rowCards = splitRow(videoCards).first
+                    tv.tellypad.core.VideoScrolling.scrolledPast(
+                        cards = rowCards,
+                        perLine = rowCards.size,
+                        fromKey = previousKey,
+                        toKey = key,
+                    )
+                }
+                else -> emptyList()
+            }
+            if (toHide.isNotEmpty()) {
+                val videoIds = toHide.mapNotNull { (it as? UpNext.Upload)?.update?.video?.id }
+                val recs = toHide.mapNotNull { (it as? UpNext.Recommendation)?.title }
+                actions.hideVideos(videoIds, recs)
+            }
+        }
     }
     fun selectFirstOn(page: HomeSection) = select(sectionKeys[page]?.second?.firstOrNull() ?: TELLYPAD_SETTINGS_KEY)
     fun openPage(section: HomeSection) {
@@ -390,7 +429,6 @@ fun HomeScreen(
         Modifier.fillMaxSize().onFocusChanged { hasFocus = it.hasFocus }.onPreviewKeyEvent { pages.isOpening && pages.keep(it) },
     ) {
         val density = LocalDensity.current
-        val contentWidth = (screenWidth - horizontalMargin * 2).coerceAtLeast(1.dp)
         val contentWidthPx = with(density) { contentWidth.toPx().toInt() }.coerceAtLeast(1)
         val gapPx = with(density) { TileGap.roundToPx() }
         val dockTileModifier = if (isTv) {
@@ -419,7 +457,6 @@ fun HomeScreen(
         val aboveSection = with(density) { (Overscan.Vertical - SectionTop).toPx() }
         val lastSectionHeight = screenHeight - Overscan.Vertical * 2 + SectionTop
         val belowSelected = with(density) { 44.dp.toPx() }
-        val perLine = ((contentWidth + CardGap) / (CardWidth + CardGap)).toInt().coerceAtLeast(1)
         // Each line of tiles from top to bottom, for Up and Down to go to the one that's next, however short it is.
         val appLines = remember(gridApps, hiddenApps, showMoreApps, gridColumns) {
             buildList {
@@ -461,8 +498,8 @@ fun HomeScreen(
                 .onPlaced { placed[key] = it }
                 .then(edge)
                 .focusProperties {
-                    // It waits beside Home until it's opened.
-                    if (isOnPage && pages.inFront() == null) canFocus = false
+                    // It waits beside Home until it's opened; Home's tiles wait behind it while a page is open.
+                    if (isOnPage != (pages.inFront() != null)) canFocus = false
                     if (line == null) return@focusProperties
                     // Up from the first is to the top bar, but there isn't one on a page.
                     if (line > 0) up = nearest(lines[line - 1], key) else if (isOnPage) up = FocusRequester.Cancel

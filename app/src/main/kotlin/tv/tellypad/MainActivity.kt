@@ -170,6 +170,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                         tvSettings = quickTvSettings,
                         tellyportInstalled = tellyportInstalled,
                         openingRows = state?.openingRows ?: true,
+                        hideScrolledVideos = state?.hideScrolledVideos ?: false,
                         canFollowFromHome = state?.usableKey != null,
                         canFollowYouTubeChannel = !state?.youtubeKey.isNullOrBlank(),
                         audioOverlay = audioOverlay,
@@ -427,7 +428,9 @@ class MainActivity : ComponentActivity(), HomeActions {
     }
 
     override fun openYouTubeUpload(update: tv.tellypad.core.FollowedYouTubeUpdate) = opening(update.video.title) {
-        app.opener.openYouTubeVideo(update.toYouTubeVideo())
+        app.opener.openYouTubeVideo(update.toYouTubeVideo()).also { opened ->
+            if (opened) app.home.rememberOpenedVideo(tv.tellypad.core.OpenedVideo.fromUpload(update))
+        }
     }
 
     override fun openYouTubeChannel(channel: tv.tellypad.core.FollowedYouTubeChannel) = opening(channel.name) {
@@ -506,7 +509,11 @@ class MainActivity : ComponentActivity(), HomeActions {
         openRecommendationInRegion(item, item.profileId)
 
     override fun openRecommendationInRegion(item: tv.tellypad.core.RecommendedTitle, profileId: String?) =
-        opening(item.title) { app.openRecommended(item, profileId) }
+        opening(item.title) {
+            app.openRecommended(item, profileId).also { opened ->
+                if (opened) tv.tellypad.core.OpenedVideo.fromRecommendation(item)?.let(app.home::rememberOpenedVideo)
+            }
+        }
 
     override fun followRecommendation(item: tv.tellypad.core.RecommendedTitle) {
         val tmdbId = item.tmdbId ?: return
@@ -543,6 +550,19 @@ class MainActivity : ComponentActivity(), HomeActions {
         app.home.hideRecommendation(item)
         visitRecommendations = visitRecommendations?.let { (id, list) ->
             id to list.filterNot { it.key == item.key }
+        }
+    }
+
+    override fun hideVideos(
+        videoIds: Collection<String>,
+        recommendations: Collection<tv.tellypad.core.RecommendedTitle>,
+    ) {
+        app.home.hideVideos(videoIds, recommendations)
+        if (recommendations.isNotEmpty()) {
+            val keys = recommendations.mapTo(HashSet()) { it.key }
+            visitRecommendations = visitRecommendations?.let { (id, list) ->
+                id to list.filterNot { it.key in keys }
+            }
         }
     }
 
