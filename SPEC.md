@@ -63,11 +63,17 @@ From top to bottom:
      clip recommendations are available, each channel is capped to 1 video. Shorts (detected from
      `/shorts/` links in YouTube RSS and `PreviewPrograms`, duration ≤ 150 s, vertical aspect
      ratios, or TikTok) are included in **Videos** by default and can be hidden via **Show Shorts**
-     under Settings → **YouTube**.
+     under Settings → **YouTube**. An optional **Hide when scrolled past** setting (off
+     by default, under Settings → **YouTube**) hides un-saved videos as you move right
+     past them in **Videos**, and hides all un-saved videos on the previous row when you move down
+     a row on the **Videos** page so the next row moves up into view (maintainer, 2027-01-01).
 
    Once Tellypad has seen a recommended video or film play to the end, it's left out from the next time Home
    opens, and isn't picked (maintainer, 2027-01-01). Seeing that needs notification access. Few apps say what's a
-   film, so anything an hour or longer counts as one unless its app has said it's a show.
+   film, so anything an hour or longer counts as one unless its app has said it's a show. Returning
+   directly from watching a video opened from **Videos** keeps that video in place for that visit so
+   you can save (or in future share) it before it goes away on the next visit or when moved past
+   (maintainer, 2027-01-01).
 
    What's saved for later that no app says the kind of is in a last row, **Other**. These rows were one,
    Up next, which grew too long to look through.

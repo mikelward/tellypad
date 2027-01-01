@@ -1670,6 +1670,13 @@ class SettingsActivity : ComponentActivity() {
             switch(stringResource(R.string.show_shorts), stringResource(R.string.show_shorts_about), state.showShorts) {
                 app.home.setShowShorts(!state.showShorts)
             },
+            switch(
+                stringResource(R.string.hide_scrolled_videos),
+                stringResource(R.string.hide_scrolled_videos_about),
+                state.hideScrolledVideos,
+            ) {
+                app.home.setHideScrolledVideos(!state.hideScrolledVideos)
+            },
             youtubeKeyItem(state),
         )
         Box(Modifier.fillMaxSize()) {
@@ -2347,6 +2354,7 @@ class SettingsActivity : ComponentActivity() {
         "Sort apps by name" to (state.appSort == AppSort.NAME),
         "Open rows on Home" to state.openingRows,
         "Show Shorts" to state.showShorts,
+        "Hide when scrolled past" to state.hideScrolledVideos,
         "TMDB recommendations" to state.tmdbRecommendations,
         "Headphone battery" to showsBattery,
         "Reminders over other apps" to remindsOverApps,

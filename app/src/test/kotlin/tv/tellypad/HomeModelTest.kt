@@ -1758,4 +1758,153 @@ class HomeModelTest {
         assertEquals(listOf("Trending Netflix Film", "Discovered Netflix Film A", "Discovered Netflix Film B"), movies)
         assertEquals(listOf("Trending Show", "Discovered Netflix Show"), shows)
     }
+
+    @Test
+    fun `setHideScrolledVideos persists and hideVideos hides uploads and recommendations atomically`() = runTest {
+        val yt = TvApp("com.google.android.youtube.tv", "YouTube")
+        val channel = tv.tellypad.core.FollowedYouTubeChannel(
+            channelId = "UC1234567890123456789012",
+            name = "Tech Talk",
+            latestVideos = listOf(
+                tv.tellypad.core.YouTubeChannelVideo("aaaaaaaaaaa", "Video A", 900L),
+                tv.tellypad.core.YouTubeChannelVideo("bbbbbbbbbbb", "Video B", 800L),
+            ),
+        )
+        val rec = tv.tellypad.core.RecommendedTitle(
+            key = "rec/shared/video/com.google.android.youtube.tv/ccccccccccc",
+            title = "Clip C",
+            packageName = yt.packageName,
+            serviceName = "YouTube",
+            directLink = "https://www.youtube.com/watch?v=ccccccccccc",
+        )
+        memory.state.value = SavedState(followedYouTubeChannels = listOf(channel))
+        installed.emit(listOf(yt))
+        val model = model()
+
+        assertFalse(memory.state.value.hideScrolledVideos)
+        model.setHideScrolledVideos(true)
+        runCurrent()
+        assertTrue(memory.state.value.hideScrolledVideos)
+
+        model.hideVideos(listOf("aaaaaaaaaaa"), listOf(rec))
+        runCurrent()
+        assertEquals(listOf("bbbbbbbbbbb"), model.home.value?.youtubeUpdates?.map { it.video.id })
+        assertTrue("aaaaaaaaaaa" in memory.state.value.hiddenYouTubeVideos)
+        assertTrue(rec.key in memory.state.value.hiddenRecommendations)
+    }
+
+    @Test
+    fun `returning from watching a video keeps it visible for that visit then hides it on the next visit`() = runTest {
+        val yt = TvApp("com.google.android.youtube.tv", "YouTube")
+        val videoA = tv.tellypad.core.YouTubeChannelVideo("aaaaaaaaaaa", "Video A", 900L)
+        val videoB = tv.tellypad.core.YouTubeChannelVideo("bbbbbbbbbbb", "Video B", 800L)
+        val channel = tv.tellypad.core.FollowedYouTubeChannel(
+            channelId = "UC1234567890123456789012",
+            name = "Tech Talk",
+            latestVideos = listOf(videoA, videoB),
+        )
+        memory.state.value = SavedState(followedYouTubeChannels = listOf(channel))
+        installed.emit(listOf(yt))
+        val model = model()
+
+        // User opens Video A and finishes watching it in YouTube.
+        model.rememberOpenedVideo(tv.tellypad.core.OpenedVideo.fromUpload(tv.tellypad.core.FollowedYouTubeUpdate(channel, videoA)))
+        model.sawPlaying(
+            WatchItem(
+                packageName = yt.packageName,
+                title = "Video A",
+                positionMillis = 590_000L,
+                durationMillis = 600_000L,
+                at = 1_000L,
+                link = "https://www.youtube.com/watch?v=aaaaaaaaaaa",
+                channel = "Tech Talk",
+            ),
+        )
+        runCurrent()
+        assertTrue("aaaaaaaaaaa" in memory.state.value.hiddenYouTubeVideos)
+
+        // Coming back to Home keeps Video A visible so the user can save or share it.
+        model.shown()
+        runCurrent()
+        assertEquals(listOf("aaaaaaaaaaa", "bbbbbbbbbbb"), model.home.value?.youtubeUpdates?.map { it.video.id })
+
+        // On the following visit (without re-opening Video A), it goes away.
+        model.shown()
+        runCurrent()
+        assertEquals(listOf("bbbbbbbbbbb"), model.home.value?.youtubeUpdates?.map { it.video.id })
+    }
+
+    @Test
+    fun `explicitly hiding or scrolling past a just-watched video on return hides it right away`() = runTest {
+        val yt = TvApp("com.google.android.youtube.tv", "YouTube")
+        val videoA = tv.tellypad.core.YouTubeChannelVideo("aaaaaaaaaaa", "Video A", 900L)
+        val channel = tv.tellypad.core.FollowedYouTubeChannel(
+            channelId = "UC1234567890123456789012",
+            name = "Tech Talk",
+            latestVideos = listOf(videoA),
+        )
+        val clip = tv.tellypad.core.SharedProgram(
+            packageName = yt.packageName,
+            title = "Recommended Clip",
+            link = "https://www.youtube.com/watch?v=ddddddddddd",
+            isClip = true,
+            included = true,
+        )
+        memory.state.value = SavedState(followedYouTubeChannels = listOf(channel))
+        installed.emit(listOf(yt))
+        val model = model()
+
+        model.rememberOpenedVideo(tv.tellypad.core.OpenedVideo.fromUpload(tv.tellypad.core.FollowedYouTubeUpdate(channel, videoA)))
+        model.sawPlaying(
+            WatchItem(
+                packageName = yt.packageName,
+                title = "Video A",
+                positionMillis = 590_000L,
+                durationMillis = 600_000L,
+                at = 1_000L,
+                link = "https://www.youtube.com/watch?v=aaaaaaaaaaa",
+                channel = "Tech Talk",
+            ),
+        )
+        runCurrent()
+        model.shown()
+        runCurrent()
+        assertEquals(listOf("aaaaaaaaaaa"), model.home.value?.youtubeUpdates?.map { it.video.id })
+
+        // Moving past or hiding it during the return visit removes it immediately.
+        model.hideVideos(listOf("aaaaaaaaaaa"), emptyList())
+        runCurrent()
+        assertEquals(emptyList<String>(), model.home.value?.youtubeUpdates?.map { it.video.id })
+
+        // Recommended video finished during playback also stays visible on the return visit.
+        val watchable = tv.tellypad.core.Watchable(home = "GB", packages = mapOf("youtube" to yt.packageName))
+        val initialRecs = recommendedOnHome(model.home.value!!, memory.state.value, watchable, listOf(clip))
+        val recItem = initialRecs.single()
+        model.rememberOpenedVideo(tv.tellypad.core.OpenedVideo.fromRecommendation(recItem)!!)
+        model.sawPlaying(
+            WatchItem(
+                packageName = yt.packageName,
+                title = "Recommended Clip",
+                positionMillis = 590_000L,
+                durationMillis = 600_000L,
+                at = 1_000L,
+                link = "https://www.youtube.com/watch?v=ddddddddddd",
+            ),
+        )
+        runCurrent()
+        model.shown()
+        runCurrent()
+        assertEquals(
+            listOf(recItem.key),
+            recommendedOnHome(model.home.value!!, memory.state.value, watchable, listOf(clip)).map { it.key },
+        )
+
+        // Next visit hides the finished recommended video.
+        model.shown()
+        runCurrent()
+        assertEquals(
+            emptyList<String>(),
+            recommendedOnHome(model.home.value!!, memory.state.value, watchable, listOf(clip)).map { it.key },
+        )
+    }
 }

@@ -70,6 +70,8 @@ data class HomeState(
     val laterKeys: Set<String> = emptySet(),
     /** TMDB IDs looked up for Continue watching, by [tv.tellypad.core.Recommendations.watchingSeedKey]. */
     val watchingIds: Map<String, String> = emptyMap(),
+    /** Video the user just returned from watching, kept visible for this visit until moved past or hidden. */
+    val keptOpenedVideo: tv.tellypad.core.OpenedVideo? = null,
 )
 
 /** The recommendations on Home. They don't leave out what's been saved for later since [home] came up. */
@@ -122,13 +124,21 @@ internal fun recommendedOnHome(
         watchable = watchable,
         maxLocalPerApp = tv.tellypad.core.Recommendations.MAX_LOCAL_PER_APP,
     )
+    val keptVideo = home.keptOpenedVideo
+    val videoWatching = if (keptVideo == null) {
+        watching + finishedVideos
+    } else {
+        (watching + finishedVideos).filterNot(keptVideo::matchesWatchItem)
+    }
+    val hiddenVideoIds = keptVideo?.videoId?.let { saved.hiddenYouTubeVideos - it } ?: saved.hiddenYouTubeVideos
+    val hiddenRecIds = keptVideo?.recommendationKey?.let { saved.hiddenRecommendations - it } ?: saved.hiddenRecommendations
     val videos = tv.tellypad.core.Recommendations.blendVideos(
         local = localVideos,
-        watching = watching + finishedVideos,
+        watching = videoWatching,
         uploads = home.youtubeUpdates,
         watchLater = saved.watchLater + home.later,
-        hiddenVideoIds = saved.hiddenYouTubeVideos,
-        hiddenIds = saved.hiddenRecommendations,
+        hiddenVideoIds = hiddenVideoIds,
+        hiddenIds = hiddenRecIds,
         watchable = watchable,
         maxLocalPerApp = tv.tellypad.core.Recommendations.MAX_ITEMS_PER_KIND,
         includeShorts = saved.showShorts,
@@ -171,6 +181,7 @@ class HomeModel(
         val youtubePlaylistName: String? = null,
         val cachedPlaylistVideos: List<tv.tellypad.core.YouTubeChannelVideo> = emptyList(),
         val watchingIds: Map<String, String> = emptyMap(),
+        val keptOpenedVideo: tv.tellypad.core.OpenedVideo? = null,
     )
 
     private data class Choices(
@@ -197,8 +208,16 @@ class HomeModel(
     private val snapshot = MutableStateFlow<Snapshot?>(null)
     private var nextVisitId = 0L
     private val latestVpnMapped = MutableStateFlow<Set<String>>(emptySet())
+    /** Video the user just opened from Home, promoted into the next [Snapshot] so returning from watching doesn't hide it. */
+    @Volatile
+    private var pendingOpenedVideo: tv.tellypad.core.OpenedVideo? = null
     /** Keys auto-hidden by playback during the current visit mapped to their pre-visit hidden timestamp; cleared on the next [shown] so Home holds still. */
     private val deferredWatchlistHides = MutableStateFlow<Map<String, Long?>>(emptyMap())
+
+    /** Remembers a video the user just opened so returning from watching it keeps it visible for that visit. */
+    fun rememberOpenedVideo(video: tv.tellypad.core.OpenedVideo) {
+        pendingOpenedVideo = video
+    }
 
     /** Failing storage reads as nothing saved, so the apps and settings stay in reach. */
     val state: Flow<SavedState> = saved.data.catch { e ->
@@ -273,6 +292,9 @@ class HomeModel(
         }
         val waitingLater = WatchLater.waiting(later, watching, installed) + sharedWatchlistItems + playlistItems
         val laterKeys = choices.watchLater.mapTo(HashSet()) { it.key } + sharedWatchlistItems.map { it.key } + playlistItems.map { it.key }
+        val keptVideo = snapshot.keptOpenedVideo
+        val uploadWatching = if (keptVideo == null) allWatching else allWatching.filterNot(keptVideo::matchesWatchItem)
+        val effectiveHiddenYouTubeVideos = keptVideo?.videoId?.let { choices.hiddenYouTubeVideos - it } ?: choices.hiddenYouTubeVideos
         HomeState(
             watching,
             Home.arrange(
@@ -292,8 +314,8 @@ class HomeModel(
             tv.tellypad.core.YouTubeChannels.updates(
                 snapshot.followedYouTubeChannels.filter { it.channelId in choices.followedYouTubeChannelIds },
                 snapshot.at,
-                watching = allWatching,
-                hiddenVideoIds = choices.hiddenYouTubeVideos +
+                watching = uploadWatching,
+                hiddenVideoIds = effectiveHiddenYouTubeVideos +
                     choices.watchLater.mapNotNull { it.youTubeId } +
                     sharedWatchlistYouTubeIds +
                     playlistItems.mapNotNull { it.youTubeId },
@@ -307,6 +329,7 @@ class HomeModel(
             waitingLater,
             laterKeys,
             snapshot.watchingIds,
+            keptVideo,
         )
     }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -318,6 +341,8 @@ class HomeModel(
      */
     fun shown(): Long {
         val visitId = ++nextVisitId
+        val nextKeptVideo = pendingOpenedVideo
+        pendingOpenedVideo = null
         // An earlier visit's slow answer mustn't replace this one's.
         visit?.cancel()
         visit = scope.launch {
@@ -356,6 +381,7 @@ class HomeModel(
                 last.youtubePlaylistName,
                 last.cachedPlaylistVideos,
                 last.watchingTmdbIds,
+                nextKeptVideo,
             )
             val shared = asked.await()
             if (shared != null && shared != last.shared) update("Continue watching") { it.copy(shared = shared) }
@@ -543,6 +569,10 @@ class HomeModel(
 
     fun setShowShorts(show: Boolean) {
         scope.launch { update("show shorts") { it.copy(showShorts = show) } }
+    }
+
+    fun setHideScrolledVideos(hide: Boolean) {
+        scope.launch { update("hide scrolled videos") { it.copy(hideScrolledVideos = hide) } }
     }
 
     fun setTmdbRecommendations(on: Boolean) {
@@ -979,6 +1009,9 @@ class HomeModel(
 
     /** Permanently hides a recommendation from Home. */
     fun hideRecommendation(item: tv.tellypad.core.RecommendedTitle) {
+        if (snapshot.value?.keptOpenedVideo?.matchesRecommendation(item) == true) {
+            snapshot.value = snapshot.value?.copy(keptOpenedVideo = null)
+        }
         val keys = tv.tellypad.core.Recommendations.hideKeys(item)
         scope.launch {
             update("hidden recommendations") { current ->
@@ -986,6 +1019,46 @@ class HomeModel(
                     hiddenRecommendations = current.hiddenRecommendations + keys,
                     cachedTmdbRecommendations = current.cachedTmdbRecommendations.filterNot {
                         tv.tellypad.core.Recommendations.hideKey(it) in keys || it.key == item.key
+                    },
+                )
+            }
+        }
+    }
+
+    /** Hides one or more videos (uploads and/or video recommendations) in a single atomic update. */
+    fun hideVideos(
+        videoIds: Collection<String> = emptyList(),
+        recommendations: Collection<tv.tellypad.core.RecommendedTitle> = emptyList(),
+    ) {
+        val validIds = videoIds.filter(tv.tellypad.core.YouTubeVideos::isValidVideoId)
+        if (validIds.isEmpty() && recommendations.isEmpty()) return
+        if (snapshot.value?.keptOpenedVideo?.matchesHidden(validIds, recommendations) == true) {
+            snapshot.value = snapshot.value?.copy(keptOpenedVideo = null)
+        }
+        val recKeys = recommendations.flatMapTo(HashSet()) { tv.tellypad.core.Recommendations.hideKeys(it) }
+        val itemKeys = recommendations.mapTo(HashSet()) { it.key }
+        scope.launch {
+            update("hidden videos") { current ->
+                current.copy(
+                    hiddenYouTubeVideos = if (validIds.isEmpty()) {
+                        current.hiddenYouTubeVideos
+                    } else {
+                        tv.tellypad.core.YouTubeChannels.rememberHiddenVideos(
+                            existing = current.hiddenYouTubeVideos,
+                            adding = validIds,
+                        )
+                    },
+                    hiddenRecommendations = if (recKeys.isEmpty()) {
+                        current.hiddenRecommendations
+                    } else {
+                        current.hiddenRecommendations + recKeys
+                    },
+                    cachedTmdbRecommendations = if (recKeys.isEmpty()) {
+                        current.cachedTmdbRecommendations
+                    } else {
+                        current.cachedTmdbRecommendations.filterNot {
+                            tv.tellypad.core.Recommendations.hideKey(it) in recKeys || it.key in itemKeys
+                        }
                     },
                 )
             }
@@ -1354,6 +1427,9 @@ class HomeModel(
     /** Dismisses one YouTube upload from Home without unfollowing its channel. */
     fun hideYouTubeVideo(videoId: String) {
         if (!tv.tellypad.core.YouTubeVideos.isValidVideoId(videoId)) return
+        if (snapshot.value?.keptOpenedVideo?.matchesUpload(videoId) == true) {
+            snapshot.value = snapshot.value?.copy(keptOpenedVideo = null)
+        }
         scope.launch {
             update("hidden YouTube uploads") { current ->
                 current.copy(

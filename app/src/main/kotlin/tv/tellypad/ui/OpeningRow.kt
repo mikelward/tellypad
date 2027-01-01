@@ -217,8 +217,10 @@ internal fun InFront(isInFront: () -> Boolean, modifier: Modifier, content: @Com
 internal fun <T> CardGrid(cards: List<T>, keyOf: (T) -> String, margin: Dp, perLine: Int, pages: RowPages, card: @Composable (T) -> Unit) {
     Column(Modifier.padding(horizontal = margin), verticalArrangement = Arrangement.spacedBy(CardGap)) {
         cards.chunked(perLine).forEachIndexed { index, line ->
-            InTurn(index, pages) {
-                Row(horizontalArrangement = Arrangement.spacedBy(CardGap)) { line.forEach { key(keyOf(it)) { card(it) } } }
+            key(keyOf(line.first())) {
+                InTurn(index, pages) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(CardGap)) { line.forEach { key(keyOf(it)) { card(it) } } }
+                }
             }
         }
     }
