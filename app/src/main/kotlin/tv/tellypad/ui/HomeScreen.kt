@@ -158,6 +158,10 @@ interface HomeActions : LaterActions {
     fun openProfiles() {}
     fun switchUserProfile(profileId: String) {}
     fun moveWatchingToProfile(item: WatchItem, profile: tv.tellypad.core.UserProfile) {}
+    fun moveFollowedSeriesToProfile(series: FollowedSeries, profile: tv.tellypad.core.UserProfile) {}
+    fun moveFollowedYouTubeChannelToProfile(channel: tv.tellypad.core.FollowedYouTubeChannel, profile: tv.tellypad.core.UserProfile) {}
+    fun moveRecommendationToProfile(item: RecommendedTitle, profile: tv.tellypad.core.UserProfile) {}
+    fun moveFollowedSportToProfile(sport: FollowedSport, profile: tv.tellypad.core.UserProfile) {}
     fun openUpdate() {}
     fun openAccessibility() {}
     fun dismissSetup() {}
@@ -1125,6 +1129,14 @@ fun HomeScreen(
                             },
                         )
                     }
+                    otherUserProfiles.forEach { target ->
+                        add(
+                            MenuItem(stringResource(R.string.move_to_profile, target.name)) {
+                                menuFor = null
+                                actions.moveFollowedSeriesToProfile(about.series, target)
+                            },
+                        )
+                    }
                     add(
                         MenuItem(stringResource(R.string.watch_later)) {
                             menuFor = null
@@ -1161,6 +1173,14 @@ fun HomeScreen(
                                 },
                             )
                         }
+                        otherUserProfiles.forEach { target ->
+                            add(
+                                MenuItem(stringResource(R.string.move_to_profile, target.name)) {
+                                    menuFor = null
+                                    actions.moveFollowedYouTubeChannelToProfile(about.channel, target)
+                                },
+                            )
+                        }
                         add(
                             MenuItem(stringResource(R.string.watch_later)) {
                                 menuFor = null
@@ -1185,12 +1205,22 @@ fun HomeScreen(
             }
             is FollowedGame -> SideMenu(
                 about.event.title(gameTitleStyle).name,
-                listOf(
-                    MenuItem(stringResource(R.string.unfollow_name, about.followed.label)) {
-                        menuFor = null
-                        actions.unfollowSport(about.followed)
-                    },
-                ),
+                buildList {
+                    otherUserProfiles.forEach { target ->
+                        add(
+                            MenuItem(stringResource(R.string.move_to_profile, target.name)) {
+                                menuFor = null
+                                actions.moveFollowedSportToProfile(about.followed, target)
+                            },
+                        )
+                    }
+                    add(
+                        MenuItem(stringResource(R.string.unfollow_name, about.followed.label)) {
+                            menuFor = null
+                            actions.unfollowSport(about.followed)
+                        },
+                    )
+                },
                 onDismiss = { menuFor = null },
             )
             is tv.tellypad.core.LiveChannel -> SideMenu(
@@ -1236,6 +1266,14 @@ fun HomeScreen(
                                 MenuItem(stringResource(R.string.follow_series)) {
                                     menuFor = null
                                     actions.followRecommendation(about)
+                                },
+                            )
+                        }
+                        otherUserProfiles.forEach { target ->
+                            add(
+                                MenuItem(stringResource(R.string.move_to_profile, target.name)) {
+                                    menuFor = null
+                                    actions.moveRecommendationToProfile(about, target)
                                 },
                             )
                         }

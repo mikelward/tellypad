@@ -2014,6 +2014,99 @@ class HomeModel(
         }
     }
 
+    /** Moves a followed TV [series] from the active profile to [targetProfileId]. */
+    fun moveFollowedSeriesToProfile(series: FollowedSeries, targetProfileId: String) {
+        scope.launch {
+            var moved = false
+            val ok = update("followed shows") { current ->
+                val result = tv.tellypad.core.Profiles.moveFollowedSeries(
+                    profiles = current.profiles,
+                    activeId = current.activeProfileId,
+                    currentData = current.currentProfileData(),
+                    series = series,
+                    targetId = targetProfileId,
+                ) ?: return@update current
+                moved = true
+                current.withProfileData(result.nextCurrentData).copy(
+                    profiles = result.profiles,
+                    activeProfileId = result.activeProfileId,
+                )
+            }
+            if (ok && moved) TellypadLog.event("profiles: moved followed series to another profile")
+        }
+    }
+
+    /** Moves a followed YouTube [channel] from the active profile to [targetProfileId]. */
+    fun moveFollowedYouTubeChannelToProfile(channel: tv.tellypad.core.FollowedYouTubeChannel, targetProfileId: String) {
+        scope.launch {
+            var moved = false
+            val ok = update("followed YouTube channels") { current ->
+                val result = tv.tellypad.core.Profiles.moveFollowedYouTubeChannel(
+                    profiles = current.profiles,
+                    activeId = current.activeProfileId,
+                    currentData = current.currentProfileData(),
+                    channel = channel,
+                    targetId = targetProfileId,
+                ) ?: return@update current
+                moved = true
+                current.withProfileData(result.nextCurrentData).copy(
+                    profiles = result.profiles,
+                    activeProfileId = result.activeProfileId,
+                )
+            }
+            if (ok && moved) TellypadLog.event("profiles: moved followed YouTube channel to another profile")
+        }
+    }
+
+    /** Hides [item] from the active profile's recommendations and saves it to [targetProfileId]'s Watch later. */
+    fun moveRecommendationToProfile(item: tv.tellypad.core.RecommendedTitle, targetProfileId: String) {
+        if (snapshot.value?.keptOpenedVideo?.matchesRecommendation(item) == true) {
+            snapshot.value = snapshot.value?.copy(keptOpenedVideo = null)
+        }
+        val at = now()
+        scope.launch {
+            var moved = false
+            val ok = update("recommendations", sync = false) { current ->
+                val result = tv.tellypad.core.Profiles.moveRecommendation(
+                    profiles = current.profiles,
+                    activeId = current.activeProfileId,
+                    currentData = current.currentProfileData(),
+                    item = item,
+                    targetId = targetProfileId,
+                    nowMillis = at,
+                ) ?: return@update current
+                moved = true
+                current.withProfileData(result.nextCurrentData).copy(
+                    profiles = result.profiles,
+                    activeProfileId = result.activeProfileId,
+                )
+            }
+            if (ok && moved) TellypadLog.event("profiles: moved recommendation to another profile")
+        }
+    }
+
+    /** Moves a followed [sport] from the active profile to [targetProfileId]. */
+    fun moveFollowedSportToProfile(sport: FollowedSport, targetProfileId: String) {
+        scope.launch {
+            var moved = false
+            val ok = update("followed sports") { current ->
+                val result = tv.tellypad.core.Profiles.moveFollowedSport(
+                    profiles = current.profiles,
+                    activeId = current.activeProfileId,
+                    currentData = current.currentProfileData(),
+                    sport = sport,
+                    targetId = targetProfileId,
+                ) ?: return@update current
+                moved = true
+                current.withProfileData(result.nextCurrentData).copy(
+                    profiles = result.profiles,
+                    activeProfileId = result.activeProfileId,
+                )
+            }
+            if (ok && moved) TellypadLog.event("profiles: moved followed sport to another profile")
+        }
+    }
+
     private fun cancelProfileRefreshes() {
         followingRefresh?.cancel()
         tmdbRecommendationsRefresh?.cancel()

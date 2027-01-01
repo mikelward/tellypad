@@ -606,6 +606,29 @@ class MainActivity : ComponentActivity(), HomeActions {
         say(getString(R.string.moved_to_profile, profile.name))
     }
 
+    override fun moveFollowedSeriesToProfile(series: tv.tellypad.core.FollowedSeries, profile: tv.tellypad.core.UserProfile) {
+        app.home.moveFollowedSeriesToProfile(series, profile.id)
+        say(getString(R.string.moved_to_profile, profile.name))
+    }
+
+    override fun moveFollowedYouTubeChannelToProfile(channel: tv.tellypad.core.FollowedYouTubeChannel, profile: tv.tellypad.core.UserProfile) {
+        app.home.moveFollowedYouTubeChannelToProfile(channel, profile.id)
+        say(getString(R.string.moved_to_profile, profile.name))
+    }
+
+    override fun moveRecommendationToProfile(item: tv.tellypad.core.RecommendedTitle, profile: tv.tellypad.core.UserProfile) {
+        app.home.moveRecommendationToProfile(item, profile.id)
+        visitRecommendations = visitRecommendations?.let { (id, list) ->
+            id to list.filterNot { it.key == item.key }
+        }
+        say(getString(R.string.moved_to_profile, profile.name))
+    }
+
+    override fun moveFollowedSportToProfile(sport: tv.tellypad.core.FollowedSport, profile: tv.tellypad.core.UserProfile) {
+        app.home.moveFollowedSportToProfile(sport, profile.id)
+        say(getString(R.string.moved_to_profile, profile.name))
+    }
+
     override fun openAccessibility() = opening(getString(R.string.setting_accessibility)) { app.opener.open(TvSetting.ACCESSIBILITY) }
 
     override fun dismissSetup() = app.home.dismissSetupBanner()

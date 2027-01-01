@@ -2160,6 +2160,74 @@ class HomeScreenTest {
         assertEquals(listOf("move:${partWatched.first().title}:sam", "switch:sam", "manage-profiles"), did)
     }
 
+    @Test
+    fun `Hold OK keeps Move to profile available on followed shows and recommendations`() {
+        val alex = tv.tellypad.core.UserProfile(id = "alex", name = "Alex", colorIndex = 0)
+        val sam = tv.tellypad.core.UserProfile(id = "sam", name = "Sam", colorIndex = 1)
+        val series = tv.tellypad.core.FollowedSeries("tv/10", "Severance", packageName = "Apple TV")
+        val followedUpdate = tv.tellypad.core.FollowedUpdate(
+            series = series,
+            kind = tv.tellypad.core.FollowedUpdate.Kind.NEW,
+            episode = tv.tellypad.core.EpisodeInfo(2, 1, "Ep 1", "2026-01-17"),
+        )
+        val rec = tv.tellypad.core.RecommendedTitle(
+            key = "rec/movie/42",
+            title = "Arrival",
+            packageName = "Apple TV",
+            serviceName = "Apple TV",
+            tmdbId = "movie/42",
+        )
+        val moved = mutableListOf<String>()
+        val moveActions = object : HomeActions by actions {
+            override fun moveFollowedSeriesToProfile(series: tv.tellypad.core.FollowedSeries, profile: tv.tellypad.core.UserProfile) {
+                moved += "series:${series.tmdbId}:${profile.id}"
+            }
+            override fun moveRecommendationToProfile(item: tv.tellypad.core.RecommendedTitle, profile: tv.tellypad.core.UserProfile) {
+                moved += "rec:${item.tmdbId}:${profile.id}"
+            }
+        }
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        HomeState(
+                            emptyList(),
+                            home!!,
+                            searchesTitles = true,
+                            following = listOf(followedUpdate),
+                        ),
+                        null,
+                        "20:14",
+                        moveActions,
+                        homePresses,
+                        recommendations = listOf(rec),
+                        userProfiles = listOf(alex, sam),
+                        activeUserProfile = alex,
+                    )
+                }
+            }
+        }
+
+        // Shows row starts on "Pick for me, Shows"; Right lands on Severance (FollowedUpdate).
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Move to Sam").assertIsDisplayed()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Move to Sam").assertIsFocused()
+        compose.captureNow("home-move-to-profile-menu")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("series:tv/10:sam"), moved)
+
+        // Move down to Movies -> Arrival (RecommendedTitle) -> Hold OK still offers Move to Sam.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Move to Sam").assertIsDisplayed()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Move to Sam").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("series:tv/10:sam", "rec:movie/42:sam"), moved)
+    }
+
     private var openingRows by mutableStateOf(true)
     private var savedClips by mutableStateOf(9)
 

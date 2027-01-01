@@ -474,4 +474,159 @@ object Profiles {
             nextCurrentData = nextCurrentData,
         )
     }
+
+    /** Moves a followed TV [series] from the active profile to [targetId]. */
+    fun moveFollowedSeries(
+        profiles: List<UserProfile>,
+        activeId: String?,
+        currentData: ProfileData,
+        series: FollowedSeries,
+        targetId: String,
+    ): MoveWatchItemResult? {
+        val current = active(profiles, activeId) ?: return null
+        if (current.id == targetId || profiles.none { it.id == targetId }) return null
+        val nextCurrentData = currentData.copy(
+            followedSeries = Following.unfollow(currentData.followedSeries, series.tmdbId),
+        )
+        val updated = profiles.map { profile ->
+            when (profile.id) {
+                current.id -> profile.copy(data = nextCurrentData)
+                targetId -> profile.copy(
+                    data = profile.data.copy(
+                        followedSeries = if (Following.isFollowed(profile.data.followedSeries, series.tmdbId)) {
+                            profile.data.followedSeries
+                        } else {
+                            profile.data.followedSeries + series
+                        },
+                    ),
+                )
+                else -> profile
+            }
+        }
+        return MoveWatchItemResult(
+            profiles = updated,
+            activeProfileId = current.id,
+            nextCurrentData = nextCurrentData,
+        )
+    }
+
+    /** Moves a followed YouTube [channel] from the active profile to [targetId]. */
+    fun moveFollowedYouTubeChannel(
+        profiles: List<UserProfile>,
+        activeId: String?,
+        currentData: ProfileData,
+        channel: FollowedYouTubeChannel,
+        targetId: String,
+    ): MoveWatchItemResult? {
+        val current = active(profiles, activeId) ?: return null
+        if (current.id == targetId || profiles.none { it.id == targetId }) return null
+        val nextCurrentData = currentData.copy(
+            followedYouTubeChannels = YouTubeChannels.unfollow(currentData.followedYouTubeChannels, channel.channelId),
+        )
+        val updated = profiles.map { profile ->
+            when (profile.id) {
+                current.id -> profile.copy(data = nextCurrentData)
+                targetId -> profile.copy(
+                    data = profile.data.copy(
+                        followedYouTubeChannels = YouTubeChannels.follow(profile.data.followedYouTubeChannels, channel),
+                    ),
+                )
+                else -> profile
+            }
+        }
+        return MoveWatchItemResult(
+            profiles = updated,
+            activeProfileId = current.id,
+            nextCurrentData = nextCurrentData,
+        )
+    }
+
+    /** Hides [item] from the active profile's recommendations and saves it to [targetId]'s Watch later. */
+    fun moveRecommendation(
+        profiles: List<UserProfile>,
+        activeId: String?,
+        currentData: ProfileData,
+        item: RecommendedTitle,
+        targetId: String,
+        nowMillis: Long,
+    ): MoveWatchItemResult? {
+        val current = active(profiles, activeId) ?: return null
+        if (current.id == targetId || profiles.none { it.id == targetId }) return null
+        val hideKeys = Recommendations.hideKeys(item)
+        val nextCurrentData = currentData.copy(
+            hiddenRecommendations = currentData.hiddenRecommendations + hideKeys,
+        )
+        val laterItem = WatchLater.from(item)
+        val updated = profiles.map { profile ->
+            when (profile.id) {
+                current.id -> profile.copy(data = nextCurrentData)
+                targetId -> profile.copy(
+                    data = profile.data.copy(
+                        watchLater = WatchLater.save(profile.data.watchLater, laterItem, nowMillis),
+                        hiddenRecommendations = profile.data.hiddenRecommendations - hideKeys,
+                    ),
+                )
+                else -> profile
+            }
+        }
+        return MoveWatchItemResult(
+            profiles = updated,
+            activeProfileId = current.id,
+            nextCurrentData = nextCurrentData,
+        )
+    }
+
+    /** Moves a followed [sport] from the active profile to [targetId], carrying cached league events. */
+    fun moveFollowedSport(
+        profiles: List<UserProfile>,
+        activeId: String?,
+        currentData: ProfileData,
+        sport: FollowedSport,
+        targetId: String,
+    ): MoveWatchItemResult? {
+        val current = active(profiles, activeId) ?: return null
+        if (current.id == targetId || profiles.none { it.id == targetId }) return null
+        val nextCurrentData = currentData.copy(
+            followedSports = Sports.unfollow(currentData.followedSports, sport.key),
+        )
+        val leagueEvents = currentData.cachedSportEvents.filter { it.leagueId == sport.leagueId }
+        val sourceCheckedAt = currentData.sportsCheckedAtMillis[sport.leagueId]
+        val updated = profiles.map { profile ->
+            when (profile.id) {
+                current.id -> profile.copy(data = nextCurrentData)
+                targetId -> {
+                    val targetCheckedAt = profile.data.sportsCheckedAtMillis[sport.leagueId] ?: 0L
+                    val shouldCopyEvents = leagueEvents.isNotEmpty() &&
+                        (profile.data.cachedSportEvents.none { it.leagueId == sport.leagueId } || (sourceCheckedAt ?: 0L) > targetCheckedAt)
+                    val nextEvents = if (shouldCopyEvents) {
+                        profile.data.cachedSportEvents.filterNot { it.leagueId == sport.leagueId } + leagueEvents
+                    } else {
+                        profile.data.cachedSportEvents
+                    }
+                    val nextCheckedAt = if (shouldCopyEvents && sourceCheckedAt != null) {
+                        profile.data.sportsCheckedAtMillis + (sport.leagueId to sourceCheckedAt)
+                    } else {
+                        profile.data.sportsCheckedAtMillis
+                    }
+                    profile.copy(
+                        data = profile.data.copy(
+                            followedSports = if (Sports.isFollowed(profile.data.followedSports, sport.key)) {
+                                profile.data.followedSports
+                            } else {
+                                profile.data.followedSports + sport
+                            },
+                            cachedSportEvents = nextEvents,
+                            sportsCheckedAtMillis = nextCheckedAt,
+                        ),
+                    )
+                }
+                else -> profile
+            }
+        }
+        return MoveWatchItemResult(
+            profiles = updated,
+            activeProfileId = current.id,
+            nextCurrentData = nextCurrentData,
+        )
+    }
 }
