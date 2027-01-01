@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity(), HomeActions {
     private var audioChangesJob: Job? = null
     private var currentVisitId by mutableStateOf(0L)
     private var visitGames by mutableStateOf<Pair<Long, List<tv.tellypad.core.FollowedGame>>?>(null)
+    private var visitLiveChannels by mutableStateOf<Pair<Long, List<tv.tellypad.core.LiveChannel>>?>(null)
     private var visitRecommendations by mutableStateOf<Pair<Long, List<tv.tellypad.core.RecommendedTitle>>?>(null)
     private var audioOverlay by mutableStateOf(AudioOverlayState())
     private var tvMediaOutputUnavailable = false
@@ -159,6 +160,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                         updateAvailable = newVersion != null,
                         sharedCatalogPackages = sharedCatalogPackages,
                         followingGames = followingGames,
+                        liveChannels = visitLiveChannels?.takeIf { it.first == currentVisitId }?.second.orEmpty(),
                         recommendations = readyRecommendations.orEmpty().filterNot {
                             tv.tellypad.core.WatchLater.key(it) in home?.laterKeys.orEmpty()
                         },
@@ -238,6 +240,28 @@ class MainActivity : ComponentActivity(), HomeActions {
                     h.snapshotAtMillis,
                     h.sportsCheckedAtMillis,
                 )
+            }
+            val liveGameChannelIds = resolved.filter { it.event.isLive }.mapNotNull { it.liveChannel?.id }.toSet()
+            val initialLive = tv.tellypad.core.LiveTv.homeChannels(
+                app.liveChannels.value,
+                saved.channelChoices,
+                excludeChannelIds = liveGameChannelIds,
+                nowMillis = h.snapshotAtMillis,
+            )
+            visitLiveChannels = visitId to initialLive
+            if (initialLive.isEmpty()) {
+                launch {
+                    guideRefresh.join()
+                    val loaded = tv.tellypad.core.LiveTv.homeChannels(
+                        app.liveChannels.value,
+                        saved.channelChoices,
+                        excludeChannelIds = liveGameChannelIds,
+                        nowMillis = System.currentTimeMillis(),
+                    )
+                    if (loaded.isNotEmpty() && currentVisitId == visitId) {
+                        visitLiveChannels = visitId to loaded
+                    }
+                }
             }
             // Which games show is settled for this visit; how far along they are isn't.
             app.home.progress(resolved).collect { visitGames = visitId to it }
@@ -467,6 +491,10 @@ class MainActivity : ComponentActivity(), HomeActions {
         }
         say(getString(R.string.no_sports_app))
     }
+
+    override fun openLiveTv() = opening(getString(R.string.live_tv)) { app.opener.openApp(tv.tellypad.core.Home.LIVE_TV) }
+
+    override fun openLiveChannel(channel: tv.tellypad.core.LiveChannel) = opening(channel.name) { app.opener.openLiveChannel(channel) }
 
     override fun unfollowSport(sport: tv.tellypad.core.FollowedSport) = app.home.unfollowSport(sport.key)
 

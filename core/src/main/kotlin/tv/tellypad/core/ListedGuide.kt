@@ -90,7 +90,9 @@ abstract class ListedGuide internal constructor(
     fun live(listings: Listings?, now: Long): List<LiveChannel> {
         val rows = rows(listings)
         val programs = rows.flatMap { (row, listing) ->
-            listings?.programs?.get(listing).orEmpty().filter { it.endMillis > now }.take(2).map { ProgramRow(row.id, it.title, it.startMillis, it.endMillis) }
+            listings?.programs?.get(listing).orEmpty().filter { it.endMillis > now }.take(2).map {
+                ProgramRow(row.id, it.title, it.startMillis, it.endMillis, kind = it.kind)
+            }
         }
         return LiveTv.build(rows.map { it.first }, programs, now)
     }

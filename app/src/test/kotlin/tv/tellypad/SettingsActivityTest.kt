@@ -582,7 +582,7 @@ class SettingsActivityTest {
         }
         compose.openGroup("Home screen")
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        listOf("Videos", "Shows", "Sports", "Movies", "Other").forEach { compose.onNodeWithText(it).assertExists() }
+        listOf("Videos", "Shows", "Sports and Live", "Movies", "Other").forEach { compose.onNodeWithText(it).assertExists() }
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)

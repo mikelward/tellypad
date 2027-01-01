@@ -16,10 +16,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -136,11 +134,9 @@ private fun RegionTileBadge(regionName: String, modifier: Modifier = Modifier) {
 @Composable
 private fun LiveTvTile(label: String, modifier: Modifier, onLongClick: (() -> Unit)?, onFocus: () -> Unit, onClick: () -> Unit) {
     Tile(label, modifier, TellypadColors.LiveTv, onLongClick, onFocus, onClick) {
-        CompositionLocalProvider(LocalContentColor provides TellypadColors.OnLiveTv) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(painterResource(R.drawable.ic_live_tv), contentDescription = null, Modifier.size(24.dp))
-                TileLabel(label, maxLines = 1)
-            }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(painterResource(R.drawable.ic_live_tv), contentDescription = null, Modifier.size(24.dp), tint = TellypadColors.OnLiveTv)
+            TileLabel(label, maxLines = 1)
         }
     }
 }

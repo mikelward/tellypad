@@ -377,12 +377,11 @@
     <string name="remove_from_watch_later">Remove from Watch later</string>
     <string name="see_all">See all</string>
     <string name="videos">Videos</string>
-    <string name="sports">Sports</string>
+    <string name="sports">Sports and Live</string>
     <string name="movies">Movies</string>
     <string name="other">Other</string>
     <string name="pick_for_me">Pick for me</string>
     <string name="roll_again">Roll again</string>
-    <string name="no_games_on">No games on right now</string>
     <string name="something_shorter">Something shorter</string>
     <string name="pick_from">From %1$s</string>
     <string name="pick_well_rated">Well rated, and on your services</string>

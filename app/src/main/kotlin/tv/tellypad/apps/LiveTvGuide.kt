@@ -191,7 +191,8 @@ open class LiveTvGuide(
             Programs.COLUMN_END_TIME_UTC_MILLIS,
             Programs.COLUMN_POSTER_ART_URI,
             Programs.COLUMN_THUMBNAIL_URI,
+            Programs.COLUMN_CANONICAL_GENRE,
         )
-        val SCHEDULE_PROJECTION = PROGRAM_PROJECTION + Programs.COLUMN_SHORT_DESCRIPTION + Programs.COLUMN_CANONICAL_GENRE
+        val SCHEDULE_PROJECTION = PROGRAM_PROJECTION + Programs.COLUMN_SHORT_DESCRIPTION
     }
 }

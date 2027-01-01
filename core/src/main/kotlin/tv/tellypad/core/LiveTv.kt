@@ -48,6 +48,7 @@ data class ProgramRow(
     val thumbnail: String? = null,
     val description: String? = null,
     val genres: List<String> = emptyList(),
+    val kind: ProgramKind? = null,
 ) {
     val art: String? get() = thumbnail.orNull() ?: poster.orNull()
 }
@@ -66,16 +67,22 @@ data class LiveChannel(
     val nextProgramStartsAtMillis: Long? = null,
     /** What [packageName] says opens the channel, if it does. */
     val link: String? = null,
+    /** What [nowPlaying] is, when the guide's categories say so. */
+    val programKind: ProgramKind? = null,
 ) {
     /** One of a [ListedGuide]'s, which the TV knows nothing of. */
     val isFromListings: Boolean get() = id < 0
 
     val label: String get() = if (number.isNullOrBlank()) name else "$number $name"
+
+    /** What the user's [ChannelChoices] identify this channel by. */
+    val choiceKey: String get() = listOf(packageName, number, name).joinToString("/") { it.orEmpty() }
 }
 
 /** Pure-Kotlin builder and local search matcher for live TV channels and currently-airing programs. */
 object LiveTv {
     const val MAX_RESULTS = 12
+    const val MAX_HOME_LIVE = 12
 
     /** Matches `TvContract.Channels.TYPE_PREVIEW` (preview rows are not live TV channels). */
     const val TYPE_PREVIEW = "TYPE_PREVIEW"
@@ -100,6 +107,90 @@ object LiveTv {
     )
 
     internal val WHITESPACE = Regex("\\s+")
+    private val NOT_WORD = Regex("[^\\p{L}\\p{N}]+")
+
+    private val FOCUS_WORDS = setOf(
+        "news",
+        "newshour",
+        "newsline",
+        "newsroom",
+        "newsday",
+        "newsnight",
+        "7news",
+        "9news",
+        "10news",
+        "1news",
+        "weather",
+        "forecast",
+        "accuweather",
+        "weathernation",
+        "stormwatch",
+        "breakfast",
+        "sunrise",
+        "nachrichten",
+        "wetter",
+        "tagesschau",
+        "tagesthemen",
+        "nachtmagazin",
+        "heute",
+        "zib",
+        "morgenmagazin",
+        "frühstücksfernsehen",
+        "aktuell",
+        "meteo",
+        "météo",
+        "headlines",
+        "bulletin",
+    )
+
+    private val FOCUS_PHRASES = listOf(
+        "good morning",
+        "morning show",
+        "morning live",
+        "morning joe",
+        "morning news",
+        "morning edition",
+        "cbs mornings",
+        "cbs this morning",
+        "weekend today",
+        "early today",
+        "today show",
+        "today extra",
+        "today with",
+        "guten morgen",
+        "zeit im bild",
+        "storm watch",
+        "world report",
+        "current affairs",
+    )
+
+    private val NEWS_CHANNEL_WORDS = setOf(
+        "cnn",
+        "msnbc",
+        "cnbc",
+        "bloomberg",
+        "aljazeera",
+        "france24",
+        "euronews",
+        "worldwatch",
+        "tagesschau24",
+        "ntv",
+        "welt",
+        "phoenix",
+        "cspan",
+        "newsmax",
+        "newsnation",
+        "cheddar",
+    )
+
+    private val NEWS_CHANNEL_PHRASES = listOf(
+        "al jazeera",
+        "france 24",
+        "nhk world",
+        "dw news",
+        "n tv",
+        "c span",
+    )
 
     /**
      * Combines [channels] with currently-airing [programs] at [nowMillis], dropping those
@@ -132,6 +223,7 @@ object LiveTv {
                 art = current?.art,
                 programEndsAtMillis = if (nowPlaying != null) current?.endMillis else null,
                 nextProgramStartsAtMillis = if (nowPlaying == null) nextStartByChannel[row.id] else null,
+                programKind = current?.let { it.kind ?: ProgramKind.of(it.genres) },
             )
         }
     }
@@ -143,6 +235,81 @@ object LiveTv {
         packageName = row.packageName.orNull(),
         link = row.link.orNull(),
     )
+
+    /**
+     * Live TV channels to mix into Home's Sports and Live row, focused on news, weather, and
+     * breakfast. Honors hidden channels and puts favorites first, then channels with a matching
+     * current program ahead of dedicated news/weather channels with no current title.
+     */
+    fun homeChannels(
+        channels: List<LiveChannel>,
+        choices: ChannelChoices = ChannelChoices(),
+        excludeChannelIds: Set<Long> = emptySet(),
+        max: Int = MAX_HOME_LIVE,
+        nowMillis: Long? = null,
+    ): List<LiveChannel> {
+        if (channels.isEmpty() || max <= 0) return emptyList()
+        val favorites = choices.favorites.withIndex().associate { it.value to it.index }
+        val seenIds = HashSet<Long>()
+        return channels.withIndex().mapNotNull { (index, raw) ->
+            if (raw.id in excludeChannelIds || raw.choiceKey in choices.hidden || !seenIds.add(raw.id)) {
+                return@mapNotNull null
+            }
+            val channel = if (nowMillis != null && raw.programEndsAtMillis != null && raw.programEndsAtMillis <= nowMillis) {
+                raw.copy(nowPlaying = null, art = null, programEndsAtMillis = null, programKind = null)
+            } else {
+                raw
+            }
+            if (channel.programKind == ProgramKind.FILM) return@mapNotNull null
+            val programMatch = channel.programKind == ProgramKind.NEWS || matchesProgram(channel.nowPlaying)
+            val channelMatch = matchesChannel(channel.name)
+            if (!programMatch && !channelMatch) return@mapNotNull null
+            Triple(channel, index, programMatch)
+        }
+            .sortedWith(
+                compareBy<Triple<LiveChannel, Int, Boolean>> { favorites[it.first.choiceKey] ?: Int.MAX_VALUE }
+                    .thenBy { it.first.nowPlaying.isNullOrBlank() }
+                    .thenBy { !it.third }
+                    .thenBy { it.second },
+            )
+            .take(max)
+            .map { it.first }
+    }
+
+    /** Whether [channel] is currently airing or dedicated to news, weather, or breakfast. */
+    fun isHomeFocused(channel: LiveChannel): Boolean {
+        if (channel.programKind == ProgramKind.FILM) return false
+        return channel.programKind == ProgramKind.NEWS || matchesProgram(channel.nowPlaying) || matchesChannel(channel.name)
+    }
+
+    private fun matchesProgram(title: String?): Boolean {
+        val raw = title.orNull() ?: return false
+        val normalized = normalizeText(raw)
+        if (normalized == "today") return true
+        val words = normalized.split(' ')
+        return words.any { it in FOCUS_WORDS } || FOCUS_PHRASES.any { containsPhrase(normalized, it) }
+    }
+
+    private fun matchesChannel(name: String?): Boolean {
+        val raw = name.orNull() ?: return false
+        val normalized = normalizeText(raw)
+        val words = normalized.split(' ')
+        return words.any { it in FOCUS_WORDS || it in NEWS_CHANNEL_WORDS } ||
+            FOCUS_PHRASES.any { containsPhrase(normalized, it) } ||
+            NEWS_CHANNEL_PHRASES.any { containsPhrase(normalized, it) }
+    }
+
+    private fun normalizeText(text: String): String =
+        text.lowercase(Locale.ROOT).replace(NOT_WORD, " ").trim()
+
+    private fun containsPhrase(normalized: String, phrase: String): Boolean {
+        val index = normalized.indexOf(phrase)
+        if (index < 0) return false
+        val beforeOk = index == 0 || normalized[index - 1] == ' '
+        val afterIndex = index + phrase.length
+        val afterOk = afterIndex == normalized.length || normalized[afterIndex] == ' '
+        return beforeOk && afterOk
+    }
 
     /**
      * Earliest UTC timestamp strictly after [nowMillis] when what's on changes: a program ends, or one

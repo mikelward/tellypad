@@ -112,6 +112,8 @@ interface HomeActions : LaterActions {
     fun unfollowYouTubeChannel(channel: tv.tellypad.core.FollowedYouTubeChannel) {}
     fun hideYouTubeVideo(videoId: String) {}
     fun openGame(game: FollowedGame) {}
+    fun openLiveTv() {}
+    fun openLiveChannel(channel: tv.tellypad.core.LiveChannel) {}
     fun unfollowSport(sport: FollowedSport) {}
     fun openRecommendation(item: RecommendedTitle) {}
     fun openRecommendationInRegion(item: RecommendedTitle, profileId: String?) = openRecommendation(item)
@@ -173,6 +175,7 @@ fun HomeScreen(
     updateAvailable: Boolean = false,
     sharedCatalogPackages: Set<String> = emptySet(),
     followingGames: List<FollowedGame> = emptyList(),
+    liveChannels: List<tv.tellypad.core.LiveChannel> = emptyList(),
     recommendations: List<RecommendedTitle> = emptyList(),
     regionBadgeStyle: tv.tellypad.core.RegionBadgeStyle = tv.tellypad.core.RegionBadgeStyle.ICON,
     gameTitleStyle: GameTitleStyle = GameTitleStyle.AUTO,
@@ -214,14 +217,17 @@ fun HomeScreen(
     val visibleSections = remember(home) { home?.layout?.visible.orEmpty() }
     val showDock = HomeSection.DOCK in visibleSections
     val gridApps = remember(home, showDock) { home?.let { if (showDock) it.apps.others else it.apps.dock + it.apps.others }.orEmpty() }
-    // Settled once a visit's games are in, as the dice would move the rest if it came and went with them.
-    val picksGames = remember(home?.visitId, followingGames.isEmpty()) { UpNext.gamesToPick(followingGames).size > 1 }
-    val kindRows = remember(home, followingGames, recommendations, picksGames, openingRows) {
+    // Settled once a visit's games are in, so a finishing game never moves the rest.
+    val settledLiveGameKeys = remember(home?.visitId, followingGames.isEmpty()) {
+        followingGames.filter { it.event.isLive }.mapTo(HashSet()) { it.key }
+    }
+    val kindRows = remember(home, followingGames, liveChannels, recommendations, settledLiveGameKeys, openingRows) {
         home?.let {
             UpNext.rows(
                 searchesTitles = it.searchesTitles,
-                picksGames = picksGames,
                 games = followingGames,
+                liveChannels = liveChannels,
+                liveGameKeys = settledLiveGameKeys,
                 episodes = it.following,
                 uploads = it.youtubeUpdates,
                 later = it.later,
@@ -423,14 +429,21 @@ fun HomeScreen(
         val upNextCard: @Composable (HomeSection, String, UpNext, Modifier) -> Unit = { section, rowName, card, cardModifier ->
             val onFocus = { onSelected(card.key) }
             when (card) {
+                UpNext.LiveTv -> {
+                    LiveTvCard(
+                        rowName,
+                        cardModifier,
+                        onFocus = onFocus,
+                        onClick = actions::openLiveTv,
+                    )
+                }
                 is UpNext.Pick -> {
                     PickCard(
                         rowName,
                         cardModifier,
                         onFocus = onFocus,
                     ) {
-                        val kind = UpNext.kind(section)
-                        if (kind != null) actions.pickForMe(kind) else menuFor = GamePick
+                        UpNext.kind(section)?.let(actions::pickForMe)
                     }
                 }
                 is UpNext.Game -> {
@@ -443,6 +456,15 @@ fun HomeScreen(
                         onLongClick = { menuFor = game },
                         onFocus = onFocus,
                     ) { actions.openGame(game) }
+                }
+                is UpNext.Channel -> {
+                    val channel = card.channel
+                    LiveChannelCard(
+                        channel,
+                        cardModifier,
+                        onLongClick = { menuFor = channel },
+                        onFocus = onFocus,
+                    ) { actions.openLiveChannel(channel) }
                 }
                 is UpNext.Episode -> {
                     val update = card.update
@@ -819,15 +841,6 @@ fun HomeScreen(
                     onDismiss = { menuFor = null },
                 )
             }
-            GamePick -> GamePickMenu(
-                followingGames,
-                gameTitleStyle,
-                onWatch = {
-                    menuFor = null
-                    actions.openGame(it)
-                },
-                onDismiss = { menuFor = null },
-            )
             SettingsMenu -> {
                 // As it was when the menu opened: a choice added later would move the others.
                 val offersUpdate = remember { updateAvailable }
@@ -1036,6 +1049,20 @@ fun HomeScreen(
                 ),
                 onDismiss = { menuFor = null },
             )
+            is tv.tellypad.core.LiveChannel -> SideMenu(
+                about.nowPlaying ?: about.name,
+                listOf(
+                    MenuItem(stringResource(R.string.watch), subtitle = about.label) {
+                        menuFor = null
+                        actions.openLiveChannel(about)
+                    },
+                    MenuItem(stringResource(R.string.live_tv)) {
+                        menuFor = null
+                        actions.openLiveTv()
+                    },
+                ),
+                onDismiss = { menuFor = null },
+            )
             is RecommendedTitle -> {
                 val itemRegions = regions[about.packageName].orEmpty()
                 SideMenu(
@@ -1186,36 +1213,11 @@ private fun bluetoothDeviceSubtitle(device: PairedBluetoothAudio): String = when
 
 private class Selection(var key: String? = null, var place: Int = 0)
 private data object SettingsMenu
-private data object GamePick
 private data object ProfileMenu
 
 /** What the row for [HomeSection] is called, for one of [tv.tellypad.core.HomeLayout.KINDS]. */
 internal val HomeSection.kindName: Int
     @StringRes get() = if (this == HomeSection.SPORTS) R.string.sports else UpNext.kind(this).row
-
-/** One of the games on now, picked for the user, with another a press away. */
-@Composable
-private fun GamePickMenu(games: List<FollowedGame>, titleStyle: GameTitleStyle, onWatch: (FollowedGame) -> Unit, onDismiss: () -> Unit) {
-    val choices = UpNext.gamesToPick(games)
-    var picked by remember { mutableStateOf(choices.randomOrNull()) }
-    fun roll() {
-        picked = choices.filter { it.key != picked?.key }.randomOrNull() ?: picked
-    }
-    val game = picked
-    SideMenu(
-        game?.event?.title(titleStyle)?.name ?: stringResource(R.string.no_games_on),
-        if (game == null) {
-            // They've finished since Home came up.
-            listOf(MenuItem(stringResource(R.string.try_again), ::roll))
-        } else {
-            listOf(
-                MenuItem(stringResource(R.string.watch), subtitle = game.liveChannel?.name ?: game.watchOption?.serviceName) { onWatch(game) },
-                MenuItem(stringResource(R.string.roll_again), ::roll),
-            )
-        },
-        onDismiss = onDismiss,
-    )
-}
 
 private data class RegionPicker(val app: TvApp)
 private const val TOP_AUDIO_KEY = "top:audio"

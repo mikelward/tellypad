@@ -82,4 +82,54 @@ class LiveTvTest {
         assertEquals(listOf(2L), LiveTv.find("trek", channels).map { it.id })
         assertEquals(emptyList<Long>(), LiveTv.find("   ", channels).map { it.id })
     }
+
+    @Test
+    fun `homeChannels focuses on news, weather, and breakfast while excluding films and hidden channels`() {
+        val breakfast = LiveChannel(1L, "101", "BBC One", nowPlaying = "BBC Breakfast")
+        val weather = LiveChannel(2L, "102", "The Weather Channel", nowPlaying = "Local Forecast")
+        val newsNoEpg = LiveChannel(3L, "201", "Sky News", nowPlaying = null)
+        val taggedNews = LiveChannel(4L, "104", "Channel 4", nowPlaying = "Evening Update", programKind = ProgramKind.NEWS)
+        val gmb = LiveChannel(5L, "103", "ITV1", nowPlaying = "Good Morning Britain")
+        val drama = LiveChannel(6L, "105", "Drama TV", nowPlaying = "The Crown")
+        val film = LiveChannel(7L, "301", "Film4", nowPlaying = "Breakfast at Tiffany's", programKind = ProgramKind.FILM)
+        val hidden = LiveChannel(8L, "202", "BBC News", nowPlaying = "BBC News at Six")
+        val excluded = LiveChannel(9L, "203", "CNN", nowPlaying = "CNN Newsroom")
+
+        val choices = ChannelChoices(
+            favorites = listOf(gmb.choiceKey),
+            hidden = setOf(hidden.choiceKey),
+        )
+        val picked = LiveTv.homeChannels(
+            channels = listOf(breakfast, weather, newsNoEpg, taggedNews, gmb, drama, film, hidden, excluded),
+            choices = choices,
+            excludeChannelIds = setOf(excluded.id),
+        )
+
+        assertEquals(
+            listOf(gmb.id, breakfast.id, weather.id, taggedNews.id, newsNoEpg.id),
+            picked.map { it.id },
+        )
+    }
+
+    @Test
+    fun `homeChannels matches Today and German breakfast and news shows without matching unrelated titles`() {
+        val today = LiveChannel(1L, "4", "NBC", nowPlaying = "Today")
+        val notToday = LiveChannel(2L, "5", "MovieNet", nowPlaying = "Not Today")
+        val tagesschau = LiveChannel(3L, "1", "Das Erste", nowPlaying = "Tagesschau")
+        val sunrise = LiveChannel(4L, "7", "Seven", nowPlaying = "Sunrise")
+        val picked = LiveTv.homeChannels(listOf(today, notToday, tagesschau, sunrise))
+        assertEquals(listOf(today.id, tagesschau.id, sunrise.id), picked.map { it.id })
+    }
+
+    @Test
+    fun `homeChannels discards expired program data when nowMillis is provided`() {
+        val now = 2_000_000L
+        val expiredBreakfast = LiveChannel(1L, "101", "BBC One", nowPlaying = "BBC Breakfast", programEndsAtMillis = now - 1_000L)
+        val expiredNewsChannel = LiveChannel(2L, "201", "BBC News", nowPlaying = "Morning News", programEndsAtMillis = now)
+        val activeNews = LiveChannel(3L, "104", "Channel 4", nowPlaying = "Channel 4 News", programEndsAtMillis = now + 60_000L)
+
+        val picked = LiveTv.homeChannels(listOf(expiredBreakfast, expiredNewsChannel, activeNews), nowMillis = now)
+        assertEquals(listOf(activeNews.id, expiredNewsChannel.id), picked.map { it.id })
+        assertEquals(null, picked[1].nowPlaying)
+    }
 }

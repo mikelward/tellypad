@@ -36,7 +36,7 @@ class UpNextTest {
                     UpNext.Episode(soon),
                     UpNext.Recommendation(recommended("tv/9")),
                 ),
-                HomeSection.SPORTS to listOf(UpNext.Game(game)),
+                HomeSection.SPORTS to listOf(UpNext.LiveTv, UpNext.Game(game)),
                 HomeSection.MOVIES to listOf(UpNext.Pick(HomeSection.MOVIES), UpNext.Later(film), UpNext.Recommendation(recommended("movie/9"))),
             ),
             UpNext.rows(
@@ -74,11 +74,31 @@ class UpNextTest {
     }
 
     @Test
-    fun `the games to pick from are on now, and something can open them`() {
-        val live = game("live", SportEvent.State.LIVE)
-        val nowhere = game("nowhere", SportEvent.State.LIVE, canWatch = false)
-        val stopped = live.copy(event = live.event.copy(stumps = SportEvent.Stumps(1)))
-        assertEquals(listOf(live), UpNext.gamesToPick(listOf(live, nowhere, stopped, game("later", SportEvent.State.UPCOMING))))
-        assertEquals(UpNext.Pick(HomeSection.SPORTS), UpNext.rows(picksGames = true, games = listOf(live)).getValue(HomeSection.SPORTS).first())
+    fun `Sports and Live puts Live TV first, then live games, focused live channels, and upcoming games`() {
+        val bbcNews = LiveChannel(1L, "201", "BBC News", nowPlaying = "BBC News at Six")
+        val skySports = LiveChannel(2L, "401", "Sky Sports", nowPlaying = "Arsenal v Chelsea")
+        val liveGame = game("live", SportEvent.State.LIVE).copy(liveChannel = skySports)
+        val secondLiveGame = game("live2", SportEvent.State.LIVE)
+        val upcomingGame = game("later", SportEvent.State.UPCOMING)
+
+        assertEquals(
+            listOf(UpNext.LiveTv, UpNext.Game(liveGame), UpNext.Game(secondLiveGame), UpNext.Channel(bbcNews), UpNext.Game(upcomingGame)),
+            UpNext.rows(games = listOf(liveGame, secondLiveGame, upcomingGame), liveChannels = listOf(skySports, bbcNews)).getValue(HomeSection.SPORTS),
+        )
+        assertEquals(
+            listOf(UpNext.LiveTv, UpNext.Channel(bbcNews)),
+            UpNext.rows(liveChannels = listOf(bbcNews)).getValue(HomeSection.SPORTS),
+        )
+
+        // When a game finishes mid-visit, settled liveGameKeys keep its position and channel exclusion fixed.
+        val finishedGame = liveGame.copy(event = liveGame.event.copy(state = SportEvent.State.FINAL))
+        assertEquals(
+            listOf(UpNext.LiveTv, UpNext.Game(finishedGame), UpNext.Channel(bbcNews), UpNext.Game(upcomingGame)),
+            UpNext.rows(
+                games = listOf(finishedGame, upcomingGame),
+                liveChannels = listOf(skySports, bbcNews),
+                liveGameKeys = setOf(liveGame.key),
+            ).getValue(HomeSection.SPORTS),
+        )
     }
 }

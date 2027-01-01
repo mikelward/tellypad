@@ -290,7 +290,11 @@ object LocalLiveTv {
             val title = combineTitle(showTitle, itemTitle) ?: continue
             val description = obj.string("summary")?.take(MAX_DESCRIPTION)
             val genres = (obj["Genre"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.string("tag") }
-            val kind = if (obj.string("type") == "movie") ProgramKind.FILM else ProgramKind.of(genres).takeIf { it == ProgramKind.SPORT }
+            val kind = if (obj.string("type") == "movie") {
+                ProgramKind.FILM
+            } else {
+                ProgramKind.of(genres).takeIf { it == ProgramKind.SPORT || it == ProgramKind.NEWS }
+            }
             val mediaList = obj["Media"] as? JsonArray
             if (mediaList != null && mediaList.isNotEmpty()) {
                 for (mediaEl in mediaList) {
@@ -362,6 +366,7 @@ object LocalLiveTv {
             val kind = when {
                 obj.bool("IsMovie") == true -> ProgramKind.FILM
                 obj.bool("IsSports") == true -> ProgramKind.SPORT
+                obj.bool("IsNews") == true -> ProgramKind.NEWS
                 else -> null
             }
             byChannel.getOrPut(channelId) { mutableListOf() } += GuideProgram(title, startMillis, endMillis, description, kind = kind, show = obj.string("Name"))
@@ -433,6 +438,7 @@ object LocalLiveTv {
         val isEpisode = event.int("episodeNumber") != null || event.int("seasonNumber") != null
         return when {
             genres.any { it in 0x40..0x4F } -> ProgramKind.SPORT
+            genres.any { it in 0x20..0x22 } -> ProgramKind.NEWS
             // 0x15 is soap.
             genres.any { it in 0x10..0x1F && it != 0x15 } && !isEpisode -> ProgramKind.FILM
             else -> null
@@ -455,7 +461,9 @@ object LocalLiveTv {
         if (data == null || data.channels.isEmpty()) return emptyList()
         val paired = rows(data)
         val programs = paired.flatMap { (row, local) ->
-            local.programs.filter { it.endMillis > now }.take(2).map { ProgramRow(row.id, it.title, it.startMillis, it.endMillis) }
+            local.programs.filter { it.endMillis > now }.take(2).map {
+                ProgramRow(row.id, it.title, it.startMillis, it.endMillis, thumbnail = it.art, kind = it.kind)
+            }
         }
         return LiveTv.build(paired.map { it.first }, programs, now)
     }

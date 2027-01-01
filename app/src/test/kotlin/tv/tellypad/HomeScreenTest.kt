@@ -732,55 +732,6 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `Pick for me in Sports picks one of the games that are on, and another on Roll again`() {
-        fun game(name: String, state: tv.tellypad.core.SportEvent.State = tv.tellypad.core.SportEvent.State.LIVE) = tv.tellypad.core.FollowedGame(
-            tv.tellypad.core.SportEvent(name, "racing/f1", "Formula 1", name, "", startMillis = 0, state = state),
-            tv.tellypad.core.FollowedSport("racing/f1", "Formula 1"),
-            watchOption = tv.tellypad.core.WatchOption("NOW", "now", "GB", included = true),
-        )
-        val over = tv.tellypad.core.SportEvent.State.FINAL
-        val names = listOf("Monaco Grand Prix", "Dutch Grand Prix")
-        var games by mutableStateOf(names.map { game(it) } + game("Italian Grand Prix", over))
-        val opened = mutableListOf<String>()
-        val watching = object : HomeActions by actions {
-            override fun openGame(game: tv.tellypad.core.FollowedGame) { opened += game.event.name }
-        }
-        compose.setContent {
-            TellypadTheme {
-                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
-                    HomeScreen(HomeState(emptyList(), home!!), null, "20:14", watching, followingGames = games)
-                }
-            }
-        }
-        compose.waitForIdle()
-        assertSelected("Pick for me, Sports")
-        fun picked() = names.single { name ->
-            // On its card, and as the menu's title.
-            compose.onAllNodesWithText(name).fetchSemanticsNodes().size == 2
-        }
-        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("Watch").assertIsFocused()
-        val first = picked()
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("Roll again").assertIsFocused()
-        val second = picked()
-        assertEquals(names.toSet(), setOf(first, second))
-        compose.press(KeyEvent.KEYCODE_DPAD_UP)
-        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertEquals(listOf(second), opened)
-        assertSelected("Pick for me, Sports")
-
-        // They finish while Home is showing: the dice stays put, and says so.
-        games = games.map { it.copy(event = it.event.copy(state = over)) }
-        compose.waitForIdle()
-        assertSelected("Pick for me, Sports")
-        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("No games on right now").assertIsDisplayed()
-        compose.onNodeWithText("Try again").assertIsFocused()
-    }
-
-    @Test
     fun `Pick for me isn't there with nothing to pick from but Continue watching`() {
         watching = partWatched
         show()
@@ -1362,10 +1313,11 @@ class HomeScreenTest {
         followingGames = listOf(liveGame)
         compose.waitForIdle()
 
-        // Shows come first, then Sports, which keeps its dice for as long as Home is showing.
+        // Shows come first, then Sports and Live, which puts Live TV first with no Pick for me dice.
         assertSelected("Pick for me, Shows")
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        assertSelected("Pick for me, Sports")
+        assertSelected("Live TV, Sports and Live")
+        compose.onNodeWithContentDescription("Pick for me, Sports and Live").assertDoesNotExist()
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.onNodeWithContentDescription("Chelsea v Arsenal", substring = true).assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -1376,7 +1328,7 @@ class HomeScreenTest {
         compose.onNodeWithText("Unfollow Arsenal").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithContentDescription("Chelsea v Arsenal", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("Sports").assertDoesNotExist()
+        compose.onNodeWithText("Sports and Live").assertDoesNotExist()
         compose.press(KeyEvent.KEYCODE_DPAD_UP, 4)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         assertSelected("Pick for me, Shows")
@@ -1394,6 +1346,68 @@ class HomeScreenTest {
         compose.onNodeWithText("Unfollow").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithContentDescription("Severance", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `Sports and Live puts Live TV first and mixes live news, weather, and breakfast with games`() {
+        val opened = mutableListOf<String>()
+        val liveGame = tv.tellypad.core.FollowedGame(
+            tv.tellypad.core.SportEvent(
+                "g1", "soccer/eng.1", "Premier League", "Arsenal at Chelsea", "ARS @ CHE",
+                homeTeamName = "Chelsea", awayTeamName = "Arsenal",
+                startMillis = 1_000_000L, state = tv.tellypad.core.SportEvent.State.LIVE,
+                homeLogos = listOf("220 round"), awayLogos = listOf("0 round"), leagueLogos = listOf("270 square"),
+            ),
+            tv.tellypad.core.FollowedSport("soccer/eng.1", "Premier League", "359", "Arsenal"),
+            watchOption = tv.tellypad.core.WatchOption("Sky Sports", "com.sky.sports", "GB", included = true),
+        )
+        val breakfast = tv.tellypad.core.LiveChannel(1L, "101", "BBC One", nowPlaying = "BBC Breakfast", art = "200")
+        val weather = tv.tellypad.core.LiveChannel(2L, "202", "The Weather Channel", nowPlaying = "Local Forecast", art = "180")
+        val news = tv.tellypad.core.LiveChannel(3L, "201", "BBC News", nowPlaying = "BBC News at Six")
+        val liveActions = object : HomeActions by actions {
+            override fun openLiveTv() { opened += "live-tv" }
+            override fun openLiveChannel(channel: tv.tellypad.core.LiveChannel) { opened += "channel:${channel.name}" }
+            override fun openGame(game: tv.tellypad.core.FollowedGame) { opened += "game:${game.event.name}" }
+        }
+        val liveApp = TvApp(Home.LIVE_TV, "Live TV")
+        val apps = home!!.let { it.copy(dock = listOf(liveApp) + it.dock.dropLast(1), others = listOf(it.dock.last()) + it.others) }
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        HomeState(emptyList(), apps),
+                        audio = null,
+                        time = "08:15",
+                        actions = liveActions,
+                        followingGames = listOf(liveGame),
+                        liveChannels = listOf(breakfast, weather, news),
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Sports and Live").assertExists()
+        compose.captureNow("home-sports-and-live")
+
+        // First tile in Sports and Live is Live TV; OK opens Live TV.
+        assertSelected("Live TV, Sports and Live")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("live-tv"), opened)
+
+        // Right moves to live game, then live TV channel; OK opens channel, Hold OK opens Watch / Live TV menu.
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.onNodeWithContentDescription("Chelsea v Arsenal", substring = true).assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.onNodeWithContentDescription("BBC Breakfast, Live, BBC One").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("live-tv", "channel:BBC One"), opened)
+
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Watch").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNode(androidx.compose.ui.test.hasText("Live TV") and androidx.compose.ui.test.isFocused()).assertExists()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("live-tv", "channel:BBC One", "live-tv"), opened)
     }
 
     @Test

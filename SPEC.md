@@ -173,6 +173,13 @@ From top to bottom:
     Australian rules), "Finished" (other sports) or "Called off" until then (maintainer, 2026-12-27).
   - **No spoilers**: a card never shows a score, and Tellypad doesn't keep it. How far along a game is
     shows only as half time, a cricket match's stumps, which isn't live, or that it's over (maintainer, 2026-12-27).
+  - **Sports and Live** (maintainer, 2026-12-31): the row is named **Sports and Live**, opens with a
+    **Live TV** button (a TV with an antenna in Tellypad's cyan/blue palette, no text in the icon,
+    no **Pick for me** dice), and mixes in live TV channels focused on news, weather, and breakfast
+    (honoring hidden channels and putting favorites first, excluding films and channels already
+    shown on a live game) between live games and upcoming games. Pressing OK tunes the channel;
+    Hold OK offers **Watch** and **Live TV**. The Live TV app tile in the dock and Apps uses the
+    same cyan/blue palette.
 - **The audio device** button shows a headphone icon on its own when none is connected, and
   expands to show the name (and battery when allowed) of the connected headphones, speaker or
   soundbar. Pressing it tries Android TV's native Audio output switcher
@@ -232,7 +239,7 @@ From top to bottom:
   - The rest of the apps are on a page past the end of the dock too, so they aren't a section of their own
     unless the dock is hidden, or on a phone, which has no room for a chevron beside it.
   - A row and its page have up to thirty things from Watch later rather than ten, then **See all**.
-- **Home sections.** Tellypad's settings let you reorder Continue watching, Videos, Shows, Sports,
+- **Home sections.** Tellypad's settings let you reorder Continue watching, Videos, Shows, Sports and Live,
   Movies, Other, the dock and Apps, or hide any but Apps (Apps always stays; hiding the dock moves its
   apps into Apps). A layout saved when there was one Up next row has the new ones in its place, hidden if
   it was. **Sync settings** still sends them as that one row, as an older version can't read synced
