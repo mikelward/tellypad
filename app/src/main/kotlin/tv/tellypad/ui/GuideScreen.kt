@@ -9,13 +9,18 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,6 +29,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -33,12 +40,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +65,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -64,6 +74,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.Dispatchers
@@ -81,6 +92,7 @@ import tv.tellypad.core.LiveChannel
 import tv.tellypad.core.OrderedChannels
 import tv.tellypad.core.ProgramKind
 import tv.tellypad.core.Reminders
+import tv.tellypad.core.TellypadLog
 import tv.tellypad.data.LocalArt
 
 /** Whether guide loading placeholders animate their shimmer; off in tests so snapshots stay deterministic. */
@@ -224,13 +236,21 @@ private fun GuideRows(
     val cellIndex = Guide.indexAt(cells, at)
     val cell = cells[cellIndex]
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val visibleRows = if (LocalContext.current.isTv) {
+        val isTv = LocalContext.current.isTv
+        val visibleRows = if (isTv) {
             Guide.ROWS
         } else {
             val rowsAreaHeight = (maxHeight - Overscan.Vertical - 85.dp - 42.dp).coerceAtLeast(RowHeight)
             ((rowsAreaHeight + Gap) / (RowHeight + Gap)).toInt().coerceIn(1, Guide.ROWS)
         }
         val shown = Guide.show(GuideWindow(firstRow, firstTime), row, at, start, visibleRows = visibleRows)
+        val listState = rememberLazyListState()
+        val timeScroll = remember(cameUpAt) { ScrollState(0) }
+        val density = LocalDensity.current
+        var keyMoveCount by remember { mutableIntStateOf(0) }
+        val gridFocus = remember { FocusRequester() }
+        var gridFocusedSelf by remember { mutableStateOf(false) }
+        val gridHold = remember { KeyHold() }
 
         fun select(newRow: Int, newAt: Long) {
             selectedId = channels[newRow].channel.id
@@ -256,94 +276,239 @@ private fun GuideRows(
             go(next)
         }
 
-        LaunchedEffect(channels, row, cell.startMillis, menuFor, choosingFilter, isCovered, shown) {
-            selectedId = selected.channel.id
-            selectedAt = at
-            lastRow = row
-            firstRow = shown.firstRow
-            firstTime = shown.startMillis
-            if (menuFor == null && !choosingFilter && !isCovered) (if (onFilter) filterButton else target).requestFocus()
+        if (isTv) {
+            LaunchedEffect(channels, row, cell.startMillis, menuFor, choosingFilter, isCovered, shown) {
+                selectedId = selected.channel.id
+                selectedAt = at
+                lastRow = row
+                firstRow = shown.firstRow
+                firstTime = shown.startMillis
+                if (menuFor == null && !choosingFilter && !isCovered) (if (onFilter) filterButton else target).requestFocus()
+            }
+        } else {
+            LaunchedEffect(channels, row, cell.startMillis, shown) {
+                selectedId = selected.channel.id
+                selectedAt = at
+                lastRow = row
+                firstRow = shown.firstRow
+                firstTime = shown.startMillis
+            }
+            // Focus the grid container on entry (and when menus close before any arrow key) so hardware keyboards/D-pads work on phones without showing a TV focus ring or fighting touch scroll.
+            LaunchedEffect(menuFor, choosingFilter, isCovered) {
+                if (keyMoveCount == 0 && menuFor == null && !choosingFilter && !isCovered) {
+                    try {
+                        gridFocus.requestFocus()
+                    } catch (e: IllegalStateException) {
+                        // Container may not be attached yet during initial layout; touch still works.
+                        TellypadLog.failure(e, "guide: phone grid focus not attached")
+                    }
+                }
+            }
+            // Once keyboard/D-pad navigation is active on a phone, keep focus aligned across moves and incoming listing updates.
+            LaunchedEffect(keyMoveCount, channels, row, cell.startMillis, menuFor, choosingFilter, isCovered) {
+                if (keyMoveCount == 0 || menuFor != null || choosingFilter || isCovered) return@LaunchedEffect
+                if (onFilter) {
+                    filterButton.requestFocus()
+                } else {
+                    val inView = listState.layoutInfo.visibleItemsInfo.any { it.index == row }
+                    if (!inView) {
+                        listState.scrollToItem(shown.firstRow)
+                        withFrameNanos { }
+                    }
+                    val targetX = with(density) { widthOf(shown.startMillis - start).roundToPx() }
+                    val cellStartX = with(density) { widthOf(cell.startMillis - start).roundToPx() }
+                    val cellEndX = with(density) { widthOf(cell.endMillis - start).roundToPx() }
+                    val viewportWidth = timeScroll.viewportSize
+                    if (viewportWidth > 0 && (cellStartX < timeScroll.value || cellEndX > timeScroll.value + viewportWidth)) {
+                        timeScroll.scrollTo(targetX.coerceIn(0, timeScroll.maxValue))
+                    } else if (viewportWidth == 0 && targetX != timeScroll.value) {
+                        timeScroll.scrollTo(targetX.coerceIn(0, timeScroll.maxValue))
+                    }
+                    try {
+                        target.requestFocus()
+                    } catch (e: IllegalStateException) {
+                        // Target row was scrolled away or replaced before focus landed; leave selection intact.
+                        TellypadLog.failure(e, "guide: phone focus target not attached after scroll")
+                    }
+                }
+            }
         }
 
         val lastVisible = minOf(shown.firstRow + visibleRows, channels.lastIndex)
-        val hasLoadingRow = loading && (shown.firstRow..lastVisible).any { channels[it].programs == null }
+        val hasLoadingRow = loading && if (isTv) {
+            (shown.firstRow..lastVisible).any { channels[it].programs == null }
+        } else {
+            val firstPhoneRow = listState.firstVisibleItemIndex.coerceAtMost(channels.lastIndex)
+            val lastPhoneRow = minOf(firstPhoneRow + visibleRows, channels.lastIndex)
+            (firstPhoneRow..lastPhoneRow).any { channels[it].programs == null }
+        }
         val shimmerPhase = rememberShimmerPhase(active = hasLoadingRow)
+
+        val gridKeyHandler = Modifier
+            .fillMaxSize()
+            .onFocusChanged {
+                if (it.hasFocus) onFilter = false
+                gridFocusedSelf = it.isFocused
+                if (!it.isFocused) gridHold.pressed = false
+            }
+            .then(if (isTv) Modifier else Modifier.focusRequester(gridFocus).focusable())
+            .onPreviewKeyEvent { event ->
+                val move = event.key
+                if (!isTv && gridFocusedSelf && move in OkKeys) {
+                    when (event.type) {
+                        KeyEventType.KeyDown -> {
+                            if (event.repeatCount == 0) {
+                                gridHold.pressed = true
+                            } else if (gridHold.pressed && moving == null) {
+                                gridHold.pressed = false
+                                menuFor = selected
+                            }
+                        }
+                        KeyEventType.KeyUp -> if (gridHold.pressed) {
+                            gridHold.pressed = false
+                            if (!event.nativeKeyEvent.isCanceled) {
+                                if (moving != null) onMoving(moving.copy(placed = true)) else actions.watch(selected.channel, cell.program?.title)
+                            }
+                        }
+                    }
+                    return@onPreviewKeyEvent true
+                }
+                if (move in Pages) {
+                    if (event.type == KeyEventType.KeyDown) {
+                        page(if (move == Key.ChannelUp || move == Key.PageUp) -1 else 1)
+                        if (!isTv) keyMoveCount++
+                    }
+                    return@onPreviewKeyEvent true
+                }
+                if (move !in Arrows) return@onPreviewKeyEvent false
+                if (event.type == KeyEventType.KeyDown) {
+                    when (move) {
+                        Key.DirectionUp -> if (row == 0 && moving == null) filterButton.requestFocus() else go(row - 1)
+                        Key.DirectionDown -> go(row + 1)
+                        Key.DirectionLeft -> if (moving == null) cells.getOrNull(cellIndex - 1)?.let { select(row, Guide.timeIn(it, now)) }
+                        else -> if (moving == null) cells.getOrNull(cellIndex + 1)?.let { select(row, Guide.timeIn(it, now)) }
+                    }
+                    if (!isTv) keyMoveCount++
+                }
+                // Always handled: a press at the edge mustn't take the selection out of the guide.
+                true
+            }
+
+        val filterModifier = Modifier
+            .focusRequester(filterButton)
+            .onFocusChanged { if (it.isFocused) onFilter = true }
+            .onPreviewKeyEvent { event ->
+                if (event.key !in Arrows) return@onPreviewKeyEvent false
+                if (event.type == KeyEventType.KeyDown && (event.key == Key.DirectionDown || event.key == Key.DirectionRight)) {
+                    onFilter = false
+                    if (isTv) target.requestFocus() else keyMoveCount++
+                }
+                true
+            }
 
         Column(Modifier.fillMaxSize().padding(top = Overscan.Vertical)) {
             if (moving != null) AboutMoving(selected, now, formatTime) else About(selected, cell, now, formatTime, loading)
-            Box {
-                Times(shown.startMillis, formatTime)
-                if (moving == null) {
-                    FilterButton(
-                        filter,
-                        Modifier
-                            .focusRequester(filterButton)
-                            .onFocusChanged { if (it.isFocused) onFilter = true }
-                            .onPreviewKeyEvent { event ->
-                                if (event.key !in Arrows) return@onPreviewKeyEvent false
-                                if (event.type == KeyEventType.KeyDown && (event.key == Key.DirectionDown || event.key == Key.DirectionRight)) {
-                                    onFilter = false
-                                    target.requestFocus()
-                                }
-                                true
-                            },
-                    ) { choosingFilter = true }
+            if (isTv) {
+                Box {
+                    Times(shown.startMillis, formatTime)
+                    if (moving == null) FilterButton(filter, filterModifier) { choosingFilter = true }
                 }
-            }
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .onFocusChanged { if (it.hasFocus) onFilter = false }
-                    .onPreviewKeyEvent { event ->
-                        val move = event.key
-                        if (move in Pages) {
-                            if (event.type == KeyEventType.KeyDown) page(if (move == Key.ChannelUp || move == Key.PageUp) -1 else 1)
-                            return@onPreviewKeyEvent true
-                        }
-                        if (move !in Arrows) return@onPreviewKeyEvent false
-                        if (event.type == KeyEventType.KeyDown) {
-                            when (move) {
-                                Key.DirectionUp -> if (row == 0 && moving == null) filterButton.requestFocus() else go(row - 1)
-                                Key.DirectionDown -> go(row + 1)
-                                Key.DirectionLeft -> if (moving == null) cells.getOrNull(cellIndex - 1)?.let { select(row, Guide.timeIn(it, now)) }
-                                else -> if (moving == null) cells.getOrNull(cellIndex + 1)?.let { select(row, Guide.timeIn(it, now)) }
+                Box(gridKeyHandler) {
+                    NowLine(now, shown.startMillis, visibleRows)
+                    Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
+                        // One more than fits, so that it's clear there's more below.
+                        for (index in shown.firstRow..lastVisible) {
+                            val channel = channels[index]
+                            key(channel.channel.id) {
+                                GuideRow(
+                                    channel = channel,
+                                    source = sources[channel.channel.packageName],
+                                    app = channelApps[channel.channel.packageName],
+                                    cells = if (index == row) cells else remember(channel, start) { Guide.cells(channel.programs, start, end) },
+                                    from = shown.startMillis,
+                                    now = now,
+                                    formatTime = formatTime,
+                                    selected = cell.takeIf { index == row },
+                                    target = target,
+                                    cameUpAt = cameUpAt,
+                                    isFavorite = arrangement.isFavorite(channel),
+                                    isMoving = moving != null && index == row,
+                                    loading = loading,
+                                    kind = filter.kind,
+                                    reminders = reminders,
+                                    rowIndex = index,
+                                    shimmerPhase = shimmerPhase,
+                                    onHold = hold@{
+                                        if (moving != null) return@hold
+                                        // What's already selected stays put, wherever in it the guide is.
+                                        if (index != row || it != cell) select(index, Guide.timeIn(it, now))
+                                        menuFor = channel
+                                    },
+                                ) { if (moving != null) onMoving(moving.copy(placed = true)) else actions.watch(channel.channel, it.program?.title) }
                             }
                         }
-                        // Always handled: a press at the edge mustn't take the selection out of the guide.
-                        true
-                    },
-            ) {
-                NowLine(now, shown.startMillis, visibleRows)
-                Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
-                    // One more than fits, so that it's clear there's more below.
-                    for (index in shown.firstRow..lastVisible) {
-                        val channel = channels[index]
-                        key(channel.channel.id) {
-                            GuideRow(
-                                channel = channel,
-                                source = sources[channel.channel.packageName],
-                                app = channelApps[channel.channel.packageName],
-                                cells = if (index == row) cells else remember(channel, start) { Guide.cells(channel.programs, start, end) },
-                                from = shown.startMillis,
-                                now = now,
+                    }
+                }
+            } else {
+                Box(Modifier.fillMaxSize()) {
+                    PhoneNowLine(now = now, start = start, timeScroll = timeScroll)
+                    Column(Modifier.fillMaxSize()) {
+                        Row(Modifier.fillMaxWidth().height(42.dp)) {
+                            Box(Modifier.width(Overscan.Horizontal + ChannelWidth + 8.dp).fillMaxHeight()) {
+                                if (moving == null) FilterButton(filter, filterModifier) { choosingFilter = true }
+                            }
+                            PhoneTimes(
+                                start = start,
                                 formatTime = formatTime,
-                                selected = cell.takeIf { index == row },
-                                target = target,
-                                cameUpAt = cameUpAt,
-                                isFavorite = arrangement.isFavorite(channel),
-                                isMoving = moving != null && index == row,
-                                loading = loading,
-                                kind = filter.kind,
-                                reminders = reminders,
-                                rowIndex = index,
-                                shimmerPhase = shimmerPhase,
-                                onHold = hold@{
-                                    if (moving != null) return@hold
-                                    // What's already selected stays put, wherever in it the guide is.
-                                    if (index != row || it != cell) select(index, Guide.timeIn(it, now))
-                                    menuFor = channel
-                                },
-                            ) { if (moving != null) onMoving(moving.copy(placed = true)) else actions.watch(channel.channel, it.program?.title) }
+                                timeScroll = timeScroll,
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                            )
+                        }
+                        Box(gridKeyHandler) {
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.spacedBy(Gap),
+                                contentPadding = PaddingValues(bottom = Overscan.Vertical),
+                            ) {
+                                items(channels.size, key = { channels[it].channel.id }) { index ->
+                                    val channel = channels[index]
+                                    GuideRow(
+                                        channel = channel,
+                                        source = sources[channel.channel.packageName],
+                                        app = channelApps[channel.channel.packageName],
+                                        cells = if (index == row) cells else remember(channel, start) { Guide.cells(channel.programs, start, end) },
+                                        from = start,
+                                        now = now,
+                                        formatTime = formatTime,
+                                        selected = cell.takeIf { index == row },
+                                        target = target,
+                                        cameUpAt = cameUpAt,
+                                        isFavorite = arrangement.isFavorite(channel),
+                                        isMoving = moving != null && index == row,
+                                        loading = loading,
+                                        kind = filter.kind,
+                                        reminders = reminders,
+                                        rowIndex = index,
+                                        shimmerPhase = shimmerPhase,
+                                        timeScroll = timeScroll,
+                                        onHold = hold@{
+                                            if (moving != null) return@hold
+                                            if (index != row || it != cell) select(index, Guide.timeIn(it, now))
+                                            menuFor = channel
+                                        },
+                                        onWatch = { clickedCell ->
+                                            if (moving != null) {
+                                                if (arrangement.isFavorite(channel) == arrangement.isFavorite(selected)) {
+                                                    onMoving(moving.copy(to = index, placed = true))
+                                                }
+                                            } else {
+                                                actions.watch(channel.channel, clickedCell.program?.title)
+                                            }
+                                        },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -521,6 +686,25 @@ private fun Times(from: Long, formatTime: (Long) -> String) {
     }
 }
 
+/** Horizontally scrollable full-guide time header synced with every channel row on phones. */
+@Composable
+private fun PhoneTimes(start: Long, formatTime: (Long) -> String, timeScroll: ScrollState, modifier: Modifier = Modifier) {
+    Box(modifier.horizontalScroll(timeScroll)) {
+        Box(Modifier.padding(top = 16.dp).width(widthOf(Guide.LENGTH) + Overscan.Horizontal).height(26.dp)) {
+            for (time in start until start + Guide.LENGTH step Guide.HALF_HOUR) {
+                Text(
+                    formatTime(time),
+                    fontSize = TextSize.Secondary,
+                    color = TellypadColors.TextSecondary,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.offset(x = widthOf(time - start)),
+                )
+            }
+        }
+    }
+}
+
 /** Behind the programs, so that it never crosses out a title. */
 @Composable
 private fun NowLine(now: Long, from: Long, visibleRows: Int = Guide.ROWS) {
@@ -528,6 +712,30 @@ private fun NowLine(now: Long, from: Long, visibleRows: Int = Guide.ROWS) {
     Box(Modifier.offset(x = Overscan.Horizontal + ChannelWidth + 8.dp + widthOf(now - from) - 4.dp, y = (-8).dp)) {
         Box(Modifier.size(8.dp).background(TellypadColors.Accent, CircleShape))
         Box(Modifier.offset(x = 3.dp).width(2.dp).height((RowHeight + Gap) * (visibleRows + 1)).background(TellypadColors.Accent))
+    }
+}
+
+/** Scroll-synced current-time line clipped to the timeline column on phones. */
+@Composable
+private fun PhoneNowLine(now: Long, start: Long, timeScroll: ScrollState) {
+    if (now < start) return
+    Box(
+        Modifier
+            .fillMaxSize()
+            .padding(start = Overscan.Horizontal + ChannelWidth + 8.dp)
+            .clipToBounds(),
+    ) {
+        Box(
+            Modifier.offset {
+                IntOffset(
+                    x = (widthOf(now - start) - 4.dp).roundToPx() - timeScroll.value,
+                    y = 34.dp.roundToPx(),
+                )
+            },
+        ) {
+            Box(Modifier.size(8.dp).background(TellypadColors.Accent, CircleShape))
+            Box(Modifier.offset(x = 3.dp).width(2.dp).fillMaxHeight().background(TellypadColors.Accent))
+        }
     }
 }
 
@@ -551,6 +759,7 @@ private fun GuideRow(
     reminders: Map<String, Set<Long>>,
     rowIndex: Int,
     shimmerPhase: Float,
+    timeScroll: ScrollState? = null,
     onHold: (GuideCell) -> Unit,
     onWatch: (GuideCell) -> Unit,
 ) {
@@ -586,38 +795,54 @@ private fun GuideRow(
                 Logo(channel.channel.id, app, cameUpAt)
             }
         }
-        Box(Modifier.padding(start = 8.dp).weight(1f)) {
-            val isRowLoading = channel.programs == null && loading
-            val remindedAt = reminders[channel.key].orEmpty()
-            for (cell in cells) {
-                if (cell.endMillis <= from || cell.startMillis >= from + TIME_DRAWN) continue
-                key(cell.startMillis) {
-                    val left = maxOf(cell.startMillis, from)
-                    val right = minOf(cell.endMillis, from + TIME_DRAWN)
-                    // Kept as it was, so a long press isn't lost when the time changes.
-                    val hold by rememberUpdatedState(onHold)
-                    Cell(
-                        cell,
-                        label = when {
-                            cell.program != null -> cell.program?.title.orEmpty()
-                            isRowLoading -> stringResource(R.string.loading)
-                            else -> stringResource(R.string.no_listings)
-                        },
-                        isLoading = cell.program == null && isRowLoading,
-                        isFaint = kind != null && cell.program?.kind != kind,
-                        hasReminder = cell.program?.startMillis in remindedAt,
-                        rowIndex = rowIndex,
-                        shimmerPhase = shimmerPhase,
-                        channelName = channel.channel.name,
-                        now = now,
-                        formatTime = formatTime,
-                        modifier = Modifier
-                            .offset(x = widthOf(left - from))
-                            .width((widthOf(right - left) - Gap).coerceAtLeast(2.dp))
-                            .then(if (cell == selected) Modifier.zIndex(1f).focusRequester(target) else Modifier),
-                        onHold = { hold(cell) },
-                        onWatch = { onWatch(cell) },
-                    )
+        val timelineModifier = Modifier.padding(start = 8.dp).weight(1f).then(
+            if (timeScroll != null) Modifier.horizontalScroll(timeScroll) else Modifier,
+        )
+        Box(timelineModifier) {
+            val contentModifier = if (timeScroll != null) {
+                Modifier.width(widthOf(Guide.LENGTH) + Overscan.Horizontal).height(RowHeight)
+            } else {
+                Modifier
+            }
+            Box(contentModifier) {
+                val isRowLoading = channel.programs == null && loading
+                val remindedAt = reminders[channel.key].orEmpty()
+                val windowEnd = from + if (timeScroll != null) Guide.LENGTH else TIME_DRAWN
+                for (cell in cells) {
+                    if (cell.endMillis <= from || cell.startMillis >= windowEnd) continue
+                    key(cell.startMillis) {
+                        val left = maxOf(cell.startMillis, from)
+                        val right = minOf(cell.endMillis, windowEnd)
+                        val cellLeft = widthOf(left - from)
+                        val cellWidth = (widthOf(right - left) - Gap).coerceAtLeast(2.dp)
+                        // Kept as it was, so a long press isn't lost when the time changes.
+                        val hold by rememberUpdatedState(onHold)
+                        Cell(
+                            cell,
+                            label = when {
+                                cell.program != null -> cell.program?.title.orEmpty()
+                                isRowLoading -> stringResource(R.string.loading)
+                                else -> stringResource(R.string.no_listings)
+                            },
+                            isLoading = cell.program == null && isRowLoading,
+                            isFaint = kind != null && cell.program?.kind != kind,
+                            hasReminder = cell.program?.startMillis in remindedAt,
+                            rowIndex = rowIndex,
+                            shimmerPhase = shimmerPhase,
+                            channelName = channel.channel.name,
+                            now = now,
+                            formatTime = formatTime,
+                            timeScroll = timeScroll,
+                            cellLeft = cellLeft,
+                            cellWidth = cellWidth,
+                            modifier = Modifier
+                                .offset(x = cellLeft)
+                                .width(cellWidth)
+                                .then(if (cell == selected) Modifier.zIndex(1f).focusRequester(target) else Modifier),
+                            onHold = { hold(cell) },
+                            onWatch = { onWatch(cell) },
+                        )
+                    }
                 }
             }
         }
@@ -647,6 +872,9 @@ private fun Cell(
     channelName: String,
     now: Long,
     formatTime: (Long) -> String,
+    timeScroll: ScrollState?,
+    cellLeft: Dp,
+    cellWidth: Dp,
     modifier: Modifier,
     onHold: () -> Unit,
     onWatch: () -> Unit,
@@ -680,7 +908,16 @@ private fun Cell(
         if (isLoading) {
             SkeletonRowCells(rowIndex = rowIndex, shimmerPhase = shimmerPhase, modifier = Modifier.fillMaxSize())
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            val labelModifier = if (timeScroll != null) {
+                Modifier.offset {
+                    val scrolledPast = (timeScroll.value - cellLeft.roundToPx()).coerceAtLeast(0)
+                    val maxShift = ((cellWidth - 16.dp).roundToPx() - 120.dp.roundToPx()).coerceAtLeast(0)
+                    IntOffset(x = scrolledPast.coerceAtMost(maxShift), y = 0)
+                }
+            } else {
+                Modifier
+            }
+            Row(labelModifier, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (hasReminder) {
                     Icon(painterResource(R.drawable.ic_notifications), contentDescription = null, Modifier.size(16.dp), tint = TellypadColors.Accent)
                 }
