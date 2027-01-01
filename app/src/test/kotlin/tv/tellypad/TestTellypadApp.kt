@@ -41,6 +41,13 @@ class TestTellypadApp : TellypadApp() {
     override suspend fun verifyApiKey(kind: tv.tellypad.data.ApiKeyKind, key: String): tv.tellypad.data.KeyCheckResult =
         keyVerifier(kind, key)
 
+    /** Stubbed key-triggered refresh for Settings UI tests so no test calls external APIs. */
+    @Volatile var onRefreshForKey: ((tv.tellypad.data.ApiKeyKind, String) -> Unit)? = null
+
+    override fun refreshForKey(kind: tv.tellypad.data.ApiKeyKind, key: String) {
+        onRefreshForKey?.invoke(kind, key)
+    }
+
     /** In-memory sports source so tests never call ESPN over the network. */
     @Volatile var sportsSource: tv.tellypad.data.SportsSource = object : tv.tellypad.data.SportsSource {
         override suspend fun scoreboard(league: tv.tellypad.core.SportLeague, saved: List<tv.tellypad.core.SportEvent>) = emptyList<tv.tellypad.core.SportEvent>()

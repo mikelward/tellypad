@@ -167,6 +167,8 @@ class SettingsActivityTest {
     @Test
     fun `saves an OMDb key from settings and reports when refused`() {
         val app = compose.activity.application as TestTellypadApp
+        val refreshed = mutableListOf<Pair<tv.tellypad.data.ApiKeyKind, String>>()
+        app.onRefreshForKey = { kind, key -> refreshed += kind to key }
         app.keyVerifier = { kind, _ ->
             if (kind == tv.tellypad.data.ApiKeyKind.OMDB) tv.tellypad.data.KeyCheckResult.REFUSED else tv.tellypad.data.KeyCheckResult.WORKING
         }
@@ -176,6 +178,7 @@ class SettingsActivityTest {
         compose.onNodeWithContentDescription("Type or paste your OMDb key").assertIsFocused().performTextInput(" omdb-123 ")
         compose.onNodeWithContentDescription("Type or paste your OMDb key").performImeAction()
         compose.waitFor { runBlocking { app.home.state.first().omdbKey == "omdb-123" } }
+        assertEquals(listOf(tv.tellypad.data.ApiKeyKind.OMDB to "omdb-123"), refreshed)
         compose.waitFor { compose.onAllNodesWithText("Refused").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("IMDb and Rotten Tomatoes scores").assertIsFocused()
         compose.captureNow("settings-key-status")
@@ -195,6 +198,8 @@ class SettingsActivityTest {
     @Test
     fun `saves a YouTube key from settings and keeps it when offline or over quota`() {
         val app = compose.activity.application as TestTellypadApp
+        val refreshed = mutableListOf<Pair<tv.tellypad.data.ApiKeyKind, String>>()
+        app.onRefreshForKey = { kind, key -> refreshed += kind to key }
         app.keyVerifier = { _, _ -> tv.tellypad.data.KeyCheckResult.UNREACHABLE }
         compose.openGroup("YouTube", 4)
         compose.onNodeWithText("YouTube key").assertIsFocused()
@@ -202,6 +207,7 @@ class SettingsActivityTest {
         compose.onNodeWithContentDescription("Type or paste your YouTube API key (leave blank to clear)").assertIsFocused().performTextInput(" yt-key-456 ")
         compose.onNodeWithContentDescription("Type or paste your YouTube API key (leave blank to clear)").performImeAction()
         compose.waitFor { runBlocking { app.home.state.first().youtubeKey == "yt-key-456" } }
+        assertEquals(listOf(tv.tellypad.data.ApiKeyKind.YOUTUBE to "yt-key-456"), refreshed)
         compose.waitFor { compose.onAllNodesWithText("Couldn't check").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("YouTube key").assertIsFocused()
         app.keyVerifier = { _, _ -> tv.tellypad.data.KeyCheckResult.QUOTA_EXCEEDED }
@@ -209,6 +215,13 @@ class SettingsActivityTest {
         compose.onNodeWithContentDescription("Type or paste your YouTube API key (leave blank to clear)").assertIsFocused().performTextInput(" yt-key-789 ")
         compose.onNodeWithContentDescription("Type or paste your YouTube API key (leave blank to clear)").performImeAction()
         compose.waitFor { runBlocking { app.home.state.first().youtubeKey == "yt-key-789" } }
+        assertEquals(
+            listOf(
+                tv.tellypad.data.ApiKeyKind.YOUTUBE to "yt-key-456",
+                tv.tellypad.data.ApiKeyKind.YOUTUBE to "yt-key-789",
+            ),
+            refreshed,
+        )
         compose.waitFor { compose.onAllNodesWithText("Limit reached").fetchSemanticsNodes().isNotEmpty() }
     }
 

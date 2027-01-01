@@ -367,6 +367,41 @@ open class TellypadApp : Application() {
             tv.tellypad.data.ApiKeyKind.STREAMING_AVAILABILITY -> tv.tellypad.data.StreamingAvailabilitySource(key, io).verify()
         }
 
+    private val keyRefreshJobs = java.util.concurrent.ConcurrentHashMap<tv.tellypad.data.ApiKeyKind, kotlinx.coroutines.Job>()
+
+    /** Starts any background Home refreshes enabled by a newly added or changed API key. */
+    open fun refreshForKey(kind: tv.tellypad.data.ApiKeyKind, key: String) {
+        val cleaned = key.trim()
+        if (cleaned.isEmpty()) return
+        keyRefreshJobs.remove(kind)?.cancel()
+        val job = when (kind) {
+            tv.tellypad.data.ApiKeyKind.TMDB -> appScope.launch(io) {
+                val saved = home.state.first { it.tmdbKey?.trim() == cleaned }
+                val currentWatchable = watchable.first()
+                val source = TmdbSource(cleaned, io)
+                home.refreshFollowing(
+                    source,
+                    currentWatchable,
+                    forceAll = true,
+                    episodeFallback = episodeFallback,
+                    dispatcher = io,
+                )
+                if (saved.tmdbRecommendations) {
+                    home.refreshTmdbRecommendations(source, currentWatchable, force = true, dispatcher = io)
+                }
+            }
+            tv.tellypad.data.ApiKeyKind.YOUTUBE -> appScope.launch(io) {
+                home.state.first { it.youtubeKey?.trim() == cleaned }
+                val yt = tv.tellypad.data.HttpYouTubeSource(cleaned, io)
+                home.refreshYouTubeThumbnails(yt, force = true, dispatcher = io)
+            }
+            tv.tellypad.data.ApiKeyKind.OMDB,
+            tv.tellypad.data.ApiKeyKind.STREAMING_AVAILABILITY,
+            -> null
+        }
+        if (job != null) keyRefreshJobs[kind] = job
+    }
+
     /** Null while no personal media server (Plex, Jellyfin, or Emby) is configured. */
     open val library: StateFlow<tv.tellypad.data.LibrarySource?> by lazy {
         home.state.map { it.mediaServer?.takeIf { s -> s.isReady } }.distinctUntilChanged()

@@ -782,7 +782,7 @@ class HomeModelTest {
             }
         }
 
-        model.refreshYouTubeThumbnails(fakeYouTube, dispatcher)
+        model.refreshYouTubeThumbnails(fakeYouTube, dispatcher = dispatcher)
         runCurrent()
 
         assertEquals(listOf(videoHit.title, videoMiss.title), lookups)
@@ -792,10 +792,16 @@ class HomeModelTest {
         assertEquals(thumbUrl, memory.state.value.watchingYouTubeThumbs["big buck bunny 4k"])
         assertEquals("", memory.state.value.watchingYouTubeThumbs["private unlisted clip"])
 
-        // A second refresh must not call the YouTube API again for either the hit or the cached miss.
-        model.refreshYouTubeThumbnails(fakeYouTube, dispatcher)
+        // A second non-forced refresh must not call the YouTube API again for either the hit or the cached miss.
+        model.refreshYouTubeThumbnails(fakeYouTube, dispatcher = dispatcher)
         runCurrent()
         assertEquals(2, lookups.size)
+
+        // A forced refresh (e.g. after saving a new YouTube key) retries previously cached misses,
+        // without re-querying already-resolved hits.
+        model.refreshYouTubeThumbnails(fakeYouTube, force = true, dispatcher = dispatcher)
+        runCurrent()
+        assertEquals(listOf(videoHit.title, videoMiss.title, videoMiss.title), lookups)
     }
 
     @Test
@@ -814,7 +820,7 @@ class HomeModelTest {
             override suspend fun search(query: String): List<tv.tellypad.core.YouTubeVideo> =
                 throw tv.tellypad.data.YouTubeQuotaExceededException()
         }
-        model.refreshYouTubeThumbnails(quotaExceeded, dispatcher)
+        model.refreshYouTubeThumbnails(quotaExceeded, dispatcher = dispatcher)
         runCurrent()
         assertTrue(memory.state.value.watchingYouTubeThumbs.isEmpty())
     }
@@ -1469,6 +1475,88 @@ class HomeModelTest {
         model.shown()
         runCurrent()
         assertEquals(emptyList<Any>(), model.home.value?.later)
+    }
+
+    @Test
+    fun `non-forced refreshYouTubePlaylist does not cancel an in-flight forced playlist refresh`() = runTest {
+        val playlistId = "PL1234567890abcdef"
+        val gate = kotlinx.coroutines.CompletableDeferred<tv.tellypad.core.YouTubeFeed>()
+        var fetches = 0
+        val feedSource = object : tv.tellypad.data.YouTubeFeedSource {
+            override suspend fun feed(channelId: String) = null
+            override suspend fun playlistFeed(playlistId: String): tv.tellypad.core.YouTubeFeed {
+                fetches++
+                return gate.await()
+            }
+        }
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        memory.state.value = SavedState(
+            youtubePlaylistId = playlistId,
+            youtubePlaylistCheckedAtMillis = 900L,
+        )
+        val model = model()
+
+        // Forced refresh (e.g. re-saving playlist in Settings) starts while checkedAtMillis is recent.
+        model.refreshYouTubePlaylist(feedSource, force = true, dispatcher = dispatcher)
+        runCurrent()
+        assertEquals(1, fetches)
+
+        // Returning to Home triggers a non-forced refresh; it must not cancel the in-flight forced fetch.
+        model.refreshYouTubePlaylist(feedSource, force = false, dispatcher = dispatcher)
+        runCurrent()
+        assertEquals(1, fetches)
+
+        gate.complete(
+            tv.tellypad.core.YouTubeFeed(
+                channelId = playlistId,
+                name = "Evening Queue",
+                videos = listOf(tv.tellypad.core.YouTubeChannelVideo("ccccccccccc", "Third Video", publishedAtMillis = 6000L)),
+            ),
+        )
+        runCurrent()
+
+        assertEquals("Evening Queue", memory.state.value.youtubePlaylistName)
+        assertEquals(listOf("Third Video"), memory.state.value.cachedPlaylistVideos.map { it.title })
+    }
+
+    @Test
+    fun `refreshFollowing with forceAll refreshes recently checked series and resists non-forced cancellation`() = runTest {
+        val series = tv.tellypad.core.FollowedSeries("tv/1", "Severance", packageName = "atv", checkedAtMillis = 900L)
+        memory.state.value = SavedState(followedSeries = listOf(series))
+        val gate = kotlinx.coroutines.CompletableDeferred<tv.tellypad.core.TitleDetails>()
+        var fetches = 0
+        val source = object : tv.tellypad.data.TitleSource {
+            override suspend fun search(query: String) = emptyList<tv.tellypad.core.Title>()
+            override suspend fun details(id: String) = throw UnsupportedOperationException()
+            override suspend fun freshDetails(id: String): tv.tellypad.core.TitleDetails {
+                fetches++
+                return gate.await()
+            }
+        }
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val model = model()
+        val watchable = tv.tellypad.core.Watchable(home = "US")
+
+        model.refreshFollowing(source, watchable, forceAll = true, dispatcher = dispatcher)
+        runCurrent()
+        assertEquals(1, fetches)
+
+        // A concurrent non-forced refresh from Home must not cancel the in-flight forced refresh.
+        model.refreshFollowing(source, watchable, dispatcher = dispatcher)
+        runCurrent()
+        assertEquals(1, fetches)
+
+        gate.complete(
+            tv.tellypad.core.TitleDetails(
+                lastEpisode = tv.tellypad.core.EpisodeInfo(2, 1, "Ep 1", "2026-01-17"),
+                nextEpisode = tv.tellypad.core.EpisodeInfo(2, 2, "Ep 2", "2026-01-24"),
+            ),
+        )
+        runCurrent()
+
+        val updated = memory.state.value.followedSeries.single()
+        assertEquals("2026-01-17", updated.lastEpisode?.airDate)
+        assertEquals("2026-01-24", updated.nextEpisode?.airDate)
     }
 
     @Test

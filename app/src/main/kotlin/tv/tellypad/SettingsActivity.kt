@@ -2290,6 +2290,7 @@ class SettingsActivity : ComponentActivity() {
             keyStatus = keyStatus - kind
             return
         }
+        app.refreshForKey(kind, cleaned)
         keyStatus = keyStatus + (kind to CheckedKey(cleaned, tv.tellypad.data.KeyCheckResult.CHECKING))
         keyCheckJobs[kind] = lifecycleScope.launch {
             val result = app.verifyApiKey(kind, cleaned)
