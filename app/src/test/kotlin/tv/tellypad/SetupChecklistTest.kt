@@ -69,7 +69,7 @@ class SetupChecklistTest {
         compose.onNodeWithText("Welcome to Tellypad").assertIsDisplayed()
 
         // Move down to Transfer settings, open it, and verify Done returns to Setup (not Main).
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 14)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 13)
         compose.onNodeWithText("Copy settings to another TV").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Done").assertIsFocused()

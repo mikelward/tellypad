@@ -107,7 +107,7 @@ class SettingsActivity : ComponentActivity() {
         refresh(advanceSetup = granted > 0)
     }
 
-    private enum class Page { MAIN, SETUP, HOME_GROUP, MOVIES_GROUP, LIVE_TV_GROUP, YOUTUBE_GROUP, SEARCH_GROUP, REMOTE_GROUP, ACCOUNT_GROUP, DEFAULT_ASSISTANT, PROFILES, PROFILE_NAME, SERVICES, CHANNELS, OTHER_APPS, KEY, OMDB_KEY, YOUTUBE_KEY, YOUTUBE_PLAYLIST, STREAMING_AVAILABILITY_KEY, PHONE_KEYS, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_CATEGORY, SPORT_LEAGUE, FOLLOWED_SHOWS, FOLLOWED_CHANNELS, MORE_CHANNELS, GUIDE, GUIDE_GROUP, GUIDE_ADDRESS, LOCAL_TUNER, LOCAL_TUNER_URL, LOCAL_TUNER_TOKEN, TRANSFER, SYNC, ABOUT, BUG_REPORT }
+    private enum class Page { MAIN, SETUP, HOME_GROUP, MOVIES_GROUP, LIVE_TV_GROUP, YOUTUBE_GROUP, SEARCH_GROUP, REMOTE_GROUP, ACCOUNT_GROUP, MIC_BUTTON, DEFAULT_ASSISTANT, PROFILES, PROFILE_NAME, SERVICES, CHANNELS, OTHER_APPS, KEY, OMDB_KEY, YOUTUBE_KEY, YOUTUBE_PLAYLIST, STREAMING_AVAILABILITY_KEY, PHONE_KEYS, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_CATEGORY, SPORT_LEAGUE, FOLLOWED_SHOWS, FOLLOWED_CHANNELS, MORE_CHANNELS, GUIDE, GUIDE_GROUP, GUIDE_ADDRESS, LOCAL_TUNER, LOCAL_TUNER_URL, LOCAL_TUNER_TOKEN, TRANSFER, SYNC, ABOUT, BUG_REPORT }
 
     /** The page Settings opened on, which Back leaves from. */
     private var rootPage = Page.MAIN
@@ -151,6 +151,10 @@ class SettingsActivity : ComponentActivity() {
     /** The same, for the setup checklist, and the page that led to it. */
     private var leftSetup = 0
     private var setupFrom = Page.MAIN
+
+    /** The row last left in Mic button, and the page that led there. */
+    private var leftMic = 0
+    private var micFrom = Page.REMOTE_GROUP
 
     /** The app whose channels are showing, by service ID and name, and its row in Your services. */
     private var channelsApp by mutableStateOf("" to "")
@@ -385,6 +389,7 @@ class SettingsActivity : ComponentActivity() {
                             Page.ABOUT
                         }
                         Page.SETUP -> setupFrom
+                        Page.MIC_BUTTON -> micFrom
                         Page.HOME_GROUP, Page.MOVIES_GROUP, Page.LIVE_TV_GROUP, Page.YOUTUBE_GROUP, Page.SEARCH_GROUP, Page.REMOTE_GROUP, Page.ACCOUNT_GROUP -> Page.MAIN
                         else -> parent
                     }
@@ -406,6 +411,7 @@ class SettingsActivity : ComponentActivity() {
                     Page.SEARCH_GROUP -> GroupPage(R.string.settings_search, searchItems(state))
                     Page.REMOTE_GROUP -> GroupPage(R.string.settings_remote, remoteItems(state))
                     Page.ACCOUNT_GROUP -> GroupPage(R.string.settings_account, accountItems(state))
+                    Page.MIC_BUTTON -> SettingsScreen(stringResource(R.string.settings_mic_button), micItems(state), leftMic)
                     Page.DEFAULT_ASSISTANT -> DefaultAssistantPage()
                     Page.PROFILES -> ProfilesPage(state)
                     Page.PROFILE_NAME -> {
@@ -797,7 +803,7 @@ class SettingsActivity : ComponentActivity() {
         )
         val buttons = listOfNotNull(
             R.string.settings_home_button.takeIf { usesButtons && state.homeButton },
-            R.string.settings_mic_button.takeIf { (usesButtons && state.micButton) || isDefaultAssistant },
+            R.string.settings_mic_button.takeIf { micSearches(state) },
             R.string.headphone_battery.takeIf { showsBattery },
         )
         val account = when {
@@ -1314,16 +1320,28 @@ class SettingsActivity : ComponentActivity() {
     @Composable
     private fun homeButtonItem(state: SavedState) = buttonItem(R.string.home_button, R.string.home_button_about, state.homeButton, app.home::setHomeButton)
 
-    @Composable
-    private fun micButtonItem(state: SavedState) = buttonItem(R.string.mic_button, R.string.mic_button_about, state.micButton, app.home::setMicButton)
+    /** Whether the mic button searches in Tellypad, by either of the ways in Mic button. */
+    private fun micSearches(state: SavedState) = (usesButtons && state.micButton) || isDefaultAssistant
 
     @Composable
-    private fun assistantItem() = SettingItem(
-        stringResource(R.string.setting_assistant),
-        stringResource(R.string.default_assistant_about),
-        onOff(isDefaultAssistant),
-        opens = Opens.ANDROID,
-    ) { openDefaultAssistant() }
+    private fun micButtonItem(state: SavedState) = SettingItem(
+        stringResource(R.string.settings_mic_button),
+        stringResource(R.string.settings_mic_button_about),
+        onOff(micSearches(state)),
+        opens = Opens.PAGE,
+    ) { go(Page.MIC_BUTTON) }
+
+    /** The two ways to have the mic button search in Tellypad: the usual one, then the one to try if it doesn't work. */
+    @Composable
+    private fun micItems(state: SavedState): List<SettingItem> = listOf(
+        buttonItem(R.string.mic_button, R.string.mic_button_about, state.micButton, app.home::setMicButton),
+        SettingItem(
+            stringResource(R.string.mic_assistant),
+            stringResource(R.string.mic_assistant_about),
+            onOff(isDefaultAssistant),
+            opens = Opens.ANDROID,
+        ) { openDefaultAssistant() },
+    ).returningTo { leftMic = it }
 
     @Composable
     private fun batteryItem() = access(R.string.headphone_battery, R.string.headphone_battery_about, showsBattery) {
@@ -1334,7 +1352,6 @@ class SettingsActivity : ComponentActivity() {
     private fun remoteItems(state: SavedState): List<SettingItem> = listOf(
         homeButtonItem(state),
         micButtonItem(state),
-        assistantItem(),
         SettingItem(stringResource(R.string.google_home), stringResource(R.string.google_home_about), stringResource(R.string.open)) {
             ButtonService.visitGoogle(true)
             opening(getString(R.string.google_home)) { app.opener.openGoogleHome() }
@@ -1759,7 +1776,6 @@ class SettingsActivity : ComponentActivity() {
             }
             add(homeButtonItem(state))
             add(micButtonItem(state))
-            add(assistantItem())
             add(listingsItem())
             add(playingItem())
             add(batteryItem())
@@ -1794,7 +1810,6 @@ class SettingsActivity : ComponentActivity() {
             if (missingRuntimePermissions().isNotEmpty()) add(false)
             add(usesButtons && state.homeButton)
             add(true) // Mic button (optional)
-            add(true) // Default assistant (optional)
             add(sharesWatching || !watchingAvailable)
             add(remembersPlaying)
             add(showsBattery)
@@ -1889,6 +1904,10 @@ class SettingsActivity : ComponentActivity() {
         if (to == Page.SETUP) {
             leftSetup = 0
             setupFrom = page
+        }
+        if (to == Page.MIC_BUTTON) {
+            leftMic = 0
+            micFrom = page
         }
         leftServices = 0
         lastMovedService = null

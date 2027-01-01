@@ -18,6 +18,7 @@
     <string name="settings_remote">Remote and headphones</string>
     <string name="settings_home_button">Home button</string>
     <string name="settings_mic_button">Mic button</string>
+    <string name="settings_mic_button_about">Search in Tellypad with your remote\'s mic button.</string>
     <string name="settings_account">Profiles and sync</string>
     <string name="on">On</string>
     <string name="off">Off</string>
@@ -285,7 +286,8 @@
     <string name="tellyport_settings">Tellyport settings</string>
     <string name="could_not_change_profile">Couldn\'t change Tellyport profile</string>
     <string name="setting_assistant">Default assistant</string>
-    <string name="default_assistant_about">Set Tellypad as the TV\'s digital assistant so the remote\'s mic button opens Tellypad voice search instead of Google Assistant.</string>
+    <string name="mic_assistant">Make Tellypad the default assistant</string>
+    <string name="mic_assistant_about">Try this if the mic button still opens Google\'s search.</string>
     <string name="youtube_videos">YouTube</string>
     <string name="youtube_key">YouTube key</string>
     <string name="youtube_key_about">Optional YouTube Data API v3 key to show YouTube videos directly in Search (about 100 searches per day on the free quota).</string>
@@ -477,7 +479,7 @@
     <string name="show_shorts">Show Shorts</string>
     <string name="show_shorts_about">Include short videos in the Videos row.</string>
     <string name="list_summary_more">%1$s, +%2$d more</string>
-    <string name="default_assistant_tv_about">Google TV doesn\'t provide a working screen to change the default digital assistant. Run this command over ADB, or use \"Mic button opens Tellypad\" instead.</string>
+    <string name="default_assistant_tv_about">Google TV doesn\'t provide a working screen to change the default digital assistant. Run this command over ADB, or use \"Mic button searches in Tellypad\" instead.</string>
     <string name="default_assistant_tv_active_about">Tellypad is your default digital assistant. To switch back to Google Assistant, run this command over ADB.</string>
     <string name="default_assistant_adb_title">ADB command</string>
     <string name="default_assistant_adb_copied">Copied ADB command</string>
