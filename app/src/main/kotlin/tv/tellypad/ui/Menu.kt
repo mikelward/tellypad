@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -33,14 +34,18 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import tv.tellypad.R
 
 data class MenuItem(
     val label: String,
@@ -61,7 +66,14 @@ data class MenuSection(
 
 /** A list of choices down the right-hand side, holding the selection until one is picked or Back. */
 @Composable
-fun SideMenu(title: String, items: List<MenuItem>, onDismiss: () -> Unit) {
+fun SideMenu(
+    title: String,
+    items: List<MenuItem>,
+    onDismiss: () -> Unit,
+    leading: (@Composable () -> Unit)? = null,
+    middle: (@Composable () -> Unit)? = null,
+    afterItems: List<MenuItem> = emptyList(),
+) {
     val isTv = LocalContext.current.isTv
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }
@@ -78,15 +90,101 @@ fun SideMenu(title: String, items: List<MenuItem>, onDismiss: () -> Unit) {
                 .focusGroup(),
             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Top),
         ) {
-            Text(
-                title,
-                fontSize = TextSize.Title,
-                fontWeight = FontWeight.Medium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (leading != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    leading()
+                    Text(
+                        title,
+                        fontSize = TextSize.Title,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            } else {
+                Text(
+                    title,
+                    fontSize = TextSize.Title,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             items.forEachIndexed { index, item ->
                 SideMenuRow(item, if (index == 0) Modifier.focusRequester(first) else Modifier, verticalPadding = 12.dp)
+            }
+            middle?.invoke()
+            afterItems.forEachIndexed { index, item ->
+                val modifier = if (items.isEmpty() && index == 0) Modifier.focusRequester(first) else Modifier
+                SideMenuRow(item, modifier, verticalPadding = 12.dp)
+            }
+        }
+    }
+}
+
+/** A 2×4 palette of circular profile color swatches for D-Pad and touch selection. */
+@Composable
+fun ProfileColorPalette(
+    label: String,
+    selectedSlot: Int,
+    colorNames: List<String>,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            label,
+            fontSize = TextSize.Secondary,
+            fontWeight = FontWeight.Medium,
+            color = TellypadColors.TextSecondary,
+            modifier = Modifier.semantics { heading() },
+        )
+        val rows = TellypadColors.ProfileColors.indices.chunked(4)
+        val requesters = remember { List(TellypadColors.ProfileColors.size) { FocusRequester() } }
+        Column(
+            modifier = Modifier
+                .padding(horizontal = 4.dp, vertical = 4.dp)
+                .focusProperties {
+                    onEnter = { requesters[selectedSlot.coerceIn(0, requesters.lastIndex)].requestFocus() }
+                }
+                .focusGroup(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            rows.forEach { rowSlots ->
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    rowSlots.forEach { slot ->
+                        val isSelected = slot == selectedSlot
+                        val color = TellypadColors.ProfileColors[slot]
+                        val name = colorNames.getOrElse(slot) { "" }
+                        Box(
+                            Modifier
+                                .size(40.dp)
+                                .focusRequester(requesters[slot])
+                                .selectable(20.dp) { onSelect(slot) }
+                                .semantics {
+                                    contentDescription = name
+                                    selected = isSelected
+                                }
+                                .background(color, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (isSelected) {
+                                Icon(
+                                    painterResource(R.drawable.ic_check),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp),
+                                    tint = Color.White,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }

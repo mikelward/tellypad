@@ -1348,7 +1348,7 @@ class SettingsActivityTest {
         compose.onNodeWithText("Sam").assertIsDisplayed()
         compose.captureNow("settings-profiles")
 
-        // Open Sam's menu: switch to Sam, cycle its color, then delete it.
+        // Open Sam's menu: switch to Sam.
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("Sam").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -1356,9 +1356,22 @@ class SettingsActivityTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { app.saved.activeProfile?.name == "Sam" }
 
-        // Open Sam's menu again -> Delete profile -> switches back to Default.
+        // Open Sam's menu again -> navigate the color palette with D-Pad -> pick Purple (slot 3).
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.onNodeWithText("Rename").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithContentDescription("Teal").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 2)
+        compose.onNodeWithContentDescription("Purple").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { app.saved.activeProfile?.colorSlot == 3 }
+        compose.onNodeWithText("Color: Purple").assertIsDisplayed()
+        compose.captureNow("settings-profile-menu")
+
+        // Move down through row 2 of the palette to Delete profile -> switches back to Default.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithContentDescription("Coral").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("Delete profile").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { app.saved.profiles.size == 1 && app.saved.activeProfile?.name == "Default" }

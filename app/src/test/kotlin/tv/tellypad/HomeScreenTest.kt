@@ -2131,16 +2131,18 @@ class HomeScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("move:${partWatched.first().title}:sam"), did)
 
-        // Up from top-left tile lands on Mic; Left from Mic wraps directly to the top-right Profile circle.
+        // Up from top-left tile lands on Mic; Left from Mic wraps directly to the top-right Profile pill.
         compose.press(KeyEvent.KEYCODE_DPAD_UP)
         compose.onNodeWithContentDescription("Voice search").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_LEFT)
         compose.onNodeWithContentDescription("Profile: Alex").assertIsFocused()
+        compose.onNodeWithText("Alex").assertIsDisplayed()
 
         // OK opens the compact Switch profile dropdown.
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Switch profile").assertIsDisplayed()
-        compose.onNodeWithText("Alex").assertIsFocused()
+        assertEquals(2, compose.onAllNodesWithText("Alex").fetchSemanticsNodes().size)
+        compose.onAllNodesWithText("Alex")[1].assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("Sam").assertIsFocused()
         compose.captureNow("home-profiles-dropdown")
