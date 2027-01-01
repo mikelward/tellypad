@@ -2366,8 +2366,6 @@ class HomeScreenTest {
             compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         }
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, home!!.dock.size - 1)
-        compose.mainClock.advanceTimeBy(2_000)
-        compose.waitForIdle()
         assertTrue(drawn > home!!.dock.size)
         drawn = 0
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
@@ -2375,6 +2373,40 @@ class HomeScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_LEFT)
         assertSelected(home!!.dock.last().label)
         assertEquals(0, drawn)
+    }
+
+    @Test
+    fun `a page isn't drawn until Home has finished scrolling to its row`() {
+        val drawn = mutableSetOf<String>()
+        val noted = object : tv.tellypad.ui.AppArtLoader(compose.activity) {
+            override fun cached(packageName: String): tv.tellypad.ui.AppArt? {
+                drawn += packageName
+                return null
+            }
+            override suspend fun load(packageName: String): tv.tellypad.ui.AppArt? = null
+        }
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides noted, LocalArt provides pictures) {
+                    HomeScreen(HomeState(partWatched, home!!, searchesTitles = true), null, "20:14", actions, openingRows = true)
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        val onPage = home!!.others.first().packageName
+        assertFalse(onPage in drawn)
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread {
+            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN))
+            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_DOWN))
+        }
+        repeat(6) { compose.mainClock.advanceTimeByFrame() }
+        assertSelected("YouTube")
+        assertFalse(onPage in drawn)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertTrue(onPage in drawn)
     }
 
     @Test

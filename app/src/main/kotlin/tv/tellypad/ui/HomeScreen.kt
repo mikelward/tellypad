@@ -58,7 +58,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalView
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.layout.onPlaced
@@ -164,9 +163,6 @@ private val TileGap = 10.dp
 private val SectionTop = 14.dp
 private const val COLUMNS = 8
 private const val PAGE_SLIDE_MS = 150
-
-/** How long a row has been selected for before its page is got ready, so that going past rows stays smooth. */
-private const val PAGE_PREPARE_MS = 300L
 
 /** [homePresses] goes up each time Home is pressed while Home is showing: it returns to the top. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -330,9 +326,10 @@ fun HomeScreen(
     LaunchedEffect(pages) {
         snapshotFlow { pages.near }.collectLatest { section ->
             if (section == null || section == pages.drawn) return@collectLatest
-            delay(PAGE_PREPARE_MS)
+            // Home draws first, and starts scrolling to the row.
+            repeat(2) { withFrameNanos {} }
             // Another may still be in front, or sliding away.
-            snapshotFlow { pages.inFront() == null && slide.value == 0f }.first { it }
+            snapshotFlow { pages.inFront() == null && slide.value == 0f && !scroll.isScrollInProgress }.first { it }
             pages.draw(section)
         }
     }
@@ -862,6 +859,8 @@ fun HomeScreen(
                     if (pages.isReady) return@LaunchedEffect
                     while (pages.linesDrawn < lines.lines.size) {
                         withFrameNanos {}
+                        // Nothing is waiting for it until it's opened, so Home's scrolling comes first.
+                        snapshotFlow { pages.isOpening || !scroll.isScrollInProgress }.first { it }
                         // What's selected shows as soon as it's there, and moves once there's everywhere to go.
                         if (pages.isOpening && atEdge.value in homeKeys) selectFirstOn(shown)
                         pages.linesDrawn++
