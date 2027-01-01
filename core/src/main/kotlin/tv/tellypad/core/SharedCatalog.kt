@@ -36,7 +36,7 @@ data class SharedProgram(
     val isMovie: Boolean = true,
     /** True when the row is a single TV episode (`TYPE_TV_EPISODE`), so a series/season link is preferred. */
     val isEpisode: Boolean = false,
-    /** True when the row is a YouTube video clip (`TYPE_CLIP`), surfaced in Home's Videos row. */
+    /** True when the row is a video clip (`TYPE_CLIP`) from an allowed video app, surfaced in Home's Videos row. */
     val isClip: Boolean = false,
     /** Name of the app's Android TV preview row, when the app published one. */
     val rowName: String? = null,
@@ -61,11 +61,55 @@ object SharedCatalog {
 
     private val YEAR = Regex("^(\\d{4})\\b")
 
+    /**
+     * Standalone video apps whose Android TV `TYPE_CLIP` preview rows are real videos for Home's
+     * Videos row, rather than trailers or promos from movie/TV streaming services.
+     */
+    private val extraVideoClipPackages = setOf(
+        "tv.standard.nebula",
+        "com.curiosity.curiositystream.androidtv",
+        "com.curiosity.curiositystream",
+        "tv.twitch.android.app",
+        "com.fgl27.twitch",
+        "com.vimeo.android.videoapp",
+        "com.tiktok.tv",
+        "com.zhiliaoapp.musically",
+        "com.ss.android.ugc.trill",
+        "com.dailymotion.dailymotion",
+        "com.ted.android.tv",
+        "com.ted.android",
+    )
+
+    /** True when [packageName] is a video-first app whose `TYPE_CLIP` preview rows belong in Videos. */
+    fun isVideoClipPackage(packageName: String): Boolean =
+        YouTubeVideos.isYouTubePackage(packageName) || packageName in extraVideoClipPackages
+
+    /**
+     * Stable identifier for a video clip: YouTube's 11-character video ID for YouTube apps, or a
+     * short SHA-256 hash of the playback link for other video apps so distinct clips with the same
+     * title stay separate across deduplication, hiding, and Watch later.
+     */
+    fun clipIdentity(packageName: String, link: String?, art: String?): String? {
+        if (YouTubeVideos.isYouTubePackage(packageName)) {
+            return YouTubeVideos.extractVideoId(link) ?: YouTubeVideos.extractVideoId(art)
+        }
+        val cleanLink = link?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(cleanLink.toByteArray(Charsets.UTF_8))
+        return buildString(16) {
+            for (i in 0 until 8) {
+                val byte = digest[i].toInt() and 0xff
+                append("0123456789abcdef"[byte ushr 4])
+                append("0123456789abcdef"[byte and 0x0f])
+            }
+        }
+    }
+
     /** Reads a [PreviewRow] into a [SharedProgram], or null if hidden, unsupported type, or missing required fields. */
     fun read(row: PreviewRow): SharedProgram? {
         if (row.browsable == 0L) return null
         val pkg = row.packageName?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val isClip = row.type == TYPE_CLIP && YouTubeVideos.isYouTubePackage(pkg)
+        val isClip = row.type == TYPE_CLIP && isVideoClipPackage(pkg)
         val isMovie = when {
             isClip -> false
             row.type == TYPE_MOVIE -> true
@@ -107,13 +151,13 @@ object SharedCatalog {
         for (program in programs) {
             val words = Search.words(program.title)
             if (words.isEmpty()) continue
-            val videoId = if (program.isClip) {
-                YouTubeVideos.extractVideoId(program.link) ?: YouTubeVideos.extractVideoId(program.art)
+            val clipId = if (program.isClip) {
+                clipIdentity(program.packageName, program.link, program.art)
             } else {
                 null
             }
-            val key = if (videoId != null) {
-                listOf(program.packageName, "video", videoId)
+            val key = if (clipId != null) {
+                listOf(program.packageName, "video", clipId)
             } else {
                 listOf(program.packageName, words, program.year, program.isMovie, program.isClip)
             }

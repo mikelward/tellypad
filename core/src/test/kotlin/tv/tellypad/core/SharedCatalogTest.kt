@@ -496,4 +496,117 @@ class SharedCatalogTest {
         assertEquals(emptyList<CatalogEntry>(), sections.shows)
         assertEquals(emptyList<CatalogNamedRow>(), sections.namedRows)
     }
+
+    @Test
+    fun `allows TYPE_CLIP from standalone video apps and Curiosity Stream while keeping movie trailers out`() {
+        val allowed = listOf(
+            "tv.standard.nebula" to "Nebula",
+            "com.curiosity.curiositystream.androidtv" to "Curiosity Stream",
+            "com.curiosity.curiositystream" to "Curiosity Stream",
+            "tv.twitch.android.app" to "Twitch",
+            "com.fgl27.twitch" to "SmartTV Client for Twitch",
+            "com.vimeo.android.videoapp" to "Vimeo",
+            "com.tiktok.tv" to "TikTok TV",
+            "com.dailymotion.dailymotion" to "Dailymotion",
+            "com.ted.android.tv" to "TED TV",
+            "com.liskovsoft.smarttubetv.beta" to "SmartTube",
+        )
+        for ((pkg, name) in allowed) {
+            val clip = SharedCatalog.read(
+                PreviewRow(
+                    packageName = pkg,
+                    title = "Sample Video on $name",
+                    browsable = 1L,
+                    poster = null,
+                    thumbnail = "https://example.invalid/thumb.jpg",
+                    link = "https://example.invalid/watch/123",
+                    type = SharedCatalog.TYPE_CLIP,
+                ),
+            )
+            assertEquals("expected $pkg TYPE_CLIP to be read", true, clip?.isClip)
+            assertEquals(false, clip?.isMovie)
+        }
+
+        // Movie/TV streaming apps' TYPE_CLIP rows (trailers/promos) stay excluded.
+        for (pkg in listOf("com.netflix.ninja", "com.amazon.amazonvideo.livingroom", "com.crunchyroll.crunchyroid")) {
+            val trailer = SharedCatalog.read(
+                PreviewRow(
+                    packageName = pkg,
+                    title = "Season 2 Trailer",
+                    browsable = 1L,
+                    poster = null,
+                    thumbnail = null,
+                    link = "https://example.invalid/trailer",
+                    type = SharedCatalog.TYPE_CLIP,
+                ),
+            )
+            assertEquals("expected $pkg TYPE_CLIP to be ignored", null, trailer)
+        }
+
+        // Non-YouTube clips route to Videos and classify as PickKind.VIDEO when saved to Watch later.
+        val nebulaClip = SharedCatalog.read(
+            PreviewRow(
+                packageName = "tv.standard.nebula",
+                title = "Jet Lag Finale",
+                browsable = 1L,
+                poster = null,
+                thumbnail = "https://example.invalid/jetlag.jpg",
+                link = "https://nebula.tv/videos/jetlag",
+                type = SharedCatalog.TYPE_CLIP,
+            ),
+        )!!
+        val recs = Recommendations.fromSharedPrograms(
+            programs = listOf(nebulaClip),
+            appNames = mapOf("tv.standard.nebula" to "Nebula"),
+        )
+        assertEquals(1, recs.size)
+        assertEquals(true, Recommendations.isVideo(recs.single()))
+        val saved = WatchLater.from(recs.single())
+        assertEquals(PickKind.VIDEO, WatchLater.kind(saved, emptyMap()))
+
+        // Distinct non-YouTube clips sharing a title stay separate when their playback links differ.
+        val twitchA = SharedCatalog.read(
+            PreviewRow(
+                packageName = "tv.twitch.android.app",
+                title = "Live Stream",
+                browsable = 1L,
+                poster = null,
+                thumbnail = null,
+                link = "twitch://stream/alice",
+                type = SharedCatalog.TYPE_CLIP,
+            ),
+        )!!
+        val twitchB = twitchA.copy(link = "twitch://stream/bob")
+        val dedupedTwitch = SharedCatalog.deduplicate(listOf(twitchA, twitchB))
+        assertEquals(2, dedupedTwitch.size)
+        val twitchRecs = Recommendations.fromSharedPrograms(
+            programs = dedupedTwitch,
+            appNames = mapOf("tv.twitch.android.app" to "Twitch"),
+        )
+        val mergedTwitch = Recommendations.blendVideos(local = twitchRecs)
+        assertEquals(2, mergedTwitch.size)
+        assertEquals(2, mergedTwitch.map(WatchLater::key).toSet().size)
+        val savedAlice = WatchLater.from(mergedTwitch[0]).copy(savedAt = 100L)
+        val playedBob = WatchItem(
+            title = "Live Stream",
+            packageName = "tv.twitch.android.app",
+            link = "twitch://stream/bob",
+            at = 200L,
+        )
+        val playedAlice = playedBob.copy(link = "twitch://stream/alice")
+        assertEquals(false, WatchLater.finishStarted(listOf(savedAlice), listOf(playedBob)).single().done)
+        assertEquals(true, WatchLater.finishStarted(listOf(savedAlice), listOf(playedAlice)).single().done)
+        val afterWatchingBob = Recommendations.blendVideos(local = twitchRecs, watching = listOf(playedBob))
+        assertEquals(listOf("twitch://stream/alice"), afterWatchingBob.map { it.directLink })
+        val ytUploadSameTitle = FollowedYouTubeUpdate(
+            FollowedYouTubeChannel("UC0intLFzLaudFG-xAvUEO-A", "Creator"),
+            YouTubeChannelVideo("ytLive00001", "Live Stream", 100L),
+        )
+        assertEquals(2, Recommendations.blendVideos(local = twitchRecs, uploads = listOf(ytUploadSameTitle)).size)
+
+        // Curiosity Stream is recognized in Services for both TV and mobile packages and TMDB matching.
+        assertEquals("curiositystream", Services.forPackage("com.curiosity.curiositystream.androidtv")?.id)
+        assertEquals("curiositystream", Services.forPackage("com.curiosity.curiositystream")?.id)
+        assertEquals(listOf("curiositystream"), Services.forProvider("Curiosity Stream", "US").map { it.id })
+    }
 }

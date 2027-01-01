@@ -172,14 +172,14 @@ object Recommendations {
                 program.isMovie -> "movie"
                 else -> "tv"
             }
-            val videoId = if (program.isClip) {
-                YouTubeVideos.extractVideoId(program.link) ?: YouTubeVideos.extractVideoId(program.art)
+            val clipId = if (program.isClip) {
+                SharedCatalog.clipIdentity(program.packageName, program.link, program.art)
             } else {
                 null
             }
             val slug = Search.words(program.title).joinToString("-")
             val key = when {
-                videoId != null -> "rec/shared/video/${program.packageName}/$videoId"
+                clipId != null -> "rec/shared/video/${program.packageName}/$clipId"
                 program.year != null -> "rec/shared/$kind/${program.packageName}/$slug/${program.year}"
                 else -> "rec/shared/$kind/${program.packageName}/$slug"
             }
@@ -301,7 +301,13 @@ object Recommendations {
             followedIds + followedSeries.map { it.tmdbId }
         }
         fun videoIdOf(item: RecommendedTitle): String? =
-            if (isVideo(item)) YouTubeVideos.extractVideoId(item.directLink) ?: YouTubeVideos.extractVideoId(item.art) else null
+            if (isVideo(item) && YouTubeVideos.isYouTubePackage(item.packageName)) {
+                YouTubeVideos.extractVideoId(item.directLink) ?: YouTubeVideos.extractVideoId(item.art)
+            } else {
+                null
+            }
+        fun clipIdOf(item: RecommendedTitle): String? =
+            if (isVideo(item)) SharedCatalog.clipIdentity(item.packageName, item.directLink, item.art) else null
         fun isFollowed(item: RecommendedTitle): Boolean {
             val id = item.tmdbId
             if (id != null) return id in allFollowedIds
@@ -313,9 +319,15 @@ object Recommendations {
         fun sameTitle(a: RecommendedTitle, b: RecommendedTitle): Boolean {
             if (isVideo(a) != isVideo(b)) return false
             if (isVideo(a)) {
-                val idA = videoIdOf(a)
-                val idB = videoIdOf(b)
-                if (idA != null && idB != null) return idA == idB
+                val idA = clipIdOf(a)
+                val idB = clipIdOf(b)
+                if (idA != null && idB != null) {
+                    return if (YouTubeVideos.isYouTubePackage(a.packageName) && YouTubeVideos.isYouTubePackage(b.packageName)) {
+                        idA == idB
+                    } else {
+                        a.packageName == b.packageName && idA == idB
+                    }
+                }
             }
             return Titles.sameName(a.title, b.title) &&
                 isMovie(a) == isMovie(b) &&
@@ -323,10 +335,21 @@ object Recommendations {
         }
         fun isWatching(item: RecommendedTitle): Boolean {
             val vid = videoIdOf(item)
-            return watching.any { w ->
-                val wVid = if (vid != null) YouTubeVideos.idOf(w) else null
-                if (vid != null && wVid != null) vid == wVid else Titles.sameName(w.title, item.title)
+            if (vid != null) {
+                return watching.any { w ->
+                    val wVid = YouTubeVideos.idOf(w)
+                    if (wVid != null) vid == wVid else Titles.sameName(w.title, item.title)
+                }
             }
+            if (isVideo(item)) {
+                val clipId = clipIdOf(item)
+                return watching.any { w ->
+                    if (w.packageName != item.packageName) return@any false
+                    val wClipId = SharedCatalog.clipIdentity(w.packageName, w.link, w.art)
+                    if (clipId != null && wClipId != null) clipId == wClipId else Titles.sameName(w.title, item.title)
+                }
+            }
+            return watching.any { w -> Titles.sameName(w.title, item.title) }
         }
 
         val keptLocal = local.filter { item ->
@@ -465,6 +488,7 @@ object Recommendations {
         }
         val shownUploadTitles = uploads.map { it.video.title }
         val filtered = local.filterNot { rec ->
+            if (!YouTubeVideos.isYouTubePackage(rec.packageName)) return@filterNot false
             val vid = YouTubeVideos.extractVideoId(rec.directLink) ?: YouTubeVideos.extractVideoId(rec.art)
             if (vid != null) {
                 vid in shownVideoIds
