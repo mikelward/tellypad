@@ -143,6 +143,17 @@ class MainActivityTest {
     }
 
     @Test
+    fun `live channels whose app isn't on this TV aren't on Home`() {
+        val app = compose.activity.application as TestTellypadApp
+        val added = tv.tellypad.core.UkGuide.live(null, now = 0).first { it.name == "BBC News" }
+        app.testLiveChannels = listOf(added, tv.tellypad.core.LiveChannel(1L, name = "Sky News"))
+        fun cards(channel: String) = compose.onAllNodes(hasContentDescription(channel, substring = true)).fetchSemanticsNodes().size
+        returnHome()
+        compose.waitFor { cards("Sky News") > 0 }
+        assertEquals(0, cards("BBC News"))
+    }
+
+    @Test
     fun `shows a new version when Home comes up, unless checking is off`() {
         val app = compose.activity.application as TestTellypadApp
         // It checks without being asked.

@@ -177,7 +177,9 @@ From top to bottom:
     **Live TV** button (a TV with an antenna in Tellypad's cyan/blue palette, no text in the icon,
     no **Pick for me** dice), and mixes in live TV channels focused on news, weather, and breakfast
     (honoring hidden channels and putting favorites first, excluding films and channels already
-    shown on a live game) between live games and upcoming games. Pressing OK tunes the channel;
+    shown on a live game) between live games and upcoming games. A channel from an added guide shows, or
+    goes with a live game, only when its app is on this TV (maintainer, 2027-01-01). Live TV and search still have
+    them all. Pressing OK tunes the channel;
     Hold OK offers **Watch** and **Live TV**. The Live TV app tile in the dock and Apps uses the
     same cyan/blue palette.
 - **The audio device** button shows a headphone icon on its own when none is connected, and

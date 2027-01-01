@@ -1,6 +1,7 @@
 package tv.tellypad.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LiveTvTest {
@@ -109,6 +110,22 @@ class LiveTvTest {
             listOf(gmb.id, breakfast.id, weather.id, taggedNews.id, newsNoEpg.id),
             picked.map { it.id },
         )
+    }
+
+    @Test
+    fun `channels added to the guide are only on this TV when one of their apps is`() {
+        val tuner = LiveChannel(1L, "101", "BBC One", packageName = "com.example.tuner")
+        val guide = UkGuide.live(null, now = 0)
+        val jellyfin = LiveChannel(LocalLiveTv.FIRST_ID, name = "Sky News", packageName = "org.jellyfin.androidtv")
+        val all = listOf(tuner) + guide + jellyfin
+        fun names(vararg installed: String) = LiveTv.onThisTv(all, installed.toSet()).map { it.name }
+
+        // The TV's own work without an app of the user's.
+        assertEquals(listOf("BBC One"), names())
+        assertEquals(listOf("BBC One", "ITV1", "ITV2", "ITV3", "ITV4"), names(Services.all.first { it.id == "itvx" }.packages.first()).take(5))
+        // Any of a service's or server's apps will do.
+        for (app in Services.all.first { it.id == "itvx" }.packages) assertTrue("ITV1" in names(app))
+        assertEquals(listOf("BBC One", "Sky News"), names("org.jellyfin.mobile"))
     }
 
     @Test

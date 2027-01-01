@@ -54,6 +54,12 @@ class TestTellypadApp : TellypadApp() {
     override val sports: tv.tellypad.data.SportsSource
         get() = sportsSource
 
+    /** The live channels, in place of this TV's and the guides' that were added. */
+    @Volatile var testLiveChannels: List<tv.tellypad.core.LiveChannel>? = null
+
+    override val liveChannels: kotlinx.coroutines.flow.StateFlow<List<tv.tellypad.core.LiveChannel>>
+        get() = testLiveChannels?.let { kotlinx.coroutines.flow.MutableStateFlow(it) } ?: super.liveChannels
+
     /** In-memory YouTube RSS feed source so tests never call youtube.com over the network. */
     @Volatile var youtubeFeedSource: tv.tellypad.data.YouTubeFeedSource = object : tv.tellypad.data.YouTubeFeedSource {
         override suspend fun feed(channelId: String) = null

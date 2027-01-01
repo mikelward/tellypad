@@ -236,6 +236,16 @@ object LiveTv {
         link = row.link.orNull(),
     )
 
+    /** [channels] without those added to the guide whose apps aren't among the [installed], as they'd only open Google Play. */
+    fun onThisTv(channels: List<LiveChannel>, installed: Set<String>): List<LiveChannel> = channels.filter { channel ->
+        val app = channel.packageName
+        !channel.isFromListings || app == null || appsFor(app).any { it in installed }
+    }
+
+    /** Every app that can stand in for [packageName], which is one of them. */
+    fun appsFor(packageName: String): List<String> =
+        Services.forPackage(packageName)?.packages ?: LocalTunerKind.forPackage(packageName)?.packages ?: listOf(packageName)
+
     /**
      * Live TV channels to mix into Home's Sports and Live row, focused on news, weather, and
      * breakfast. Honors hidden channels and puts favorites first, then channels with a matching
