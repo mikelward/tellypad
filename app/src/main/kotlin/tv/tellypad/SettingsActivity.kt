@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -55,6 +56,7 @@ import tv.tellypad.ui.AboutScreen
 import tv.tellypad.ui.AboutScreenRows
 import tv.tellypad.ui.KeyEntry
 import tv.tellypad.ui.MenuItem
+import tv.tellypad.ui.Opens
 import tv.tellypad.ui.SettingItem
 import tv.tellypad.ui.SettingsScreen
 import tv.tellypad.ui.SideMenu
@@ -71,6 +73,9 @@ class SettingsActivity : ComponentActivity() {
     private var remembersPlaying by mutableStateOf(false)
     private var showsBattery by mutableStateOf(false)
     private var remindsOverApps by mutableStateOf(false)
+
+    /** Whether [refresh] has found out what Android allows. */
+    private var accessKnown by mutableStateOf(false)
     private var usesVoice by mutableStateOf(false)
 
     /** Null without Tellyport; otherwise whether Tellypad may ask it. */
@@ -102,7 +107,7 @@ class SettingsActivity : ComponentActivity() {
         refresh(advanceSetup = granted > 0)
     }
 
-    private enum class Page { MAIN, SETUP, HOME_GROUP, SERVICES_GROUP, SEARCH_GROUP, REMOTE_GROUP, ACCOUNT_GROUP, DEFAULT_ASSISTANT, PROFILES, PROFILE_NAME, SERVICES, CHANNELS, OTHER_APPS, KEY, OMDB_KEY, YOUTUBE_KEY, YOUTUBE_PLAYLIST, STREAMING_AVAILABILITY_KEY, PHONE_KEYS, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_CATEGORY, SPORT_LEAGUE, FOLLOWED_SHOWS, MORE_CHANNELS, GUIDE, GUIDE_GROUP, GUIDE_ADDRESS, LOCAL_TUNER, LOCAL_TUNER_URL, LOCAL_TUNER_TOKEN, TRANSFER, SYNC, ABOUT, BUG_REPORT }
+    private enum class Page { MAIN, SETUP, HOME_GROUP, MOVIES_GROUP, LIVE_TV_GROUP, YOUTUBE_GROUP, SEARCH_GROUP, REMOTE_GROUP, ACCOUNT_GROUP, DEFAULT_ASSISTANT, PROFILES, PROFILE_NAME, SERVICES, CHANNELS, OTHER_APPS, KEY, OMDB_KEY, YOUTUBE_KEY, YOUTUBE_PLAYLIST, STREAMING_AVAILABILITY_KEY, PHONE_KEYS, BUTTONS, LAYOUT, LIBRARY, LIBRARY_URL, LIBRARY_TOKEN, SPORTS, SPORT_CATEGORY, SPORT_LEAGUE, FOLLOWED_SHOWS, FOLLOWED_CHANNELS, MORE_CHANNELS, GUIDE, GUIDE_GROUP, GUIDE_ADDRESS, LOCAL_TUNER, LOCAL_TUNER_URL, LOCAL_TUNER_TOKEN, TRANSFER, SYNC, ABOUT, BUG_REPORT }
 
     /** The page Settings opened on, which Back leaves from. */
     private var rootPage = Page.MAIN
@@ -137,11 +142,15 @@ class SettingsActivity : ComponentActivity() {
     /** Turns on the setting the user asked for, once they agree to what it needs. */
     private var onAgree: () -> Unit = {}
 
-    /** The first screen's row that led to another page, to come back to. */
-    private var leftMain = 0
+    /** The group last opened from the first screen, to come back to. Not its row, as Setup's comes and goes. */
+    private var leftMain = Page.MAIN
 
-    /** The same, for a group of settings or the setup checklist. */
+    /** The row that led to another page, for a group of settings. */
     private var left = 0
+
+    /** The same, for the setup checklist, and the page that led to it. */
+    private var leftSetup = 0
+    private var setupFrom = Page.MAIN
 
     /** The app whose channels are showing, by service ID and name, and its row in Your services. */
     private var channelsApp by mutableStateOf("" to "")
@@ -323,10 +332,8 @@ class SettingsActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        if (page == Page.FOLLOWED_SHOWS) {
-            outState.putString(STATE_PAGE, page.name)
-            outState.putString(STATE_PARENT, parent.name)
-        }
+        // Choosing a YouTube account leaves Tellypad, and comes back to this page for the result.
+        if (page == Page.YOUTUBE_GROUP) outState.putString(STATE_PAGE, page.name)
         outState.putString(STATE_PENDING_YOUTUBE_ACCOUNT, pendingYouTubeAccount)
         outState.putString(STATE_PENDING_YOUTUBE_PROFILE, pendingYouTubeProfileId)
     }
@@ -342,9 +349,9 @@ class SettingsActivity : ComponentActivity() {
         }
         page = rootPage
         savedInstanceState?.let { saved ->
-            if (saved.getString(STATE_PAGE) == Page.FOLLOWED_SHOWS.name) {
-                page = Page.FOLLOWED_SHOWS
-                saved.getString(STATE_PARENT)?.let { name -> Page.entries.firstOrNull { it.name == name } }?.let { parent = it }
+            if (saved.getString(STATE_PAGE) == Page.YOUTUBE_GROUP.name) {
+                page = Page.YOUTUBE_GROUP
+                leftMain = Page.YOUTUBE_GROUP
             }
             pendingYouTubeAccount = saved.getString(STATE_PENDING_YOUTUBE_ACCOUNT)
             pendingYouTubeProfileId = saved.getString(STATE_PENDING_YOUTUBE_PROFILE)
@@ -353,7 +360,8 @@ class SettingsActivity : ComponentActivity() {
         if (rootPage == Page.ABOUT) leftAbout = AboutScreenRows.UPDATES
         setContent {
             TellypadTheme {
-                val state by app.home.state.collectAsStateWithLifecycle(SavedState())
+                val loaded by app.home.state.collectAsStateWithLifecycle(null)
+                val state = loaded ?: SavedState()
                 val home by app.home.home.collectAsStateWithLifecycle()
                 val updateState by app.updater.state.collectAsStateWithLifecycle()
                 val newVersion by app.newVersion.collectAsStateWithLifecycle()
@@ -376,14 +384,25 @@ class SettingsActivity : ComponentActivity() {
                             leftAbout = AboutScreenRows.BUG_REPORT
                             Page.ABOUT
                         }
-                        Page.HOME_GROUP, Page.SERVICES_GROUP, Page.SEARCH_GROUP, Page.REMOTE_GROUP, Page.ACCOUNT_GROUP, Page.SETUP -> Page.MAIN
+                        Page.SETUP -> setupFrom
+                        Page.HOME_GROUP, Page.MOVIES_GROUP, Page.LIVE_TV_GROUP, Page.YOUTUBE_GROUP, Page.SEARCH_GROUP, Page.REMOTE_GROUP, Page.ACCOUNT_GROUP -> Page.MAIN
                         else -> parent
                     }
                 }
                 when (page) {
-                    Page.MAIN -> SettingsScreen(stringResource(R.string.tellypad_settings), items(state, home, newVersion != null), leftMain)
+                    // Waits for what's saved and allowed, which says whether Setup is first, so the rows don't move.
+                    Page.MAIN -> if (loaded != null && accessKnown) {
+                        val groups = groups(state, home, newVersion != null)
+                        SettingsScreen(
+                            stringResource(R.string.tellypad_settings),
+                            groups.map { it.second },
+                            groups.indexOfFirst { (group, _) -> group == leftMain }.coerceAtLeast(0),
+                        )
+                    }
                     Page.HOME_GROUP -> GroupPage(R.string.settings_home, homeItems(state, home))
-                    Page.SERVICES_GROUP -> GroupPage(R.string.settings_services, serviceItems(state, home))
+                    Page.MOVIES_GROUP -> GroupPage(R.string.settings_movies, movieItems(state, home))
+                    Page.LIVE_TV_GROUP -> GroupPage(R.string.settings_live_tv, liveTvItems(state))
+                    Page.YOUTUBE_GROUP -> YouTubePage(state)
                     Page.SEARCH_GROUP -> GroupPage(R.string.settings_search, searchItems(state))
                     Page.REMOTE_GROUP -> GroupPage(R.string.settings_remote, remoteItems(state))
                     Page.ACCOUNT_GROUP -> GroupPage(R.string.settings_account, accountItems(state))
@@ -417,7 +436,7 @@ class SettingsActivity : ComponentActivity() {
                             SettingsScreen(
                                 stringResource(titleRes),
                                 rows,
-                                left.coerceIn(0, rows.lastIndex.coerceAtLeast(0)),
+                                leftSetup.coerceIn(0, rows.lastIndex.coerceAtLeast(0)),
                                 about = about,
                             )
                         }
@@ -429,7 +448,7 @@ class SettingsActivity : ComponentActivity() {
                         about = stringResource(R.string.app_channels_about),
                     )
                     Page.OTHER_APPS -> SettingsScreen(
-                        stringResource(R.string.other_apps),
+                        stringResource(R.string.other_apps_setting),
                         otherAppsItems(state, home),
                         about = stringResource(R.string.other_apps_about),
                     )
@@ -463,6 +482,7 @@ class SettingsActivity : ComponentActivity() {
                     }
                     Page.SPORT_LEAGUE -> selectedLeague?.let { league -> SportLeaguePage(league, state) }
                     Page.FOLLOWED_SHOWS -> FollowedShowsPage(state)
+                    Page.FOLLOWED_CHANNELS -> FollowedChannelsPage(state)
                     Page.LIBRARY_URL -> {
                         val invalidAddress = stringResource(R.string.media_server_address_invalid)
                         PhoneKeyEntry(
@@ -713,6 +733,7 @@ class SettingsActivity : ComponentActivity() {
                 opensInRegion = app.tellyport.installed()?.let { it to app.tellyport.isAllowed(it) }
                 tv.tellypad.apps.AssistantService.describeState(app)
             }
+            accessKnown = true
             val tellyportState = when (val region = opensInRegion) {
                 null -> "absent"
                 else -> if (region.second) "allowed" else "denied"
@@ -750,7 +771,7 @@ class SettingsActivity : ComponentActivity() {
                 if (cleared) setupHint = null
             }
             if ((advanceSetup || grantedAccess) && page == Page.SETUP) {
-                left = nextSetupRow(app.home.state.first())
+                leftSetup = nextSetupRow(app.home.state.first())
                 setupFocusVersion++
             }
             app.tellyport.prepare()
@@ -767,7 +788,7 @@ class SettingsActivity : ComponentActivity() {
 
     /** The first screen: each group of settings, and what's set in it. */
     @Composable
-    private fun items(state: SavedState, home: HomeState?, updateAvailable: Boolean): List<SettingItem> {
+    private fun groups(state: SavedState, home: HomeState?, updateAvailable: Boolean): List<Pair<Page, SettingItem>> {
         val off = stringResource(R.string.off)
         val syncUser by app.sync.user.collectAsStateWithLifecycle()
         val searched = listOfNotNull(
@@ -785,53 +806,59 @@ class SettingsActivity : ComponentActivity() {
             syncUser == null -> stringResource(R.string.sync_signed_out)
             else -> syncUser?.email ?: stringResource(R.string.sync_signed_in)
         }
-        return listOf(
-            SettingItem(stringResource(R.string.settings_home), null, sectionsShown(state), icon = R.drawable.ic_home) { go(Page.HOME_GROUP) },
-            SettingItem(stringResource(R.string.settings_services), null, servicesChosen(state, home), icon = R.drawable.ic_live_tv) { go(Page.SERVICES_GROUP) },
-            SettingItem(
-                stringResource(R.string.settings_search),
-                null,
+        @Composable
+        fun group(to: Page, @androidx.annotation.StringRes title: Int, value: String, @androidx.annotation.DrawableRes icon: Int) =
+            to to SettingItem(stringResource(title), null, value, icon = icon, opens = Opens.PAGE) {
+                leftMain = to
+                if (to == Page.ABOUT) leftAbout = 0
+                go(to)
+            }
+        return listOfNotNull(
+            if (isSettingUp(state)) group(Page.SETUP, R.string.settings_finish_setup, setupSummary(state), R.drawable.ic_tune) else null,
+            group(Page.HOME_GROUP, R.string.settings_home, sectionsShown(state), R.drawable.ic_home),
+            group(Page.MOVIES_GROUP, R.string.settings_movies, servicesChosen(state, home), R.drawable.ic_movie),
+            group(Page.LIVE_TV_GROUP, R.string.settings_live_tv, summarizeList(channelsAdded(state) + state.followedSports.map { it.label }), R.drawable.ic_live_tv),
+            group(
+                Page.YOUTUBE_GROUP,
+                R.string.youtube_videos,
+                if (state.youtubeAccount.isNullOrBlank()) "" else stringResource(R.string.youtube_subscriptions_on),
+                R.drawable.ic_subscriptions,
+            ),
+            group(
+                Page.SEARCH_GROUP,
+                R.string.settings_search,
                 searched.map { stringResource(it) }.joinToString().ifEmpty { stringResource(R.string.settings_search_basic) },
-                icon = R.drawable.ic_search,
-            ) { go(Page.SEARCH_GROUP) },
-            SettingItem(
-                stringResource(R.string.settings_remote),
-                null,
-                buttons.map { stringResource(it) }.joinToString().ifEmpty { off },
-                icon = R.drawable.ic_settings_remote,
-            ) { go(Page.REMOTE_GROUP) },
-            SettingItem(stringResource(R.string.settings_account), null, account, icon = R.drawable.ic_person) { go(Page.ACCOUNT_GROUP) },
-            SettingItem(stringResource(R.string.settings_setup), null, setupSummary(state), icon = R.drawable.ic_tune) { go(Page.SETUP) },
-            SettingItem(
-                stringResource(R.string.about),
-                null,
-                if (updateAvailable) stringResource(R.string.update_available) else "",
-                icon = R.drawable.ic_info,
-            ) {
-                leftAbout = 0
-                go(Page.ABOUT)
-            },
-        ).returningTo { leftMain = it }
+                R.drawable.ic_search,
+            ),
+            group(Page.REMOTE_GROUP, R.string.settings_remote, buttons.map { stringResource(it) }.joinToString().ifEmpty { off }, R.drawable.ic_settings_remote),
+            group(Page.ACCOUNT_GROUP, R.string.settings_account, account, R.drawable.ic_person),
+            group(Page.ABOUT, R.string.about, if (updateAvailable) stringResource(R.string.update_available) else "", R.drawable.ic_info),
+        )
     }
+
+    /** Whether Setup is first in settings, until its essentials are on or its banner on Home is dismissed. */
+    private fun isSettingUp(state: SavedState): Boolean = !state.setupBannerDismissed && setupProgress(state).essentialLeft > 0
+
+    private fun setupProgress(state: SavedState) = Setup.progress(
+        essentialsDone = buildList {
+            add(usesButtons && state.homeButton)
+            if (watchingAvailable) add(sharesWatching)
+            add(remembersPlaying)
+            add(showsBattery)
+            opensInRegion?.let { (_, allowed) -> add(allowed) }
+        },
+        optionalsDone = listOf(
+            !state.usableKey.isNullOrBlank(),
+            !state.streamingAvailabilityKey.isNullOrBlank(),
+            !state.omdbKey.isNullOrBlank(),
+            !state.youtubeKey.isNullOrBlank(),
+            state.mediaServer?.isReady == true,
+        ),
+    )
 
     @Composable
     private fun setupSummary(state: SavedState): String {
-        val progress = Setup.progress(
-            essentialsDone = buildList {
-                add(usesButtons && state.homeButton)
-                if (watchingAvailable) add(sharesWatching)
-                add(remembersPlaying)
-                add(showsBattery)
-                opensInRegion?.let { (_, allowed) -> add(allowed) }
-            },
-            optionalsDone = listOf(
-                !state.usableKey.isNullOrBlank(),
-                !state.streamingAvailabilityKey.isNullOrBlank(),
-                !state.omdbKey.isNullOrBlank(),
-                !state.youtubeKey.isNullOrBlank(),
-                state.mediaServer?.isReady == true,
-            ),
-        )
+        val progress = setupProgress(state)
         return when {
             progress.isFinished -> stringResource(R.string.setup_progress_finished)
             progress.essentialLeft > 0 && progress.optionalLeft > 0 ->
@@ -842,11 +869,16 @@ class SettingsActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun sectionsShown(state: SavedState): String = state.homeLayout.visible.map { sectionName(it) }.joinToString(" · ")
+    private fun sectionsShown(state: SavedState): String = state.homeLayout.visible.size.let { pluralStringResource(R.plurals.sections_shown, it, it) }
 
     @Composable
     private fun servicesChosen(state: SavedState, home: HomeState?): String =
-        servicesOf(state, home).filter { (service, _) -> service.id !in state.notMyServices }.joinToString { (_, app) -> app.label }.ifEmpty { stringResource(R.string.none) }
+        summarizeList(servicesOf(state, home).filter { (service, _) -> service.id !in state.notMyServices }.map { (_, app) -> app.label })
+
+    /** The server or tuner, and the countries, whose channels are added to Live TV. */
+    @Composable
+    private fun channelsAdded(state: SavedState): List<String> =
+        listOfNotNull(state.activeLocalTuner?.label) + ListedGuide.all.filter { state.listings(it) != null }.map { stringResource(it.title) }
 
     /** These rows, telling [remember] which one was chosen, so Back can select it again. */
     private fun List<SettingItem>.returningTo(remember: (Int) -> Unit): List<SettingItem> = mapIndexed { row, item ->
@@ -865,6 +897,7 @@ class SettingsActivity : ComponentActivity() {
             stringResource(R.string.sync_settings),
             stringResource(R.string.sync_settings_about),
             syncUser?.email ?: stringResource(if (syncUser != null) R.string.sync_signed_in else R.string.sync_signed_out),
+            opens = Opens.PAGE,
         ) { go(Page.SYNC) }
     }
 
@@ -872,7 +905,8 @@ class SettingsActivity : ComponentActivity() {
     private fun transferItem() = SettingItem(
         stringResource(R.string.transfer_settings),
         stringResource(R.string.transfer_settings_about),
-        stringResource(R.string.open),
+        "",
+        opens = Opens.PAGE,
     ) { go(Page.TRANSFER) }
 
     @Composable
@@ -890,11 +924,22 @@ class SettingsActivity : ComponentActivity() {
         stringResource(R.string.profiles_title),
         stringResource(R.string.profiles_about),
         profilesSummary(state),
+        opens = Opens.PAGE,
     ) { go(Page.PROFILES) }
 
     @Composable
     private fun accountItems(state: SavedState): List<SettingItem> =
-        listOfNotNull(profilesItem(state), if (app.sync.available) syncItem() else null, transferItem())
+        listOfNotNull(
+            profilesItem(state),
+            if (app.sync.available) syncItem() else null,
+            transferItem(),
+            // Here once it's no longer first: About has no room, as its credits have to stay on the screen.
+            if (isSettingUp(state)) {
+                null
+            } else {
+                SettingItem(stringResource(R.string.setup_title), null, setupSummary(state), opens = Opens.PAGE) { go(Page.SETUP) }
+            },
+        )
 
     @Composable
     private fun ProfilesPage(state: SavedState) {
@@ -1041,24 +1086,39 @@ class SettingsActivity : ComponentActivity() {
         )
     }
 
+    /** A setting that's on or off. */
+    private fun switch(title: String, about: String?, isOn: Boolean, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) =
+        SettingItem(title, about, "", onLongClick = onLongClick, isOn = isOn, onClick = onClick)
+
+    /** A setting that only Android's own screens turn on and off. */
+    @Composable
+    private fun access(title: Int, about: Int, allowed: Boolean, onClick: () -> Unit) = SettingItem(
+        stringResource(title),
+        stringResource(about),
+        stringResource(if (allowed) R.string.on else R.string.needs_permission),
+        opens = Opens.ANDROID,
+        onClick = onClick,
+    )
+
+    /** A setting that searches TMDB, so asks for a key before it can be a switch. */
+    @Composable
+    private fun needsTmdb(title: Int, about: Int, state: SavedState, isOn: Boolean, set: (Boolean) -> Unit): SettingItem =
+        if (state.usableKey == null) {
+            SettingItem(stringResource(title), stringResource(about), stringResource(R.string.needs_key), opens = Opens.PAGE) { go(Page.KEY) }
+        } else {
+            switch(stringResource(title), stringResource(about), isOn) { set(!isOn) }
+        }
+
     @Composable
     private fun homeItems(state: SavedState, home: HomeState?): List<SettingItem> = listOf(
         SettingItem(
             stringResource(R.string.home_layout),
             stringResource(R.string.home_layout_about),
             sectionsShown(state),
+            opens = Opens.PAGE,
         ) {
             lastEditedSection = null
             go(Page.LAYOUT)
-        },
-        SettingItem(stringResource(R.string.shared_watching), stringResource(R.string.shared_watching_about), watchingStatus()) {
-            toggleWatching()
-        },
-        SettingItem(stringResource(R.string.remember_playing), stringResource(R.string.remember_playing_about), onOff(remembersPlaying)) {
-            if (!remembersPlaying) pendingAccess = SetupAccess.NOTIFICATION
-            opening(getString(R.string.notification_access)) {
-                app.opener.openNotificationAccess().also { if (!it && pendingAccess == SetupAccess.NOTIFICATION) pendingAccess = null }
-            }
         },
         SettingItem(
             stringResource(R.string.app_sort),
@@ -1077,9 +1137,10 @@ class SettingsActivity : ComponentActivity() {
                 else -> stringResource(R.string.other_apps_all_shown)
             }
             SettingItem(
-                stringResource(R.string.other_apps),
+                stringResource(R.string.other_apps_setting),
                 stringResource(R.string.other_apps_about),
                 summary,
+                opens = Opens.PAGE.takeIf { listed.isNotEmpty() },
             ) {
                 if (listed.isNotEmpty()) {
                     otherAppsSnapshot = listed
@@ -1087,30 +1148,11 @@ class SettingsActivity : ComponentActivity() {
                 }
             }
         },
-        SettingItem(stringResource(R.string.opening_rows), stringResource(R.string.opening_rows_about), onOff(state.openingRows)) {
-            app.home.setOpeningRows(!state.openingRows)
-        },
-        SettingItem(stringResource(R.string.app_labels), stringResource(R.string.app_labels_about), onOff(state.showAppLabels)) {
+        switch(stringResource(R.string.app_labels), stringResource(R.string.app_labels_about), state.showAppLabels) {
             app.home.setShowAppLabels(!state.showAppLabels)
         },
-        SettingItem(
-            stringResource(R.string.tmdb_recommendations),
-            stringResource(R.string.tmdb_recommendations_about),
-            onOff(state.tmdbRecommendations && state.usableKey != null),
-        ) {
-            if (state.usableKey == null) go(Page.KEY) else app.home.setTmdbRecommendations(!state.tmdbRecommendations)
-        },
-        SettingItem(
-            stringResource(R.string.youtube_playlist),
-            stringResource(R.string.youtube_playlist_about),
-            when {
-                state.youtubePlaylistId == null -> stringResource(R.string.none)
-                !state.youtubePlaylistName.isNullOrBlank() -> state.youtubePlaylistName
-                else -> stringResource(R.string.youtube_playlist_linked)
-            },
-        ) { go(Page.YOUTUBE_PLAYLIST) },
-        SettingItem(stringResource(R.string.show_shorts), stringResource(R.string.show_shorts_about), onOff(state.showShorts)) {
-            app.home.setShowShorts(!state.showShorts)
+        switch(stringResource(R.string.opening_rows), stringResource(R.string.opening_rows_about), state.openingRows) {
+            app.home.setOpeningRows(!state.openingRows)
         },
     )
 
@@ -1122,55 +1164,49 @@ class SettingsActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun serviceItems(state: SavedState, home: HomeState?): List<SettingItem> = listOf(
-        SettingItem(
-            stringResource(R.string.your_services),
-            stringResource(R.string.your_services_about),
-            servicesChosen(state, home),
-        ) { go(Page.SERVICES) },
-        SettingItem(
-            stringResource(R.string.personal_library),
-            stringResource(R.string.personal_library_about),
-            state.mediaServer?.kind?.label ?: stringResource(R.string.off),
-        ) {
-            leftLibrary = 0
-            go(Page.LIBRARY)
-        },
-        SettingItem(
-            stringResource(R.string.more_channels),
-            stringResource(R.string.more_channels_about),
-            summarizeList(
-                listOfNotNull(state.activeLocalTuner?.label) +
-                    ListedGuide.all.filter { state.listings(it) != null }.map { stringResource(it.title) },
-            ),
-        ) {
-            selectedGuide = ListedGuide.all.first()
-            leftMoreChannels = 0
-            go(Page.MORE_CHANNELS)
-        },
-        SettingItem(
-            stringResource(R.string.sports_and_leagues),
-            stringResource(R.string.sports_and_leagues_about),
-            summarizeList(state.followedSports.map { it.label }),
-        ) {
-            leftSports = 0
-            go(Page.SPORTS)
-        },
+    private fun yourServicesItem(state: SavedState, home: HomeState?) = SettingItem(
+        stringResource(R.string.your_services),
+        stringResource(R.string.your_services_about),
+        servicesChosen(state, home),
+        opens = Opens.PAGE.takeIf { servicesOf(state, home).isNotEmpty() },
+    ) { go(Page.SERVICES) }
+
+    @Composable
+    private fun libraryItem(state: SavedState) = SettingItem(
+        stringResource(R.string.personal_library),
+        stringResource(R.string.personal_library_about),
+        state.mediaServer?.kind?.label ?: stringResource(R.string.off),
+        opens = Opens.PAGE,
+    ) {
+        leftLibrary = 0
+        go(Page.LIBRARY)
+    }
+
+    @Composable
+    private fun playingItem() = access(R.string.remember_playing, R.string.remember_playing_about, remembersPlaying) {
+        if (!remembersPlaying) pendingAccess = SetupAccess.NOTIFICATION
+        opening(getString(R.string.notification_access)) {
+            app.opener.openNotificationAccess().also { if (!it && pendingAccess == SetupAccess.NOTIFICATION) pendingAccess = null }
+        }
+    }
+
+    @Composable
+    private fun openInRegionItem(install: Tellyport.Install, allowed: Boolean) = access(R.string.open_in_region, R.string.open_in_region_about, allowed) {
+        if (allowed) openAppInfo(R.string.app_info_tellyport) else requestRuntimePermission(install.permission, askForTellyport)
+    }
+
+    @Composable
+    private fun movieItems(state: SavedState, home: HomeState?): List<SettingItem> = listOf(
+        yourServicesItem(state, home),
+        libraryItem(state),
+        playingItem(),
         SettingItem(
             stringResource(R.string.followed_shows),
             stringResource(R.string.followed_shows_about),
-            summarizeList(state.followedSeries.map { it.name } + state.followedYouTubeChannels.map { it.name }),
-        ) {
-            go(Page.FOLLOWED_SHOWS)
-        },
-        SettingItem(stringResource(R.string.reminders_setting), stringResource(R.string.reminders_setting_about), onOff(remindsOverApps)) {
-            try {
-                startActivity(ReminderNotice.bannerAccess(this))
-            } catch (e: android.content.ActivityNotFoundException) {
-                TellypadLog.failure(e, "settings: this TV has no screen to allow showing over other apps")
-                Toast.makeText(this, R.string.reminders_setting_missing, Toast.LENGTH_LONG).show()
-            }
-        },
+            summarizeList(state.followedSeries.map { it.name }),
+            opens = Opens.PAGE,
+        ) { go(Page.FOLLOWED_SHOWS) },
+        needsTmdb(R.string.tmdb_recommendations, R.string.tmdb_recommendations_about, state, state.tmdbRecommendations, app.home::setTmdbRecommendations),
     ) + (
         opensInRegion?.let { (install, allowed) ->
             val badgeValue = when (state.regionBadgeStyle) {
@@ -1179,9 +1215,7 @@ class SettingsActivity : ComponentActivity() {
                 tv.tellypad.core.RegionBadgeStyle.NAME -> stringResource(R.string.region_badge_name)
             }
             listOf(
-                SettingItem(stringResource(R.string.open_in_region), stringResource(R.string.open_in_region_about), onOff(allowed)) {
-                    if (allowed) openAppInfo(R.string.app_info_tellyport) else requestRuntimePermission(install.permission, askForTellyport)
-                },
+                openInRegionItem(install, allowed),
                 SettingItem(stringResource(R.string.region_badges), stringResource(R.string.region_badges_about), badgeValue) {
                     val styles = tv.tellypad.core.RegionBadgeStyle.entries
                     val next = styles[(styles.indexOf(state.regionBadgeStyle) + 1) % styles.size]
@@ -1192,51 +1226,120 @@ class SettingsActivity : ComponentActivity() {
     )
 
     @Composable
-    private fun searchItems(state: SavedState): List<SettingItem> = listOf(
-        SettingItem(stringResource(R.string.search_titles), stringResource(R.string.search_titles_about), onOff(state.canSearchTitles)) {
-            if (state.usableKey == null) go(Page.KEY) else app.home.setSearchesTitles(!state.searchesTitles)
+    private fun listingsItem(): SettingItem = if (watchingAvailable) {
+        access(R.string.shared_watching, R.string.shared_watching_about, sharesWatching) { toggleWatching() }
+    } else {
+        SettingItem(stringResource(R.string.shared_watching), stringResource(R.string.shared_watching_about), stringResource(R.string.tv_only)) { toggleWatching() }
+    }
+
+    @Composable
+    private fun liveTvItems(state: SavedState): List<SettingItem> = listOf(
+        listingsItem(),
+        SettingItem(
+            stringResource(R.string.more_channels),
+            stringResource(R.string.more_channels_about),
+            summarizeList(channelsAdded(state)),
+            opens = Opens.PAGE,
+        ) {
+            selectedGuide = ListedGuide.all.first()
+            leftMoreChannels = 0
+            go(Page.MORE_CHANNELS)
         },
         SettingItem(
-            stringResource(R.string.tmdb_key),
-            stringResource(R.string.tmdb_key_about),
-            stringResource(keyStatusLabel(state.usableKey, keyStatus[tv.tellypad.data.ApiKeyKind.TMDB])),
-        ) { go(Page.KEY) },
-        SettingItem(
-            stringResource(R.string.omdb_key),
-            stringResource(R.string.omdb_key_about),
-            stringResource(keyStatusLabel(state.omdbKey, keyStatus[tv.tellypad.data.ApiKeyKind.OMDB])),
-        ) { go(Page.OMDB_KEY) },
-        SettingItem(
-            stringResource(R.string.youtube_key),
-            stringResource(R.string.youtube_key_about),
-            stringResource(keyStatusLabel(state.youtubeKey, keyStatus[tv.tellypad.data.ApiKeyKind.YOUTUBE])),
-        ) { go(Page.YOUTUBE_KEY) },
-        SettingItem(
-            stringResource(R.string.streaming_availability_key),
-            stringResource(R.string.streaming_availability_key_about),
-            stringResource(keyStatusLabel(state.streamingAvailabilityKey, keyStatus[tv.tellypad.data.ApiKeyKind.STREAMING_AVAILABILITY])),
-        ) { go(Page.STREAMING_AVAILABILITY_KEY) },
-        phoneKeysItem(state),
+            stringResource(R.string.sports_and_leagues),
+            stringResource(R.string.sports_and_leagues_about),
+            summarizeList(state.followedSports.map { it.label }),
+            opens = Opens.PAGE,
+        ) {
+            leftSports = 0
+            go(Page.SPORTS)
+        },
+        access(R.string.reminders_setting, R.string.reminders_setting_about, remindsOverApps) {
+            try {
+                startActivity(ReminderNotice.bannerAccess(this))
+            } catch (e: android.content.ActivityNotFoundException) {
+                TellypadLog.failure(e, "settings: this TV has no screen to allow showing over other apps")
+                Toast.makeText(this, R.string.reminders_setting_missing, Toast.LENGTH_LONG).show()
+            }
+        },
+    )
+
+    /** A row for the key to one of the services Tellypad looks things up with. [none] is what it says without one. */
+    @Composable
+    private fun keyItem(title: Int, about: Int, key: String?, kind: tv.tellypad.data.ApiKeyKind, to: Page, none: Int = R.string.needs_key) = SettingItem(
+        stringResource(title),
+        stringResource(about),
+        stringResource(if (key.isNullOrBlank()) none else keyStatusLabel(key, keyStatus[kind])),
+        opens = Opens.PAGE,
+    ) { go(to) }
+
+    @Composable
+    private fun tmdbKeyItem(state: SavedState) =
+        keyItem(R.string.tmdb_key, R.string.tmdb_key_about, state.usableKey, tv.tellypad.data.ApiKeyKind.TMDB, Page.KEY, none = R.string.none)
+
+    @Composable
+    private fun omdbKeyItem(state: SavedState) =
+        keyItem(R.string.omdb_setting, R.string.omdb_setting_about, state.omdbKey, tv.tellypad.data.ApiKeyKind.OMDB, Page.OMDB_KEY)
+
+    @Composable
+    private fun streamingAvailabilityKeyItem(state: SavedState) = keyItem(
+        R.string.streaming_availability_setting,
+        R.string.streaming_availability_setting_about,
+        state.streamingAvailabilityKey,
+        tv.tellypad.data.ApiKeyKind.STREAMING_AVAILABILITY,
+        Page.STREAMING_AVAILABILITY_KEY,
     )
 
     @Composable
+    private fun youtubeKeyItem(state: SavedState) =
+        keyItem(R.string.youtube_key, R.string.youtube_key_about, state.youtubeKey, tv.tellypad.data.ApiKeyKind.YOUTUBE, Page.YOUTUBE_KEY, none = R.string.none)
+
+    @Composable
+    private fun searchItems(state: SavedState): List<SettingItem> = listOf(
+        phoneKeysItem(state),
+        needsTmdb(R.string.search_titles, R.string.search_titles_about, state, state.canSearchTitles) { app.home.setSearchesTitles(it) },
+        tmdbKeyItem(state),
+        omdbKeyItem(state),
+        streamingAvailabilityKeyItem(state),
+    )
+
+    /** What a button on the remote does: a switch, once Android lets Tellypad see the buttons. */
+    @Composable
+    private fun buttonItem(title: Int, about: Int, isOn: Boolean, set: (Boolean) -> Unit): SettingItem = if (usesButtons) {
+        switch(stringResource(title), stringResource(about), isOn) { button(isOn, set) }
+    } else {
+        SettingItem(stringResource(title), stringResource(about), stringResource(R.string.needs_permission), opens = Opens.PAGE) { button(false, set) }
+    }
+
+    @Composable
+    private fun homeButtonItem(state: SavedState) = buttonItem(R.string.home_button, R.string.home_button_about, state.homeButton, app.home::setHomeButton)
+
+    @Composable
+    private fun micButtonItem(state: SavedState) = buttonItem(R.string.mic_button, R.string.mic_button_about, state.micButton, app.home::setMicButton)
+
+    @Composable
+    private fun assistantItem() = SettingItem(
+        stringResource(R.string.setting_assistant),
+        stringResource(R.string.default_assistant_about),
+        onOff(isDefaultAssistant),
+        opens = Opens.ANDROID,
+    ) { openDefaultAssistant() }
+
+    @Composable
+    private fun batteryItem() = access(R.string.headphone_battery, R.string.headphone_battery_about, showsBattery) {
+        if (showsBattery) openAppInfo(R.string.app_info_bluetooth) else requestRuntimePermission(android.Manifest.permission.BLUETOOTH_CONNECT, askForBluetooth)
+    }
+
+    @Composable
     private fun remoteItems(state: SavedState): List<SettingItem> = listOf(
-        SettingItem(stringResource(R.string.home_button), stringResource(R.string.home_button_about), onOff(usesButtons && state.homeButton)) {
-            button(usesButtons && state.homeButton, app.home::setHomeButton)
-        },
-        SettingItem(stringResource(R.string.mic_button), stringResource(R.string.mic_button_about), onOff(usesButtons && state.micButton)) {
-            button(usesButtons && state.micButton, app.home::setMicButton)
-        },
-        SettingItem(stringResource(R.string.setting_assistant), stringResource(R.string.default_assistant_about), onOff(isDefaultAssistant)) {
-            openDefaultAssistant()
-        },
+        homeButtonItem(state),
+        micButtonItem(state),
+        assistantItem(),
         SettingItem(stringResource(R.string.google_home), stringResource(R.string.google_home_about), stringResource(R.string.open)) {
             ButtonService.visitGoogle(true)
             opening(getString(R.string.google_home)) { app.opener.openGoogleHome() }
         },
-        SettingItem(stringResource(R.string.headphone_battery), stringResource(R.string.headphone_battery_about), onOff(showsBattery)) {
-            if (showsBattery) openAppInfo(R.string.app_info_bluetooth) else requestRuntimePermission(android.Manifest.permission.BLUETOOTH_CONNECT, askForBluetooth)
-        },
+        batteryItem(),
     )
 
     @Composable
@@ -1250,7 +1353,7 @@ class SettingsActivity : ComponentActivity() {
                 followedInCategory.size <= 2 -> followedInCategory.joinToString { it.label }
                 else -> "${followedInCategory.size}"
             }
-            SettingItem(category.name, null, summary) {
+            SettingItem(category.name, null, summary, opens = Opens.PAGE) {
                 leftSports = index
                 selectedSportCategory = category
                 if (category.leagues.size == 1) {
@@ -1285,7 +1388,7 @@ class SettingsActivity : ComponentActivity() {
                 inLeague.isNotEmpty() -> inLeague.joinToString { it.label }
                 else -> stringResource(R.string.off)
             }
-            SettingItem(league.name, null, summary) {
+            SettingItem(league.name, null, summary, opens = Opens.PAGE) {
                 leftSportCategory = index
                 selectedLeague = league
                 page = Page.SPORT_LEAGUE
@@ -1311,7 +1414,7 @@ class SettingsActivity : ComponentActivity() {
         val followingLeague = tv.tellypad.core.Sports.isFollowed(state.followedSports, leagueEntry.key)
         val rows = buildList {
             add(
-                SettingItem(stringResource(R.string.follow_entire_league), null, onOff(followingLeague)) {
+                switch(stringResource(R.string.follow_entire_league), null, followingLeague) {
                     app.home.toggleFollowSport(leagueEntry, app.sports)
                 },
             )
@@ -1322,7 +1425,7 @@ class SettingsActivity : ComponentActivity() {
                     val entry = tv.tellypad.core.FollowedSport(league.id, league.name, team.id, team.name)
                     val followed = tv.tellypad.core.Sports.isFollowed(state.followedSports, entry.key)
                     add(
-                        SettingItem(team.name, null, onOff(followed)) {
+                        switch(team.name, null, followed) {
                             app.home.toggleFollowSport(entry, app.sports)
                         },
                     )
@@ -1352,6 +1455,7 @@ class SettingsActivity : ComponentActivity() {
                         stringResource(R.string.media_server_address),
                         null,
                         server.normalizedUrl ?: stringResource(R.string.none),
+                        opens = Opens.PAGE,
                     ) {
                         leftLibrary = 1
                         page = Page.LIBRARY_URL
@@ -1362,6 +1466,7 @@ class SettingsActivity : ComponentActivity() {
                         stringResource(R.string.media_server_token),
                         null,
                         stringResource(if (server.token.isBlank()) R.string.none else R.string.added),
+                        opens = Opens.PAGE,
                     ) {
                         leftLibrary = 2
                         page = Page.LIBRARY_TOKEN
@@ -1452,12 +1557,11 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
+    /** Everything about YouTube but its plan, which is under Streaming services. */
     @Composable
-    private fun FollowedShowsPage(state: SavedState) {
-        val shows = state.followedSeries
-        val channels = state.followedYouTubeChannels
+    private fun YouTubePage(state: SavedState) {
         val connected = !state.youtubeAccount.isNullOrBlank()
-        val youtubeRow = if (connected) {
+        val subscriptions = if (connected) {
             SettingItem(
                 stringResource(R.string.youtube_subscriptions),
                 youtubeStatus ?: stringResource(R.string.youtube_subscriptions_connected),
@@ -1474,42 +1578,32 @@ class SettingsActivity : ComponentActivity() {
                 if (!youtubeBusy) connectYouTube(accountName = null, originProfileId = state.activeProfileId)
             }
         }
-        val followedItems = if (shows.isEmpty() && channels.isEmpty()) {
-            listOf(
-                SettingItem(
-                    stringResource(R.string.none),
-                    stringResource(R.string.no_followed_shows),
-                    "",
-                ) { page = parent },
-            )
-        } else {
-            shows.map { series ->
-                SettingItem(
-                    series.name,
-                    series.serviceName,
-                    stringResource(R.string.following),
-                ) {
-                    unfollowingSeries = series
-                }
-            } + channels.map { channel ->
-                SettingItem(
-                    channel.name,
-                    stringResource(R.string.youtube_channel_source),
-                    stringResource(R.string.following),
-                ) {
-                    unfollowingYouTubeChannel = channel
-                }
-            }
-        }
-        val items = listOf(youtubeRow) + followedItems
+        val items = listOf(
+            subscriptions,
+            SettingItem(
+                stringResource(R.string.followed_channels),
+                stringResource(R.string.followed_channels_about),
+                summarizeList(state.followedYouTubeChannels.map { it.name }),
+                opens = Opens.PAGE,
+            ) { go(Page.FOLLOWED_CHANNELS) },
+            SettingItem(
+                stringResource(R.string.youtube_playlist),
+                stringResource(R.string.youtube_playlist_about),
+                when {
+                    state.youtubePlaylistId == null -> stringResource(R.string.none)
+                    !state.youtubePlaylistName.isNullOrBlank() -> state.youtubePlaylistName
+                    else -> stringResource(R.string.youtube_playlist_linked)
+                },
+                opens = Opens.PAGE,
+            ) { go(Page.YOUTUBE_PLAYLIST) },
+            switch(stringResource(R.string.show_shorts), stringResource(R.string.show_shorts_about), state.showShorts) {
+                app.home.setShowShorts(!state.showShorts)
+            },
+            youtubeKeyItem(state),
+        )
         Box(Modifier.fillMaxSize()) {
-            key(unfollowingSeries == null && unfollowingYouTubeChannel == null && !youtubeMenuOpen, shows.size + channels.size, connected) {
-                SettingsScreen(
-                    stringResource(R.string.followed_shows),
-                    items,
-                    about = stringResource(R.string.followed_shows_about),
-                )
-            }
+            // Starts again once the menu closes, to select the row it came from.
+            key(youtubeMenuOpen) { GroupPage(R.string.youtube_videos, items) }
             if (youtubeMenuOpen) {
                 SideMenu(
                     stringResource(R.string.youtube_subscriptions),
@@ -1531,28 +1625,67 @@ class SettingsActivity : ComponentActivity() {
                     onDismiss = { youtubeMenuOpen = false },
                 )
             }
-            unfollowingSeries?.let { series ->
-                SideMenu(
-                    series.name,
-                    listOf(
-                        MenuItem(stringResource(R.string.unfollow)) {
-                            unfollowingSeries = null
-                            app.home.unfollowSeries(series.tmdbId)
-                        },
-                    ),
-                    onDismiss = { unfollowingSeries = null },
-                )
+        }
+    }
+
+    @Composable
+    private fun FollowedShowsPage(state: SavedState) = FollowedPage(
+        R.string.followed_shows,
+        R.string.followed_shows_about,
+        R.string.no_followed_shows,
+        state.followedSeries,
+        name = { it.name },
+        source = { it.serviceName },
+        unfollowing = unfollowingSeries,
+        setUnfollowing = { unfollowingSeries = it },
+        unfollow = { app.home.unfollowSeries(it.tmdbId) },
+    )
+
+    @Composable
+    private fun FollowedChannelsPage(state: SavedState) = FollowedPage(
+        R.string.followed_channels,
+        R.string.followed_channels_about,
+        R.string.no_followed_channels,
+        state.followedYouTubeChannels,
+        name = { it.name },
+        source = { null },
+        unfollowing = unfollowingYouTubeChannel,
+        setUnfollowing = { unfollowingYouTubeChannel = it },
+        unfollow = { app.home.unfollowYouTubeChannel(it.channelId) },
+    )
+
+    /** What's [followed], each with a menu to unfollow it, or [empty] if there's nothing. */
+    @Composable
+    private fun <T : Any> FollowedPage(
+        @androidx.annotation.StringRes title: Int,
+        @androidx.annotation.StringRes about: Int,
+        @androidx.annotation.StringRes empty: Int,
+        followed: List<T>,
+        name: (T) -> String,
+        source: (T) -> String?,
+        unfollowing: T?,
+        setUnfollowing: (T?) -> Unit,
+        unfollow: (T) -> Unit,
+    ) {
+        val items = if (followed.isEmpty()) {
+            listOf(SettingItem(stringResource(R.string.none), stringResource(empty), "") { page = parent })
+        } else {
+            followed.map { item -> SettingItem(name(item), source(item), stringResource(R.string.following)) { setUnfollowing(item) } }
+        }
+        Box(Modifier.fillMaxSize()) {
+            key(unfollowing == null, followed.size) {
+                SettingsScreen(stringResource(title), items, about = stringResource(about))
             }
-            unfollowingYouTubeChannel?.let { channel ->
+            if (unfollowing != null) {
                 SideMenu(
-                    channel.name,
+                    name(unfollowing),
                     listOf(
                         MenuItem(stringResource(R.string.unfollow)) {
-                            unfollowingYouTubeChannel = null
-                            app.home.unfollowYouTubeChannel(channel.channelId)
+                            setUnfollowing(null)
+                            unfollow(unfollowing)
                         },
                     ),
-                    onDismiss = { unfollowingYouTubeChannel = null },
+                    onDismiss = { setUnfollowing(null) },
                 )
             }
         }
@@ -1597,11 +1730,12 @@ class SettingsActivity : ComponentActivity() {
     @Composable
     private fun phoneKeysItem(state: SavedState): SettingItem {
         val count = listOf(state.usableKey, state.streamingAvailabilityKey, state.omdbKey, state.youtubeKey).count { !it.isNullOrBlank() }
-        val summary = if (count == 0) stringResource(R.string.open) else "$count / 4"
+        val summary = if (count == 0) "" else "$count / 4"
         return SettingItem(
             stringResource(R.string.phone_keys_title),
             stringResource(R.string.phone_keys_about),
             summary,
+            opens = Opens.PAGE,
         ) { go(Page.PHONE_KEYS) }
     }
 
@@ -1623,100 +1757,28 @@ class SettingsActivity : ComponentActivity() {
                     },
                 )
             }
-            add(
-                SettingItem(stringResource(R.string.home_button), stringResource(R.string.home_button_about), onOff(usesButtons && state.homeButton)) {
-                    button(usesButtons && state.homeButton, app.home::setHomeButton)
-                },
-            )
-            add(
-                SettingItem(stringResource(R.string.mic_button), stringResource(R.string.mic_button_about), onOff(usesButtons && state.micButton)) {
-                    button(usesButtons && state.micButton, app.home::setMicButton)
-                },
-            )
-            add(
-                SettingItem(stringResource(R.string.setting_assistant), stringResource(R.string.default_assistant_about), onOff(isDefaultAssistant)) {
-                    openDefaultAssistant()
-                },
-            )
-            add(
-                SettingItem(stringResource(R.string.shared_watching), stringResource(R.string.shared_watching_about), watchingStatus()) {
-                    toggleWatching()
-                },
-            )
-            add(
-                SettingItem(stringResource(R.string.remember_playing), stringResource(R.string.remember_playing_about), onOff(remembersPlaying)) {
-                    if (!remembersPlaying) pendingAccess = SetupAccess.NOTIFICATION
-                    opening(getString(R.string.notification_access)) {
-                        app.opener.openNotificationAccess().also { if (!it && pendingAccess == SetupAccess.NOTIFICATION) pendingAccess = null }
-                    }
-                },
-            )
-            add(
-                SettingItem(stringResource(R.string.headphone_battery), stringResource(R.string.headphone_battery_about), onOff(showsBattery)) {
-                    if (showsBattery) openAppInfo(R.string.app_info_bluetooth) else requestRuntimePermission(android.Manifest.permission.BLUETOOTH_CONNECT, askForBluetooth)
-                },
-            )
-            opensInRegion?.let { (install, allowed) ->
-                add(
-                    SettingItem(stringResource(R.string.open_in_region), stringResource(R.string.open_in_region_about), onOff(allowed)) {
-                        if (allowed) openAppInfo(R.string.app_info_tellyport) else requestRuntimePermission(install.permission, askForTellyport)
-                    },
-                )
-            }
-            add(
-                SettingItem(
-                    stringResource(R.string.your_services),
-                    stringResource(R.string.your_services_about),
-                    servicesChosen(state, home),
-                ) { go(Page.SERVICES) },
-            )
+            add(homeButtonItem(state))
+            add(micButtonItem(state))
+            add(assistantItem())
+            add(listingsItem())
+            add(playingItem())
+            add(batteryItem())
+            opensInRegion?.let { (install, allowed) -> add(openInRegionItem(install, allowed)) }
+            add(yourServicesItem(state, home))
             add(phoneKeysItem(state))
-            add(
-                SettingItem(
-                    stringResource(R.string.tmdb_key),
-                    stringResource(R.string.tmdb_key_about),
-                    stringResource(keyStatusLabel(state.usableKey, keyStatus[tv.tellypad.data.ApiKeyKind.TMDB])),
-                ) { go(Page.KEY) },
-            )
-            add(
-                SettingItem(
-                    stringResource(R.string.streaming_availability_key),
-                    stringResource(R.string.streaming_availability_key_about),
-                    stringResource(keyStatusLabel(state.streamingAvailabilityKey, keyStatus[tv.tellypad.data.ApiKeyKind.STREAMING_AVAILABILITY])),
-                ) { go(Page.STREAMING_AVAILABILITY_KEY) },
-            )
-            add(
-                SettingItem(
-                    stringResource(R.string.omdb_key),
-                    stringResource(R.string.omdb_key_about),
-                    stringResource(keyStatusLabel(state.omdbKey, keyStatus[tv.tellypad.data.ApiKeyKind.OMDB])),
-                ) { go(Page.OMDB_KEY) },
-            )
-            add(
-                SettingItem(
-                    stringResource(R.string.youtube_key),
-                    stringResource(R.string.youtube_key_about),
-                    stringResource(keyStatusLabel(state.youtubeKey, keyStatus[tv.tellypad.data.ApiKeyKind.YOUTUBE])),
-                ) { go(Page.YOUTUBE_KEY) },
-            )
-            add(
-                SettingItem(
-                    stringResource(R.string.personal_library),
-                    stringResource(R.string.personal_library_about),
-                    state.mediaServer?.kind?.label ?: stringResource(R.string.off),
-                ) {
-                    leftLibrary = 0
-                    go(Page.LIBRARY)
-                },
-            )
+            add(tmdbKeyItem(state))
+            add(streamingAvailabilityKeyItem(state))
+            add(omdbKeyItem(state))
+            add(youtubeKeyItem(state))
+            add(libraryItem(state))
             if (app.sync.available) add(syncItem())
             add(transferItem())
             add(
                 SettingItem(stringResource(R.string.done), null, "") {
-                    if (rootPage == Page.SETUP) finish() else page = Page.MAIN
+                    if (rootPage == Page.SETUP) finish() else page = setupFrom
                 },
             )
-        }.returningTo { left = it }
+        }.returningTo { leftSetup = it }
     }
 
     private fun missingRuntimePermissions(): List<String> = Setup.missingRuntimePermissions(
@@ -1767,18 +1829,18 @@ class SettingsActivity : ComponentActivity() {
             val mine = service.id !in state.notMyServices
             rowOf[service.id] = rows.size
             val move = { movingService = service.id }.takeIf { services.size > 1 }
-            rows += SettingItem(tvApp.label, null, onOff(mine), onLongClick = move) { app.home.setMine(service.id, !mine) }
+            rows += switch(tvApp.label, null, mine, onLongClick = move) { app.home.setMine(service.id, !mine) }
             // An app that's off offers nothing, so neither do its plan and channels.
             if (!mine) continue
             service.plan?.let { plan ->
                 val has = plan.id in state.myPlans
-                rows += SettingItem(plan.name, stringResource(R.string.plan_about), onOff(has)) { app.home.setHasPlan(plan.id, !has) }
+                rows += switch(plan.name, stringResource(R.string.plan_about), has) { app.home.setHasPlan(plan.id, !has) }
             }
             val channels = Services.channelsIn(service.id)
             if (channels.isNotEmpty()) {
                 val row = rows.size
                 val chosen = channels.filter { it.id in state.myChannels }.joinToString { it.name }.ifEmpty { stringResource(R.string.none) }
-                rows += SettingItem(stringResource(R.string.app_channels, tvApp.label), null, chosen) {
+                rows += SettingItem(stringResource(R.string.app_channels, tvApp.label), null, chosen, opens = Opens.PAGE) {
                     channelsApp = service.id to tvApp.label
                     lastMovedService = null
                     leftServices = row
@@ -1792,7 +1854,7 @@ class SettingsActivity : ComponentActivity() {
     @Composable
     private fun channels(state: SavedState): List<SettingItem> = Services.channelsIn(channelsApp.first).map { channel ->
         val mine = channel.id in state.myChannels
-        SettingItem(channel.name, null, onOff(mine)) { app.home.setChannel(channel.id, !mine) }
+        switch(channel.name, null, mine) { app.home.setChannel(channel.id, !mine) }
     }
 
     private fun servicesOf(state: SavedState, home: HomeState?) = installedServices(home?.apps?.all.orEmpty(), state.serviceOrder)
@@ -1813,7 +1875,7 @@ class SettingsActivity : ComponentActivity() {
             } else {
                 tv.tellypad.core.Home.isVisible(tvApp, state.shownApps, state.hiddenApps)
             }
-            SettingItem(tvApp.label, null, onOff(visible)) {
+            switch(tvApp.label, null, visible) {
                 app.home.setAppVisible(tvApp, !visible)
             }
         }
@@ -1824,14 +1886,15 @@ class SettingsActivity : ComponentActivity() {
         if (to == Page.SERVICES && installedServices(app.home.home.value?.apps?.all.orEmpty()).isEmpty()) return
         // A group opens on its first row, and keeps its place while one of its settings is open.
         if (page == Page.MAIN) left = 0
+        if (to == Page.SETUP) {
+            leftSetup = 0
+            setupFrom = page
+        }
         leftServices = 0
         lastMovedService = null
         parent = page
         page = to
     }
-
-    @Composable
-    private fun watchingStatus(): String = if (watchingAvailable) onOff(sharesWatching) else stringResource(R.string.tv_only)
 
     private fun toggleWatching() {
         when {
@@ -1896,7 +1959,8 @@ class SettingsActivity : ComponentActivity() {
                 SettingItem(
                     stringResource(R.string.default_assistant_open_apps),
                     stringResource(R.string.default_assistant_open_apps_about),
-                    stringResource(R.string.open),
+                    "",
+                    opens = Opens.ANDROID,
                 ) {
                     opening(getString(R.string.apps)) { app.opener.open(TvSetting.APPS) }
                 },
@@ -2235,7 +2299,7 @@ class SettingsActivity : ComponentActivity() {
             guide.places.size == 1 -> stringResource(R.string.on)
             else -> place.name
         }
-        SettingItem(stringResource(guide.title), stringResource(guide.about), value) {
+        SettingItem(stringResource(guide.title), stringResource(guide.about), value, opens = Opens.PAGE) {
             selectedGuide = guide
             selectedGroup = place?.group
             leftMoreChannels = index
@@ -2245,6 +2309,7 @@ class SettingsActivity : ComponentActivity() {
         stringResource(R.string.local_tuner),
         stringResource(R.string.local_tuner_about),
         state.activeLocalTuner?.label ?: stringResource(R.string.off),
+        opens = Opens.PAGE,
     ) {
         leftMoreChannels = ListedGuide.all.size
         leftLocalTuner = 0
@@ -2271,6 +2336,7 @@ class SettingsActivity : ComponentActivity() {
                         stringResource(R.string.media_server_address),
                         null,
                         tuner.normalizedUrl ?: stringResource(R.string.none),
+                        opens = Opens.PAGE,
                     ) {
                         leftLocalTuner = 1
                         page = Page.LOCAL_TUNER_URL
@@ -2284,7 +2350,7 @@ class SettingsActivity : ComponentActivity() {
                         else -> stringResource(R.string.none)
                     }
                     add(
-                        SettingItem(label, null, value) {
+                        SettingItem(label, null, value, opens = Opens.PAGE) {
                             leftLocalTuner = 2
                             page = Page.LOCAL_TUNER_TOKEN
                         },
@@ -2308,7 +2374,7 @@ class SettingsActivity : ComponentActivity() {
             } else {
                 groups.forEach { group ->
                     add(
-                        SettingItem(group, null, chosen?.takeIf { it.group == group }?.name.orEmpty()) {
+                        SettingItem(group, null, chosen?.takeIf { it.group == group }?.name.orEmpty(), opens = Opens.PAGE) {
                             selectedGroup = group
                             page = Page.GUIDE_GROUP
                         },
@@ -2384,7 +2450,6 @@ class SettingsActivity : ComponentActivity() {
         private const val EXTRA_MORE_CHANNELS = "tv.tellypad.MORE_CHANNELS"
         private const val EXTRA_PROFILES = "tv.tellypad.PROFILES"
         private const val STATE_PAGE = "tv.tellypad.STATE_PAGE"
-        private const val STATE_PARENT = "tv.tellypad.STATE_PARENT"
         private const val STATE_PENDING_YOUTUBE_ACCOUNT = "tv.tellypad.STATE_PENDING_YOUTUBE_ACCOUNT"
         private const val STATE_PENDING_YOUTUBE_PROFILE = "tv.tellypad.STATE_PENDING_YOUTUBE_PROFILE"
 

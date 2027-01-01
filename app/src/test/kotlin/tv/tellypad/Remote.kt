@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 
 /** Presses a button on the remote, [times] times. */
@@ -12,11 +13,16 @@ internal fun AndroidComposeTestRule<*, out ComponentActivity>.press(keyCode: Int
     key(KeyEvent.ACTION_UP, keyCode)
 }
 
-/** The groups on Tellypad settings' first screen, in order. */
-internal val SettingsGroups = listOf("Home screen", "Services", "Search", "Remote and accessories", "Account and backup", "Setup", "About Tellypad")
+/** The groups on Tellypad settings' first screen, in order, before the essentials are set up. */
+internal val SettingsGroups = listOf("Finish setting up", "Home screen", "Movies and shows", "Live TV and sports", "YouTube", "Search and ratings", "Remote and headphones", "Profiles and sync", "About Tellypad")
+
+/** Waits for Tellypad settings' first screen, which needs what's saved and what Android allows first. */
+internal fun AndroidComposeTestRule<*, out ComponentActivity>.waitForSettings() =
+    waitFor { onAllNodesWithText("About Tellypad").fetchSemanticsNodes().isNotEmpty() }
 
 /** Opens a group from the first screen of Tellypad settings, and goes down to its [row]. */
 internal fun AndroidComposeTestRule<*, out ComponentActivity>.openGroup(group: String, row: Int = 0) {
+    waitForSettings()
     press(KeyEvent.KEYCODE_DPAD_DOWN, SettingsGroups.indexOf(group))
     onNodeWithText(group).assertIsFocused()
     press(KeyEvent.KEYCODE_DPAD_CENTER)

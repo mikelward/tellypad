@@ -880,7 +880,7 @@ class SearchScreenTest {
     fun `says when personal media server refuses the token`() {
         results = found.copy(libraryProblem = LibraryProblem.TOKEN_REFUSED)
         show()
-        compose.onNodeWithText("Your media server didn't accept your token. Check Personal library in Tellypad settings.").assertExists()
+        compose.onNodeWithText("Your media server didn't accept your token. Check Plex, Jellyfin or Emby in Tellypad settings.").assertExists()
     }
 
     @Test

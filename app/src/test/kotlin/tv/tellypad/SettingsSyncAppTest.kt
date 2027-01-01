@@ -334,7 +334,7 @@ class SettingsSyncAppTest {
         compose.activityRule.scenario.recreate()
 
         // Navigate to Sync settings (right after Transfer settings at index 19).
-        compose.openGroup("Account and backup", 1)
+        compose.openGroup("Profiles and sync", 1)
         compose.onNodeWithText("Sync settings").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Sign in with Google").assertIsFocused()

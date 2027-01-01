@@ -9,7 +9,7 @@
 # time, choose "Pair device with pairing code" there and run `adb pair` with what it shows.
 #
 # Run it again to update; your settings stay. Pass --config <settings.json> (exported from
-# Tellypad's Transfer settings screen) to copy keys, services and layout onto the TV.
+# Tellypad's Copy settings to another TV screen) to copy keys, services and layout onto the TV.
 # Runs on Linux and macOS with bash 3.2+, curl and adb on PATH.
 
 set -u

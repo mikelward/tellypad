@@ -54,7 +54,7 @@ fun AboutScreen(
     SettingsScreen(
         stringResource(R.string.about),
         listOf(
-            SettingItem(stringResource(R.string.version), null, version, onClick = onVersion),
+            SettingItem(stringResource(R.string.version), null, version, opens = Opens.ANDROID, onClick = onVersion),
             SettingItem(
                 stringResource(R.string.updates),
                 stringResource(if (isDebug) R.string.updates_about_debug else R.string.updates_about_play),
@@ -64,7 +64,8 @@ fun AboutScreen(
             SettingItem(
                 stringResource(R.string.check_automatically),
                 stringResource(R.string.check_automatically_about),
-                stringResource(if (checksForUpdates) R.string.on else R.string.off),
+                "",
+                isOn = checksForUpdates,
                 onClick = onChecksForUpdates,
             ),
             SettingItem(stringResource(R.string.google_play), null, stringResource(R.string.open), onClick = onOpenPlayStore),
