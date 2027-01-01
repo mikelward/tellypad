@@ -115,6 +115,12 @@ class ArtLoaderTest {
         loader.lookForLogosAgain()
         assertNull(loader.loadLogo(2))
         assertEquals(listOf(1L, 2L, 2L), asked)
+        // Regular content:// thumbnails loaded via load() cache to disk across restarts.
+        val contentUri = TvContract.buildChannelLogoUri(1).toString()
+        assertNotNull(loader().load(contentUri))
+        assertEquals(listOf(1L, 2L, 2L, 1L), asked)
+        assertNotNull(loader().load(contentUri))
+        assertEquals(listOf(1L, 2L, 2L, 1L), asked)
         assertEquals(0, downloads)
     }
 

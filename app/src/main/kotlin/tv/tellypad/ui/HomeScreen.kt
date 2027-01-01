@@ -310,8 +310,10 @@ fun HomeScreen(
     /** What's selected, if the next press of Left or Right goes to or from a page. */
     val atEdge = remember { mutableStateOf<String?>(null) }
     fun onSelected(key: String) {
+        val place = selectable().indexOf(key)
+        if (place < 0) return
         selection.key = key
-        selection.place = selectable().indexOf(key)
+        selection.place = place
         if (pages.inFront() == null) pages.near = withPages.firstOrNull { key in sectionKeys.getValue(it).first }
     }
     fun selectFirstOn(page: HomeSection) = select(sectionKeys[page]?.second?.firstOrNull() ?: TELLYPAD_SETTINGS_KEY)
@@ -349,16 +351,27 @@ fun HomeScreen(
     }
     LaunchedEffect(home, menuFor, audioOverlay.visible, showMoreApps, showProfileSwitcher, sectionKeys) {
         if (home == null || menuFor != null || audioOverlay.visible) return@LaunchedEffect
+        fun isTopBarSelection(key: String?) =
+            pages.inFront() == null && (key == TOP_SETTINGS_KEY || key == TOP_AUDIO_KEY || (key == TOP_PROFILE_KEY && showProfileSwitcher))
+        fun restoreFocus() {
+            val all = selectable()
+            val onHome = pages.inFront() == null
+            val key = selection.key.takeIf { isTopBarSelection(it) || it in all }
+                // Its page has closed with it.
+                ?: pages.opened?.takeIf { onHome }?.let { sectionKeys[it]?.first?.lastOrNull() }
+                ?: all.takeIf { it.isNotEmpty() }?.let { it[selection.place.coerceIn(0, it.lastIndex)] }
+            if (onHome) pages.close()
+            select(key)
+        }
+        // If the selected item disappeared (e.g. saved to Watch later) and Compose moved focus to a
+        // hidden layer behind an open page, hasFocus stays true — restore focus to the active layer.
+        val current = selection.key
+        if (current != null && !isTopBarSelection(current) && current !in selectable()) {
+            restoreFocus()
+        }
         // Not a key of this, as it changes and changes back whenever something else is selected, and drawing Home again is slow.
         snapshotFlow { hasFocus }.collect { isSelected ->
-            if (isSelected) return@collect
-            val all = selectable()
-            val key = selection.key.takeIf { it == TOP_SETTINGS_KEY || it == TOP_AUDIO_KEY || (it == TOP_PROFILE_KEY && showProfileSwitcher) || it in all }
-                // Its page has closed with it.
-                ?: pages.opened?.takeIf { pages.inFront() == null }?.let { sectionKeys[it]?.first?.lastOrNull() }
-                ?: all.getOrNull(selection.place.coerceAtMost(all.lastIndex))
-            if (pages.inFront() == null) pages.close()
-            select(key)
+            if (!isSelected) restoreFocus()
         }
     }
 

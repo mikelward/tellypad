@@ -113,6 +113,15 @@ class MainActivityTest {
     }
 
     @Test
+    fun `returning from an app keeps Home visible while the new visit refreshes`() {
+        compose.waitFor { count("Live TV") > 0 }
+        (compose.activity.application as TellypadApp).io = StandardTestDispatcher()
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        assertEquals(1, count("Live TV"))
+    }
+
+    @Test
     fun `a game's chip changes while Home is showing, and its card goes at the next visit`() {
         val app = compose.activity.application as TestTellypadApp
         val sport = tv.tellypad.core.FollowedSport("soccer/eng.1", "Premier League")

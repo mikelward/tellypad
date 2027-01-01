@@ -2736,6 +2736,46 @@ class HomeScreenTest {
     }
 
     @Test
+    fun `saving an item to Watch later from a row page keeps focus on the next item on the page`() {
+        var extra by mutableStateOf(
+            (1..4).map { WatchItem("Netflix", "Extra $it", 5, 60, 4L - it).minutes() },
+        )
+        var later by mutableStateOf(emptyList<tv.tellypad.core.LaterItem>())
+        val watchLaterActions = object : HomeActions by actions {
+            override fun watchLater(item: tv.tellypad.core.LaterItem) {
+                later = listOf(item) + later
+                extra = extra.filterNot { tv.tellypad.core.WatchLater.key(it) == item.key }
+            }
+        }
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        HomeState(partWatched + extra, home!!, later = later),
+                        null,
+                        "20:14",
+                        watchLaterActions,
+                        openingRows = true,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        // Open Continue watching's full page (6 items in row, Extra 1..4 on page).
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 6)
+        assertSelectedStarts("Extra 1")
+
+        // Long-press OK on Extra 1 and pick Watch later, removing it from Continue watching.
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Watch later").assertExists().performClick()
+        compose.waitForIdle()
+
+        // Focus stays on the full page (Extra 2, which took Extra 1's place), never lost behind the page.
+        assertSelectedStarts("Extra 2")
+        compose.onNodeWithContentDescription("Extra 2", substring = true).assertIsDisplayed()
+    }
+
+    @Test
     fun `Watch later Hold OK offers Move to profile when multiple profiles exist`() {
         val alex = tv.tellypad.core.UserProfile(id = "alex", name = "Alex", colorIndex = 0)
         val sam = tv.tellypad.core.UserProfile(id = "sam", name = "Sam", colorIndex = 1)
