@@ -108,6 +108,79 @@ class VideoScrollingTest {
     }
 
     @Test
+    fun keepKeyPreservesFocusedCardWithoutStoppingScan() {
+        val pick = UpNext.Pick(HomeSection.VIDEOS)
+        val v1 = upload("aaaaaaaaaaa")
+        val v2 = upload("bbbbbbbbbbb")
+        val r1 = rec("ccccccccccc")
+        val v3 = upload("ddddddddddd")
+        val cards = listOf(pick, v1, v2, r1, v3)
+        val trailingEdges = mapOf(
+            pick.key to -400f,
+            v1.key to -250f,
+            v2.key to -100f,
+            r1.key to -10f,
+            v3.key to 120f,
+        )
+
+        // Keeping a non-hideable card ("Pick for me") does not stop subsequent cards from hiding.
+        val keepingPick = VideoScrolling.scrolledOffScreen(cards, keepKey = pick.key) { trailingEdges[it.key] }
+        assertEquals(listOf(v1, v2, r1), keepingPick.toHide)
+        assertEquals(4, keepingPick.nextIndex)
+
+        // Keeping a hideable focused card skips it without stopping subsequent off-screen cards.
+        val keepingV1 = VideoScrolling.scrolledOffScreen(cards, keepKey = v1.key) { trailingEdges[it.key] }
+        assertEquals(listOf(v2, r1), keepingV1.toHide)
+        assertEquals(4, keepingV1.nextIndex)
+    }
+
+    @Test
+    fun hideScrolledModeCyclesAndReportsEnabled() {
+        assertFalse(HideScrolledMode.OFF.isEnabled)
+        assertTrue(HideScrolledMode.WHEN_YOU_LEAVE.isEnabled)
+        assertTrue(HideScrolledMode.RIGHT_AWAY.isEnabled)
+        assertEquals(HideScrolledMode.WHEN_YOU_LEAVE, HideScrolledMode.OFF.next())
+        assertEquals(HideScrolledMode.RIGHT_AWAY, HideScrolledMode.WHEN_YOU_LEAVE.next())
+        assertEquals(HideScrolledMode.OFF, HideScrolledMode.RIGHT_AWAY.next())
+    }
+
+    @Test
+    fun gridRowsCollapsesKeptItemsAboveAnchorIntoSparseRowsWithoutShiftingTailColumns() {
+        val items = listOf("kept1", "kept2", "a", "b", "c", "d", "e", "f", "g", "h")
+        // Without anchor, packs densely 6 per row.
+        assertEquals(
+            listOf(listOf("kept1", "kept2", "a", "b", "c", "d"), listOf("e", "f", "g", "h")),
+            VideoScrolling.gridRows(items, perLine = 6, anchorKey = null) { it },
+        )
+        // With anchor at "a", kept1..kept2 form a sparse row 0 and "a".."f" start cleanly at col 0 of row 1.
+        assertEquals(
+            listOf(listOf("kept1", "kept2"), listOf("a", "b", "c", "d", "e", "f"), listOf("g", "h")),
+            VideoScrolling.gridRows(items, perLine = 6, anchorKey = "a") { it },
+        )
+        // gridRowStartKey returns the start of the row even for mid-row indices.
+        assertEquals("kept1", VideoScrolling.gridRowStartKey(items, index = 1, perLine = 6, anchorKey = "a") { it })
+        assertEquals("a", VideoScrolling.gridRowStartKey(items, index = 3, perLine = 6, anchorKey = "a") { it })
+        assertEquals("g", VideoScrolling.gridRowStartKey(items, index = 9, perLine = 6, anchorKey = "a") { it })
+        assertNull(VideoScrolling.gridRowStartKey(items, index = 10, perLine = 6, anchorKey = "a") { it })
+        assertEquals(emptyList<List<String>>(), VideoScrolling.gridRows(emptyList<String>(), perLine = 6) { it })
+    }
+
+    @Test
+    fun scrollTargetAnchorsByActualDisplacementIncludingReplacementsAndInterveningScroll() {
+        // Full row removed (150px) or retained sparse row shrinking by 24px (e.g. WatchCard without subtitle).
+        assertEquals(250, VideoScrolling.scrollTargetPx(scrollBefore = 400, scrollNow = 400, maxScrollNow = 800, anchorPosBefore = 600f, anchorPosAfter = 450f))
+        assertEquals(376, VideoScrolling.scrollTargetPx(scrollBefore = 400, scrollNow = 400, maxScrollNow = 800, anchorPosBefore = 600f, anchorPosAfter = 576f))
+        // Replacement upload keeps anchor at the same X -> scroll offset stays unchanged.
+        assertEquals(400, VideoScrolling.scrollTargetPx(scrollBefore = 400, scrollNow = 400, maxScrollNow = 800, anchorPosBefore = 600f, anchorPosAfter = 600f))
+        // Intervening user scroll forward (400 -> 520) is preserved when subtracting 150px displacement.
+        assertEquals(370, VideoScrolling.scrollTargetPx(scrollBefore = 400, scrollNow = 520, maxScrollNow = 800, anchorPosBefore = 600f, anchorPosAfter = 450f))
+        // Max-scroll clamping at end of list (scrollBefore=400, maxScrollNow=250) does not double-subtract.
+        assertEquals(250, VideoScrolling.scrollTargetPx(scrollBefore = 400, scrollNow = 250, maxScrollNow = 250, anchorPosBefore = 600f, anchorPosAfter = 450f))
+        // Clamps to 0 at start.
+        assertEquals(0, VideoScrolling.scrollTargetPx(scrollBefore = 50, scrollNow = 50, maxScrollNow = 800, anchorPosBefore = 300f, anchorPosAfter = 100f))
+    }
+
+    @Test
     fun openedVideoMatchesUploadsRecommendationsAndWatchItems() {
         val up = upload("aaaaaaaaaaa", "Cool Video")
         val opened = OpenedVideo.fromUpload(up.update)

@@ -44,6 +44,7 @@ class SettingsBundleTest {
             openingRows = false,
             showShorts = false,
             hideScrolledVideos = true,
+            hideScrolledMode = HideScrolledMode.RIGHT_AWAY,
             tmdbRecommendations = true,
         )
         val json = SettingsBundle.encode(raw)
@@ -66,10 +67,12 @@ class SettingsBundleTest {
         assertEquals(false, decoded.openingRows)
         assertEquals(false, decoded.showShorts)
         assertEquals(true, decoded.hideScrolledVideos)
+        assertEquals(HideScrolledMode.RIGHT_AWAY, decoded.hideScrolledMode)
         assertEquals(true, decoded.tmdbRecommendations)
         assertTrue(SettingsSync.hasConfiguredValues(SettingsBundle(openingRows = false)))
         assertTrue(SettingsSync.hasConfiguredValues(SettingsBundle(showShorts = false)))
         assertTrue(SettingsSync.hasConfiguredValues(SettingsBundle(hideScrolledVideos = true)))
+        assertTrue(SettingsSync.hasConfiguredValues(SettingsBundle(hideScrolledMode = HideScrolledMode.RIGHT_AWAY)))
         assertTrue(SettingsSync.hasConfiguredValues(SettingsBundle(tmdbRecommendations = true)))
         assertEquals("http://192.0.2.10:8096", decoded.mediaServers?.get(MediaServerKind.JELLYFIN)?.url)
         assertEquals("tok", decoded.mediaServers?.get(MediaServerKind.JELLYFIN)?.token)

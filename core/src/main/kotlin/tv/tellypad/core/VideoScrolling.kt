@@ -60,6 +60,22 @@ data class OpenedVideo(
     }
 }
 
+/** When to hide un-saved titles and videos that have scrolled off screen. */
+@kotlinx.serialization.Serializable
+enum class HideScrolledMode {
+    /** Never auto-hide scrolled-off items. */
+    OFF,
+    /** Persist hides as items scroll off screen, removing them visually when you leave or revisit. */
+    WHEN_YOU_LEAVE,
+    /** Remove scrolled-off items from the live list immediately, anchoring scroll and columns. */
+    RIGHT_AWAY,
+    ;
+
+    val isEnabled: Boolean get() = this != OFF
+
+    fun next(): HideScrolledMode = entries[(ordinal + 1) % entries.size]
+}
+
 /**
  * Pure rules for the optional "Hide when scrolled past" behavior on Home rows and full-screen pages.
  */
@@ -70,19 +86,26 @@ object VideoScrolling {
         val nextIndex: Int,
     )
 
-    /** Only un-saved items (followed uploads and recommendations) are hidden when scrolled off screen. */
-    fun isHideable(card: UpNext): Boolean = card is UpNext.Upload || card is UpNext.Recommendation
+    /** Only un-saved items (followed uploads with a valid ID and recommendations) are hidden when scrolled off screen. */
+    fun isHideable(card: UpNext): Boolean = when (card) {
+        is UpNext.Upload -> YouTubeVideos.isValidVideoId(card.update.video.id)
+        is UpNext.Recommendation -> true
+        else -> false
+    }
 
     /**
      * Scans [cards] forward from [startIndex] and stops at the first card that is still visible
      * (`trailingEdgePx > 0f`) or not yet placed (`null`). Because cards are laid out monotonically
      * left-to-right or top-to-bottom, each scroll update checks only the leading boundary (`O(1)`
-     * amortized) instead of rescanning the entire list.
+     * amortized) instead of rescanning the entire list. When [keepKey] is set, that card is never
+     * included in [ScrolledOffResult.toHide] even if scrolled off screen, without halting the scan
+     * for subsequent off-screen cards.
      */
     fun scrolledOffScreen(
         cards: List<UpNext>,
         startIndex: Int = 0,
         alreadyHidden: Set<String> = emptySet(),
+        keepKey: String? = null,
         trailingEdgePx: (UpNext) -> Float?,
     ): ScrolledOffResult {
         if (cards.isEmpty() || startIndex >= cards.size) {
@@ -94,12 +117,69 @@ object VideoScrolling {
             val card = cards[index]
             val trailing = trailingEdgePx(card) ?: break
             if (trailing > 0f) break
-            if (isHideable(card) && card.key !in alreadyHidden) {
+            if (isHideable(card) && card.key !in alreadyHidden && card.key != keepKey) {
                 toHide += card
             }
             index++
         }
         return ScrolledOffResult(toHide, index)
+    }
+
+    /**
+     * Splits [cards] into rows of up to [perLine] items. When [anchorKey] is present in [cards],
+     * items before it are collapsed into rows of [perLine] with the last row left sparse so
+     * [anchorKey] and every card after it keep their original columns.
+     */
+    fun <T> gridRows(
+        cards: List<T>,
+        perLine: Int,
+        anchorKey: String? = null,
+        keyOf: (T) -> String,
+    ): List<List<T>> {
+        if (cards.isEmpty() || perLine <= 0) return emptyList()
+        val splitIndex = anchorKey?.let { anchor -> cards.indexOfFirst { keyOf(it) == anchor } } ?: -1
+        if (splitIndex <= 0) return cards.chunked(perLine)
+        return cards.subList(0, splitIndex).chunked(perLine) + cards.subList(splitIndex, cards.size).chunked(perLine)
+    }
+
+    /**
+     * Returns the first item's key of the grid row containing [index] (or null if [index] is out
+     * of bounds), so sparse-row packing anchors always land on a true row boundary rather than
+     * mid-row when a shorter card in a partially visible row scrolls off before its taller neighbors.
+     */
+    fun <T> gridRowStartKey(
+        cards: List<T>,
+        index: Int,
+        perLine: Int,
+        anchorKey: String? = null,
+        keyOf: (T) -> String,
+    ): String? {
+        if (index < 0 || index >= cards.size || perLine <= 0) return null
+        val rows = gridRows(cards, perLine, anchorKey, keyOf)
+        var cursor = 0
+        for (row in rows) {
+            val end = cursor + row.size
+            if (index < end) return keyOf(row.first())
+            cursor = end
+        }
+        return null
+    }
+
+    /**
+     * Target scroll offset after hiding scrolled-off items so the anchor card stays at the same
+     * screen position, using its actual content-space displacement ([anchorPosBefore] -> [anchorPosAfter]).
+     * Preserves intervening user scrolling ([scrollNow] != [scrollBefore]) while avoiding double
+     * subtraction when [scrollNow] was only clamped by [maxScrollNow] shrinking below [scrollBefore].
+     */
+    fun scrollTargetPx(
+        scrollBefore: Int,
+        scrollNow: Int,
+        maxScrollNow: Int,
+        anchorPosBefore: Float,
+        anchorPosAfter: Float,
+    ): Int {
+        val baseScroll = if (scrollNow < scrollBefore && maxScrollNow < scrollBefore) scrollBefore else scrollNow
+        return (baseScroll - kotlin.math.round(anchorPosBefore - anchorPosAfter).toInt()).coerceAtLeast(0)
     }
 }
 

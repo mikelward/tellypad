@@ -63,16 +63,19 @@ From top to bottom:
      clip recommendations are available, each channel is capped to 1 video. Shorts (detected from
      `/shorts/` links in YouTube RSS and `PreviewPrograms`, duration ≤ 150 s, vertical aspect
      ratios, or TikTok) are included in **Videos** by default and can be hidden via **Show Shorts**
-     under Settings → **YouTube**. An optional **Hide when scrolled past** setting (off
-     by default, under Settings → **Home screen**) hides un-saved titles and videos in
-     **Videos**, **Shows**, **Movies**, and **Other** once their card scrolls completely out of
-     view — off the left of a horizontal Home row when **Open rows on Home** is off, or when
-     paging to the full-screen page and as rows scroll completely off the top of that page when
-     **Open rows on Home** is on — without shifting cards currently on screen or touching
-     **Sports and Live** or **Watch later**; cards marked to be hidden desaturate and dim
-     (`saturation = 0.20`, `alpha = 0.55`) if you scroll back to them before leaving the row or
-     page, and holding OK on a marked card offers **Unhide** (and saving it to **Watch later**
-     also clears the hidden mark) (maintainer, 2027-01-01).
+     under Settings → **YouTube**. An optional **Hide when scrolled past** setting (**Off**,
+     **When you leave**, or **Right away**; off by default, under Settings → **Home screen**)
+     hides un-saved titles and videos in **Videos**, **Shows**, **Movies**, and **Other** once
+     their card scrolls completely out of view — off the left of a horizontal Home row when
+     **Open rows on Home** is off, or when paging to the full-screen page and as rows scroll
+     completely off the top of that page when **Open rows on Home** is on — without touching
+     **Sports and Live** or **Watch later**. **When you leave** keeps scrolled-off cards in place
+     until you close the page or revisit Home; cards marked to be hidden desaturate and dim
+     (`saturation = 0.20`, `alpha = 0.55`) if you scroll back to them before leaving, and holding
+     OK on a marked card offers **Unhide** (and saving it to **Watch later** also clears the
+     hidden mark). **Right away** removes them immediately, anchors the scroll offset so visible
+     cards stay still, and collapses kept items above into sparse rows padded to the row boundary
+     so the current row and rows below keep their columns (maintainer, 2027-01-01).
 
    Once Tellypad has seen a recommended video or film play to the end, it's left out from the next time Home
    opens, and isn't picked (maintainer, 2027-01-01). Seeing that needs notification access. Few apps say what's a
@@ -689,6 +692,8 @@ The TV going to sleep on Home doesn't count as leaving it.
   is obvious across the room without hurting dark-theme contrast (maintainer, 2027-01-01). Check on a
   real TV panel that all eight dark shades stay distinct and comfortable in a dim room without
   washing out artwork or focus rings.
+- **Hide when scrolled past (Right away).** Whether immediate removal with scroll anchoring and
+  sparse-row padding feels visually smooth on real Google TV hardware during DataStore persistence.
 
 ## Where movie and show data comes from
 

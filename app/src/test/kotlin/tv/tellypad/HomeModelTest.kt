@@ -1846,9 +1846,15 @@ class HomeModelTest {
         val model = model()
 
         assertFalse(memory.state.value.hideScrolledVideos)
+        assertEquals(tv.tellypad.core.HideScrolledMode.OFF, memory.state.value.effectiveHideScrolledMode)
         model.setHideScrolledVideos(true)
         runCurrent()
         assertTrue(memory.state.value.hideScrolledVideos)
+        assertEquals(tv.tellypad.core.HideScrolledMode.WHEN_YOU_LEAVE, memory.state.value.effectiveHideScrolledMode)
+        model.setHideScrolledMode(tv.tellypad.core.HideScrolledMode.RIGHT_AWAY)
+        runCurrent()
+        assertTrue(memory.state.value.hideScrolledVideos)
+        assertEquals(tv.tellypad.core.HideScrolledMode.RIGHT_AWAY, memory.state.value.effectiveHideScrolledMode)
 
         model.hideVideos(listOf("aaaaaaaaaaa"), listOf(rec), deferInView = true)
         runCurrent()

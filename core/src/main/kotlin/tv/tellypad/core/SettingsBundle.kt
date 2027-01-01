@@ -43,6 +43,7 @@ data class SettingsBundle(
     val openingRows: Boolean? = null,
     val showShorts: Boolean? = null,
     val hideScrolledVideos: Boolean? = null,
+    val hideScrolledMode: HideScrolledMode? = null,
     val tmdbRecommendations: Boolean? = null,
     /** Followed TV series, YouTube channels and sports, each by its own key, so two TVs' lists merge. */
     val follows: Map<String, SyncedFollow>? = null,
@@ -88,6 +89,7 @@ data class SettingsBundle(
             "openingRows",
             "showShorts",
             "hideScrolledVideos",
+            "hideScrolledMode",
             "tmdbRecommendations",
             "follows",
             "favoriteChannels",
@@ -177,6 +179,7 @@ data class SettingsBundle(
             openingRows != null ||
             showShorts != null ||
             hideScrolledVideos != null ||
+            hideScrolledMode != null ||
             tmdbRecommendations != null ||
             follows != null ||
             favoriteChannels != null ||
@@ -207,10 +210,30 @@ data class SettingsBundle(
             ?.map { it.normalized() }
             ?.filter { it.id.isNotEmpty() }
             ?.distinctBy { it.id }
+        val normalizedHideMode = hideScrolledMode
+            ?: hideScrolledVideos?.let { if (it) HideScrolledMode.WHEN_YOU_LEAVE else HideScrolledMode.OFF }
+        val normalizedHideVideos = normalizedHideMode?.isEnabled ?: hideScrolledVideos
         val cleanedFieldUpdatedAt = fieldUpdatedAt
             ?.filterKeys { it.isNotBlank() }
             ?.filterValues { it > 0L }
+            ?.let { map ->
+                val legacyTs = map["hideScrolledVideos"]
+                if (hideScrolledMode == null && normalizedHideMode != null && legacyTs != null && (map["hideScrolledMode"] ?: 0L) < legacyTs) {
+                    map + ("hideScrolledMode" to legacyTs)
+                } else {
+                    map
+                }
+            }
             ?.ifEmpty { null }
+        val normalizedPresentFields = if (
+            hideScrolledMode == null &&
+            normalizedHideMode != null &&
+            "hideScrolledVideos" in presentFields
+        ) {
+            presentFields + "hideScrolledMode"
+        } else {
+            presentFields
+        }
         return copy(
             tmdbKey = tmdbKey?.trim()?.ifEmpty { null },
             omdbKey = omdbKey?.trim()?.ifEmpty { null },
@@ -227,10 +250,13 @@ data class SettingsBundle(
             localTuners = cleanedTuners,
             shownApps = cleanedShownApps,
             hiddenApps = cleanedHiddenApps,
+            hideScrolledVideos = normalizedHideVideos,
+            hideScrolledMode = normalizedHideMode,
             follows = follows?.filter { (key, follow) -> follow.key == key },
             favoriteChannels = favoriteChannels?.filter { it.isNotBlank() }?.distinct(),
             profiles = cleanedProfiles,
             fieldUpdatedAt = cleanedFieldUpdatedAt,
+            presentFields = normalizedPresentFields,
         )
     }
 }

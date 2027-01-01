@@ -72,6 +72,7 @@ object SettingsSync {
         openingRows = true,
         showShorts = true,
         hideScrolledVideos = false,
+        hideScrolledMode = HideScrolledMode.OFF,
         tmdbRecommendations = false,
         follows = emptyMap(),
         favoriteChannels = emptyList(),
@@ -637,6 +638,16 @@ object SettingsSync {
             mergedFavorites
         }
 
+        val mergedHideScrolledMode = mergeField(
+            "hideScrolledMode",
+            cleanLocal.hideScrolledMode,
+            cleanRemote.hideScrolledMode,
+            "hideScrolledMode" in cleanLocal.presentFields,
+            "hideScrolledMode" in cleanRemote.presentFields,
+        )
+        if ("hideScrolledMode" in present || mergedHideScrolledMode != null) present += "hideScrolledVideos"
+        mergedStamps["hideScrolledMode"]?.let { mergedStamps["hideScrolledVideos"] = it }
+
         val merged = SettingsBundle(
             version = SettingsBundle.CURRENT_VERSION,
             searchesTitles = mergeField("searchesTitles", cleanLocal.searchesTitles, cleanRemote.searchesTitles, "searchesTitles" in cleanLocal.presentFields, "searchesTitles" in cleanRemote.presentFields),
@@ -666,7 +677,8 @@ object SettingsSync {
             hiddenApps = mergedHiddenApps,
             openingRows = mergeField("openingRows", cleanLocal.openingRows, cleanRemote.openingRows, "openingRows" in cleanLocal.presentFields, "openingRows" in cleanRemote.presentFields),
             showShorts = mergeField("showShorts", cleanLocal.showShorts, cleanRemote.showShorts, "showShorts" in cleanLocal.presentFields, "showShorts" in cleanRemote.presentFields),
-            hideScrolledVideos = mergeField("hideScrolledVideos", cleanLocal.hideScrolledVideos, cleanRemote.hideScrolledVideos, "hideScrolledVideos" in cleanLocal.presentFields, "hideScrolledVideos" in cleanRemote.presentFields),
+            hideScrolledVideos = mergedHideScrolledMode?.isEnabled,
+            hideScrolledMode = mergedHideScrolledMode,
             tmdbRecommendations = mergeField("tmdbRecommendations", cleanLocal.tmdbRecommendations, cleanRemote.tmdbRecommendations, "tmdbRecommendations" in cleanLocal.presentFields, "tmdbRecommendations" in cleanRemote.presentFields),
             follows = mergedFollows.takeIf { hasFollows },
             favoriteChannels = finalFavorites,
@@ -732,6 +744,7 @@ object SettingsSync {
             if (a.openingRows != b.openingRows) add("openingRows")
             if (a.showShorts != b.showShorts) add("showShorts")
             if (a.hideScrolledVideos != b.hideScrolledVideos) add("hideScrolledVideos")
+            if (a.hideScrolledMode != b.hideScrolledMode) add("hideScrolledMode")
             if (a.tmdbRecommendations != b.tmdbRecommendations) add("tmdbRecommendations")
             // Only following and unfollowing count. A new name or picture, looked up in the background,
             // mustn't outrank an unfollow on another TV.
@@ -802,6 +815,7 @@ object SettingsSync {
             if (clean.openingRows != null && clean.openingRows != defaultBundle.openingRows) add("openingRows")
             if (clean.showShorts != null && clean.showShorts != defaultBundle.showShorts) add("showShorts")
             if (clean.hideScrolledVideos != null && clean.hideScrolledVideos != defaultBundle.hideScrolledVideos) add("hideScrolledVideos")
+            if (clean.hideScrolledMode != null && clean.hideScrolledMode != defaultBundle.hideScrolledMode) add("hideScrolledMode")
             if (clean.tmdbRecommendations != null && clean.tmdbRecommendations != defaultBundle.tmdbRecommendations) add("tmdbRecommendations")
             clean.follows.orEmpty().keys.forEach { add(followFieldKey(it)) }
             if (!clean.favoriteChannels.isNullOrEmpty()) add("favoriteChannels")
@@ -837,6 +851,10 @@ object SettingsSync {
                     val key = mediaServerFieldKey(kind)
                     if ((this[key] ?: 0L) < legacyMediaTs) put(key, legacyMediaTs)
                 }
+            }
+            val legacyHideTs = this["hideScrolledVideos"]
+            if (legacyHideTs != null && (this["hideScrolledMode"] ?: 0L) < legacyHideTs) {
+                put("hideScrolledMode", legacyHideTs)
             }
             val legacyTunerTs = remove("localTuners")
             if (legacyTunerTs != null) {

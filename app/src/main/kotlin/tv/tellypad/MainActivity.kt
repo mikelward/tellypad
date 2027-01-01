@@ -174,7 +174,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                         tvSettings = quickTvSettings,
                         tellyportInstalled = tellyportInstalled,
                         openingRows = state?.openingRows ?: true,
-                        hideScrolledVideos = state?.hideScrolledVideos ?: false,
+                        hideScrolledMode = state?.effectiveHideScrolledMode ?: tv.tellypad.core.HideScrolledMode.OFF,
                         canFollowFromHome = state?.usableKey != null,
                         canFollowYouTubeChannel = !state?.youtubeKey.isNullOrBlank(),
                         audioOverlay = audioOverlay,

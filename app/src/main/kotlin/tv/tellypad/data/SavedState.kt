@@ -121,6 +121,8 @@ data class SavedState(
     val showShorts: Boolean = true,
     /** Whether moving past a video in the Videos row or page hides it. */
     val hideScrolledVideos: Boolean = false,
+    /** When scrolled-off items are removed: off, when you leave, or right away. */
+    val hideScrolledMode: tv.tellypad.core.HideScrolledMode? = null,
     /** Opt-in: show TMDB recommendations seeded from followed shows, Continue watching, and trending on Home. */
     val tmdbRecommendations: Boolean = false,
     /** Last fetched TMDB recommendations, drawn immediately when Home opens. */
@@ -330,7 +332,8 @@ data class SavedState(
             hiddenApps = primary?.hiddenApps ?: hiddenApps,
             openingRows = openingRows,
             showShorts = showShorts,
-            hideScrolledVideos = hideScrolledVideos,
+            hideScrolledVideos = effectiveHideScrolledMode.isEnabled,
+            hideScrolledMode = effectiveHideScrolledMode,
             tmdbRecommendations = tmdbRecommendations,
             follows = primary?.follows ?: follows.toSynced(),
             favoriteChannels = primary?.favoriteChannels ?: favoriteChannels,
@@ -338,6 +341,11 @@ data class SavedState(
             presentFields = tv.tellypad.core.SettingsBundle.KNOWN_SETTING_KEYS,
         )
     }
+
+    /** Effective Hide when scrolled past mode, migrating legacy boolean saved states cleanly. */
+    val effectiveHideScrolledMode: tv.tellypad.core.HideScrolledMode
+        get() = hideScrolledMode
+            ?: if (hideScrolledVideos) tv.tellypad.core.HideScrolledMode.WHEN_YOU_LEAVE else tv.tellypad.core.HideScrolledMode.OFF
 
     /**
      * Returns a copy with all fields present in [bundle] applied, keeping device-local state intact.
@@ -355,6 +363,11 @@ data class SavedState(
         val nextMyChannels = clean.myChannels ?: myChannels
         val nextMyPlans = clean.myPlans ?: myPlans
         val nextLayout = tv.tellypad.core.HomeLayout(homeOrder, hiddenSections).withSynced(clean.homeOrder, clean.hiddenSections)
+        val nextHideMode = clean.hideScrolledMode
+            ?: clean.hideScrolledVideos?.let {
+                if (it) tv.tellypad.core.HideScrolledMode.WHEN_YOU_LEAVE else tv.tellypad.core.HideScrolledMode.OFF
+            }
+            ?: effectiveHideScrolledMode
         val keepTmdbCache = nextTmdbRecs &&
             nextNotMyServices == notMyServices &&
             nextMyChannels == myChannels &&
@@ -381,7 +394,8 @@ data class SavedState(
             moreListings = clean.moreListings ?: moreListings,
             openingRows = clean.openingRows ?: openingRows,
             showShorts = clean.showShorts ?: showShorts,
-            hideScrolledVideos = clean.hideScrolledVideos ?: hideScrolledVideos,
+            hideScrolledVideos = nextHideMode.isEnabled,
+            hideScrolledMode = nextHideMode,
             tmdbRecommendations = nextTmdbRecs,
             cachedTmdbRecommendations = if (keepTmdbCache) cachedTmdbRecommendations else emptyList(),
             tmdbRecommendationsCheckedAtMillis = if (keepTmdbCache) tmdbRecommendationsCheckedAtMillis else 0L,
