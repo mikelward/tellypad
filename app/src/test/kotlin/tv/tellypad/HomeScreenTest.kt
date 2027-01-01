@@ -28,6 +28,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
@@ -2629,6 +2631,43 @@ class HomeScreenTest {
             "Expected Videos heading near the top of the screen when selected (secondRowTop=$secondRowTop, firstRowTop=$firstRowTop)",
             secondRowTop < firstRowTop,
         )
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun `dragging past a row end on a phone opens its full page when Show more items is Full page`() {
+        openingRows = true
+        showOpeningRows()
+        // On a phone, Full page shows only whole cards that fit alongside the chevron, so the chevron is visible.
+        compose.onNodeWithContentDescription("More, Continue watching").assertIsDisplayed()
+        compose.onNodeWithContentDescription("One More", substring = true).assertDoesNotExist()
+        compose.captureNow("phone-home-open-rows")
+        // Swiping left on Continue watching opens its full page with the 6th card ("One More").
+        compose.onNodeWithContentDescription("Cartoon Dogs", substring = true).performTouchInput {
+            swipeLeft(startX = right, endX = left - 400f)
+        }
+        compose.waitForIdle()
+        assertTrue(hasCard("One More"))
+        // Closing and dragging past the end again still opens the page.
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Cartoon Dogs", substring = true).performTouchInput {
+            swipeLeft(startX = right, endX = left - 400f)
+        }
+        compose.waitForIdle()
+        assertTrue(hasCard("One More"))
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun `dragging past a row end on a phone stays in the row when Show more items is Scroll row`() {
+        openingRows = false
+        showOpeningRows()
+        compose.onNodeWithContentDescription("One More", substring = true).performTouchInput {
+            swipeLeft(startX = right, endX = left - 400f)
+        }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Back").assertDoesNotExist()
     }
 
     @Test

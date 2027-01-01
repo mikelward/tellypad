@@ -237,9 +237,10 @@ From top to bottom:
 - **Show more items** is a setting (synced via `SettingsBundle`, **Scroll row** or **Full page**,
   default **Full page**), choosing what happens past the end of a long row (maintainer, 2026-12-31,
   2027-01-01).
-  - On **Full page**, a row with more than seven things shows six, then a chevron in the margin. Going right past the sixth
-    slides in a page with the rest, six to a line. A page rather than opening them underneath, so that
-    nothing on Home moves, and Right is always further along (maintainer, 2026-12-31).
+  - On **Full page**, a row with more than seven things shows six on TV (or as many whole cards as fit alongside
+    the chevron on a phone, with no clipped partial card), then a chevron in the margin. Going right past the last card
+    (or dragging past the row's right end on a touch screen) slides in a page with the rest, six to a line. A page rather than opening them underneath, so that
+    nothing on Home moves, and Right is always further along (maintainer, 2026-12-31, 2027-01-01).
   - A chevron at the left edge of the page shows the way back: Left from the start of a line, or Back,
     returns to the last card in the row. Up and Down stay on the page. A chevron is blue when the next press goes that way.
   - Holding Right or Left stops at the edge, so that it takes another press to open or close a page.

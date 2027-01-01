@@ -30,6 +30,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -43,12 +44,16 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.relocation.BringIntoViewModifierNode
 import androidx.compose.ui.relocation.bringIntoView
 import androidx.compose.ui.res.painterResource
@@ -58,6 +63,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlin.math.max
 import tv.tellypad.R
@@ -70,9 +76,45 @@ internal fun <T> CardRow(
     keyOf: (T) -> String,
     margin: Dp,
     chevron: (@Composable () -> Unit)?,
+    onOpenPage: (() -> Unit)? = null,
     card: @Composable (index: Int, card: T) -> Unit,
 ) {
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = margin, end = if (chevron == null) margin else 0.dp)) {
+    val openOnDrag = rememberUpdatedState(onOpenPage)
+    val dragThresholdPx = with(LocalDensity.current) { DragOpenThreshold.toPx() }
+    val dragPastEnd = remember(onOpenPage != null, dragThresholdPx) {
+        if (onOpenPage == null) {
+            null
+        } else {
+            object : NestedScrollConnection {
+                private var overscroll = 0f
+
+                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                    if (source != NestedScrollSource.UserInput) return Offset.Zero
+                    if (available.x < 0f) {
+                        overscroll += -available.x
+                        if (overscroll >= dragThresholdPx) {
+                            overscroll = 0f
+                            openOnDrag.value?.invoke()
+                        }
+                    } else if (consumed.x > 0f || available.x > 0f) {
+                        overscroll = 0f
+                    }
+                    return Offset.Zero
+                }
+
+                override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                    overscroll = 0f
+                    return Velocity.Zero
+                }
+            }
+        }
+    }
+    Row(
+        Modifier
+            .then(if (dragPastEnd != null) Modifier.nestedScroll(dragPastEnd) else Modifier)
+            .horizontalScroll(rememberScrollState())
+            .padding(start = margin, end = if (chevron == null) margin else 0.dp),
+    ) {
         cards.forEachIndexed { index, it ->
             if (index > 0) Spacer(Modifier.width(CardGap))
             key(keyOf(it)) { card(index, it) }
@@ -81,6 +123,8 @@ internal fun <T> CardRow(
         if (chevron != null) Box(Modifier.width(maxOf(margin, ChevronSize)).height(CardWidth * (92f / 163)), Alignment.Center) { chevron() }
     }
 }
+
+private val DragOpenThreshold = 48.dp
 
 /**
  * The pages past the ends of Home's rows, of which one at a time is drawn. It's drawn before it's opened, out
@@ -232,7 +276,7 @@ internal fun Modifier.pastEdge(direction: Key, tile: String, atEdge: MutableStat
         true
     }
 
-private val ChevronSize = 32.dp
+internal val ChevronSize = 32.dp
 internal val CardWidth = 134.dp
 internal val CardGap = 12.dp
 
