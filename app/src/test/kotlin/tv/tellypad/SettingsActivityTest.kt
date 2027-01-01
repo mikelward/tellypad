@@ -1045,13 +1045,16 @@ class SettingsActivityTest {
         compose.openGroup("Services", 4)
         compose.onNodeWithText("Followed shows").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("Severance").assertIsFocused()
+        compose.onNodeWithText("Connect YouTube").assertIsFocused()
         compose.captureNow("settings-followed-shows")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Severance").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Unfollow").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { runBlocking { app.home.state.first().followedSeries.isEmpty() } }
         compose.waitFor { compose.onAllNodesWithText("None").fetchSemanticsNodes().isNotEmpty() }
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("None").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Followed shows").assertIsFocused()
@@ -1077,6 +1080,8 @@ class SettingsActivityTest {
         compose.openGroup("Services", 4)
         compose.onNodeWithText("Followed shows").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Connect YouTube").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("Blender Studio").assertIsFocused()
 
         // Move to second channel, open its menu, and dismiss with Back (focus returns to list).
@@ -1086,26 +1091,58 @@ class SettingsActivityTest {
         compose.onNodeWithText("Unfollow").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_BACK)
         compose.waitFor { compose.onAllNodesWithText("Unfollow").fetchSemanticsNodes().isEmpty() }
-        compose.onNodeWithText("Blender Studio").assertIsFocused()
+        compose.onNodeWithText("Connect YouTube").assertIsFocused()
         assertEquals(2, runBlocking { app.home.state.first().followedYouTubeChannels.size })
 
-        // Unfollow the first channel; focus moves to the remaining channel.
+        // Unfollow the first channel; focus returns to list and remaining channel stays.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Blender Studio").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Unfollow").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { runBlocking { app.home.state.first().followedYouTubeChannels.size == 1 } }
         compose.waitFor { compose.onAllNodesWithText("Blender Studio").fetchSemanticsNodes().isEmpty() }
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("Science Channel").assertIsFocused()
 
-        // Unfollow the last channel; focus moves to None and OK returns to Followed shows.
+        // Unfollow the last channel; None appears below Connect YouTube.
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Unfollow").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { runBlocking { app.home.state.first().followedYouTubeChannels.isEmpty() } }
         compose.waitFor { compose.onAllNodesWithText("None").fetchSemanticsNodes().isNotEmpty() }
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("None").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Followed shows").assertIsFocused()
+    }
+
+    @Test
+    fun `Followed shows page shows connected YouTube menu and lets you disconnect with the remote`() {
+        val app = compose.activity.application as TellypadApp
+        runBlocking {
+            app.home.importYouTubeSubscriptions(
+                accountName = "alex@example.invalid",
+                channels = listOf(
+                    tv.tellypad.core.YouTubeChannelRef("UC0intLFzLaudFG-xAvUEO-A", "Blender Studio"),
+                ),
+            )
+        }
+        compose.waitFor { runBlocking { app.home.state.first().youtubeAccount != null } }
+        compose.openGroup("Services", 4)
+        compose.onNodeWithText("Followed shows").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("YouTube subscriptions").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Refresh now").assertIsFocused()
+        compose.onNodeWithText("Switch account").assertIsDisplayed()
+        compose.onNodeWithText("Disconnect").assertIsDisplayed()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.onNodeWithText("Disconnect").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { app.home.state.first().youtubeAccount == null } }
+        compose.waitFor { compose.onAllNodesWithText("Connect YouTube").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Connect YouTube").assertIsFocused()
     }
 
     @Test

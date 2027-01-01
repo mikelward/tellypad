@@ -1386,6 +1386,120 @@ class HomeModel(
         }
     }
 
+    private var youtubeSubscriptionsRefresh: Job? = null
+
+    /** Outcome of saving an interactive YouTube subscription import. */
+    sealed interface YouTubeImportResult {
+        data class Saved(val addedCount: Int) : YouTubeImportResult
+        data object ProfileChanged : YouTubeImportResult
+        data object Failed : YouTubeImportResult
+    }
+
+    /**
+     * Merges [channels] imported from YouTube into the active profile's followed channels, records
+     * [accountName] locally for daily silent refresh, and fetches their RSS feeds. When
+     * [checkProfile] is true, aborts without writing if the active profile changed since
+     * [expectedProfileId] was captured.
+     */
+    suspend fun importYouTubeSubscriptions(
+        accountName: String?,
+        channels: List<tv.tellypad.core.YouTubeChannelRef>,
+        feedSource: tv.tellypad.data.YouTubeFeedSource? = null,
+        expectedProfileId: String? = null,
+        checkProfile: Boolean = false,
+        dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
+    ): YouTubeImportResult {
+        val cleanAccount = accountName?.trim()?.ifEmpty { null }
+        val at = now()
+        var addedCount = 0
+        var profileChanged = false
+        val ok = update("YouTube subscriptions") { current ->
+            if (checkProfile && current.activeProfileId != expectedProfileId) {
+                profileChanged = true
+                current
+            } else {
+                val merged = tv.tellypad.core.YouTubeSubscriptions.merge(current.followedYouTubeChannels, channels)
+                addedCount = (merged.size - current.followedYouTubeChannels.size).coerceAtLeast(0)
+                current.copy(
+                    followedYouTubeChannels = merged,
+                    youtubeAccount = cleanAccount ?: current.youtubeAccount,
+                    youtubeSubscriptionsCheckedAtMillis = at,
+                )
+            }
+        }
+        if (!ok) return YouTubeImportResult.Failed
+        if (profileChanged) return YouTubeImportResult.ProfileChanged
+        if (feedSource != null) {
+            refreshYouTubeChannels(feedSource, dispatcher = dispatcher)
+        }
+        return YouTubeImportResult.Saved(addedCount)
+    }
+
+    /** Disconnects the active profile's linked YouTube account (stops daily refresh; keeps followed channels). */
+    fun disconnectYouTubeAccount() {
+        youtubeSubscriptionsRefresh?.cancel()
+        scope.launch {
+            update("YouTube account", sync = false) { current ->
+                if (current.youtubeAccount == null && current.youtubeSubscriptionsCheckedAtMillis == 0L) {
+                    current
+                } else {
+                    current.copy(
+                        youtubeAccount = null,
+                        youtubeSubscriptionsCheckedAtMillis = 0L,
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Silently refreshes the active profile's connected YouTube subscriptions at most once per day
+     * without showing any consent UI on Home.
+     */
+    fun refreshYouTubeSubscriptionsIfDue(
+        context: android.content.Context,
+        authClient: tv.tellypad.data.YouTubeAuthClient,
+        source: tv.tellypad.data.YouTubeSubscriptionsSource,
+        feedSource: tv.tellypad.data.YouTubeFeedSource? = null,
+        force: Boolean = false,
+        dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
+    ) {
+        youtubeSubscriptionsRefresh?.cancel()
+        youtubeSubscriptionsRefresh = scope.launch(dispatcher) {
+            val savedAtStart = state.first()
+            val account = savedAtStart.youtubeAccount?.trim()?.ifEmpty { null } ?: return@launch
+            val originProfileId = savedAtStart.activeProfileId
+            val at = now()
+            if (!force && !tv.tellypad.core.YouTubeSubscriptions.needsRefresh(account, savedAtStart.youtubeSubscriptionsCheckedAtMillis, at)) {
+                return@launch
+            }
+            val auth = authClient.authorize(context, account)
+            val authorized = auth as? tv.tellypad.data.YouTubeAuthResult.Authorized ?: return@launch
+            val imported = try {
+                source.listSubscriptions(authorized.accessToken)
+            } catch (e: IOException) {
+                TellypadLog.failure(e, "youtube-subs: couldn't refresh subscriptions")
+                return@launch
+            }
+            var mergedAny = false
+            val ok = update("YouTube subscriptions") { latest ->
+                if (latest.activeProfileId != originProfileId || latest.youtubeAccount != savedAtStart.youtubeAccount) {
+                    latest
+                } else {
+                    val merged = tv.tellypad.core.YouTubeSubscriptions.merge(latest.followedYouTubeChannels, imported)
+                    mergedAny = merged != latest.followedYouTubeChannels
+                    latest.copy(
+                        followedYouTubeChannels = merged,
+                        youtubeSubscriptionsCheckedAtMillis = at,
+                    )
+                }
+            }
+            if (ok && mergedAny && feedSource != null) {
+                refreshYouTubeChannels(feedSource, dispatcher = dispatcher)
+            }
+        }
+    }
+
     private var youtubePlaylistRefresh: Job? = null
 
     /** Sets or clears the active profile's linked Unlisted/Public YouTube playlist for Watch later. */
@@ -1759,6 +1873,7 @@ class HomeModel(
         tmdbRecommendationsRefresh?.cancel()
         youtubeThumbnailsRefresh?.cancel()
         youtubeChannelsRefresh?.cancel()
+        youtubeSubscriptionsRefresh?.cancel()
         youtubePlaylistRefresh?.cancel()
         sportsRefresh?.cancel()
         sportsAskedAtMillis.clear()

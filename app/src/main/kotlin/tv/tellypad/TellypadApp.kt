@@ -311,6 +311,16 @@ open class TellypadApp : Application() {
         tv.tellypad.data.HttpYouTubeFeedSource(io)
     }
 
+    /** Optional per-profile Google OAuth client for `youtube.readonly` subscription import. */
+    open val youtubeAuth: tv.tellypad.data.YouTubeAuthClient by lazy {
+        tv.tellypad.data.PlayServicesYouTubeAuthClient()
+    }
+
+    /** YouTube Data API v3 `subscriptions.list` client for importing subscribed channels. */
+    open val youtubeSubscriptions: tv.tellypad.data.YouTubeSubscriptionsSource by lazy {
+        tv.tellypad.data.HttpYouTubeSubscriptionsSource(io)
+    }
+
     private val streamingLinksLock = Any()
     private var cachedStreamingLinksKey: String? = null
     private var cachedStreamingLinks: tv.tellypad.data.StreamingLinksSource? = null

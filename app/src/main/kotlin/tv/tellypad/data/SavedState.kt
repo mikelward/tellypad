@@ -137,6 +137,10 @@ data class SavedState(
     val cachedPlaylistVideos: List<tv.tellypad.core.YouTubeChannelVideo> = emptyList(),
     /** Epoch ms when [youtubePlaylistId]'s Atom feed was last checked. */
     val youtubePlaylistCheckedAtMillis: Long = 0L,
+    /** On-device Google account name linked for this profile's optional daily YouTube subscription refresh (never synced or logged). */
+    val youtubeAccount: String? = null,
+    /** Epoch ms when [youtubeAccount]'s YouTube subscriptions were last refreshed. */
+    val youtubeSubscriptionsCheckedAtMillis: Long = 0L,
     /** What to remind the user of in Live TV. */
     val reminders: List<tv.tellypad.core.Reminder> = emptyList(),
     /** Whether the user said not now to reminders over other apps, so as not to ask each time. */
@@ -176,6 +180,8 @@ data class SavedState(
         youtubePlaylistName = youtubePlaylistName,
         cachedPlaylistVideos = cachedPlaylistVideos,
         youtubePlaylistCheckedAtMillis = youtubePlaylistCheckedAtMillis,
+        youtubeAccount = youtubeAccount,
+        youtubeSubscriptionsCheckedAtMillis = youtubeSubscriptionsCheckedAtMillis,
     )
 
     /** Applies [data] to the active profile's top-level fields while leaving device-level settings intact. */
@@ -203,6 +209,8 @@ data class SavedState(
         youtubePlaylistName = data.youtubePlaylistName,
         cachedPlaylistVideos = data.cachedPlaylistVideos,
         youtubePlaylistCheckedAtMillis = data.youtubePlaylistCheckedAtMillis,
+        youtubeAccount = data.youtubeAccount,
+        youtubeSubscriptionsCheckedAtMillis = data.youtubeSubscriptionsCheckedAtMillis,
     )
 
     /** Clears cached TMDB recommendations and freshness timestamps across active and inactive profiles. */

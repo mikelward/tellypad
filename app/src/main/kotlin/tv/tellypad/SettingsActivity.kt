@@ -113,6 +113,11 @@ class SettingsActivity : ComponentActivity() {
     private var editingSection by mutableStateOf<HomeSection?>(null)
     private var unfollowingSeries by mutableStateOf<tv.tellypad.core.FollowedSeries?>(null)
     private var unfollowingYouTubeChannel by mutableStateOf<tv.tellypad.core.FollowedYouTubeChannel?>(null)
+    private var youtubeMenuOpen by mutableStateOf(false)
+    private var youtubeBusy by mutableStateOf(false)
+    private var youtubeStatus by mutableStateOf<String?>(null)
+    private var pendingYouTubeAccount: String? = null
+    private var pendingYouTubeProfileId: String? = null
     private var editingProfileId by mutableStateOf<String?>(null)
     private var menuProfileId by mutableStateOf<String?>(null)
     private var lastMenuProfileId by mutableStateOf<String?>(null)
@@ -164,9 +169,166 @@ class SettingsActivity : ComponentActivity() {
         handlePermissionResult(SharedWatching.PERMISSION, allowed, R.string.app_info_watching)
     }
 
+    private val chooseYouTubeAccount = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val originProfileId = pendingYouTubeProfileId
+        if (result.resultCode != RESULT_OK) {
+            pendingYouTubeAccount = null
+            pendingYouTubeProfileId = null
+            youtubeBusy = false
+            return@registerForActivityResult
+        }
+        val picked = result.data
+            ?.getStringExtra(android.accounts.AccountManager.KEY_ACCOUNT_NAME)
+            ?.trim()
+            ?.ifEmpty { null }
+        if (picked == null) {
+            pendingYouTubeAccount = null
+            pendingYouTubeProfileId = null
+            youtubeBusy = false
+            youtubeStatus = getString(R.string.youtube_subscriptions_failed)
+            return@registerForActivityResult
+        }
+        authorizeYouTube(picked, originProfileId)
+    }
+
+    private val askYouTubeConsent = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        val accountHint = pendingYouTubeAccount
+        val originProfileId = pendingYouTubeProfileId
+        pendingYouTubeAccount = null
+        pendingYouTubeProfileId = null
+        if (result.resultCode != RESULT_OK) {
+            youtubeBusy = false
+            return@registerForActivityResult
+        }
+        when (val auth = app.youtubeAuth.fromActivityResult(this, result.data)) {
+            is tv.tellypad.data.YouTubeAuthResult.Authorized -> {
+                importYouTubeWithToken(auth.accessToken, auth.accountName ?: accountHint, originProfileId)
+            }
+            tv.tellypad.data.YouTubeAuthResult.Canceled -> youtubeBusy = false
+            is tv.tellypad.data.YouTubeAuthResult.NeedsConsent,
+            tv.tellypad.data.YouTubeAuthResult.Failed,
+            -> {
+                youtubeBusy = false
+                youtubeStatus = getString(R.string.youtube_subscriptions_failed)
+            }
+        }
+    }
+
+    private fun connectYouTube(accountName: String?, originProfileId: String?) {
+        youtubeBusy = true
+        youtubeStatus = null
+        pendingYouTubeAccount = accountName
+        pendingYouTubeProfileId = originProfileId
+        if (accountName == null) {
+            val picker = app.youtubeAuth.chooseAccountIntent()
+            if (picker != null) {
+                try {
+                    chooseYouTubeAccount.launch(picker)
+                    return
+                } catch (e: Exception) {
+                    TellypadLog.failure(e, "youtube-auth: couldn't launch Google account picker")
+                    pendingYouTubeAccount = null
+                    pendingYouTubeProfileId = null
+                    youtubeBusy = false
+                    youtubeStatus = getString(R.string.youtube_subscriptions_failed)
+                    return
+                }
+            }
+        }
+        authorizeYouTube(accountName, originProfileId)
+    }
+
+    private fun authorizeYouTube(accountName: String?, originProfileId: String?) {
+        youtubeBusy = true
+        pendingYouTubeAccount = accountName
+        pendingYouTubeProfileId = originProfileId
+        lifecycleScope.launch {
+            when (val auth = app.youtubeAuth.authorize(this@SettingsActivity, accountName)) {
+                is tv.tellypad.data.YouTubeAuthResult.Authorized -> {
+                    pendingYouTubeAccount = null
+                    pendingYouTubeProfileId = null
+                    importYouTubeWithToken(auth.accessToken, auth.accountName ?: accountName, originProfileId)
+                }
+                is tv.tellypad.data.YouTubeAuthResult.NeedsConsent -> {
+                    try {
+                        askYouTubeConsent.launch(
+                            androidx.activity.result.IntentSenderRequest.Builder(auth.intentSender).build(),
+                        )
+                    } catch (e: Exception) {
+                        TellypadLog.failure(e, "youtube-auth: couldn't launch consent screen")
+                        pendingYouTubeAccount = null
+                        pendingYouTubeProfileId = null
+                        youtubeBusy = false
+                        youtubeStatus = getString(R.string.youtube_subscriptions_failed)
+                    }
+                }
+                tv.tellypad.data.YouTubeAuthResult.Canceled -> {
+                    pendingYouTubeAccount = null
+                    pendingYouTubeProfileId = null
+                    youtubeBusy = false
+                }
+                tv.tellypad.data.YouTubeAuthResult.Failed -> {
+                    pendingYouTubeAccount = null
+                    pendingYouTubeProfileId = null
+                    youtubeBusy = false
+                    youtubeStatus = getString(R.string.youtube_subscriptions_failed)
+                }
+            }
+        }
+    }
+
+    private fun importYouTubeWithToken(accessToken: String, accountName: String?, originProfileId: String?) {
+        youtubeBusy = true
+        lifecycleScope.launch {
+            try {
+                val channels = app.youtubeSubscriptions.listSubscriptions(accessToken)
+                when (
+                    val result = app.home.importYouTubeSubscriptions(
+                        accountName = accountName,
+                        channels = channels,
+                        feedSource = app.youtubeFeeds,
+                        expectedProfileId = originProfileId,
+                        checkProfile = true,
+                    )
+                ) {
+                    is HomeModel.YouTubeImportResult.Saved -> {
+                        youtubeStatus = if (result.addedCount > 0) {
+                            getString(R.string.youtube_subscriptions_imported, result.addedCount)
+                        } else {
+                            getString(R.string.youtube_subscriptions_up_to_date)
+                        }
+                    }
+                    HomeModel.YouTubeImportResult.ProfileChanged -> youtubeStatus = null
+                    HomeModel.YouTubeImportResult.Failed -> {
+                        youtubeStatus = getString(R.string.youtube_subscriptions_failed)
+                    }
+                }
+            } catch (e: java.io.IOException) {
+                TellypadLog.failure(e, "youtube-subs: couldn't import subscriptions")
+                youtubeStatus = getString(R.string.youtube_subscriptions_failed)
+            } finally {
+                youtubeBusy = false
+            }
+        }
+    }
+
     override fun onStart() {
         super.onStart()
         app.home.needed()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (page == Page.FOLLOWED_SHOWS) {
+            outState.putString(STATE_PAGE, page.name)
+            outState.putString(STATE_PARENT, parent.name)
+        }
+        outState.putString(STATE_PENDING_YOUTUBE_ACCOUNT, pendingYouTubeAccount)
+        outState.putString(STATE_PENDING_YOUTUBE_PROFILE, pendingYouTubeProfileId)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -179,6 +341,14 @@ class SettingsActivity : ComponentActivity() {
             else -> Page.MAIN
         }
         page = rootPage
+        savedInstanceState?.let { saved ->
+            if (saved.getString(STATE_PAGE) == Page.FOLLOWED_SHOWS.name) {
+                page = Page.FOLLOWED_SHOWS
+                saved.getString(STATE_PARENT)?.let { name -> Page.entries.firstOrNull { it.name == name } }?.let { parent = it }
+            }
+            pendingYouTubeAccount = saved.getString(STATE_PENDING_YOUTUBE_ACCOUNT)
+            pendingYouTubeProfileId = saved.getString(STATE_PENDING_YOUTUBE_PROFILE)
+        }
         // Opened for the update, so that's what's selected.
         if (rootPage == Page.ABOUT) leftAbout = AboutScreenRows.UPDATES
         setContent {
@@ -1277,7 +1447,25 @@ class SettingsActivity : ComponentActivity() {
     private fun FollowedShowsPage(state: SavedState) {
         val shows = state.followedSeries
         val channels = state.followedYouTubeChannels
-        val items = if (shows.isEmpty() && channels.isEmpty()) {
+        val connected = !state.youtubeAccount.isNullOrBlank()
+        val youtubeRow = if (connected) {
+            SettingItem(
+                stringResource(R.string.youtube_subscriptions),
+                youtubeStatus ?: stringResource(R.string.youtube_subscriptions_connected),
+                if (youtubeBusy) stringResource(R.string.youtube_subscriptions_refreshing) else stringResource(R.string.youtube_subscriptions_on),
+            ) {
+                if (!youtubeBusy) youtubeMenuOpen = true
+            }
+        } else {
+            SettingItem(
+                stringResource(R.string.connect_youtube),
+                youtubeStatus ?: stringResource(R.string.connect_youtube_about),
+                if (youtubeBusy) stringResource(R.string.youtube_subscriptions_connecting) else "",
+            ) {
+                if (!youtubeBusy) connectYouTube(accountName = null, originProfileId = state.activeProfileId)
+            }
+        }
+        val followedItems = if (shows.isEmpty() && channels.isEmpty()) {
             listOf(
                 SettingItem(
                     stringResource(R.string.none),
@@ -1304,12 +1492,34 @@ class SettingsActivity : ComponentActivity() {
                 }
             }
         }
+        val items = listOf(youtubeRow) + followedItems
         Box(Modifier.fillMaxSize()) {
-            key(unfollowingSeries == null && unfollowingYouTubeChannel == null, shows.size + channels.size) {
+            key(unfollowingSeries == null && unfollowingYouTubeChannel == null && !youtubeMenuOpen, shows.size + channels.size, connected) {
                 SettingsScreen(
                     stringResource(R.string.followed_shows),
                     items,
                     about = stringResource(R.string.followed_shows_about),
+                )
+            }
+            if (youtubeMenuOpen) {
+                SideMenu(
+                    stringResource(R.string.youtube_subscriptions),
+                    listOf(
+                        MenuItem(stringResource(R.string.youtube_subscriptions_refresh_now)) {
+                            youtubeMenuOpen = false
+                            connectYouTube(accountName = state.youtubeAccount, originProfileId = state.activeProfileId)
+                        },
+                        MenuItem(stringResource(R.string.youtube_subscriptions_switch_account)) {
+                            youtubeMenuOpen = false
+                            connectYouTube(accountName = null, originProfileId = state.activeProfileId)
+                        },
+                        MenuItem(stringResource(R.string.youtube_subscriptions_disconnect)) {
+                            youtubeMenuOpen = false
+                            youtubeStatus = null
+                            app.home.disconnectYouTubeAccount()
+                        },
+                    ),
+                    onDismiss = { youtubeMenuOpen = false },
                 )
             }
             unfollowingSeries?.let { series ->
@@ -2163,6 +2373,10 @@ class SettingsActivity : ComponentActivity() {
         private const val EXTRA_UPDATE = "tv.tellypad.UPDATE"
         private const val EXTRA_MORE_CHANNELS = "tv.tellypad.MORE_CHANNELS"
         private const val EXTRA_PROFILES = "tv.tellypad.PROFILES"
+        private const val STATE_PAGE = "tv.tellypad.STATE_PAGE"
+        private const val STATE_PARENT = "tv.tellypad.STATE_PARENT"
+        private const val STATE_PENDING_YOUTUBE_ACCOUNT = "tv.tellypad.STATE_PENDING_YOUTUBE_ACCOUNT"
+        private const val STATE_PENDING_YOUTUBE_PROFILE = "tv.tellypad.STATE_PENDING_YOUTUBE_PROFILE"
 
         fun setupIntent(context: android.content.Context): android.content.Intent =
             android.content.Intent(context, SettingsActivity::class.java).putExtra(EXTRA_SETUP, true)

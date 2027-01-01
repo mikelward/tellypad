@@ -261,6 +261,14 @@ class MainActivity : ComponentActivity(), HomeActions {
                 app.home.refreshYouTubeThumbnails(yt)
             }
             launch {
+                app.home.refreshYouTubeSubscriptionsIfDue(
+                    context = app,
+                    authClient = app.youtubeAuth,
+                    source = app.youtubeSubscriptions,
+                    feedSource = app.youtubeFeeds,
+                )
+            }
+            launch {
                 app.home.refreshYouTubeChannels(app.youtubeFeeds)
             }
             launch {
