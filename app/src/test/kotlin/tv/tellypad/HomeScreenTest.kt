@@ -2101,7 +2101,7 @@ class HomeScreenTest {
         val profiles = listOf(alex, sam, kids)
         watching = listOf(partWatched.first())
         compose.setContent {
-            TellypadTheme {
+            TellypadTheme(profileColorSlot = alex.colorSlot) {
                 CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
                     HomeScreen(
                         home?.let { HomeState(watching, it) },
@@ -2158,6 +2158,57 @@ class HomeScreenTest {
         compose.onNodeWithText("Manage profiles").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("move:${partWatched.first().title}:sam", "switch:sam", "manage-profiles"), did)
+    }
+
+    @Test
+    fun `active profile shades background and surfaces and updates when switching profiles`() {
+        val kids = tv.tellypad.core.UserProfile(id = "kids", name = "Kids", colorIndex = 2) // Amber
+        val sam = tv.tellypad.core.UserProfile(id = "sam", name = "Sam", colorIndex = 1) // Teal
+        val profiles = listOf(kids, sam)
+        var active by mutableStateOf(kids)
+        var seenBackground: androidx.compose.ui.graphics.Color? = null
+        var seenSurface: androidx.compose.ui.graphics.Color? = null
+        watching = listOf(partWatched.first())
+        compose.setContent {
+            TellypadTheme(profileColorSlot = active.colorSlot) {
+                seenBackground = tv.tellypad.ui.TellypadColors.Background
+                seenSurface = tv.tellypad.ui.TellypadColors.Surface
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        home?.let { HomeState(watching, it) },
+                        audio = null,
+                        time = "20:14",
+                        actions = object : HomeActions by actions {
+                            override fun switchUserProfile(profileId: String) {
+                                active = profiles.first { it.id == profileId }
+                            }
+                        },
+                        userProfiles = profiles,
+                        activeUserProfile = active,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        val amberPalette = tv.tellypad.core.ProfileTheme.paletteFor(kids.colorSlot)
+        assertEquals(androidx.compose.ui.graphics.Color(amberPalette.background), seenBackground)
+        assertEquals(androidx.compose.ui.graphics.Color(amberPalette.surface), seenSurface)
+        compose.captureNow("home-profile-amber")
+
+        // Switch from Kids (Amber) to Sam (Teal) via the top-bar profile picker.
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.press(KeyEvent.KEYCODE_DPAD_LEFT)
+        compose.onNodeWithContentDescription("Profile: Kids").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Sam").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitForIdle()
+
+        val tealPalette = tv.tellypad.core.ProfileTheme.paletteFor(sam.colorSlot)
+        assertEquals(androidx.compose.ui.graphics.Color(tealPalette.background), seenBackground)
+        assertEquals(androidx.compose.ui.graphics.Color(tealPalette.surface), seenSurface)
     }
 
     @Test

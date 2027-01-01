@@ -368,9 +368,9 @@ class SettingsActivity : ComponentActivity() {
         // Opened for the update, so that's what's selected.
         if (rootPage == Page.ABOUT) leftAbout = AboutScreenRows.UPDATES
         setContent {
-            TellypadTheme {
-                val loaded by app.home.state.collectAsStateWithLifecycle(null)
-                val state = loaded ?: SavedState()
+            val loaded by app.home.state.collectAsStateWithLifecycle(null)
+            val state = loaded ?: SavedState()
+            TellypadTheme(profileColorSlot = state.activeProfile?.colorSlot) {
                 val home by app.home.home.collectAsStateWithLifecycle()
                 val updateState by app.updater.state.collectAsStateWithLifecycle()
                 val newVersion by app.newVersion.collectAsStateWithLifecycle()

@@ -113,10 +113,10 @@ class MainActivity : ComponentActivity(), HomeActions {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            TellypadTheme {
+            val state by app.home.state.collectAsStateWithLifecycle(null)
+            TellypadTheme(profileColorSlot = state?.activeProfile?.colorSlot) {
                 CompositionLocalProvider(LocalAppArt provides app.appArt, LocalArt provides app.art) {
                     val home by app.home.home.collectAsStateWithLifecycle()
-                    val state by app.home.state.collectAsStateWithLifecycle(null)
                     val audio by app.audio.collectAsStateWithLifecycle()
                     val regions by app.tellyport.regions.collectAsStateWithLifecycle()
                     val activeRegion by app.tellyport.activeRegion.collectAsStateWithLifecycle()

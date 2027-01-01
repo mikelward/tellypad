@@ -80,7 +80,8 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
             if (wantsVoice(intent)) listen()
         }
         setContent {
-            TellypadTheme {
+            val savedState by app.home.state.collectAsStateWithLifecycle(null)
+            TellypadTheme(profileColorSlot = savedState?.activeProfile?.colorSlot) {
                 CompositionLocalProvider(LocalAppArt provides app.appArt, LocalArt provides app.art) {
                     val query by model.query.collectAsStateWithLifecycle()
                     val results by model.results.collectAsStateWithLifecycle()
@@ -98,7 +99,6 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
                     }
                     val regionLabels by app.searchRegionLabels.collectAsStateWithLifecycle()
                     val ratingsSource by app.ratings.collectAsStateWithLifecycle()
-                    val savedState by app.home.state.collectAsStateWithLifecycle(null)
                     val followedIds = androidx.compose.runtime.remember(savedState?.followedSeries) {
                         savedState?.followedSeries.orEmpty().mapTo(HashSet()) { it.tmdbId }
                     }

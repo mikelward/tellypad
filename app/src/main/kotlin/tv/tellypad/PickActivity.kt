@@ -61,10 +61,10 @@ class PickActivity : ComponentActivity(), PickActions {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            TellypadTheme {
+            val saved by app.home.state.collectAsStateWithLifecycle(null)
+            TellypadTheme(profileColorSlot = saved?.activeProfile?.colorSlot) {
                 CompositionLocalProvider(LocalAppArt provides app.appArt, LocalArt provides app.art) {
                     val state by model.state.collectAsStateWithLifecycle()
-                    val saved by app.home.state.collectAsStateWithLifecycle(null)
                     val later by laterKeys.collectAsStateWithLifecycle(emptySet())
                     PickScreen(state, this, later, saved?.regionBadgeStyle ?: RegionBadgeStyle.ICON)
                 }

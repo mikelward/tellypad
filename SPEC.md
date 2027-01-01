@@ -667,6 +667,12 @@ The TV going to sleep on Home doesn't count as leaving it.
 - **Connect YouTube OAuth.** Whether `Identity.getAuthorizationClient` with `youtube.readonly`
   presents a D-pad-usable account picker and consent screen on real Google TV hardware and returns
   the selected account name (`toGoogleSignInAccount()?.email`) for silent daily subscription refresh.
+- **Profile background shading.** When household profiles are configured, Tellypad shades the
+  background and card/panel surfaces across every screen with a dark tint of the active profile's
+  color (falling back to the default `#0A0F18` dark navy in single-user mode) so the active profile
+  is obvious across the room without hurting dark-theme contrast (maintainer, 2027-01-01). Check on a
+  real TV panel that all eight dark shades stay distinct and comfortable in a dim room without
+  washing out artwork or focus rings.
 
 ## Where movie and show data comes from
 
