@@ -219,6 +219,8 @@ class HomeModel(
     private var pendingOpenedVideo: tv.tellypad.core.OpenedVideo? = null
     /** Keys auto-hidden by playback during the current visit mapped to their pre-visit hidden timestamp; cleared on the next [shown] so Home holds still. */
     private val deferredWatchlistHides = MutableStateFlow<Map<String, Long?>>(emptyMap())
+    /** YouTube video IDs hidden by scrolling off screen during the current visit; cleared on [shown] or [flushScrolledHides] so the row/page holds still. */
+    private val deferredScrolledVideos = MutableStateFlow<Set<String>>(emptySet())
 
     /** Remembers a video the user just opened so returning from watching it keeps it visible for that visit. */
     fun rememberOpenedVideo(video: tv.tellypad.core.OpenedVideo) {
@@ -261,17 +263,19 @@ class HomeModel(
         .onStart { emit(latestVpnMapped.value) }
         .distinctUntilChanged()
 
+    private val deferredHides = combine(deferredWatchlistHides, deferredScrolledVideos, ::Pair)
+
     /** Null until the saved state is read. */
-    val home: StateFlow<HomeState?> = combine(apps, choices, snapshot, mappedPackages, deferredWatchlistHides) { apps, choices, snapshot, mapped, deferredHides ->
+    val home: StateFlow<HomeState?> = combine(apps, choices, snapshot, mappedPackages, deferredHides) { apps, choices, snapshot, mapped, (deferredWatchlist, deferredVideos) ->
         if (snapshot == null) return@combine null
         val todayIso = Instant.ofEpochMilli(snapshot.at).atZone(ZoneId.systemDefault()).toLocalDate().toString()
         val installed = apps.mapTo(HashSet()) { it.packageName }
-        val effectiveHidden = if (deferredHides.isEmpty()) {
+        val effectiveHidden = if (deferredWatchlist.isEmpty()) {
             choices.hidden
         } else {
             buildMap(choices.hidden.size) {
                 putAll(choices.hidden)
-                for ((key, previous) in deferredHides) {
+                for ((key, previous) in deferredWatchlist) {
                     if (previous == null) remove(key) else put(key, previous)
                 }
             }
@@ -285,13 +289,14 @@ class HomeModel(
             watching = allWatching,
         )
         val sharedWatchlistYouTubeIds = sharedWatchlistItems.mapNotNull { it.watching?.let(tv.tellypad.core.YouTubeVideos::idOf) }
+        val unDeferredHiddenVideos = if (deferredVideos.isEmpty()) choices.hiddenYouTubeVideos else choices.hiddenYouTubeVideos - deferredVideos
         val playlistItems = if (choices.youtubePlaylistId != null && choices.youtubePlaylistId == snapshot.youtubePlaylistId) {
             tv.tellypad.core.YouTubePlaylists.toLaterItems(
                 videos = snapshot.cachedPlaylistVideos,
                 playlistName = snapshot.youtubePlaylistName,
                 existingLater = later + sharedWatchlistItems,
                 watching = allWatching,
-                hiddenVideoIds = choices.hiddenYouTubeVideos + sharedWatchlistYouTubeIds,
+                hiddenVideoIds = unDeferredHiddenVideos + sharedWatchlistYouTubeIds,
             )
         } else {
             emptyList()
@@ -300,7 +305,7 @@ class HomeModel(
         val laterKeys = choices.watchLater.mapTo(HashSet()) { it.key } + sharedWatchlistItems.map { it.key } + playlistItems.map { it.key }
         val keptVideo = snapshot.keptOpenedVideo
         val uploadWatching = if (keptVideo == null) allWatching else allWatching.filterNot(keptVideo::matchesWatchItem)
-        val effectiveHiddenYouTubeVideos = keptVideo?.videoId?.let { choices.hiddenYouTubeVideos - it } ?: choices.hiddenYouTubeVideos
+        val effectiveHiddenYouTubeVideos = keptVideo?.videoId?.let { unDeferredHiddenVideos - it } ?: unDeferredHiddenVideos
         HomeState(
             watching,
             Home.arrange(
@@ -371,6 +376,7 @@ class HomeModel(
             val seen = if (remembers) last.seen else emptyList()
             val nextShared = withTimeoutOrNull(LONGEST_WAIT_MILLIS) { asked.await() } ?: last.shared
             deferredWatchlistHides.value = emptyMap()
+            deferredScrolledVideos.value = emptySet()
             snapshot.value = Snapshot(
                 last.usage,
                 nextShared,
@@ -1031,13 +1037,24 @@ class HomeModel(
         }
     }
 
+    /** Applies any deferred scroll-off video hides to the live Home state (e.g. when closing a row page). */
+    fun flushScrolledHides() {
+        if (deferredScrolledVideos.value.isNotEmpty()) deferredScrolledVideos.value = emptySet()
+    }
+
     /** Hides one or more videos (uploads and/or video recommendations) in a single atomic update. */
     fun hideVideos(
         videoIds: Collection<String> = emptyList(),
         recommendations: Collection<tv.tellypad.core.RecommendedTitle> = emptyList(),
+        deferInView: Boolean = false,
     ) {
         val validIds = videoIds.filter(tv.tellypad.core.YouTubeVideos::isValidVideoId)
         if (validIds.isEmpty() && recommendations.isEmpty()) return
+        if (deferInView && validIds.isNotEmpty()) {
+            deferredScrolledVideos.value = deferredScrolledVideos.value + validIds
+        } else if (!deferInView && validIds.isNotEmpty() && deferredScrolledVideos.value.isNotEmpty()) {
+            deferredScrolledVideos.value = deferredScrolledVideos.value - validIds.toSet()
+        }
         if (snapshot.value?.keptOpenedVideo?.matchesHidden(validIds, recommendations) == true) {
             snapshot.value = snapshot.value?.copy(keptOpenedVideo = null)
         }
@@ -1452,6 +1469,9 @@ class HomeModel(
     /** Dismisses one YouTube upload from Home without unfollowing its channel. */
     fun hideYouTubeVideo(videoId: String) {
         if (!tv.tellypad.core.YouTubeVideos.isValidVideoId(videoId)) return
+        if (videoId in deferredScrolledVideos.value) {
+            deferredScrolledVideos.value = deferredScrolledVideos.value - videoId
+        }
         if (snapshot.value?.keptOpenedVideo?.matchesUpload(videoId) == true) {
             snapshot.value = snapshot.value?.copy(keptOpenedVideo = null)
         }

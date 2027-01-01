@@ -37,54 +37,74 @@ class VideoScrollingTest {
     )
 
     @Test
-    fun movingRightOnSameRowNeverHidesItems() {
+    fun visibleAndPartiallyVisibleCardsAreNotHiddenAndStopScanEarly() {
         val v1 = upload("aaaaaaaaaaa")
         val v2 = upload("bbbbbbbbbbb")
-        val cards = listOf(UpNext.Pick(HomeSection.VIDEOS), v1, v2)
-
-        assertEquals(emptyList<UpNext>(), VideoScrolling.scrolledPast(cards, cards.size, cards[0].key, v1.key))
-        assertEquals(emptyList<UpNext>(), VideoScrolling.scrolledPast(cards, cards.size, v1.key, v2.key))
-    }
-
-    @Test
-    fun movingLeftOrUpNeverHidesVideos() {
-        val cards = listOf(
-            upload("aaaaaaaaaaa"),
-            upload("bbbbbbbbbbb"),
-            upload("ccccccccccc"),
-            upload("ddddddddddd"),
+        val r1 = rec("ccccccccccc")
+        val cards = listOf(UpNext.Pick(HomeSection.VIDEOS), v1, v2, r1)
+        val trailingEdges = mapOf(
+            cards[0].key to -20f,
+            v1.key to 1f,
+            v2.key to 150f,
+            r1.key to 300f,
         )
+        val queried = mutableListOf<String>()
 
-        assertEquals(emptyList<UpNext>(), VideoScrolling.scrolledPast(cards, 2, cards[1].key, cards[0].key))
-        assertEquals(emptyList<UpNext>(), VideoScrolling.scrolledPast(cards, 2, cards[2].key, cards[0].key))
-        assertEquals(emptyList<UpNext>(), VideoScrolling.scrolledPast(cards, 2, cards[0].key, cards[0].key))
+        val result = VideoScrolling.scrolledOffScreen(cards) {
+            queried += it.key
+            trailingEdges[it.key]
+        }
+
+        assertEquals(emptyList<UpNext>(), result.toHide)
+        assertEquals(1, result.nextIndex)
+        // Stopped immediately at v1 (first visible card) without querying v2 or r1.
+        assertEquals(listOf(cards[0].key, v1.key), queried)
     }
 
     @Test
-    fun movingDownARowHidesAllHideableVideosOnPreviousRow() {
+    fun fullyScrolledOffCardsAreHiddenExcludingNonHideableAndAlreadyHidden() {
         val l1 = later("saved111111")
         val v1 = upload("aaaaaaaaaaa")
         val r1 = rec("bbbbbbbbbbb")
         val v2 = upload("ccccccccccc")
         val v3 = upload("ddddddddddd")
-        val cards = listOf(l1, v1, r1, v2, v3)
+        val cards = listOf(UpNext.Pick(HomeSection.VIDEOS), l1, v1, r1, v2, v3)
+        val trailingEdges = mapOf(
+            cards[0].key to -300f,
+            l1.key to -150f,
+            v1.key to -10f,
+            r1.key to 0f,
+            v2.key to 0.5f,
+            v3.key to 140f,
+        )
 
-        // 3 per row: row 0 = [l1, v1, r1], row 1 = [v2, v3]. Moving down from l1 to v2 hides v1 and r1, keeping l1.
-        assertEquals(listOf(v1, r1), VideoScrolling.scrolledPast(cards, 3, l1.key, v2.key))
-        // Moving down from r1 to v3 also hides all hideable videos on row 0 (v1 and r1).
-        assertEquals(listOf(v1, r1), VideoScrolling.scrolledPast(cards, 3, r1.key, v3.key))
+        val first = VideoScrolling.scrolledOffScreen(cards) { trailingEdges[it.key] }
+        assertEquals(listOf(v1, r1), first.toHide)
+        assertEquals(4, first.nextIndex)
+
+        val withAlreadyHidden = VideoScrolling.scrolledOffScreen(cards, alreadyHidden = setOf(v1.key)) { trailingEdges[it.key] }
+        assertEquals(listOf(r1), withAlreadyHidden.toHide)
+        assertEquals(4, withAlreadyHidden.nextIndex)
+
+        // Resuming from nextIndex only checks from v2 onward.
+        val queried = mutableListOf<String>()
+        val next = VideoScrolling.scrolledOffScreen(cards, startIndex = first.nextIndex) {
+            queried += it.key
+            trailingEdges[it.key]
+        }
+        assertEquals(emptyList<UpNext>(), next.toHide)
+        assertEquals(4, next.nextIndex)
+        assertEquals(listOf(v2.key), queried)
     }
 
     @Test
-    fun movingToOrFromOutsideCardsHidesNothing() {
+    fun unplacedCardsAreIgnored() {
         val v1 = upload("aaaaaaaaaaa")
         val v2 = upload("bbbbbbbbbbb")
         val cards = listOf(v1, v2)
 
-        assertEquals(emptyList<UpNext>(), VideoScrolling.scrolledPast(cards, 2, "other-section", v1.key))
-        assertEquals(emptyList<UpNext>(), VideoScrolling.scrolledPast(cards, 2, v1.key, "other-section"))
-        assertEquals(emptyList<UpNext>(), VideoScrolling.scrolledPast(cards, 2, null, v1.key))
-        assertEquals(emptyList<UpNext>(), VideoScrolling.scrolledPast(cards, 0, v1.key, v2.key))
+        assertEquals(VideoScrolling.ScrolledOffResult(emptyList(), 0), VideoScrolling.scrolledOffScreen(cards) { null })
+        assertEquals(VideoScrolling.ScrolledOffResult(emptyList(), 0), VideoScrolling.scrolledOffScreen(emptyList()) { -10f })
     }
 
     @Test
