@@ -107,25 +107,28 @@ class SettingsActivityTest {
     }
 
     @Test
-    fun `opens the list of apps with notification access on a TV`() {
+    fun `opens the TV's apps and says where notification access is`() {
         shadowOf(compose.activity.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
-        assertEquals(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS, openedForWhatsPlaying())
+        assertEquals(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS, openedForWhatsPlaying())
+        val steps = "Choose Special app access, then Notification access, then Tellypad."
+        compose.waitFor { org.robolectric.shadows.ShadowToast.getTextOfLatestToast() == steps }
     }
 
     @Test
-    fun `opens Tellypad's own notification access page on a TV without the list`() {
+    fun `opens the list of apps with notification access on a TV without the apps page`() {
         val packages = shadowOf(compose.activity.packageManager)
         packages.setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
-        val page = ComponentName("com.android.tv.settings", "OwnPage")
+        val page = ComponentName("com.android.tv.settings", "AccessList")
         packages.addActivityIfNotPresent(page)
         packages.addIntentFilterForActivity(
             page,
-            IntentFilter(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).apply {
+            IntentFilter(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
                 addCategory(Intent.CATEGORY_DEFAULT)
             },
         )
         shadowOf(compose.activity.application).checkActivities(true)
-        assertEquals(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS, openedForWhatsPlaying())
+        assertEquals(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS, openedForWhatsPlaying())
+        assertNull(org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
     }
 
     /** What pressing OK on **Remember what I watch** opens. */

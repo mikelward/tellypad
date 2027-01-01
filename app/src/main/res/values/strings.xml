@@ -34,6 +34,7 @@
     <string name="remember_playing">Remember what I watch</string>
     <string name="remember_playing_about">Adds what you play in other apps to Continue watching. Android calls this notification access, but Tellypad doesn\'t read your notifications. What you watch stays on this TV.</string>
     <string name="notification_access">notification access</string>
+    <string name="notification_access_steps">Choose Special app access, then Notification access, then Tellypad.</string>
     <string name="search_hint">Search apps and settings</string>
     <string name="search_hint_titles">Search apps, movies and shows</string>
     <string name="movies_and_shows">Movies and shows</string>
@@ -274,8 +275,8 @@
     <string name="allow_permissions_about_tellyport">Continue watching, voice search, headphone battery and Tellyport.</string>
     <string name="accessibility_still_off">Tellypad isn\'t on in Accessibility yet. Open Accessibility, choose Tellypad, and turn it on.</string>
     <string name="accessibility_still_off_sideload">Tellypad isn\'t on in Accessibility yet. Open Accessibility and turn Tellypad on. On sideloaded builds, Android may block it until you install from Google Play or run setup-tv.sh over ADB.</string>
-    <string name="notification_still_off">Tellypad can\'t remember what you watch yet. Open Notification access, choose Tellypad, and turn it on.</string>
-    <string name="notification_still_off_sideload">Tellypad can\'t remember what you watch yet. Open Notification access and turn Tellypad on. On sideloaded builds, Android may block it until you install from Google Play or run setup-tv.sh over ADB.</string>
+    <string name="notification_still_off">Tellypad can\'t remember what you watch yet. In Apps, choose Special app access, then Notification access, and turn on Tellypad.</string>
+    <string name="notification_still_off_sideload">Tellypad can\'t remember what you watch yet. In Apps, choose Special app access, then Notification access, and turn on Tellypad. On sideloaded builds, Android may block it until you install from Google Play or run setup-tv.sh over ADB.</string>
     <string name="setup_banner">Finish setting up Tellypad</string>
     <string name="setup_action">Set up</string>
     <string name="dismiss">Dismiss</string>

@@ -562,9 +562,11 @@ The TV going to sleep on Home doesn't count as leaving it.
 - **Continue watching.** Which apps share it. Android TV has a shared list that apps can add
   to and a launcher may be able to read, with the user's permission. Netflix isn't expected
   to be in it, and YouTube may be patchy.
-- **Now playing.** Whether TVs let you turn on notification access. On a Google TV Streamer, the page
-  Tellypad used to ask for opened but ignored the remote (2026-12-31), so TVs now get the list of all
-  apps first; whether that one works is still to check. Also which apps give a title
+- **Now playing.** On a Google TV Streamer, both of Android's notification access pages ignore the
+  remote when Tellypad opens them, but the same page works from **Apps → Special app access**
+  (2027-01-01). So on TVs **Remember what I watch** opens **Apps** and says what to choose. Whether
+  that message stays up long enough to follow, and whether other TVs are the same, is still to check.
+  Also which apps give a title
   and position while playing, whether Tellypad can reopen that title or only the app, and whether
   YouTube TV opens `youtube.com/channel/<id>` links directly from followed channel cards.
 - **Opening a title.** Which services can be sent straight to a movie or show. The fallback is

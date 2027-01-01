@@ -218,21 +218,24 @@ class Opener(
     }
 
     /**
-     * Where Tellypad is given notification access. TVs get the list of every app first: Google TV's
-     * settings have no page for one app, and what opens instead ignores the remote (Google TV
-     * Streamer, 2026-12-31).
+     * Opens the TV's Apps settings, where notification access is under Special app access, or nothing
+     * and false if this isn't a TV or has no such page. Google TV's own notification access page
+     * ignores the remote when an app opens it, but not when it's reached from there (Google TV
+     * Streamer, 2027-01-01).
      */
+    suspend fun openAppsForNotificationAccess(): Boolean {
+        val isTv = withContext(dispatcher) { context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) }
+        return isTv && start(Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS), "apps, for notification access", logTarget = true)
+    }
+
+    /** Opens where Tellypad is given notification access, or the list of every app's. */
     suspend fun openNotificationAccess(): Boolean {
-        val list = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) to "notification access list"
         val ownPage = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
             Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
             ComponentName(context, PlaybackListener::class.java).flattenToString(),
-        ) to "notification access"
-        val isTv = withContext(dispatcher) { context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) }
-        for ((intent, what) in if (isTv) listOf(list, ownPage) else listOf(ownPage, list)) {
-            if (start(intent, what, logTarget = true)) return true
-        }
-        return false
+        )
+        return start(ownPage, "notification access", logTarget = true) ||
+            start(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), "notification access list", logTarget = true)
     }
 
     private suspend fun start(intent: Intent, what: String, logTarget: Boolean = false): Boolean = withContext(dispatcher) {

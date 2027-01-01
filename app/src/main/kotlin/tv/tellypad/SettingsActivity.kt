@@ -1204,7 +1204,9 @@ class SettingsActivity : ComponentActivity() {
     private fun playingItem() = access(R.string.remember_playing, R.string.remember_playing_about, remembersPlaying) {
         if (!remembersPlaying) pendingAccess = SetupAccess.NOTIFICATION
         opening(getString(R.string.notification_access)) {
-            app.opener.openNotificationAccess().also { if (!it && pendingAccess == SetupAccess.NOTIFICATION) pendingAccess = null }
+            val inApps = app.opener.openAppsForNotificationAccess()
+            if (inApps) Toast.makeText(this, R.string.notification_access_steps, Toast.LENGTH_LONG).show()
+            (inApps || app.opener.openNotificationAccess()).also { if (!it && pendingAccess == SetupAccess.NOTIFICATION) pendingAccess = null }
         }
     }
 
