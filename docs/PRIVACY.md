@@ -43,7 +43,7 @@ open the TV's own **Remotes & Accessories** settings screen directly and never m
 system setting.
 
 **Your TMDB key**, optional **OMDb key**, optional **YouTube key**, any **Plex, Jellyfin or Emby**
-server address and API token, and any **Home server or tuner** address and login are kept in
+server address and API token, and any **TV tuner** address and login are kept in
 Tellypad's own storage and never logged. Each is sent only to the service it's for: TMDB, OMDb,
 Google (YouTube Data API), or your own server or tuner. If you turn on **Sync settings**, they
 also sync through your Google account, as described below.
@@ -140,8 +140,8 @@ your server or tuner address, token or login.
   where to watch it, and TMDB knows its Wikidata ID: Tellypad asks Wikidata (wikidata.org) for that
   title's direct links using only its Wikidata ID (never your search text). Wikidata sees your TV's
   internet address, and Wikimedia's privacy policy applies.
-- If you configure a **Plex, Jellyfin or Emby** server or a **Home server or
-  tuner** under **More channels** (Plex, Jellyfin, Emby, HDHomeRun or Tvheadend) in Tellypad's
+- If you configure a **Plex, Jellyfin or Emby** server or a **TV
+  tuner** under **More channels** (HDHomeRun or Tvheadend) in Tellypad's
   settings: library searches and live TV channel/guide requests (with your API token or optional
   Tvheadend login in an HTTP header) are sent only to the server or tuner address you entered on
   your own network, and never logged.
@@ -163,7 +163,7 @@ your server or tuner address, token or login.
   settings bundle (API keys, Streaming services/channels/plans, household profiles — each profile's name,
   color, dock, Home layout, app visibility and sort, and followed series, YouTube channels and
   sports teams or leagues, with a record of the latest ones you stopped following so that your other
-  TVs do too — region badge style, More channels choices, Plex, Jellyfin or Emby config, Home server or
+  TVs do too — region badge style, More channels choices, Plex, Jellyfin or Emby config, TV
   tuner address and login, update-check preference, and favorite Live TV channels) across your TVs
   under your private user document (`users/{uid}/settings/tellypad`, readable and writable only by
   your signed-in account). Each TV's active profile, your app usage, installed app list, Continue

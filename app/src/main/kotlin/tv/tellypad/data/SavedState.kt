@@ -69,7 +69,7 @@ data class SavedState(
     @SerialName("topChannels") val favoriteChannels: List<String> = emptyList(),
     val channelOrder: List<String> = emptyList(),
     val hiddenChannels: Set<String> = emptySet(),
-    /** Which personal media server is active, or null when Personal library is off. */
+    /** Which personal media server is active, or null when Search doesn't look in one. */
     val activeMediaServer: tv.tellypad.core.MediaServerKind? = null,
     /** Saved address and token per server kind, kept when switching or turning off. Token is a secret: never logged. */
     val mediaServers: Map<tv.tellypad.core.MediaServerKind, tv.tellypad.core.MediaServerConfig> = emptyMap(),
@@ -244,7 +244,7 @@ data class SavedState(
         get() = activeMediaServer?.let { kind -> mediaServers[kind] ?: tv.tellypad.core.MediaServerConfig(kind, "") }
     val canSearchLibrary: Boolean get() = mediaServer?.isReady == true
 
-    /** Active local Live TV server/tuner config, reusing Personal library credentials for Plex, Jellyfin, and Emby. */
+    /** Active local Live TV server/tuner config, using the media server's address and token for Plex, Jellyfin, and Emby. */
     val localTuner: tv.tellypad.core.LocalTunerConfig?
         get() = activeLocalTuner?.let { kind ->
             val shared = kind.mediaServer?.let { mediaServers[it] }

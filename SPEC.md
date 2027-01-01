@@ -373,8 +373,8 @@ and currently-airing programs (`Channels` and `Programs` from the TV's tuner/gui
 apps such as Pluto TV and Plex) locally — nothing leaves the TV, matching titles work even without
 a TMDB key, and their direct app or channel links are used first when opening. If you add your own OMDb key under **IMDb and Rotten Tomatoes scores** in Tellypad's settings, focusing a movie or
 show lazily fetches its IMDb, Rotten Tomatoes and Metacritic scores from OMDb and shows them beside
-the **Movies and shows** heading. If you configure a **Plex, Jellyfin or Emby** server (Plex, Jellyfin or
-Emby) in Tellypad's settings, Search also queries your server and puts matching movies and shows you
+the **Movies and shows** heading. If you configure a **Plex, Jellyfin or Emby** server
+in Tellypad's settings, Search also queries your server and puts matching movies and shows you
 own first, opening them in the Plex, Jellyfin or Emby app. If you add your own **YouTube key**
 (YouTube Data API v3, about 100 searches per day on the free 10,000-unit quota) in Tellypad's
 settings, Search also shows a **YouTube** row of matching videos that open directly in YouTube
@@ -443,10 +443,12 @@ Live TV is in Apps.
   - **PBS**: one channel, for the station chosen by state and city. All stations are in one file, so the
     station is kept as the part of the address after "#", which is never sent. The PBS app has its own
     setting for the station, and no link to it live is known.
-  - **Home server or tuner**: live TV channels and EPG from your own Plex, Jellyfin, Emby, HDHomeRun,
+  - **Plex, Jellyfin or Emby**, and **TV tuner**: live TV channels and EPG from your own Plex, Jellyfin, Emby, HDHomeRun,
     or Tvheadend server on the home network, refreshed every 15 minutes when Live TV opens and cached
-    locally. Plex, Jellyfin, and Emby reuse the server address and API token configured under
-    **Plex, Jellyfin or Emby**; HDHomeRun needs only its local address (`lineup.json`, channels only, so
+    locally. A Plex, Jellyfin or Emby server is entered once
+    (maintainer, 2027-01-01): one page, opened from Movies and shows or More channels, has its address
+    and token and a switch each for search and for Live TV. Live TV uses one server or tuner at a time,
+    and a switch that would replace another says so. HDHomeRun needs only its local address (`lineup.json`, channels only, so
     nothing leaves the home network); Tvheadend takes an optional `username:password` login. Search and
     Followed sports match these channels too. OK opens the channel in its app (trying the local stream
     link for HDHomeRun and Tvheadend, falling back to the app or Google Play).
@@ -581,7 +583,7 @@ The TV going to sleep on Home doesn't count as leaving it.
   Joyn, ORF ON and ServusTV On take a link to a live channel, and what it is. Whether U's TV app
   takes a link to a show, and what it does with one it doesn't have. How long the listings (about 20
   MB for the UK, or 3.5 MB compressed) take to read.
-- **Home server or tuner.** Against real Plex, Jellyfin, Emby, HDHomeRun, and Tvheadend instances on
+- **Your own server or tuner.** Against real Plex, Jellyfin, Emby, HDHomeRun, and Tvheadend instances on
   a home LAN: whether Plex's `/livetv/dvrs` + `/{epgIdentifier}/grid` and Tvheadend's Basic Auth
   work cleanly, and whether the HDHomeRun (`com.silicondust.view`) and TVHClient
   (`org.tvheadend.tvhclient`) apps accept direct stream URLs or open their main screen.
