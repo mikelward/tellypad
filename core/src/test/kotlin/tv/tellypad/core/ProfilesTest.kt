@@ -286,4 +286,42 @@ class ProfilesTest {
         assertEquals(listOf(later.key), samAfter.data.watchLater.map { it.key })
         assertTrue(samAfter.data.seen.isEmpty())
     }
+
+    @Test
+    fun `moveFollowedSeries, moveFollowedYouTubeChannel, moveRecommendation, and moveFollowedSport transfer items cleanly`() {
+        val series = FollowedSeries("tv/10", "Severance")
+        val channel = FollowedYouTubeChannel("UC1234567890123456789012", "Veritasium")
+        val rec = RecommendedTitle(
+            key = "rec/movie/42",
+            title = "Arrival",
+            packageName = "netflix",
+            serviceName = "Netflix",
+            tmdbId = "movie/42",
+        )
+        val sport = FollowedSport("eng.1", "Premier League", "359", "Arsenal")
+        val alexData = ProfileData(
+            followedSeries = listOf(series),
+            followedYouTubeChannels = listOf(channel),
+            followedSports = listOf(sport),
+        )
+        val alex = UserProfile(id = "alex", name = "Alex", data = alexData)
+        val sam = UserProfile(id = "sam", name = "Sam")
+        val profiles = listOf(alex, sam)
+
+        val movedSeries = Profiles.moveFollowedSeries(profiles, "alex", alexData, series, "sam")!!
+        assertTrue(movedSeries.nextCurrentData.followedSeries.isEmpty())
+        assertEquals(listOf("tv/10"), movedSeries.profiles.first { it.id == "sam" }.data.followedSeries.map { it.tmdbId })
+
+        val movedChannel = Profiles.moveFollowedYouTubeChannel(movedSeries.profiles, "alex", movedSeries.nextCurrentData, channel, "sam")!!
+        assertTrue(movedChannel.nextCurrentData.followedYouTubeChannels.isEmpty())
+        assertEquals(listOf(channel.channelId), movedChannel.profiles.first { it.id == "sam" }.data.followedYouTubeChannels.map { it.channelId })
+
+        val movedRec = Profiles.moveRecommendation(movedChannel.profiles, "alex", movedChannel.nextCurrentData, rec, "sam", nowMillis = 500L)!!
+        assertTrue(Recommendations.hideKey(rec) in movedRec.nextCurrentData.hiddenRecommendations)
+        assertEquals(listOf("Arrival"), movedRec.profiles.first { it.id == "sam" }.data.watchLater.map { it.title })
+
+        val movedSport = Profiles.moveFollowedSport(movedRec.profiles, "alex", movedRec.nextCurrentData, sport, "sam")!!
+        assertTrue(movedSport.nextCurrentData.followedSports.isEmpty())
+        assertEquals(listOf(sport.key), movedSport.profiles.first { it.id == "sam" }.data.followedSports.map { it.key })
+    }
 }
