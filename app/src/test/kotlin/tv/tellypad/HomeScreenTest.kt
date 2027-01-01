@@ -2941,6 +2941,7 @@ class HomeScreenTest {
             )
         }
         val hiddenIds = mutableListOf<String>()
+        val unhiddenIds = mutableListOf<String>()
         val deferredFlags = mutableListOf<Boolean>()
         compose.setContent {
             TellypadTheme {
@@ -2957,6 +2958,10 @@ class HomeScreenTest {
                             ) {
                                 hiddenIds += videoIds
                                 deferredFlags += deferInView
+                            }
+
+                            override fun unhideYouTubeVideo(videoId: String) {
+                                unhiddenIds += videoId
                             }
                         },
                         openingRows = false,
@@ -2982,6 +2987,22 @@ class HomeScreenTest {
         assertTrue("Expected Video 1 to be hidden once scrolled off screen, got $hiddenIds", "vid00000001" in hiddenIds)
         assertTrue("Expected Video 8 (visible) not to be hidden, got $hiddenIds", "vid00000008" !in hiddenIds)
         assertTrue(deferredFlags.all { it })
+
+        // Scrolling back left keeps the marked cards reachable while showing them desaturated and dimmed.
+        compose.press(KeyEvent.KEYCODE_DPAD_LEFT, 7)
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        assertSelectedStarts("Video 1")
+        compose.captureNow("home-scrolled-off-dimmed")
+
+        // Holding OK on a marked card offers Unhide instead of Hide and restores it when selected.
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitForIdle()
+        compose.onNodeWithText("Unhide").assertExists()
+        compose.onNodeWithText("Hide").assertDoesNotExist()
+        compose.onNodeWithText("Unhide").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("vid00000001"), unhiddenIds)
     }
 
     @Test

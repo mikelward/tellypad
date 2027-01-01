@@ -249,6 +249,7 @@
     <string name="move_down">Move down</string>
     <string name="show">Show</string>
     <string name="hide">Hide</string>
+    <string name="unhide">Unhide</string>
     <string name="updates">Updates</string>
     <string name="updates_about_debug">Checks GitHub for a newer debug APK and installs it.</string>
     <string name="updates_about_play">Checks GitHub for a newer release and opens Google Play.</string>

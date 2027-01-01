@@ -1080,6 +1080,26 @@ class HomeModel(
         }
     }
 
+    /** Restores a recommendation that was marked hidden when scrolled off screen. */
+    fun unhideRecommendation(item: tv.tellypad.core.RecommendedTitle) {
+        val keys = tv.tellypad.core.Recommendations.hideKeys(item)
+        scope.launch {
+            update("unhidden recommendations") { current ->
+                val restoreTmdb = item.tmdbId != null && current.cachedTmdbRecommendations.none {
+                    tv.tellypad.core.Recommendations.hideKey(it) in keys || it.key == item.key
+                }
+                current.copy(
+                    hiddenRecommendations = current.hiddenRecommendations - keys,
+                    cachedTmdbRecommendations = if (restoreTmdb) {
+                        listOf(item) + current.cachedTmdbRecommendations
+                    } else {
+                        current.cachedTmdbRecommendations
+                    },
+                )
+            }
+        }
+    }
+
     /** Applies any deferred scroll-off video hides to the live Home state (e.g. when closing a row page). */
     fun flushScrolledHides() {
         if (deferredScrolledVideos.value.isNotEmpty()) deferredScrolledVideos.value = emptySet()
@@ -1526,6 +1546,21 @@ class HomeModel(
                         adding = listOf(videoId),
                     ),
                 )
+            }
+        }
+    }
+
+    /** Restores a YouTube upload that was marked hidden when scrolled off screen. */
+    fun unhideYouTubeVideo(videoId: String) {
+        if (!tv.tellypad.core.YouTubeVideos.isValidVideoId(videoId)) return
+        scope.launch {
+            val saved = update("unhidden YouTube uploads") { current ->
+                current.copy(
+                    hiddenYouTubeVideos = current.hiddenYouTubeVideos - videoId,
+                )
+            }
+            if (saved && videoId in deferredScrolledVideos.value) {
+                deferredScrolledVideos.value = deferredScrolledVideos.value - videoId
             }
         }
     }

@@ -581,6 +581,15 @@ class MainActivity : ComponentActivity(), HomeActions {
         }
     }
 
+    override fun unhideRecommendation(item: tv.tellypad.core.RecommendedTitle) {
+        if (item.key in deferredScrolledRecommendationKeys) {
+            deferredScrolledRecommendationKeys = deferredScrolledRecommendationKeys - item.key
+        }
+        app.home.unhideRecommendation(item)
+    }
+
+    override fun unhideYouTubeVideo(videoId: String) = app.home.unhideYouTubeVideo(videoId)
+
     override fun hideVideos(
         videoIds: Collection<String>,
         recommendations: Collection<tv.tellypad.core.RecommendedTitle>,

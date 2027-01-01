@@ -1856,7 +1856,19 @@ class HomeModelTest {
         assertTrue(rec.key in memory.state.value.hiddenRecommendations)
         assertEquals(listOf("aaaaaaaaaaa", "bbbbbbbbbbb"), model.home.value?.youtubeUpdates?.map { it.video.id })
 
+        // Unhiding a deferred upload or recommendation removes it from hidden state and deferral.
+        model.unhideYouTubeVideo("aaaaaaaaaaa")
+        model.unhideRecommendation(rec)
+        runCurrent()
+        assertFalse("aaaaaaaaaaa" in memory.state.value.hiddenYouTubeVideos)
+        assertFalse(rec.key in memory.state.value.hiddenRecommendations)
+        model.flushScrolledHides()
+        runCurrent()
+        assertEquals(listOf("aaaaaaaaaaa", "bbbbbbbbbbb"), model.home.value?.youtubeUpdates?.map { it.video.id })
+
         // Explicitly hiding a deferred upload removes it immediately without waiting for a flush.
+        model.hideVideos(listOf("aaaaaaaaaaa"), emptyList(), deferInView = true)
+        runCurrent()
         model.hideYouTubeVideo("aaaaaaaaaaa")
         runCurrent()
         assertEquals(listOf("bbbbbbbbbbb"), model.home.value?.youtubeUpdates?.map { it.video.id })
