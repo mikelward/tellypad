@@ -539,10 +539,6 @@ class HomeModel(
         scope.launch { update("opening rows") { it.copy(openingRows = on) } }
     }
 
-    fun setShowAppLabels(show: Boolean) {
-        scope.launch { update("app labels") { it.copy(showAppLabels = show) } }
-    }
-
     fun setShowShorts(show: Boolean) {
         scope.launch { update("show shorts") { it.copy(showShorts = show) } }
     }

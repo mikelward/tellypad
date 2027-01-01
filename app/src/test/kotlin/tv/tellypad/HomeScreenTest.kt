@@ -140,11 +140,12 @@ class HomeScreenTest {
     private fun show(
         audio: AudioDevice? = null,
         tvSettings: List<tv.tellypad.core.QuickTvSetting> = emptyList(),
+        openingRows: Boolean = false,
     ) {
         compose.setContent {
             TellypadTheme {
                 CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
-                    HomeScreen(home?.let { HomeState(watching, it) }, audio, "20:14", actions, homePresses, tvSettings = tvSettings)
+                    HomeScreen(home?.let { HomeState(watching, it) }, audio, "20:14", actions, homePresses, tvSettings = tvSettings, openingRows = openingRows)
                 }
             }
         }
@@ -808,7 +809,7 @@ class HomeScreenTest {
         compose.setContent {
             TellypadTheme {
                 CompositionLocalProvider(LocalAppArt provides countingArt, LocalArt provides pictures) {
-                    HomeScreen(home?.let { HomeState(watching, it) }, null, "20:14", actions)
+                    HomeScreen(home?.let { HomeState(watching, it) }, null, "20:14", actions, openingRows = false)
                 }
             }
         }
@@ -1460,7 +1461,7 @@ class HomeScreenTest {
         compose.setContent {
             TellypadTheme {
                 CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
-                    HomeScreen(HomeState(emptyList(), current), null, "20:14", customActions)
+                    HomeScreen(HomeState(emptyList(), current), null, "20:14", customActions, openingRows = false)
                 }
             }
         }
@@ -1503,7 +1504,7 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `non-TV icons hide text labels by default and show them when App labels is on`() {
+    fun `non-TV icons hide text labels while keeping accessible names`() {
         val adaptiveArt = tv.tellypad.ui.renderIconArt(
             android.graphics.drawable.AdaptiveIconDrawable(
                 android.graphics.drawable.ColorDrawable(Color.rgb(0x1D, 0x4E, 0xD8)),
@@ -1531,7 +1532,6 @@ class HomeScreenTest {
                 else -> art.load(packageName)
             }
         }
-        var showLabels by mutableStateOf(false)
         val sampleHome = HomeApps(
             dock = listOf(TvApp("YouTube", "YouTube"), TvApp("adaptive", "Adaptive App"), TvApp("legacy", "Legacy App"), TvApp("noart", "No Art App")),
             others = listOf(TvApp("Netflix", "Netflix")),
@@ -1548,38 +1548,23 @@ class HomeScreenTest {
                         "20:14",
                         actions,
                         regions = sampleRegions,
-                        showAppLabels = showLabels,
                     )
                 }
             }
         }
         compose.waitForIdle()
 
-        // Default: adaptive and legacy icons omit text labels while keeping accessible names; missing art falls back to text.
+        // Adaptive and legacy icons omit text labels while keeping accessible names; missing art falls back to text.
         compose.onNodeWithContentDescription("Adaptive App, United States").assertIsDisplayed()
         compose.onNodeWithText("Adaptive App").assertDoesNotExist()
         compose.onNodeWithContentDescription("Legacy App").assertIsDisplayed()
         compose.onNodeWithText("Legacy App").assertDoesNotExist()
         compose.onNodeWithText("No Art App").assertIsDisplayed()
         compose.captureNow("home-adaptive-icons")
-
-        // Turning App labels on shows labels for both adaptive-fill and legacy icons without overlapping the region badge, while TV banners stay clean.
-        showLabels = true
-        compose.waitForIdle()
-        compose.onNodeWithText("Adaptive App").assertIsDisplayed()
-        compose.onNodeWithText("Legacy App").assertIsDisplayed()
-        compose.onNodeWithText("YouTube").assertDoesNotExist()
-        val labelBounds = compose.onNodeWithText("Adaptive App", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        val badgeBounds = compose.onNodeWithText("🇺🇸", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        org.junit.Assert.assertTrue(
-            "Adaptive icon label should not extend under region badge (labelRight=${labelBounds.right}, badgeLeft=${badgeBounds.left})",
-            labelBounds.right <= badgeBounds.left,
-        )
-        compose.captureNow("home-app-labels")
     }
 
     @Test
-    fun `apps with the same name keep their labels when App labels is off`() {
+    fun `apps with the same name keep their labels`() {
         val sameArt = object : AppArtLoader(ApplicationProvider.getApplicationContext()) {
             override suspend fun load(packageName: String) =
                 AppArt(createBitmap(128, 128).apply { eraseColor(Color.rgb(0x16, 0xA3, 0x4A)) }.asImageBitmap(), isBanner = false, fillsTile = packageName == "com.cbs.ca")
@@ -1600,6 +1585,7 @@ class HomeScreenTest {
                         "20:14",
                         actions,
                         regions = mapOf("com.cbs.ca" to listOf(tv.tellypad.apps.Tellyport.Region("CA", "Canada", "ca", "🇨🇦"))),
+                        openingRows = false,
                     )
                 }
             }
@@ -2599,9 +2585,15 @@ class HomeScreenTest {
         compose.setContent {
             TellypadTheme {
                 CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
-                    HomeScreen(state, null, "20:14", object : HomeActions by actions {
-                        override fun openWatchLater(section: tv.tellypad.core.HomeSection) { did += "see-all $section" }
-                    })
+                    HomeScreen(
+                        state,
+                        null,
+                        "20:14",
+                        object : HomeActions by actions {
+                            override fun openWatchLater(section: tv.tellypad.core.HomeSection) { did += "see-all $section" }
+                        },
+                        openingRows = false,
+                    )
                 }
             }
         }
@@ -2623,6 +2615,20 @@ class HomeScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("see-all SHOWS"), did)
         compose.onNodeWithContentDescription("Saved 11", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `scrolling rows also move the selected row to the top of the screen`() {
+        openingRows = false
+        showOpeningRows()
+        val firstRowTop = compose.onNodeWithText("Continue watching").fetchSemanticsNode().boundsInRoot.top
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.waitForIdle()
+        val secondRowTop = compose.onNodeWithText("Videos").fetchSemanticsNode().boundsInRoot.top
+        org.junit.Assert.assertTrue(
+            "Expected Videos heading near the top of the screen when selected (secondRowTop=$secondRowTop, firstRowTop=$firstRowTop)",
+            secondRowTop < firstRowTop,
+        )
     }
 
     @Test

@@ -822,7 +822,7 @@ class SettingsActivity : ComponentActivity() {
             group(
                 Page.YOUTUBE_GROUP,
                 R.string.youtube_videos,
-                if (state.youtubeAccount.isNullOrBlank()) "" else stringResource(R.string.youtube_subscriptions_on),
+                youtubeSummary(state),
                 R.drawable.ic_subscriptions,
             ),
             group(
@@ -871,6 +871,22 @@ class SettingsActivity : ComponentActivity() {
 
     @Composable
     private fun sectionsShown(state: SavedState): String = state.homeLayout.visible.size.let { pluralStringResource(R.plurals.sections_shown, it, it) }
+
+    @Composable
+    private fun youtubeSummary(state: SavedState): String {
+        val channels = state.followedYouTubeChannels.size
+        val hasPlaylist = !state.youtubePlaylistId.isNullOrBlank()
+        return when {
+            channels > 0 && hasPlaylist -> stringResource(
+                R.string.youtube_summary_channels_and_playlist,
+                pluralStringResource(R.plurals.youtube_channels_count, channels, channels),
+            )
+            channels > 0 -> pluralStringResource(R.plurals.youtube_channels_count, channels, channels)
+            hasPlaylist -> stringResource(R.string.youtube_summary_playlist)
+            !state.youtubeAccount.isNullOrBlank() -> stringResource(R.string.youtube_subscriptions_on)
+            else -> stringResource(R.string.none)
+        }
+    }
 
     @Composable
     private fun servicesChosen(state: SavedState, home: HomeState?): String =
@@ -1149,10 +1165,16 @@ class SettingsActivity : ComponentActivity() {
                 }
             }
         },
-        switch(stringResource(R.string.app_labels), stringResource(R.string.app_labels_about), state.showAppLabels) {
-            app.home.setShowAppLabels(!state.showAppLabels)
-        },
-        switch(stringResource(R.string.opening_rows), stringResource(R.string.opening_rows_about), state.openingRows) {
+        SettingItem(
+            stringResource(R.string.opening_rows),
+            stringResource(R.string.opening_rows_about),
+            "",
+            options = listOf(
+                stringResource(R.string.opening_rows_scroll),
+                stringResource(R.string.opening_rows_page),
+            ),
+            selectedOption = if (state.openingRows) 1 else 0,
+        ) {
             app.home.setOpeningRows(!state.openingRows)
         },
     )
@@ -2323,7 +2345,6 @@ class SettingsActivity : ComponentActivity() {
         "Default assistant" to isDefaultAssistant,
         "Sort apps by name" to (state.appSort == AppSort.NAME),
         "Open rows on Home" to state.openingRows,
-        "App labels" to state.showAppLabels,
         "Show Shorts" to state.showShorts,
         "TMDB recommendations" to state.tmdbRecommendations,
         "Headphone battery" to showsBattery,

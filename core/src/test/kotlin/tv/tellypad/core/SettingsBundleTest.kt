@@ -41,8 +41,7 @@ class SettingsBundleTest {
             checksForUpdates = false,
             regionBadgeStyle = RegionBadgeStyle.ICON_AND_NAME,
             gameTitleStyle = GameTitleStyle.HOME_V_AWAY,
-            showAppLabels = true,
-            openingRows = true,
+            openingRows = false,
             showShorts = false,
             tmdbRecommendations = true,
         )
@@ -63,12 +62,10 @@ class SettingsBundleTest {
         assertEquals(AppSort.NAME, decoded.appSort)
         assertEquals(RegionBadgeStyle.ICON_AND_NAME, decoded.regionBadgeStyle)
         assertEquals(GameTitleStyle.HOME_V_AWAY, decoded.gameTitleStyle)
-        assertEquals(true, decoded.showAppLabels)
-        assertEquals(true, decoded.openingRows)
+        assertEquals(false, decoded.openingRows)
         assertEquals(false, decoded.showShorts)
         assertEquals(true, decoded.tmdbRecommendations)
-        assertTrue(SettingsSync.hasConfiguredValues(SettingsBundle(showAppLabels = true)))
-        assertTrue(SettingsSync.hasConfiguredValues(SettingsBundle(openingRows = true)))
+        assertTrue(SettingsSync.hasConfiguredValues(SettingsBundle(openingRows = false)))
         assertTrue(SettingsSync.hasConfiguredValues(SettingsBundle(showShorts = false)))
         assertTrue(SettingsSync.hasConfiguredValues(SettingsBundle(tmdbRecommendations = true)))
         assertEquals("http://192.0.2.10:8096", decoded.mediaServers?.get(MediaServerKind.JELLYFIN)?.url)

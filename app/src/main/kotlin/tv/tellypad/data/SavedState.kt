@@ -114,9 +114,7 @@ data class SavedState(
     val shownApps: Set<String> = emptySet(),
     /** Apps shown by default (TV apps, YouTube, VPN-mapped apps) that the user chose to hide under More. */
     val hiddenApps: Set<String> = emptySet(),
-    /** Whether apps without a TV banner show text labels on their tiles. */
-    val showAppLabels: Boolean = false,
-    val openingRows: Boolean = false,
+    val openingRows: Boolean = true,
     /** Whether short-form videos (Shorts) appear in Home's Videos row. */
     val showShorts: Boolean = true,
     /** Opt-in: show TMDB recommendations seeded from followed shows, Continue watching, and trending on Home. */
@@ -320,7 +318,6 @@ data class SavedState(
             moreListings = moreListings,
             shownApps = primary?.shownApps ?: shownApps,
             hiddenApps = primary?.hiddenApps ?: hiddenApps,
-            showAppLabels = showAppLabels,
             openingRows = openingRows,
             showShorts = showShorts,
             tmdbRecommendations = tmdbRecommendations,
@@ -371,7 +368,6 @@ data class SavedState(
             ukListings = pickNullable("ukListings", clean.ukListings, ukListings),
             australianListings = pickNullable("australianListings", clean.australianListings, australianListings),
             moreListings = clean.moreListings ?: moreListings,
-            showAppLabels = clean.showAppLabels ?: showAppLabels,
             openingRows = clean.openingRows ?: openingRows,
             showShorts = clean.showShorts ?: showShorts,
             tmdbRecommendations = nextTmdbRecs,

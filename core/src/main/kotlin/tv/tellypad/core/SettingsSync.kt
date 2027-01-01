@@ -69,8 +69,7 @@ object SettingsSync {
         gameTitleStyle = GameTitleStyle.AUTO,
         shownApps = emptySet(),
         hiddenApps = emptySet(),
-        showAppLabels = false,
-        openingRows = false,
+        openingRows = true,
         showShorts = true,
         tmdbRecommendations = false,
         follows = emptyMap(),
@@ -590,7 +589,6 @@ object SettingsSync {
             moreListings = mergeField("moreListings", cleanLocal.moreListings, cleanRemote.moreListings, "moreListings" in cleanLocal.presentFields, "moreListings" in cleanRemote.presentFields),
             shownApps = mergedShownApps,
             hiddenApps = mergedHiddenApps,
-            showAppLabels = mergeField("showAppLabels", cleanLocal.showAppLabels, cleanRemote.showAppLabels, "showAppLabels" in cleanLocal.presentFields, "showAppLabels" in cleanRemote.presentFields),
             openingRows = mergeField("openingRows", cleanLocal.openingRows, cleanRemote.openingRows, "openingRows" in cleanLocal.presentFields, "openingRows" in cleanRemote.presentFields),
             showShorts = mergeField("showShorts", cleanLocal.showShorts, cleanRemote.showShorts, "showShorts" in cleanLocal.presentFields, "showShorts" in cleanRemote.presentFields),
             tmdbRecommendations = mergeField("tmdbRecommendations", cleanLocal.tmdbRecommendations, cleanRemote.tmdbRecommendations, "tmdbRecommendations" in cleanLocal.presentFields, "tmdbRecommendations" in cleanRemote.presentFields),
@@ -655,7 +653,6 @@ object SettingsSync {
             if (a.moreListings != b.moreListings) add("moreListings")
             if (a.shownApps != b.shownApps) add("shownApps")
             if (a.hiddenApps != b.hiddenApps) add("hiddenApps")
-            if (a.showAppLabels != b.showAppLabels) add("showAppLabels")
             if (a.openingRows != b.openingRows) add("openingRows")
             if (a.showShorts != b.showShorts) add("showShorts")
             if (a.tmdbRecommendations != b.tmdbRecommendations) add("tmdbRecommendations")
@@ -723,7 +720,6 @@ object SettingsSync {
             if (!clean.moreListings.isNullOrEmpty()) add("moreListings")
             if (!clean.shownApps.isNullOrEmpty()) add("shownApps")
             if (!clean.hiddenApps.isNullOrEmpty()) add("hiddenApps")
-            if (clean.showAppLabels != null && clean.showAppLabels != defaultBundle.showAppLabels) add("showAppLabels")
             if (clean.openingRows != null && clean.openingRows != defaultBundle.openingRows) add("openingRows")
             if (clean.showShorts != null && clean.showShorts != defaultBundle.showShorts) add("showShorts")
             if (clean.tmdbRecommendations != null && clean.tmdbRecommendations != defaultBundle.tmdbRecommendations) add("tmdbRecommendations")

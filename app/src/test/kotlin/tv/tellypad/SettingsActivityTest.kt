@@ -980,26 +980,43 @@ class SettingsActivityTest {
     }
 
     @Test
-    fun `Move selected row to top is off until it's turned on`() {
+    fun `Show more items defaults to Full page and switches to Scroll row`() {
         val app = compose.activity.application as TellypadApp
-        compose.openGroup("Home screen", 4)
-        compose.onNodeWithText("Move selected row to top").assertIsFocused()
-        assertEquals(false, runBlocking { app.home.state.first().openingRows })
-        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.waitFor { runBlocking { app.home.state.first().openingRows } }
+        compose.openGroup("Home screen", 3)
+        compose.onNodeWithText("Show more items").assertIsFocused()
+        compose.onNodeWithText("App labels").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Full page").assertExists()
+        assertEquals(true, runBlocking { app.home.state.first().openingRows })
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { runBlocking { !app.home.state.first().openingRows } }
+        compose.onNodeWithContentDescription("Scroll row").assertExists()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { app.home.state.first().openingRows } }
+        compose.onNodeWithContentDescription("Full page").assertExists()
     }
 
     @Test
-    fun `App labels setting toggles labels on and off`() {
+    fun `YouTube row summarizes followed channels and playlist`() {
         val app = compose.activity.application as TellypadApp
-        compose.openGroup("Home screen", 3)
-        compose.onNodeWithText("App labels").assertIsFocused()
-        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.waitFor { runBlocking { app.home.state.first().showAppLabels } }
-        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.waitFor { runBlocking { !app.home.state.first().showAppLabels } }
+        compose.waitFor { compose.onAllNodesWithText("YouTube").fetchSemanticsNodes().isNotEmpty() }
+        // Starts with neither channels nor playlist configured.
+        compose.onNode(hasText("YouTube") and hasText("None")).assertExists()
+
+        // Following one channel shows "1 channel".
+        val channel1 = "UC0123456789abcdefghijk1"
+        val channel2 = "UC0123456789abcdefghijk2"
+        app.home.followYouTubeChannel(tv.tellypad.core.FollowedYouTubeChannel(channel1, "Tech Talk"))
+        compose.waitFor { compose.onAllNodes(hasText("YouTube") and hasText("1 channel")).fetchSemanticsNodes().isNotEmpty() }
+
+        // Adding a second channel and a playlist shows "2 channels, playlist".
+        app.home.followYouTubeChannel(tv.tellypad.core.FollowedYouTubeChannel(channel2, "Cooking Daily"))
+        app.home.setYouTubePlaylist("PL0123456789abcdef")
+        compose.waitFor { compose.onAllNodes(hasText("YouTube") and hasText("2 channels, playlist")).fetchSemanticsNodes().isNotEmpty() }
+
+        // Unfollowing both channels leaves only "Playlist".
+        app.home.unfollowYouTubeChannel(channel1)
+        app.home.unfollowYouTubeChannel(channel2)
+        compose.waitFor { compose.onAllNodes(hasText("YouTube") and hasText("Playlist")).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test
