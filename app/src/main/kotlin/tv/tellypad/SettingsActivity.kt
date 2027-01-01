@@ -964,10 +964,16 @@ class SettingsActivity : ComponentActivity() {
         val rows = buildList {
             state.profiles.forEach { profile ->
                 val isActive = profile.id == activeId
+                val color = profileColorName(profile.colorSlot)
+                val about = if (profile.ageRange == tv.tellypad.core.ProfileAgeRange.ALL) {
+                    color
+                } else {
+                    "$color · ${profileAgeRangeName(profile.ageRange)}"
+                }
                 add(
                     SettingItem(
                         title = profile.name,
-                        about = profileColorName(profile.colorSlot),
+                        about = about,
                         value = if (isActive) stringResource(R.string.profile_active) else "",
                         chosen = isActive,
                     ) { menuProfileId = profile.id },
@@ -985,6 +991,7 @@ class SettingsActivity : ComponentActivity() {
             )
         }
         val selectedProfile = menuProfileId?.let { id -> state.profiles.firstOrNull { it.id == id } }
+        var choosingAgeRange by androidx.compose.runtime.remember(selectedProfile?.id) { mutableStateOf(false) }
         val startRow = lastMenuProfileId?.let { id -> state.profiles.indexOfFirst { it.id == id } }
             ?.takeIf { it >= 0 } ?: 0
         Box(Modifier.fillMaxSize()) {
@@ -996,7 +1003,23 @@ class SettingsActivity : ComponentActivity() {
                     about = stringResource(R.string.profiles_about),
                 )
             }
-            if (selectedProfile != null) {
+            if (selectedProfile != null && choosingAgeRange) {
+                SideMenu(
+                    title = stringResource(R.string.profile_age_range),
+                    items = tv.tellypad.core.ProfileAgeRange.entries.map { range ->
+                        MenuItem(
+                            label = profileAgeRangeName(range),
+                            icon = R.drawable.ic_check.takeIf { range == selectedProfile.ageRange },
+                            accent = range == selectedProfile.ageRange,
+                        ) {
+                            lastMenuProfileId = selectedProfile.id
+                            app.home.setProfileAgeRange(selectedProfile.id, range)
+                            choosingAgeRange = false
+                        }
+                    },
+                    onDismiss = { choosingAgeRange = false },
+                )
+            } else if (selectedProfile != null) {
                 val isActive = selectedProfile.id == activeId
                 val colorNames = (0 until tv.tellypad.core.Profiles.COLOR_COUNT).map { profileColorName(it) }
                 SideMenu(
@@ -1041,16 +1064,25 @@ class SettingsActivity : ComponentActivity() {
                             },
                         )
                     },
-                    afterItems = if (state.profiles.size > 1) {
-                        listOf(
-                            MenuItem(stringResource(R.string.profile_delete)) {
-                                lastMenuProfileId = null
-                                app.home.deleteProfile(selectedProfile.id)
-                                menuProfileId = null
+                    afterItems = buildList {
+                        add(
+                            MenuItem(
+                                label = stringResource(R.string.profile_age_range),
+                                subtitle = profileAgeRangeName(selectedProfile.ageRange),
+                            ) {
+                                lastMenuProfileId = selectedProfile.id
+                                choosingAgeRange = true
                             },
                         )
-                    } else {
-                        emptyList()
+                        if (state.profiles.size > 1) {
+                            add(
+                                MenuItem(stringResource(R.string.profile_delete)) {
+                                    lastMenuProfileId = null
+                                    app.home.deleteProfile(selectedProfile.id)
+                                    menuProfileId = null
+                                },
+                            )
+                        }
                     },
                 )
             }
@@ -1068,6 +1100,16 @@ class SettingsActivity : ComponentActivity() {
             5 -> R.string.profile_color_green
             6 -> R.string.profile_color_indigo
             else -> R.string.profile_color_coral
+        },
+    )
+
+    @Composable
+    private fun profileAgeRangeName(range: tv.tellypad.core.ProfileAgeRange): String = stringResource(
+        when (range) {
+            tv.tellypad.core.ProfileAgeRange.ALL -> R.string.profile_age_all
+            tv.tellypad.core.ProfileAgeRange.YOUNG_KIDS -> R.string.profile_age_young_kids
+            tv.tellypad.core.ProfileAgeRange.OLDER_KIDS -> R.string.profile_age_older_kids
+            tv.tellypad.core.ProfileAgeRange.TEENS -> R.string.profile_age_teens
         },
     )
 

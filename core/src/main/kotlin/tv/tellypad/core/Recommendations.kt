@@ -93,6 +93,7 @@ object Recommendations {
         trending: List<Title> = emptyList(),
         excludedIds: Set<String> = emptySet(),
         limit: Int = MAX_TMDB_CANDIDATES,
+        ageRange: ProfileAgeRange = ProfileAgeRange.ALL,
     ): List<Title> {
         if (limit <= 0) return emptyList()
         val skipIds = if (excludedIds.isEmpty()) followedIds else followedIds + excludedIds
@@ -102,6 +103,7 @@ object Recommendations {
             val seenInSeed = HashSet<String>()
             for (title in list) {
                 if (title.id in skipIds || !seenInSeed.add(title.id)) continue
+                if (!AgeRatings.allowsCandidate(title, ageRange)) continue
                 if (watching.any { Titles.sameName(it.title, title.name) }) continue
                 counts[title.id] = (counts[title.id] ?: 0) + 1
                 byId.putIfAbsent(title.id, title)
@@ -120,6 +122,7 @@ object Recommendations {
             for (title in trending) {
                 if (ranked.size >= limit) break
                 if (title.id in skipIds || !pickedIds.add(title.id)) continue
+                if (!AgeRatings.allowsCandidate(title, ageRange)) continue
                 if (watching.any { Titles.sameName(it.title, title.name) }) continue
                 ranked += title
             }
@@ -253,6 +256,7 @@ object Recommendations {
         watchable: Watchable,
         hiddenIds: Set<String> = emptySet(),
         limit: Int = MAX_ITEMS,
+        ageRange: ProfileAgeRange = ProfileAgeRange.ALL,
     ): List<RecommendedTitle> {
         if (detailed.isEmpty() || limit <= 0) return emptyList()
         val seenIds = HashSet<String>()
@@ -260,6 +264,7 @@ object Recommendations {
         for (title in detailed) {
             if (out.size >= limit) break
             if (title.id in followedIds || title.id in hiddenIds || !seenIds.add(title.id)) continue
+            if (!AgeRatings.allowsTitle(title, ageRange, preferredCountry = watchable.home)) continue
             if (watching.any { Titles.sameName(it.title, title.name) }) continue
             val option = Titles.options(title, watchable).firstOrNull { it.included } ?: continue
             out += RecommendedTitle(

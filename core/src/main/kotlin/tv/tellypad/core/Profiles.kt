@@ -55,6 +55,7 @@ data class UserProfile(
     val id: String,
     val name: String,
     val colorIndex: Int = 0,
+    val ageRange: ProfileAgeRange = ProfileAgeRange.ALL,
     val data: ProfileData = ProfileData(),
 ) {
     /** Single-character label shown in the circular avatar badge. */
@@ -74,6 +75,7 @@ data class UserProfile(
         id = id,
         name = Profiles.sanitizeName(name).ifEmpty { Profiles.DEFAULT_NAME },
         colorIndex = colorSlot,
+        ageRange = ageRange,
         dock = liveData.dock,
         homeOrder = HomeLayout(liveData.homeOrder).synced().order,
         hiddenSections = HomeLayout(hidden = liveData.hiddenSections).synced().hidden,
@@ -90,6 +92,7 @@ data class SyncedProfile(
     val id: String,
     val name: String,
     val colorIndex: Int = 0,
+    val ageRange: ProfileAgeRange = ProfileAgeRange.ALL,
     val dock: List<String>? = null,
     val homeOrder: List<HomeSection> = HomeLayout.SYNCED_SECTIONS,
     val hiddenSections: Set<HomeSection> = emptySet(),
@@ -129,6 +132,7 @@ data class SyncedProfile(
             id = clean.id,
             name = clean.name,
             colorIndex = clean.colorIndex,
+            ageRange = clean.ageRange,
             data = base.copy(
                 dock = clean.dock,
                 homeOrder = nextLayout.order,
@@ -283,6 +287,22 @@ object Profiles {
         val slot = ((colorIndex % COLOR_COUNT) + COLOR_COUNT) % COLOR_COUNT
         return profiles.map { if (it.id == profileId) it.copy(colorIndex = slot) else it }
     }
+
+    /** Updates [profileId]'s age range and clears its cached TMDB recommendations when changed. */
+    fun setAgeRange(profiles: List<UserProfile>, profileId: String, ageRange: ProfileAgeRange): List<UserProfile> =
+        profiles.map { profile ->
+            if (profile.id != profileId || profile.ageRange == ageRange) {
+                profile
+            } else {
+                profile.copy(
+                    ageRange = ageRange,
+                    data = profile.data.copy(
+                        cachedTmdbRecommendations = emptyList(),
+                        tmdbRecommendationsCheckedAtMillis = 0L,
+                    ),
+                )
+            }
+        }
 
     /**
      * Deletes [targetId] when at least one other profile remains. If [targetId] is currently
