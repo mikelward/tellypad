@@ -393,7 +393,7 @@ open class TellypadApp : Application() {
             tv.tellypad.data.ApiKeyKind.YOUTUBE -> appScope.launch(io) {
                 home.state.first { it.youtubeKey?.trim() == cleaned }
                 val yt = tv.tellypad.data.HttpYouTubeSource(cleaned, io)
-                home.refreshYouTubeThumbnails(yt, force = true, dispatcher = io)
+                home.refreshYouTubeThumbnails(yt, force = true, dispatcher = io, hasArt = art::hasArt)
             }
             tv.tellypad.data.ApiKeyKind.OMDB,
             tv.tellypad.data.ApiKeyKind.STREAMING_AVAILABILITY,

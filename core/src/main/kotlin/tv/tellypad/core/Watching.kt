@@ -70,6 +70,10 @@ object Watching {
         val title = row.title?.trim()?.ifEmpty { null } ?: return null
         if (row.browsable == 0L) return null
         val isWatchlist = row.type == TYPE_WATCHLIST
+        val link = row.link?.trim()?.ifEmpty { null }
+        val rawArt = row.poster?.trim()?.ifEmpty { null } ?: row.thumbnail?.trim()?.ifEmpty { null }
+        val art = rawArt?.let { YouTubeVideos.normalizeArtUri(it) ?: it }
+            ?: if (YouTubeVideos.isYouTubePackage(packageName)) YouTubeVideos.extractVideoId(link)?.let(YouTubeVideos::thumbnailUrl) else null
         return WatchItem(
             packageName = packageName,
             title = title,
@@ -77,8 +81,8 @@ object Watching {
             durationMillis = row.durationMillis ?: 0,
             at = row.engagedAt ?: 0,
             isNew = !isWatchlist && (row.type ?: TYPE_CONTINUE) != TYPE_CONTINUE,
-            art = row.poster?.trim()?.ifEmpty { null } ?: row.thumbnail?.trim()?.ifEmpty { null },
-            link = row.link?.trim()?.ifEmpty { null },
+            art = art,
+            link = link,
             isMovie = when (row.programType) {
                 SharedCatalog.TYPE_MOVIE -> true
                 SharedCatalog.TYPE_TV_SERIES, SharedCatalog.TYPE_TV_SEASON, SharedCatalog.TYPE_TV_EPISODE -> false
