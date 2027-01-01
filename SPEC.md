@@ -115,10 +115,13 @@ From top to bottom:
     once every six hours (never shuffling Home while you're looking at it). Pressing OK opens the
     show in its best service (trying Wikidata direct links first, or via Tellyport if in another
     region); Hold OK offers **Unfollow**.
-  - **YouTube channels** followed from Home (Hold OK on a YouTube video → **Follow channel**), and
-    manageable under Settings → **Services** → **Followed shows**. Once followed, Tellypad refreshes
-    each channel's public Atom RSS feed (`www.youtube.com/feeds/videos.xml?channel_id=...`, 0 API
-    quota, no key needed) at most once per hour when Home opens, surfacing up to two unwatched
+  - **YouTube channels** followed from Home (Hold OK on a YouTube video → **Follow channel**), or
+    imported from a Google account per profile via optional **Connect YouTube** under Settings →
+    **Services** → **Followed shows** (using read-only `youtube.readonly` OAuth to read
+    `subscriptions.list`, storing the linked on-device Google account locally per profile for silent
+    daily refreshes while discarding the access token after each call). Once followed, Tellypad
+    refreshes each channel's public Atom RSS feed (`www.youtube.com/feeds/videos.xml?channel_id=...`,
+    0 API quota, no key needed) at most once per hour when Home opens, surfacing up to two unwatched
     uploads per channel from the last 14 days in **Videos** and backfilling older recent uploads up
     to six when sparse (never shuffling Home while you're looking at it; no overlay badge over
     thumbnails). Pressing OK opens the video directly in YouTube (through Tellyport if mapped);
@@ -611,6 +614,9 @@ The TV going to sleep on Home doesn't count as leaving it.
 - **Shared watchlist.** Which apps on real Google TV hardware publish `WATCH_NEXT_TYPE_WATCHLIST`
   rows to Android TV's `WatchNextPrograms` table, and whether they include `COLUMN_TYPE` so they
   land in Movies or Shows rather than Other.
+- **Connect YouTube OAuth.** Whether `Identity.getAuthorizationClient` with `youtube.readonly`
+  presents a D-pad-usable account picker and consent screen on real Google TV hardware and returns
+  the selected account name (`toGoogleSignInAccount()?.email`) for silent daily subscription refresh.
 
 ## Where movie and show data comes from
 

@@ -32,6 +32,10 @@ data class ProfileData(
     val youtubePlaylistName: String? = null,
     val cachedPlaylistVideos: List<YouTubeChannelVideo> = emptyList(),
     val youtubePlaylistCheckedAtMillis: Long = 0L,
+    /** On-device Google account name linked for this profile's optional daily YouTube subscription refresh (never synced or logged). */
+    val youtubeAccount: String? = null,
+    /** Epoch ms when [youtubeAccount]'s YouTube subscriptions were last refreshed. */
+    val youtubeSubscriptionsCheckedAtMillis: Long = 0L,
 ) {
     /** Starting state for a newly added profile: keeps the TV's dock and layout, starts fresh on watching, what it follows and Watch later. */
     fun seedForNewProfile(): ProfileData = ProfileData(

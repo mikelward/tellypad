@@ -113,7 +113,13 @@ your server or tuner address, token or login.
   profile under **Home screen → YouTube playlist**, Tellypad similarly fetches its public Atom RSS
   feed (`www.youtube.com/feeds/videos.xml?playlist_id=<id>`, at most once per hour, no account or
   API key) to surface those videos in **Watch later** (the playlist link and its videos stay on the
-  TV). Video thumbnails are fetched from YouTube's image hosts (`i.ytimg.com`) and cached on the TV.
+  TV). If you optionally choose **Connect YouTube** under **Services → Followed shows** for a
+  profile, Tellypad requests a read-only Google OAuth token (`youtube.readonly`) to read that
+  account's subscribed channels (`www.googleapis.com/youtube/v3/subscriptions?part=snippet&mine=true`)
+  and add them to the profile's followed YouTube channels. The OAuth access token is used only in
+  memory and discarded immediately; the chosen on-device Google account name stays on this TV (never
+  logged or synced) solely to refresh subscriptions silently once a day until you tap **Disconnect**.
+  Video thumbnails are fetched from YouTube's image hosts (`i.ytimg.com`) and cached on the TV.
   Google sees your TV's internet address, and Google's privacy policy applies.
 - If you turn on a country, or PBS, under **More channels** in Tellypad's settings: a request for
   its listings when you open Live TV, at most once every twelve hours unless it fails. It goes to
