@@ -37,8 +37,14 @@ data class ProfileData(
     val youtubeAccount: String? = null,
     /** Epoch ms when [youtubeAccount]'s YouTube subscriptions were last refreshed. */
     val youtubeSubscriptionsCheckedAtMillis: Long = 0L,
+    /** Favorite Live TV channels in order, by [GuideChannel.key]. */
+    val favoriteChannels: List<String> = emptyList(),
+    /** Custom order of non-favorite Live TV channels on this TV, by [GuideChannel.key]. */
+    val channelOrder: List<String> = emptyList(),
+    /** Live TV channels hidden by this profile on this TV, by [GuideChannel.key]. */
+    val hiddenChannels: Set<String> = emptySet(),
 ) {
-    /** Starting state for a newly added profile: keeps the TV's dock and layout, starts fresh on watching, what it follows and Watch later. */
+    /** Starting state for a newly added profile: keeps the TV's dock and layout, starts fresh on watching, what it follows, favorite channels and Watch later. */
     fun seedForNewProfile(): ProfileData = ProfileData(
         dock = dock,
         homeOrder = homeOrder,
@@ -83,6 +89,7 @@ data class UserProfile(
         shownApps = liveData.shownApps - liveData.hiddenApps,
         hiddenApps = (liveData.hiddenApps - liveData.shownApps) - Home.LIVE_TV,
         follows = Follows(liveData.followedSeries, liveData.followedYouTubeChannels, liveData.followedSports).toSynced(),
+        favoriteChannels = liveData.favoriteChannels.filter { it.isNotBlank() }.distinct(),
     )
 }
 
@@ -100,6 +107,7 @@ data class SyncedProfile(
     val shownApps: Set<String> = emptySet(),
     val hiddenApps: Set<String> = emptySet(),
     val follows: Map<String, SyncedFollow> = emptyMap(),
+    val favoriteChannels: List<String> = emptyList(),
 ) {
     fun normalized(): SyncedProfile {
         val cleanName = Profiles.sanitizeName(name).ifEmpty { Profiles.DEFAULT_NAME }
@@ -117,6 +125,7 @@ data class SyncedProfile(
             shownApps = cleanShownApps,
             hiddenApps = cleanHiddenApps,
             follows = follows.filter { (key, follow) -> key.isNotBlank() && follow.key == key },
+            favoriteChannels = favoriteChannels.filter { it.isNotBlank() }.distinct(),
         )
     }
 
@@ -145,6 +154,7 @@ data class SyncedProfile(
                 followedSports = mergedFollows.sports,
                 cachedSportEvents = base.cachedSportEvents.filter { it.leagueId in activeLeagues },
                 sportsCheckedAtMillis = base.sportsCheckedAtMillis.filterKeys { it in activeLeagues },
+                favoriteChannels = clean.favoriteChannels,
             ),
         )
     }

@@ -670,4 +670,136 @@ class SettingsSyncTest {
         assertEquals(listOf("alex"), fromTv1.bundle.profiles!!.map { it.id })
         assertEquals(fromTv1.bundle.profiles!!.map { it.id }, fromTv2.bundle.profiles!!.map { it.id })
     }
+
+    @Test
+    fun `profile favorite channels reconcile independently per profile and adopt single-user favorites`() {
+        val baseAlex = SyncedProfile(id = "alex", name = "Alex", colorIndex = 0, favoriteChannels = listOf("bbc-one"))
+        val baseSam = SyncedProfile(id = "sam", name = "Sam", colorIndex = 1, favoriteChannels = listOf("cbbc"))
+        val baseBundle = SettingsBundle(
+            favoriteChannels = baseAlex.favoriteChannels,
+            profiles = listOf(baseAlex, baseSam),
+            presentFields = setOf("favoriteChannels", "profiles"),
+        )
+        val baseStamps = SettingsSync.configuredFields(baseBundle).associateWith { 100L }
+
+        // TV 1 updates Alex's favorite channels at t=200.
+        val tv1Bundle = baseBundle.copy(
+            favoriteChannels = listOf("bbc-one", "itv1"),
+            profiles = listOf(baseAlex.copy(favoriteChannels = listOf("bbc-one", "itv1")), baseSam),
+        )
+        val tv1Changed = SettingsSync.changedFields(baseBundle, tv1Bundle)
+        assertTrue(SettingsSync.profileSettingFieldKey("alex", "favoriteChannels") in tv1Changed)
+        val tv1Stamps = baseStamps + tv1Changed.associateWith { 200L }
+
+        // TV 2 updates Sam's favorite channels at t=300.
+        val tv2Bundle = baseBundle.copy(
+            profiles = listOf(baseAlex, baseSam.copy(favoriteChannels = listOf("cbbc", "cbeebies"))),
+        )
+        val tv2Changed = SettingsSync.changedFields(baseBundle, tv2Bundle)
+        assertEquals(setOf(SettingsSync.profileSettingFieldKey("sam", "favoriteChannels")), tv2Changed)
+        val tv2Stamps = baseStamps + tv2Changed.associateWith { 300L }
+
+        val merged = SettingsSync.reconcile(
+            local = tv1Bundle,
+            localUpdatedAtMillis = 200L,
+            remote = CloudSettings(tv2Bundle, 300L, tv2Stamps),
+            nowMillis = 400L,
+            localFieldUpdatedAt = tv1Stamps,
+        ) as SyncDecision.Merge
+        val mergedProfiles = merged.bundle.profiles!!
+        assertEquals(listOf("bbc-one", "itv1"), mergedProfiles.first { it.id == "alex" }.favoriteChannels)
+        assertEquals(listOf("cbbc", "cbeebies"), mergedProfiles.first { it.id == "sam" }.favoriteChannels)
+
+        // A single-user TV with pre-sync favorite channels keeps them on the primary profile when joining a multi-profile cloud.
+        val singleUserLocal = SettingsBundle(
+            favoriteChannels = listOf("channel4"),
+            presentFields = setOf("favoriteChannels"),
+        )
+        val adopted = SettingsSync.reconcile(
+            local = singleUserLocal,
+            localUpdatedAtMillis = 0L,
+            remote = CloudSettings(merged.bundle, 400L, merged.fieldUpdatedAt),
+            nowMillis = 500L,
+        ) as SyncDecision.Merge
+        val adoptedProfiles = adopted.bundle.profiles!!
+        assertEquals(listOf("bbc-one", "itv1", "channel4"), adoptedProfiles.first { it.id == "alex" }.favoriteChannels)
+        assertEquals(listOf("cbbc", "cbeebies"), adoptedProfiles.first { it.id == "sam" }.favoriteChannels)
+
+        // An older multi-profile cloud bundle with only top-level favoriteChannels preserves them on the primary profile.
+        val legacyCloud = CloudSettings(
+            bundle = SettingsBundle(
+                favoriteChannels = listOf("bbc-one", "bbc-two"),
+                profiles = listOf(
+                    SyncedProfile(id = "alex", name = "Alex", colorIndex = 0),
+                    SyncedProfile(id = "sam", name = "Sam", colorIndex = 1),
+                ),
+                presentFields = setOf("favoriteChannels", "profiles"),
+            ),
+            updatedAtMillis = 300L,
+            fieldUpdatedAt = mapOf(
+                "favoriteChannels" to 300L,
+                SettingsSync.profileFieldKey("alex") to 100L,
+                SettingsSync.profileFieldKey("sam") to 100L,
+            ),
+        )
+        val pulledLegacy = SettingsSync.reconcile(
+            local = SettingsBundle(
+                profiles = listOf(
+                    SyncedProfile(id = "alex", name = "Alex", colorIndex = 0),
+                    SyncedProfile(id = "sam", name = "Sam", colorIndex = 1),
+                ),
+                presentFields = setOf("profiles"),
+            ),
+            localUpdatedAtMillis = 100L,
+            remote = legacyCloud,
+            nowMillis = 400L,
+            localFieldUpdatedAt = mapOf(
+                SettingsSync.profileFieldKey("alex") to 100L,
+                SettingsSync.profileFieldKey("sam") to 100L,
+            ),
+        ) as SyncDecision.Merge
+        val legacyProfiles = pulledLegacy.bundle.profiles!!
+        assertEquals(listOf("bbc-one", "bbc-two"), legacyProfiles.first { it.id == "alex" }.favoriteChannels)
+        assertEquals(emptyList<String>(), legacyProfiles.first { it.id == "sam" }.favoriteChannels)
+    }
+
+    @Test
+    fun `deleting primary profile while clearing surviving profile favorites keeps top-level mirror empty`() {
+        val alex = SyncedProfile(id = "alex", name = "Alex", colorIndex = 0, favoriteChannels = listOf("a"))
+        val sam = SyncedProfile(id = "sam", name = "Sam", colorIndex = 1, favoriteChannels = listOf("b"))
+        val baseBundle = SettingsBundle(
+            favoriteChannels = alex.favoriteChannels,
+            profiles = listOf(alex, sam),
+            presentFields = setOf("favoriteChannels", "profiles"),
+        )
+        val baseStamps = SettingsSync.configuredFields(baseBundle).associateWith { 100L }
+
+        // TV 1 deletes Alex at t=300, promoting Sam and mirroring Sam's ["b"] to top-level favoriteChannels.
+        val tv1Bundle = SettingsBundle(
+            favoriteChannels = listOf("b"),
+            profiles = listOf(sam),
+            presentFields = setOf("favoriteChannels", "profiles"),
+        )
+        val tv1Stamps = baseStamps + SettingsSync.changedFields(baseBundle, tv1Bundle).associateWith { 300L }
+
+        // TV 2 clears Sam's favorites at t=250.
+        val tv2Bundle = SettingsBundle(
+            favoriteChannels = alex.favoriteChannels,
+            profiles = listOf(alex, sam.copy(favoriteChannels = emptyList())),
+            presentFields = setOf("favoriteChannels", "profiles"),
+        )
+        val tv2Stamps = baseStamps + SettingsSync.changedFields(baseBundle, tv2Bundle).associateWith { 250L }
+
+        val merged = SettingsSync.reconcile(
+            local = tv1Bundle,
+            localUpdatedAtMillis = 300L,
+            remote = CloudSettings(tv2Bundle, 250L, tv2Stamps),
+            nowMillis = 400L,
+            localFieldUpdatedAt = tv1Stamps,
+        ) as SyncDecision.Merge
+        val mergedProfiles = merged.bundle.profiles!!
+        assertEquals(listOf("sam"), mergedProfiles.map { it.id })
+        assertEquals(emptyList<String>(), mergedProfiles.single().favoriteChannels)
+        assertEquals(emptyList<String>(), merged.bundle.favoriteChannels)
+    }
 }

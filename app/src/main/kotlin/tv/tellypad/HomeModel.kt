@@ -644,14 +644,37 @@ class HomeModel(
             val before = current.toSettingsBundle()
             val beforeProfilesById = before.profiles.orEmpty().associateBy { it.id }
             // A file only adds to what's followed and favorite here, as it can't say what was taken out.
+            val incomingProfiles = bundle.profiles
+            val legacyFavorites = if (
+                !incomingProfiles.isNullOrEmpty() &&
+                incomingProfiles.all { it.favoriteChannels.isEmpty() } &&
+                !bundle.favoriteChannels.isNullOrEmpty()
+            ) {
+                bundle.favoriteChannels
+            } else {
+                null
+            }
             val next = current.applying(
                 bundle.copy(
-                    follows = bundle.follows?.let { before.follows.orEmpty() + it },
-                    favoriteChannels = bundle.favoriteChannels?.let { (before.favoriteChannels.orEmpty() + it).distinct() },
-                    profiles = bundle.profiles?.mapIndexed { index, incoming ->
-                        val existingFollows = beforeProfilesById[incoming.id]?.follows
+                    follows = bundle.follows?.let {
+                        val baseFollows = if (incomingProfiles.isNullOrEmpty()) current.follows.toSynced() else before.follows.orEmpty()
+                        baseFollows + it
+                    },
+                    favoriteChannels = bundle.favoriteChannels?.let {
+                        val baseFavorites = if (incomingProfiles.isNullOrEmpty()) current.favoriteChannels else before.favoriteChannels.orEmpty()
+                        (baseFavorites + it).distinct()
+                    },
+                    profiles = incomingProfiles?.mapIndexed { index, incoming ->
+                        val existingProfile = beforeProfilesById[incoming.id]
+                        val existingFollows = existingProfile?.follows
                             ?: if (index == 0 && before.profiles.isNullOrEmpty()) before.follows.orEmpty() else emptyMap()
-                        if (existingFollows.isEmpty()) incoming else incoming.copy(follows = existingFollows + incoming.follows)
+                        val existingFavorites = existingProfile?.favoriteChannels
+                            ?: if (index == 0 && before.profiles.isNullOrEmpty()) before.favoriteChannels.orEmpty() else emptyList()
+                        val incomingFavorites = if (index == 0 && legacyFavorites != null) legacyFavorites else incoming.favoriteChannels
+                        incoming.copy(
+                            follows = if (existingFollows.isEmpty()) incoming.follows else existingFollows + incoming.follows,
+                            favoriteChannels = (existingFavorites + incomingFavorites).distinct(),
+                        )
                     },
                 ),
             )

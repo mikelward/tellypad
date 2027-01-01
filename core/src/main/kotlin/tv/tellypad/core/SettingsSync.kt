@@ -108,6 +108,7 @@ object SettingsSync {
         "appSort",
         "shownApps",
         "hiddenApps",
+        "favoriteChannels",
     )
 
     /** The timestamp key inside `fieldUpdatedAt` for household profile [profileId] membership. */
@@ -500,6 +501,63 @@ object SettingsSync {
                 val prefix = "$PROFILE_FOLLOW_PREFIX$pid$PROFILE_FOLLOW_INFIX"
                 val adoptLocalSingleUser = pid == primaryId && localSingleUser
                 val adoptRemoteSingleUser = pid == primaryId && remoteSingleUser
+                val favKey = profileSettingFieldKey(pid, "favoriteChannels")
+                val localFavs = when {
+                    adoptLocalSingleUser -> cleanLocal.favoriteChannels.orEmpty()
+                    localProfile != null -> localProfile.favoriteChannels.ifEmpty {
+                        if (pid == primaryId && cleanLocal.profiles.orEmpty().all { it.favoriteChannels.isEmpty() }) {
+                            cleanLocal.favoriteChannels.orEmpty()
+                        } else {
+                            emptyList()
+                        }
+                    }
+                    else -> emptyList()
+                }
+                val remoteFavs = when {
+                    adoptRemoteSingleUser -> cleanRemote.favoriteChannels.orEmpty()
+                    remoteProfile != null -> remoteProfile.favoriteChannels.ifEmpty {
+                        if (pid == primaryId && cleanRemote.profiles.orEmpty().all { it.favoriteChannels.isEmpty() }) {
+                            cleanRemote.favoriteChannels.orEmpty()
+                        } else {
+                            emptyList()
+                        }
+                    }
+                    else -> emptyList()
+                }
+                val mergedProfileFavorites = if (localProfile != null || adoptLocalSingleUser) {
+                    if (remoteProfile != null || adoptRemoteSingleUser) {
+                        val lt = localStamps[favKey]
+                            ?: if (adoptLocalSingleUser) (localStamps["favoriteChannels"] ?: 0L) else (localStamps[profileFieldKey(pid)] ?: 0L)
+                        val rt = remoteStamps[favKey]
+                            ?: if (adoptRemoteSingleUser) (remoteStamps["favoriteChannels"] ?: 0L) else (remoteStamps[profileFieldKey(pid)] ?: 0L)
+                        when {
+                            lt == 0L && localFavs.isNotEmpty() && !remoteFavs.containsAll(localFavs) -> {
+                                mergedStamps[favKey] = maxOf(fallbackStamp, rt + 1L)
+                                (remoteFavs + localFavs).distinct()
+                            }
+                            lt > rt -> {
+                                mergedStamps[favKey] = lt
+                                localFavs
+                            }
+                            rt > 0L -> {
+                                mergedStamps[favKey] = rt
+                                remoteFavs
+                            }
+                            else -> {
+                                mergedStamps[favKey] = maxOf(lt, rt).takeIf { it > 0L } ?: profileStamp
+                                remoteFavs.ifEmpty { localFavs }
+                            }
+                        }
+                    } else {
+                        val existingTs = maxOf(localStamps[favKey] ?: 0L, remoteStamps[favKey] ?: 0L)
+                        mergedStamps[favKey] = existingTs.takeIf { it > 0L } ?: profileStamp
+                        localFavs
+                    }
+                } else {
+                    val existingTs = maxOf(localStamps[favKey] ?: 0L, remoteStamps[favKey] ?: 0L)
+                    mergedStamps[favKey] = existingTs.takeIf { it > 0L } ?: profileStamp
+                    remoteFavs
+                }
                 val localFollows = if (adoptLocalSingleUser) {
                     cleanLocal.follows.orEmpty()
                 } else {
@@ -553,6 +611,7 @@ object SettingsSync {
                     shownApps = mergedProfileShown,
                     hiddenApps = mergedProfileHidden,
                     follows = mergedProfileFollows,
+                    favoriteChannels = mergedProfileFavorites,
                 )
             }
             mergedStamps.filterKeys { isProfileFieldKey(it) && it.removePrefix(PROFILE_FOLLOW_PREFIX) !in activeProfileIds }
@@ -564,6 +623,18 @@ object SettingsSync {
                         key.removePrefix(PROFILE_FOLLOW_PREFIX).substringBeforeLast('.') !in activeProfileIds)
             }.forEach(mergedStamps::remove)
             mergedList
+        }
+
+        val finalFavorites = if (!mergedProfiles.isNullOrEmpty()) {
+            present += "favoriteChannels"
+            val primaryFavKey = profileSettingFieldKey(mergedProfiles.first().id, "favoriteChannels")
+            val primaryFavTs = mergedStamps[primaryFavKey] ?: 0L
+            if (primaryFavTs > (mergedStamps["favoriteChannels"] ?: 0L)) {
+                mergedStamps["favoriteChannels"] = primaryFavTs
+            }
+            mergedProfiles.first().favoriteChannels
+        } else {
+            mergedFavorites
         }
 
         val merged = SettingsBundle(
@@ -598,7 +669,7 @@ object SettingsSync {
             hideScrolledVideos = mergeField("hideScrolledVideos", cleanLocal.hideScrolledVideos, cleanRemote.hideScrolledVideos, "hideScrolledVideos" in cleanLocal.presentFields, "hideScrolledVideos" in cleanRemote.presentFields),
             tmdbRecommendations = mergeField("tmdbRecommendations", cleanLocal.tmdbRecommendations, cleanRemote.tmdbRecommendations, "tmdbRecommendations" in cleanLocal.presentFields, "tmdbRecommendations" in cleanRemote.presentFields),
             follows = mergedFollows.takeIf { hasFollows },
-            favoriteChannels = mergedFavorites,
+            favoriteChannels = finalFavorites,
             profiles = mergedProfiles,
             presentFields = present,
         ).normalized().copy(fieldUpdatedAt = null)
@@ -688,6 +759,7 @@ object SettingsSync {
                     if (pBefore.appSort != pAfter.appSort) add(profileSettingFieldKey(pid, "appSort"))
                     if (pBefore.shownApps != pAfter.shownApps) add(profileSettingFieldKey(pid, "shownApps"))
                     if (pBefore.hiddenApps != pAfter.hiddenApps) add(profileSettingFieldKey(pid, "hiddenApps"))
+                    if (pBefore.favoriteChannels != pAfter.favoriteChannels) add(profileSettingFieldKey(pid, "favoriteChannels"))
                 }
                 val pfBefore = pBefore?.follows.orEmpty().keys
                 val pfAfter = pAfter?.follows.orEmpty().keys
@@ -788,8 +860,14 @@ object SettingsSync {
                     }
                 }
             }
-            bundle.profiles.orEmpty().forEach { profile ->
-                val pTs = this[profileFieldKey(profile.id)] ?: return@forEach
+            val topFavTs = this["favoriteChannels"]
+            bundle.profiles.orEmpty().forEachIndexed { index, profile ->
+                val pTs = this[profileFieldKey(profile.id)]
+                if (index == 0 && topFavTs != null) {
+                    val favKey = profileSettingFieldKey(profile.id, "favoriteChannels")
+                    if (favKey !in this) put(favKey, maxOf(topFavTs, pTs ?: 0L))
+                }
+                if (pTs == null) return@forEachIndexed
                 PROFILE_SETTING_FIELDS.forEach { field ->
                     val sKey = profileSettingFieldKey(profile.id, field)
                     if (sKey !in this) put(sKey, pTs)
