@@ -114,7 +114,7 @@ open class ArtLoader(private val context: Context, private val dispatcher: Corou
         if (channelId in missing) return@withContext null
         val address = logoAddress(channelId)
         try {
-            decode(read(address), LOGO_WIDTH)?.asImageBitmap()?.also { loaded.put(address, it) }
+            decode(read(address, cacheContent = false), LOGO_WIDTH)?.asImageBitmap()?.also { loaded.put(address, it) }
         } catch (e: IOException) {
             // Mostly that the channel has none.
             TellypadLog.failure(e, "art: couldn't load channel %s's logo", channelId)
@@ -163,7 +163,7 @@ open class ArtLoader(private val context: Context, private val dispatcher: Corou
         return address
     }
 
-    private fun read(address: String): ByteArray {
+    private fun read(address: String, cacheContent: Boolean = true): ByteArray {
         val uri = Uri.parse(address)
         return when (uri.scheme) {
             "https" -> {
@@ -176,7 +176,38 @@ open class ArtLoader(private val context: Context, private val dispatcher: Corou
                 val file = File(folder, host)
                 if (file.exists()) file.readBytes() else throw FileNotFoundException("Cached art expired")
             }
-            ContentResolver.SCHEME_CONTENT, ContentResolver.SCHEME_ANDROID_RESOURCE ->
+            ContentResolver.SCHEME_CONTENT -> {
+                fun readProvider() = context.contentResolver.openInputStream(uri)?.use { it.readUpTo(MAX_BYTES) }
+                    ?: throw IOException("Nothing there")
+                if (!cacheContent) {
+                    readProvider()
+                } else {
+                    val file = File(folder, name(address))
+                    val age = System.currentTimeMillis() - file.lastModified()
+                    if (file.exists() && age in 0 until CONTENT_CACHE_MAX_AGE_MILLIS) {
+                        file.readBytes()
+                    } else {
+                        try {
+                            readProvider().also { save(file, it) }
+                        } catch (e: IOException) {
+                            if (file.exists()) {
+                                TellypadLog.failure(e, "art: using cached content art after read failure")
+                                file.readBytes()
+                            } else {
+                                throw e
+                            }
+                        } catch (e: RuntimeException) {
+                            if (file.exists()) {
+                                TellypadLog.failure(e, "art: using cached content art after read error")
+                                file.readBytes()
+                            } else {
+                                throw e
+                            }
+                        }
+                    }
+                }
+            }
+            ContentResolver.SCHEME_ANDROID_RESOURCE ->
                 context.contentResolver.openInputStream(uri)?.use { it.readUpTo(MAX_BYTES) } ?: throw IOException("Nothing there")
             else -> throw IOException("Not a kind of address Tellypad loads")
         }
@@ -236,6 +267,7 @@ open class ArtLoader(private val context: Context, private val dispatcher: Corou
         const val MAX_BYTES = 8 * 1024 * 1024
         const val MAX_FILES = 400
         const val TIMEOUT_MILLIS = 10_000
+        const val CONTENT_CACHE_MAX_AGE_MILLIS = 7L * 24 * 60 * 60 * 1000
     }
 }
 

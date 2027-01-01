@@ -128,8 +128,9 @@ class MainActivity : ComponentActivity(), HomeActions {
                     val sharedCatalogPackages = androidx.compose.runtime.remember(sharedCatalog) {
                         sharedCatalog.filterNot { it.isClip }.mapTo(HashSet()) { it.packageName }
                     }
-                    val readyGames = visitGames?.takeIf { it.first == currentVisitId }?.second
-                    val readyRecommendations = visitRecommendations?.takeIf { it.first == currentVisitId }?.second
+                    // Keep the previous visit visible on warm returns while the new visit refreshes in the background.
+                    val readyGames = visitGames?.second
+                    val readyRecommendations = visitRecommendations?.second
                     val followedSports = state?.followedSports.orEmpty()
                     val followingGames = androidx.compose.runtime.remember(readyGames, followedSports) {
                         tv.tellypad.core.Sports.retainFollowed(readyGames.orEmpty(), followedSports)
@@ -160,7 +161,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                         updateAvailable = newVersion != null,
                         sharedCatalogPackages = sharedCatalogPackages,
                         followingGames = followingGames,
-                        liveChannels = visitLiveChannels?.takeIf { it.first == currentVisitId }?.second.orEmpty(),
+                        liveChannels = visitLiveChannels?.second.orEmpty(),
                         recommendations = readyRecommendations.orEmpty().filterNot {
                             tv.tellypad.core.WatchLater.key(it) in home?.laterKeys.orEmpty()
                         },
@@ -195,6 +196,8 @@ class MainActivity : ComponentActivity(), HomeActions {
                     lastProfileId = id
                 } else if (id != lastProfileId) {
                     lastProfileId = id
+                    visitRecommendations = null
+                    visitGames = null
                     followingWatching?.cancel()
                     followingChannel?.cancel()
                     startVisit()
