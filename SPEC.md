@@ -56,7 +56,9 @@ From top to bottom:
      `/discover` filtered to Your services so in-theater trending films don't leave Movies empty)
      blended with on-device `PreviewPrograms` rows from Your services (purchased `AVAILABILITY_PURCHASED`
      rows first, then TMDB recommendations boosted and linked when also featured on-device, then
-     quality-ranked local rows deduplicated across apps and capped per app).
+     quality-ranked local rows deduplicated across apps and capped per app). In Videos, on-device
+     YouTube `PreviewPrograms` clips (`TYPE_CLIP`) also appear after followed uploads and Watch later,
+     deduplicated by video ID.
 
    What's saved for later that no app says the kind of is in a last row, **Other**. These rows were one,
    Up next, which grew too long to look through.

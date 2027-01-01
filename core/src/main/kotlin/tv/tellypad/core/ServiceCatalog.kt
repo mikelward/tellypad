@@ -78,7 +78,7 @@ object ServiceCatalog {
 
     /** Whether [packageName] can open a browsable catalog (known TMDB service or on-TV shared rows). */
     fun canBrowse(packageName: String, sharedPrograms: List<SharedProgram> = emptyList()): Boolean =
-        canBrowse(packageName, sharedPrograms.mapTo(HashSet()) { it.packageName })
+        canBrowse(packageName, sharedPrograms.filterNot { it.isClip }.mapTo(HashSet()) { it.packageName })
 
     /** Whether [packageName] can open a browsable catalog (known TMDB service or a package in [sharedPackages]). */
     fun canBrowse(packageName: String, sharedPackages: Set<String>): Boolean =
@@ -213,7 +213,7 @@ object ServiceCatalog {
     ): CatalogSections {
         val cleanRegion = regionName?.trim()?.ifBlank { null }
         val cleanIcon = regionIcon?.trim()?.ifBlank { null }
-        val appShared = sharedPrograms.filter { it.packageName == packageName }.let { list ->
+        val appShared = sharedPrograms.filter { it.packageName == packageName && !it.isClip }.let { list ->
             if (sort == CatalogSort.NEW) list.sortedByDescending { it.releaseDate ?: it.year ?: "" } else list
         }
         val appendUnmatchedShared = genre == null && sort != CatalogSort.TOP_RATED

@@ -60,6 +60,7 @@ class SharedProgramsAppTest {
             addRow(arrayOf<Any?>("com.amazon.amazonvideo.livingroom", "Paid Movie", 1L, null, "prime://paid", "2024", PreviewPrograms.TYPE_MOVIE.toLong(), PreviewPrograms.AVAILABILITY_PAID_CONTENT.toLong()))
             addRow(arrayOf<Any?>("bbc.iplayer.android", "Hidden Show", 0L, null, null, null, PreviewPrograms.TYPE_TV_SERIES.toLong(), PreviewPrograms.AVAILABILITY_AVAILABLE.toLong()))
             addRow(arrayOf<Any?>("com.google.android.youtube.tv", "Dune Clip", 1L, null, "yt://1", null, PreviewPrograms.TYPE_CLIP.toLong(), PreviewPrograms.AVAILABILITY_AVAILABLE.toLong()))
+            addRow(arrayOf<Any?>("com.netflix.ninja", "Netflix Clip", 1L, null, "netflix://clip", null, PreviewPrograms.TYPE_CLIP.toLong(), PreviewPrograms.AVAILABILITY_AVAILABLE.toLong()))
         }
         val info = ProviderInfo().apply { authority = TvContract.AUTHORITY }
         Robolectric.buildContentProvider(FakePreviewProvider::class.java).create(info).get().cursor = cursor
@@ -67,15 +68,17 @@ class SharedProgramsAppTest {
         // Without permission, nothing is read.
         assertEquals(emptyList<SharedProgram>(), SharedPrograms(context).load())
 
-        // With READ_TV_LISTINGS, only browsable film/show rows are returned, with paid availability respected.
+        // With READ_TV_LISTINGS, browsable film/show rows and YouTube clips are returned, with paid availability respected.
         shadowOf(context).grantPermissions(SharedWatching.PERMISSION)
         val items = SharedPrograms(context).load()
-        assertEquals(2, items.size)
+        assertEquals(3, items.size)
         assertEquals("Blue Planet", items[0].title)
         assertEquals(true, items[0].included)
         assertEquals("https://www.bbc.co.uk/iplayer/episode/1", items[0].link)
         assertEquals("Paid Movie", items[1].title)
         assertEquals(false, items[1].included)
+        assertEquals("Dune Clip", items[2].title)
+        assertEquals(true, items[2].isClip)
     }
 
     @Test

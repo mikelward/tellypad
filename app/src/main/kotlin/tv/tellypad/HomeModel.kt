@@ -95,7 +95,8 @@ internal fun recommendedOnHome(
     val watching = home.watching + home.later.mapNotNull { it.watching }
     val followedIds = saved.followedSeries.mapTo(HashSet()) { it.tmdbId }
     val followedSeries = (saved.followedSeries + home.following.map { it.series }).distinctBy { it.tmdbId }
-    val (localMovies, localShows) = localAll.partition(tv.tellypad.core.Recommendations::isMovie)
+    val (localVideos, localMedia) = localAll.partition(tv.tellypad.core.Recommendations::isVideo)
+    val (localMovies, localShows) = localMedia.partition(tv.tellypad.core.Recommendations::isMovie)
     val (tmdbMovies, tmdbShows) = tmdbAll.partition(tv.tellypad.core.Recommendations::isMovie)
     val shows = tv.tellypad.core.Recommendations.blend(
         local = localShows,
@@ -119,7 +120,17 @@ internal fun recommendedOnHome(
         watchable = watchable,
         maxLocalPerApp = tv.tellypad.core.Recommendations.MAX_LOCAL_PER_APP,
     )
-    return shows + movies
+    val videos = tv.tellypad.core.Recommendations.blendVideos(
+        local = localVideos,
+        watching = watching,
+        uploads = home.youtubeUpdates,
+        watchLater = saved.watchLater + home.later,
+        hiddenVideoIds = saved.hiddenYouTubeVideos,
+        hiddenIds = saved.hiddenRecommendations,
+        watchable = watchable,
+        maxLocalPerApp = tv.tellypad.core.Recommendations.MAX_ITEMS_PER_KIND,
+    )
+    return shows + movies + videos
 }
 
 /** What Home shows and the changes it makes. Lives as long as the process, like the launcher itself. */

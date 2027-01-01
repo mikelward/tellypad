@@ -48,7 +48,7 @@ sealed class UpNext(val key: String) {
                 val canPick = when (section) {
                     HomeSection.SPORTS -> picksGames
                     HomeSection.OTHER -> false
-                    HomeSection.VIDEOS -> new.isNotEmpty() || saved.isNotEmpty()
+                    HomeSection.VIDEOS -> new.isNotEmpty() || saved.isNotEmpty() || recommended.isNotEmpty()
                     else -> searchesTitles || new.isNotEmpty() || saved.isNotEmpty() || recommended.isNotEmpty()
                 }
                 buildList {

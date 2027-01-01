@@ -10,8 +10,8 @@ class SharedCatalogTest {
         assertNull(SharedCatalog.read(PreviewRow("bbc.iplayer.android", "Blue Planet", browsable = 0L, null, null, null, type = SharedCatalog.TYPE_TV_SERIES)))
         assertNull(SharedCatalog.read(PreviewRow("", "Blue Planet", browsable = 1L, null, null, null, type = SharedCatalog.TYPE_TV_SERIES)))
         assertNull(SharedCatalog.read(PreviewRow("bbc.iplayer.android", "   ", browsable = 1L, null, null, null, type = SharedCatalog.TYPE_TV_SERIES)))
-        // Non-film/show types (clip=4, channel=5, track=6, game=12, null) are skipped.
-        assertNull(SharedCatalog.read(PreviewRow("com.google.android.youtube.tv", "Dune clip", browsable = 1L, null, null, "yt://1", type = 4L)))
+        // Non-film/show types (non-YouTube clip=4, channel=5, track=6, game=12, null) are skipped.
+        assertNull(SharedCatalog.read(PreviewRow("com.netflix.ninja", "Dune clip", browsable = 1L, null, null, "netflix://1", type = 4L)))
         assertNull(SharedCatalog.read(PreviewRow("com.spotify.tv.android", "Album", browsable = 1L, null, null, "sp://1", type = 7L)))
         assertNull(SharedCatalog.read(PreviewRow("bbc.iplayer.android", "Untyped", browsable = 1L, null, null, "bb://1", type = null)))
 
@@ -440,5 +440,60 @@ class SharedCatalogTest {
         assertEquals(listOf(true, false), options.map { it.owned })
         assertEquals(listOf(true, true), options.map { it.included })
         assertEquals("https://play.google.com/store/movies/details?id=dune", options[0].directLink)
+    }
+
+    @Test
+    fun `reads YouTube TYPE_CLIP rows for Videos while rejecting non-YouTube clips and excluding clips from search and catalog`() {
+        val ytClip = SharedCatalog.read(
+            PreviewRow(
+                packageName = "com.google.android.youtube.tv",
+                title = "How Rockets Work",
+                browsable = 1L,
+                poster = null,
+                thumbnail = "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+                link = "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                type = SharedCatalog.TYPE_CLIP,
+                rowName = "Recommended",
+            ),
+        )!!
+        assertEquals(true, ytClip.isClip)
+        assertEquals(false, ytClip.isMovie)
+
+        // Non-YouTube TYPE_CLIP rows are still ignored.
+        val otherClip = SharedCatalog.read(
+            PreviewRow(
+                packageName = "com.netflix.ninja",
+                title = "Trailer Clip",
+                browsable = 1L,
+                poster = null,
+                thumbnail = null,
+                link = "netflix://trailer",
+                type = SharedCatalog.TYPE_CLIP,
+            ),
+        )
+        assertEquals(null, otherClip)
+
+        // Duplicate YouTube clips with the same video ID collapse even if their titles differ.
+        val dupClip = ytClip.copy(title = "How Rockets Work (HD)", art = null)
+        val deduped = SharedCatalog.deduplicate(listOf(ytClip, dupClip))
+        assertEquals(1, deduped.size)
+
+        // Clips are excluded from film/show Search merge and ServiceCatalog browsing.
+        val merged = SharedCatalog.merge(
+            listOf(ytClip),
+            emptyList(),
+            mapOf("com.google.android.youtube.tv" to "YouTube"),
+        )
+        assertEquals(emptyList<PersonalLibrary.MergedTitle>(), merged)
+        assertEquals(false, ServiceCatalog.canBrowse("com.google.android.youtube.kids", listOf(ytClip.copy(packageName = "com.google.android.youtube.kids"))))
+        val sections = ServiceCatalog.build(
+            packageName = "com.google.android.youtube.tv",
+            serviceName = "YouTube",
+            country = "GB",
+            sharedPrograms = listOf(ytClip),
+        )
+        assertEquals(emptyList<CatalogEntry>(), sections.films)
+        assertEquals(emptyList<CatalogEntry>(), sections.shows)
+        assertEquals(emptyList<CatalogNamedRow>(), sections.namedRows)
     }
 }

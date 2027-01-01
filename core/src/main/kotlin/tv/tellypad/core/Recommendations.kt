@@ -132,9 +132,13 @@ object Recommendations {
         addAll(item.aliasKeys)
     }
 
-    /** True for movie recommendations (from TMDB or on-device PreviewPrograms), false for TV shows. */
+    /** True for movie recommendations (from TMDB or on-device PreviewPrograms), false for TV shows or videos. */
     fun isMovie(item: RecommendedTitle): Boolean =
         item.tmdbId?.startsWith("movie/") == true || item.key.startsWith("rec/shared/movie/")
+
+    /** True for video recommendations (such as YouTube `TYPE_CLIP` rows from Android TV `PreviewPrograms`). */
+    fun isVideo(item: RecommendedTitle): Boolean =
+        item.key.startsWith("rec/shared/video/") || YouTubeVideos.isYouTubePackage(item.packageName)
 
     /**
      * Converts on-device [PreviewPrograms] rows into [RecommendedTitle]s for Home, keeping only
@@ -163,12 +167,21 @@ object Recommendations {
         if (eligible.isEmpty()) return emptyList()
 
         fun toRecommended(program: SharedProgram): RecommendedTitle {
-            val kind = if (program.isMovie) "movie" else "tv"
-            val slug = Search.words(program.title).joinToString("-")
-            val key = if (program.year != null) {
-                "rec/shared/$kind/${program.packageName}/$slug/${program.year}"
+            val kind = when {
+                program.isClip -> "video"
+                program.isMovie -> "movie"
+                else -> "tv"
+            }
+            val videoId = if (program.isClip) {
+                YouTubeVideos.extractVideoId(program.link) ?: YouTubeVideos.extractVideoId(program.art)
             } else {
-                "rec/shared/$kind/${program.packageName}/$slug"
+                null
+            }
+            val slug = Search.words(program.title).joinToString("-")
+            val key = when {
+                videoId != null -> "rec/shared/video/${program.packageName}/$videoId"
+                program.year != null -> "rec/shared/$kind/${program.packageName}/$slug/${program.year}"
+                else -> "rec/shared/$kind/${program.packageName}/$slug"
             }
             val region = appRegions[program.packageName]?.singleOrNull()
             return RecommendedTitle(
@@ -218,8 +231,9 @@ object Recommendations {
             return rankedOwned + interleaved
         }
 
-        val (movies, shows) = eligible.partition { it.isMovie }
-        return rankKind(shows) + rankKind(movies)
+        val (videos, media) = eligible.partition { it.isClip }
+        val (movies, shows) = media.partition { it.isMovie }
+        return rankKind(shows) + rankKind(movies) + rankKind(videos)
     }
 
     /**
@@ -286,21 +300,37 @@ object Recommendations {
         } else {
             followedIds + followedSeries.map { it.tmdbId }
         }
+        fun videoIdOf(item: RecommendedTitle): String? =
+            if (isVideo(item)) YouTubeVideos.extractVideoId(item.directLink) ?: YouTubeVideos.extractVideoId(item.art) else null
         fun isFollowed(item: RecommendedTitle): Boolean {
             val id = item.tmdbId
             if (id != null) return id in allFollowedIds
-            if (isMovie(item)) return false
+            if (isMovie(item) || isVideo(item)) return false
             return followedSeries.any { Titles.sameName(it.name, item.title) }
         }
         fun isHidden(item: RecommendedTitle): Boolean =
             hiddenIds.isNotEmpty() && (hideKey(item) in hiddenIds || item.key in hiddenIds)
-        fun sameTitle(a: RecommendedTitle, b: RecommendedTitle): Boolean =
-            Titles.sameName(a.title, b.title) &&
+        fun sameTitle(a: RecommendedTitle, b: RecommendedTitle): Boolean {
+            if (isVideo(a) != isVideo(b)) return false
+            if (isVideo(a)) {
+                val idA = videoIdOf(a)
+                val idB = videoIdOf(b)
+                if (idA != null && idB != null) return idA == idB
+            }
+            return Titles.sameName(a.title, b.title) &&
                 isMovie(a) == isMovie(b) &&
                 (a.year == null || b.year == null || a.year == b.year)
+        }
+        fun isWatching(item: RecommendedTitle): Boolean {
+            val vid = videoIdOf(item)
+            return watching.any { w ->
+                val wVid = if (vid != null) YouTubeVideos.idOf(w) else null
+                if (vid != null && wVid != null) vid == wVid else Titles.sameName(w.title, item.title)
+            }
+        }
 
         val keptLocal = local.filter { item ->
-            !isFollowed(item) && !isHidden(item) && watching.none { Titles.sameName(it.title, item.title) }
+            !isFollowed(item) && !isHidden(item) && !isWatching(item)
         }
         val consumedLocal = HashSet<Int>()
         val ownedMerged = mutableListOf<RecommendedTitle>()
@@ -402,6 +432,55 @@ object Recommendations {
             addAll(plainTmdb)
             addAll(plainLocal)
         }.take(limit)
+    }
+
+    /**
+     * Filters and blends on-device YouTube clip recommendations for Home's Videos row, excluding
+     * videos already present in [uploads], [watchLater] (including finished saves), [watching],
+     * [hiddenVideoIds], or [hiddenIds]. Matches by video ID whenever extractable (ignoring title
+     * renames) and preserves distinct videos that share a title.
+     */
+    fun blendVideos(
+        local: List<RecommendedTitle>,
+        watching: List<WatchItem> = emptyList(),
+        uploads: List<FollowedYouTubeUpdate> = emptyList(),
+        watchLater: List<LaterItem> = emptyList(),
+        hiddenVideoIds: Set<String> = emptySet(),
+        hiddenIds: Set<String> = emptySet(),
+        watchable: Watchable? = null,
+        limit: Int = MAX_ITEMS,
+        maxLocalPerApp: Int? = MAX_ITEMS_PER_KIND,
+    ): List<RecommendedTitle> {
+        if (local.isEmpty() || limit <= 0) return emptyList()
+        val shownVideoIds = buildSet {
+            addAll(hiddenVideoIds)
+            uploads.forEach { add(it.video.id) }
+            watchLater.forEach { item ->
+                item.youTubeId?.let(::add)
+                item.watching?.let(YouTubeVideos::idOf)?.let(::add)
+            }
+            watching.forEach { item ->
+                YouTubeVideos.idOf(item)?.let(::add)
+            }
+        }
+        val shownUploadTitles = uploads.map { it.video.title }
+        val filtered = local.filterNot { rec ->
+            val vid = YouTubeVideos.extractVideoId(rec.directLink) ?: YouTubeVideos.extractVideoId(rec.art)
+            if (vid != null) {
+                vid in shownVideoIds
+            } else {
+                shownUploadTitles.any { Titles.sameName(it, rec.title) }
+            }
+        }
+        return blend(
+            local = filtered,
+            tmdb = emptyList(),
+            watching = watching,
+            hiddenIds = hiddenIds,
+            watchable = watchable,
+            limit = limit,
+            maxLocalPerApp = maxLocalPerApp,
+        )
     }
 
     private fun matchesWatchableRegion(item: RecommendedTitle, watchable: Watchable): Boolean {
