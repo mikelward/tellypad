@@ -30,6 +30,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
@@ -2648,9 +2649,19 @@ class HomeScreenTest {
         }
         compose.waitForIdle()
         assertTrue(hasCard("One More"))
-        // Closing and dragging past the end again still opens the page.
-        compose.onNodeWithContentDescription("Back").performClick()
+        // Swiping left on the full page stays on it; swiping left-to-right returns to Home without opening the card.
+        compose.onNodeWithContentDescription("One More", substring = true).performTouchInput {
+            swipeLeft(startX = right, endX = left - 200f)
+        }
         compose.waitForIdle()
+        assertTrue(hasCard("One More"))
+        compose.onNodeWithContentDescription("One More", substring = true).performTouchInput {
+            swipeRight(startX = left, endX = right + 400f)
+        }
+        compose.waitForIdle()
+        assertFalse(hasCard("One More"))
+        assertEquals(emptyList<String>(), did)
+        // Dragging past the end again still opens the page.
         compose.onNodeWithContentDescription("Cartoon Dogs", substring = true).performTouchInput {
             swipeLeft(startX = right, endX = left - 400f)
         }

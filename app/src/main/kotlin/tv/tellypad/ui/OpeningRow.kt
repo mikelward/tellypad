@@ -5,6 +5,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -235,9 +236,46 @@ internal fun RowPage(
 ) {
     val back = @Composable { Chevron(R.drawable.ic_chevron_left, stringResource(R.string.back), backIsNext, onBack) }
     val scroll = rememberScrollState()
+    val backOnSwipe = rememberUpdatedState(onBack)
+    val awayNow = rememberUpdatedState(isAway)
+    val swipeThresholdPx = with(LocalDensity.current) { DragOpenThreshold.toPx() }
     LaunchedEffect(scroll) { snapshotFlow(isAway).collect { if (it) scroll.scrollTo(0) } }
-    // Touches stop here, rather than go to Home behind it.
-    Box(Modifier.fillMaxSize().background(TellypadColors.Background).pointerInput(Unit) {}) {
+    // Touches stop here rather than go to Home behind it, and a left-to-right swipe goes back.
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(TellypadColors.Background)
+            .pointerInput(swipeThresholdPx) {
+                var dragged = 0f
+                var closed = false
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        dragged = 0f
+                        closed = false
+                    },
+                    onDragEnd = {
+                        dragged = 0f
+                        closed = false
+                    },
+                    onDragCancel = {
+                        dragged = 0f
+                        closed = false
+                    },
+                ) { _, dragAmount ->
+                    if (closed || awayNow.value()) return@detectHorizontalDragGestures
+                    if (dragAmount > 0f) {
+                        dragged += dragAmount
+                        if (dragged >= swipeThresholdPx) {
+                            closed = true
+                            dragged = 0f
+                            backOnSwipe.value()
+                        }
+                    } else if (dragAmount < 0f) {
+                        dragged = 0f
+                    }
+                }
+            },
+    ) {
         Column(Modifier.fillMaxSize().padding(top = Overscan.Vertical)) {
             Row(Modifier.padding(horizontal = Overscan.Horizontal), verticalAlignment = Alignment.CenterVertically) {
                 if (!isTv) back()
