@@ -30,6 +30,7 @@ internal suspend fun TellypadApp.openSaved(item: LaterItem, profileId: String? =
     val video = item.toYouTubeVideo()
     return when {
         watching != null -> opener.resume(watching, profileId).also { if (it) home.opened(watching.packageName) }
+        item.packageName != null && !item.link.isNullOrBlank() -> openRecommended(item.toRecommendedTitle(), profileId)
         video != null -> opener.openYouTubeVideo(video)
         else -> openRecommended(item.toRecommendedTitle(), profileId)
     }

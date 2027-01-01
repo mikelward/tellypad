@@ -36,6 +36,8 @@ data class SharedProgram(
     val isMovie: Boolean = true,
     /** True when the row is a single TV episode (`TYPE_TV_EPISODE`), so a series/season link is preferred. */
     val isEpisode: Boolean = false,
+    /** True when the row is a YouTube video clip (`TYPE_CLIP`), surfaced in Home's Videos row. */
+    val isClip: Boolean = false,
     /** Name of the app's Android TV preview row, when the app published one. */
     val rowName: String? = null,
 )
@@ -50,23 +52,26 @@ object SharedCatalog {
     /** Matches `TvContractCompat.PreviewProgramColumns.AVAILABILITY_PURCHASED`. */
     const val AVAILABILITY_PURCHASED = 3L
 
-    /** Matches `TvContract.PreviewPrograms` film and TV types. */
+    /** Matches `TvContract.PreviewPrograms` film, TV, and clip types. */
     const val TYPE_MOVIE = 0L
     const val TYPE_TV_SERIES = 1L
     const val TYPE_TV_SEASON = 2L
     const val TYPE_TV_EPISODE = 3L
+    const val TYPE_CLIP = 4L
 
     private val YEAR = Regex("^(\\d{4})\\b")
 
-    /** Reads a [PreviewRow] into a [SharedProgram], or null if hidden, non-film/show, or missing required fields. */
+    /** Reads a [PreviewRow] into a [SharedProgram], or null if hidden, unsupported type, or missing required fields. */
     fun read(row: PreviewRow): SharedProgram? {
         if (row.browsable == 0L) return null
-        val isMovie = when (row.type) {
-            TYPE_MOVIE -> true
-            TYPE_TV_SERIES, TYPE_TV_SEASON, TYPE_TV_EPISODE -> false
+        val pkg = row.packageName?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val isClip = row.type == TYPE_CLIP && YouTubeVideos.isYouTubePackage(pkg)
+        val isMovie = when {
+            isClip -> false
+            row.type == TYPE_MOVIE -> true
+            row.type == TYPE_TV_SERIES || row.type == TYPE_TV_SEASON || row.type == TYPE_TV_EPISODE -> false
             else -> return null
         }
-        val pkg = row.packageName?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val title = row.title?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val art = row.thumbnail?.trim()?.takeIf { it.isNotEmpty() }
             ?: row.poster?.trim()?.takeIf { it.isNotEmpty() }
@@ -87,6 +92,7 @@ object SharedCatalog {
             owned = isOwned,
             isMovie = isMovie,
             isEpisode = row.type == TYPE_TV_EPISODE,
+            isClip = isClip,
             rowName = rowName,
         )
     }
@@ -101,7 +107,16 @@ object SharedCatalog {
         for (program in programs) {
             val words = Search.words(program.title)
             if (words.isEmpty()) continue
-            val key = listOf(program.packageName, words, program.year, program.isMovie)
+            val videoId = if (program.isClip) {
+                YouTubeVideos.extractVideoId(program.link) ?: YouTubeVideos.extractVideoId(program.art)
+            } else {
+                null
+            }
+            val key = if (videoId != null) {
+                listOf(program.packageName, "video", videoId)
+            } else {
+                listOf(program.packageName, words, program.year, program.isMovie, program.isClip)
+            }
             val existing = byKey[key]
             if (existing == null) {
                 byKey[key] = program
@@ -141,7 +156,7 @@ object SharedCatalog {
     ): List<PersonalLibrary.MergedTitle> {
         if (shared.isEmpty()) return existing
         val result = existing.toMutableList()
-        for (program in shared.take(MAX_RESULTS)) {
+        for (program in shared.asSequence().filterNot { it.isClip }.take(MAX_RESULTS)) {
             val appName = appNames[program.packageName] ?: continue
             if (allowedServicePackages != null &&
                 Services.forPackage(program.packageName) != null &&

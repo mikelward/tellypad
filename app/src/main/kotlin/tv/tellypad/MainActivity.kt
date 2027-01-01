@@ -125,7 +125,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                     val quickTvSettings by app.quickTvSettings.collectAsStateWithLifecycle()
                     val sharedCatalog by app.catalog.collectAsStateWithLifecycle()
                     val sharedCatalogPackages = androidx.compose.runtime.remember(sharedCatalog) {
-                        sharedCatalog.mapTo(HashSet()) { it.packageName }
+                        sharedCatalog.filterNot { it.isClip }.mapTo(HashSet()) { it.packageName }
                     }
                     val readyGames = visitGames?.takeIf { it.first == currentVisitId }?.second
                     val readyRecommendations = visitRecommendations?.takeIf { it.first == currentVisitId }?.second

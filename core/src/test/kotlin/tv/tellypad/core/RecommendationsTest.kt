@@ -343,4 +343,40 @@ class RecommendationsTest {
             WatchLater.key(googleDuneOwned),
         )
     }
+
+    @Test
+    fun `blendVideos matches by YouTube video ID ignoring renames, preserves distinct IDs, and uses canonical WatchLater video key`() {
+        val ytPkg = "com.google.android.youtube.tv"
+        val channel = FollowedYouTubeChannel("UC0intLFzLaudFG-xAvUEO-A", "Blender Studio")
+        val upload = FollowedYouTubeUpdate(channel, YouTubeChannelVideo("aaaaaaaaaaa", "Original Title", 10_000L))
+        val doneLater = WatchLater.from(YouTubeVideo(id = "bbbbbbbbbbb", title = "Old Title", channel = "Chan", thumbnail = null))
+            .copy(done = true)
+        val local = Recommendations.fromSharedPrograms(
+            programs = listOf(
+                SharedProgram(ytPkg, "Renamed Upload", link = "https://www.youtube.com/watch?v=aaaaaaaaaaa", isMovie = false, isClip = true),
+                SharedProgram(ytPkg, "Renamed Done Save", link = "https://www.youtube.com/watch?v=bbbbbbbbbbb", isMovie = false, isClip = true),
+                SharedProgram(ytPkg, "Hidden Clip", link = "https://www.youtube.com/watch?v=ccccccccccc", isMovie = false, isClip = true),
+                SharedProgram(ytPkg, "Same Title", link = "https://www.youtube.com/watch?v=ddddddddddd", isMovie = false, isClip = true),
+                SharedProgram(ytPkg, "Same Title", link = "https://www.youtube.com/watch?v=eeeeeeeeeee", isMovie = false, isClip = true),
+            ),
+            appNames = mapOf(ytPkg to "YouTube"),
+        )
+
+        val blended = Recommendations.blendVideos(
+            local = local,
+            uploads = listOf(upload),
+            watchLater = listOf(doneLater),
+            hiddenVideoIds = setOf("ccccccccccc"),
+        )
+        assertEquals(
+            listOf(
+                "rec/shared/video/$ytPkg/ddddddddddd",
+                "rec/shared/video/$ytPkg/eeeeeeeeeee",
+            ),
+            blended.map { it.key },
+        )
+        // Canonical WatchLater key matches YouTube search/playlist saves (video:<id>).
+        assertEquals(WatchLater.videoKey("ddddddddddd"), WatchLater.key(blended.first()))
+        assertEquals(WatchLater.videoKey("ddddddddddd"), WatchLater.from(blended.first()).key)
+    }
 }

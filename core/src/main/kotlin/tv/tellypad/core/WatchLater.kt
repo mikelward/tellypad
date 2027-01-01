@@ -68,7 +68,13 @@ object WatchLater {
 
     fun key(item: WatchItem): String = "watching:${item.key}"
     fun key(update: FollowedUpdate): String = "episode:${update.series.tmdbId}:${update.episode.code}"
-    fun key(item: RecommendedTitle): String = titleKey(Recommendations.hideKey(item).removePrefix("rec/"))
+    fun key(item: RecommendedTitle): String {
+        if (Recommendations.isVideo(item)) {
+            val videoId = YouTubeVideos.extractVideoId(item.directLink) ?: YouTubeVideos.extractVideoId(item.art)
+            if (videoId != null) return videoKey(videoId)
+        }
+        return titleKey(Recommendations.hideKey(item).removePrefix("rec/"))
+    }
     fun titleKey(id: String): String = "title:$id"
     fun videoKey(id: String): String = "video:$id"
 
@@ -109,6 +115,11 @@ object WatchLater {
         regionCountry = item.regionCountry,
         regionName = item.regionName,
         regionIcon = item.regionIcon,
+        youTubeId = if (YouTubeVideos.isYouTubePackage(item.packageName)) {
+            YouTubeVideos.extractVideoId(item.directLink) ?: YouTubeVideos.extractVideoId(item.art)
+        } else {
+            null
+        },
         tmdbId = item.tmdbId,
         wikidataId = item.wikidataId,
     )

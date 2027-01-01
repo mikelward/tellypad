@@ -315,4 +315,105 @@ class RecommendationsAppTest {
         assertEquals(listOf("Prime Movie"), keptMovies.map { it.title })
         assertEquals(listOf("Fresh Show"), updatedShows.map { it.title })
     }
+
+    @Test
+    fun `recommendedOnHome surfaces YouTube TYPE_CLIP rows in Videos and deduplicates against uploads, Watch later, and hidden videos`() {
+        val yt = tv.tellypad.core.TvApp("com.google.android.youtube.tv", "YouTube")
+        val channel = tv.tellypad.core.FollowedYouTubeChannel("UC0intLFzLaudFG-xAvUEO-A", "Blender Studio")
+        val upload = tv.tellypad.core.FollowedYouTubeUpdate(
+            channel,
+            tv.tellypad.core.YouTubeChannelVideo("aaaaaaaaaaa", "Followed Upload", 10_000L),
+        )
+        val savedLater = tv.tellypad.core.WatchLater.from(
+            tv.tellypad.core.YouTubeVideo(id = "bbbbbbbbbbb", title = "Saved For Later", channel = "Chan", thumbnail = null),
+        )
+        val home = HomeState(
+            watching = emptyList(),
+            apps = tv.tellypad.core.HomeApps(dock = listOf(yt), others = emptyList(), hidden = emptyList()),
+            youtubeUpdates = listOf(upload),
+            later = listOf(savedLater),
+            laterKeys = setOf(savedLater.key),
+        )
+        val doneLater = tv.tellypad.core.WatchLater.from(
+            tv.tellypad.core.YouTubeVideo(id = "eeeeeeeeeee", title = "Already Finished", channel = "Chan", thumbnail = null),
+        ).copy(done = true)
+        val saved = SavedState(
+            watchLater = listOf(savedLater, doneLater),
+            hiddenYouTubeVideos = setOf("ccccccccccc"),
+        )
+        val watchable = Watchable(
+            home = "GB",
+            packages = mapOf("youtube" to yt.packageName),
+            names = mapOf(yt.packageName to yt.label),
+        )
+        val shared = listOf(
+            tv.tellypad.core.SharedProgram(
+                packageName = yt.packageName,
+                title = "Followed Upload",
+                art = "https://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg",
+                link = "https://www.youtube.com/watch?v=aaaaaaaaaaa",
+                isMovie = false,
+                isClip = true,
+            ),
+            tv.tellypad.core.SharedProgram(
+                packageName = yt.packageName,
+                title = "Saved For Later",
+                art = "https://i.ytimg.com/vi/bbbbbbbbbbb/hqdefault.jpg",
+                link = "https://www.youtube.com/watch?v=bbbbbbbbbbb",
+                isMovie = false,
+                isClip = true,
+            ),
+            tv.tellypad.core.SharedProgram(
+                packageName = yt.packageName,
+                title = "Hidden Video",
+                art = "https://i.ytimg.com/vi/ccccccccccc/hqdefault.jpg",
+                link = "https://www.youtube.com/watch?v=ccccccccccc",
+                isMovie = false,
+                isClip = true,
+            ),
+            tv.tellypad.core.SharedProgram(
+                packageName = yt.packageName,
+                title = "Already Finished",
+                art = "https://i.ytimg.com/vi/eeeeeeeeeee/hqdefault.jpg",
+                link = "https://www.youtube.com/watch?v=eeeeeeeeeee",
+                isMovie = false,
+                isClip = true,
+            ),
+            tv.tellypad.core.SharedProgram(
+                packageName = yt.packageName,
+                title = "Fresh YouTube Rec",
+                art = "https://i.ytimg.com/vi/ddddddddddd/hqdefault.jpg",
+                link = "https://www.youtube.com/watch?v=ddddddddddd",
+                isMovie = false,
+                isClip = true,
+            ),
+            tv.tellypad.core.SharedProgram(
+                packageName = yt.packageName,
+                title = "Fresh YouTube Rec",
+                art = "https://i.ytimg.com/vi/fffffffffff/hqdefault.jpg",
+                link = "https://www.youtube.com/watch?v=fffffffffff",
+                isMovie = false,
+                isClip = true,
+            ),
+        )
+
+        val recs = recommendedOnHome(home, saved, watchable, shared)
+        assertEquals(
+            listOf(
+                "rec/shared/video/com.google.android.youtube.tv/ddddddddddd",
+                "rec/shared/video/com.google.android.youtube.tv/fffffffffff",
+            ),
+            recs.map { it.key },
+        )
+        assertEquals("ddddddddddd", tv.tellypad.core.WatchLater.from(recs.first()).youTubeId)
+
+        val rows = tv.tellypad.core.UpNext.rows(
+            uploads = emptyList(),
+            later = emptyList(),
+            recommendations = recs,
+        )
+        val videoCards = rows[tv.tellypad.core.HomeSection.VIDEOS].orEmpty()
+        assertTrue(videoCards.first() is tv.tellypad.core.UpNext.Pick)
+        assertEquals(2, videoCards.filterIsInstance<tv.tellypad.core.UpNext.Recommendation>().size)
+    }
 }
