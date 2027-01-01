@@ -126,8 +126,8 @@ private fun Context.px(dp: Int) = (dp * resources.displayMetrics.density).toInt(
 internal fun reminderBanner(context: Context, due: List<Reminder>, now: Long): View = LinearLayout(context).apply {
     orientation = LinearLayout.VERTICAL
     background = GradientDrawable().apply {
-        setColor(TellypadColors.Panel.toArgb())
-        setStroke(context.px(1), TellypadColors.OnNow.toArgb())
+        setColor(tv.tellypad.ui.TellypadPalette.Default.panel.toArgb())
+        setStroke(context.px(1), tv.tellypad.ui.TellypadPalette.Default.onNow.toArgb())
         cornerRadius = context.px(12).toFloat()
     }
     setPadding(context.px(16), context.px(12), context.px(16), context.px(12))

@@ -43,6 +43,7 @@ class WatchLaterActivity : ComponentActivity(), LaterActions {
         val regions: Map<String, List<Tellyport.Region>>,
         val labels: LaterLabels,
         val otherProfiles: List<UserProfile>,
+        val activeProfileColorSlot: Int?,
     )
 
     private val page by lazy {
@@ -61,6 +62,7 @@ class WatchLaterActivity : ComponentActivity(), LaterActions {
                     saved.regionBadgeStyle,
                 ),
                 saved.profiles.filter { it.id != saved.activeProfile?.id },
+                saved.activeProfile?.colorSlot,
             )
         }.flowOn(Dispatchers.Default)
     }
@@ -68,9 +70,10 @@ class WatchLaterActivity : ComponentActivity(), LaterActions {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            TellypadTheme {
+            val shown = page.collectAsStateWithLifecycle(null).value
+            TellypadTheme(profileColorSlot = shown?.activeProfileColorSlot) {
                 CompositionLocalProvider(LocalAppArt provides app.appArt, LocalArt provides app.art) {
-                    val shown = page.collectAsStateWithLifecycle(null).value ?: return@CompositionLocalProvider
+                    if (shown == null) return@CompositionLocalProvider
                     WatchLaterScreen(shown.kinds, this, shown.labels, shown.regions, shown.apps, shown.otherProfiles)
                     // With nothing left to select, there's nothing to stay for.
                     LaunchedEffect(shown.kinds.isEmpty()) { if (shown.kinds.isEmpty()) finish() }

@@ -112,7 +112,8 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
             listingsAvailable = withContext(Dispatchers.IO) { app.sharedWatching.isAvailable() }
         }
         setContent {
-            TellypadTheme {
+            val saved by app.home.state.collectAsStateWithLifecycle(null)
+            TellypadTheme(profileColorSlot = saved?.activeProfile?.colorSlot) {
                 CompositionLocalProvider(
                     LocalArt provides app.art,
                     LocalAppArt provides app.appArt,
@@ -121,7 +122,6 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
                     val lineup by app.lineup.collectAsStateWithLifecycle()
                     val sources by app.channelSources.collectAsStateWithLifecycle()
                     val channelApps by app.channelApps.collectAsStateWithLifecycle()
-                    val saved by app.home.state.collectAsStateWithLifecycle(null)
                     val reminders by app.remindersByChannel.collectAsStateWithLifecycle()
                     val format = remember { DateFormat.getTimeFormat(this) }
                     val formatTime: (Long) -> String = remember(format) { { format.format(Date(it)) } }

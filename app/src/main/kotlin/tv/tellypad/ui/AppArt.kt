@@ -75,7 +75,7 @@ internal fun renderIconArt(drawable: Drawable): AppArt {
         val adaptive = drawable.mutate() as AdaptiveIconDrawable
         val bitmap = Bitmap.createBitmap(AppArtLoader.BANNER_WIDTH, AppArtLoader.BANNER_HEIGHT, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        canvas.drawColor(TellypadColors.Surface.toArgb())
+        canvas.drawColor(TellypadPalette.Default.surface.toArgb())
         fun drawLayer(layer: Drawable?, left: Int, top: Int, right: Int, bottom: Int) {
             if (layer == null) return
             val target = layer.constantState?.newDrawable()?.mutate() ?: layer

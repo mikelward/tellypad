@@ -9,6 +9,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -17,32 +19,55 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import tv.tellypad.core.ProfilePalette
+import tv.tellypad.core.ProfileTheme
 
-/** The colors of `docs/mocks/`. */
+/** Background and surface colors for the current theme, optionally shaded by the active profile. */
+@Immutable
+data class TellypadPalette(
+    val background: Color,
+    val panel: Color,
+    val surface: Color,
+    val settingTile: Color,
+    val key: Color,
+    val liveTv: Color,
+    val onNow: Color,
+    val onLater: Color,
+) {
+    companion object {
+        fun from(palette: ProfilePalette) = TellypadPalette(
+            background = Color(palette.background),
+            panel = Color(palette.panel),
+            surface = Color(palette.surface),
+            settingTile = Color(palette.settingTile),
+            key = Color(palette.key),
+            liveTv = Color(palette.liveTv),
+            onNow = Color(palette.onNow),
+            onLater = Color(palette.onLater),
+        )
+
+        val Default = from(ProfileTheme.DEFAULT)
+    }
+}
+
+internal val LocalTellypadPalette = staticCompositionLocalOf { TellypadPalette.Default }
+
+/** The colors of `docs/mocks/`, with background and surfaces shaded for the active profile. */
 object TellypadColors {
-    val Background = Color(0xFF0A0F18)
-    val Panel = Color(0xFF111927)
-    val Surface = Color(0xFF1B2539)
-    val SettingTile = Color(0xFF27314B)
-    val Key = Color(0xFF23304B)
+    val Background: Color @Composable get() = LocalTellypadPalette.current.background
+    val Panel: Color @Composable get() = LocalTellypadPalette.current.panel
+    val Surface: Color @Composable get() = LocalTellypadPalette.current.surface
+    val SettingTile: Color @Composable get() = LocalTellypadPalette.current.settingTile
+    val Key: Color @Composable get() = LocalTellypadPalette.current.key
     val Accent = Color(0xFF38BDF8)
     val Text = Color(0xFFF8FAFC)
     val TextSecondary = Color(0xFF94A3B8)
-    val LiveTv = Color(0xFF27314B)
+    val LiveTv: Color @Composable get() = LocalTellypadPalette.current.liveTv
     val OnLiveTv = Color(0xFF38BDF8)
-    val OnNow = Color(0xFF27314B)
-    val OnLater = Color(0xFF141C2C)
+    val OnNow: Color @Composable get() = LocalTellypadPalette.current.onNow
+    val OnLater: Color @Composable get() = LocalTellypadPalette.current.onLater
     val Star = Color(0xFFFFCC4D)
-    val ProfileColors = listOf(
-        Color(0xFF2563EB), // Blue
-        Color(0xFF0D9488), // Teal
-        Color(0xFFD97706), // Amber
-        Color(0xFF7C3AED), // Purple
-        Color(0xFFE11D48), // Rose
-        Color(0xFF16A34A), // Green
-        Color(0xFF4F46E5), // Indigo
-        Color(0xFFEA580C), // Coral
-    )
+    val ProfileColors = ProfileTheme.PROFILE_COLORS.map(::Color)
 }
 
 /** The only text sizes Tellypad uses: pick one rather than a raw `sp`. */
@@ -62,22 +87,31 @@ object Overscan {
 }
 
 @Composable
-fun TellypadTheme(content: @Composable () -> Unit) {
+fun TellypadTheme(
+    profileColorSlot: Int? = null,
+    content: @Composable () -> Unit,
+) {
+    val palette = if (profileColorSlot == null) {
+        TellypadPalette.Default
+    } else {
+        TellypadPalette.from(ProfileTheme.paletteFor(profileColorSlot))
+    }
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = TellypadColors.Accent,
-            background = TellypadColors.Background,
-            surface = TellypadColors.Surface,
+            background = palette.background,
+            surface = palette.surface,
             onBackground = TellypadColors.Text,
             onSurface = TellypadColors.Text,
         ),
     ) {
         CompositionLocalProvider(
+            LocalTellypadPalette provides palette,
             LocalContentColor provides TellypadColors.Text,
             // Material's own text style is spaced for reading paragraphs on a phone.
             LocalTextStyle provides TextStyle(lineHeight = 1.25.em, letterSpacing = 0.sp),
         ) {
-            Box(Modifier.fillMaxSize().background(TellypadColors.Background)) { FitScreen(content) }
+            Box(Modifier.fillMaxSize().background(palette.background)) { FitScreen(content) }
         }
     }
 }

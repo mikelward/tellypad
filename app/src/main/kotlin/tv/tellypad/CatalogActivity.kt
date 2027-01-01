@@ -70,10 +70,10 @@ class CatalogActivity : ComponentActivity(), CatalogActions {
             return
         }
         setContent {
-            TellypadTheme {
+            val savedState by app.home.state.collectAsStateWithLifecycle(null)
+            TellypadTheme(profileColorSlot = savedState?.activeProfile?.colorSlot) {
                 CompositionLocalProvider(LocalAppArt provides app.appArt, LocalArt provides app.art) {
                     val state by model.state.collectAsStateWithLifecycle()
-                    val savedState by app.home.state.collectAsStateWithLifecycle(null)
                     val followedIds = androidx.compose.runtime.remember(savedState?.followedSeries) {
                         savedState?.followedSeries.orEmpty().mapTo(HashSet()) { it.tmdbId }
                     }
