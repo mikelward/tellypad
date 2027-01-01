@@ -327,9 +327,14 @@ fun HomeScreen(
     val slide = remember { Animatable(0f) }
     LaunchedEffect(pages) {
         snapshotFlow { pages.inFront() != null }.collectLatest { isOpen ->
-            // Its first line takes a moment to draw, which would otherwise use up the slide.
-            if (isOpen && pages.isOpening) repeat(2) { withFrameNanos {} }
-            slide.animateTo(if (isOpen) 1f else 0f, tween(PAGE_SLIDE_MS))
+            if (isOpen) {
+                // Its first line takes a moment to draw, which would otherwise use up the slide.
+                if (pages.isOpening) repeat(2) { withFrameNanos {} }
+                slide.animateTo(1f, tween(PAGE_SLIDE_MS))
+            } else {
+                // Home stays in place underneath, so closing a page uncovers it at once.
+                slide.snapTo(0f)
+            }
         }
     }
     LaunchedEffect(pages) {
@@ -641,7 +646,8 @@ fun HomeScreen(
             }
         }
         CompositionLocalProvider(LocalBringIntoViewSpec provides pageSpec) {
-            InFront({ pages.inFront() == null }, Modifier.fillMaxSize().graphicsLayer { translationX = -slide.value * size.width }) { Column(
+            // Home stays in place in its own layer underneath any open page, so returning to it is instant.
+            InFront({ pages.inFront() == null }, Modifier.fillMaxSize().graphicsLayer {}) { Column(
                 Modifier
                     .fillMaxSize()
                     .verticalScroll(scroll)

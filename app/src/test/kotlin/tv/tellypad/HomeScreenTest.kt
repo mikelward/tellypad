@@ -2671,6 +2671,60 @@ class HomeScreenTest {
     }
 
     @Test
+    fun `going back from a row page returns to Home immediately without recomposing Home tiles`() {
+        var cachedReads = 0
+        val countingArt = object : AppArtLoader(ApplicationProvider.getApplicationContext()) {
+            override fun cached(packageName: String): AppArt? {
+                cachedReads++
+                return art.cached(packageName)
+            }
+            override suspend fun load(packageName: String): AppArt? = art.load(packageName)
+        }
+        val saved = (1..12).map {
+            tv.tellypad.core.LaterItem("title:movie/$it", "Movie $it", tmdbId = "movie/$it", art = "${it * 25}", packageName = "Netflix", serviceName = "Netflix")
+        }
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides countingArt, LocalArt provides pictures) {
+                    HomeScreen(
+                        HomeState(partWatched, home!!, searchesTitles = true, later = saved),
+                        null,
+                        "20:14",
+                        actions,
+                        homePresses,
+                        openingRows = true,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 5)
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        assertSelectedStarts("Movie 5")
+        val beforeOpen = cachedReads
+
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertSelectedStarts("Movie 6")
+        assertTrue(hasCard("Movie 12"))
+
+        // Closing the page uncovers Home in one frame without recomposing Home's tiles.
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread {
+            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
+        }
+        compose.mainClock.advanceTimeByFrame()
+        assertSelectedStarts("Movie 5")
+        assertFalse(hasCard("Movie 12"))
+        compose.onNodeWithContentDescription("Movie 5", substring = true).assertIsDisplayed()
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals("Opening and closing a row page should not recompose Home tiles", beforeOpen, cachedReads)
+    }
+
+    @Test
     fun `Watch later Hold OK offers Move to profile when multiple profiles exist`() {
         val alex = tv.tellypad.core.UserProfile(id = "alex", name = "Alex", colorIndex = 0)
         val sam = tv.tellypad.core.UserProfile(id = "sam", name = "Sam", colorIndex = 1)
