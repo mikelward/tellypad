@@ -187,6 +187,9 @@ data class SavedState(
         youtubePlaylistCheckedAtMillis = youtubePlaylistCheckedAtMillis,
         youtubeAccount = youtubeAccount,
         youtubeSubscriptionsCheckedAtMillis = youtubeSubscriptionsCheckedAtMillis,
+        favoriteChannels = favoriteChannels,
+        channelOrder = channelOrder,
+        hiddenChannels = hiddenChannels,
     )
 
     /** Applies [data] to the active profile's top-level fields while leaving device-level settings intact. */
@@ -217,6 +220,9 @@ data class SavedState(
         youtubePlaylistCheckedAtMillis = data.youtubePlaylistCheckedAtMillis,
         youtubeAccount = data.youtubeAccount,
         youtubeSubscriptionsCheckedAtMillis = data.youtubeSubscriptionsCheckedAtMillis,
+        favoriteChannels = data.favoriteChannels,
+        channelOrder = data.channelOrder,
+        hiddenChannels = data.hiddenChannels,
     )
 
     /** Clears cached TMDB recommendations and freshness timestamps across active and inactive profiles. */
@@ -325,7 +331,7 @@ data class SavedState(
             hideScrolledVideos = hideScrolledVideos,
             tmdbRecommendations = tmdbRecommendations,
             follows = primary?.follows ?: follows.toSynced(),
-            favoriteChannels = favoriteChannels,
+            favoriteChannels = primary?.favoriteChannels ?: favoriteChannels,
             profiles = syncedProfiles,
             presentFields = tv.tellypad.core.SettingsBundle.KNOWN_SETTING_KEYS,
         )
@@ -387,6 +393,11 @@ data class SavedState(
                 profile.id to if (profile.id == activeId) profile.copy(data = currentProfileData()) else profile
             }
             val adoptLocalData = profiles.isEmpty()
+            val legacyFavorites = if (incomingProfiles.all { it.favoriteChannels.isEmpty() } && !clean.favoriteChannels.isNullOrEmpty()) {
+                clean.favoriteChannels
+            } else {
+                null
+            }
             val mergedProfiles = incomingProfiles.mapIndexed { index, synced ->
                 val existing = existingById[synced.id]
                     ?: if (adoptLocalData && index == 0) {
@@ -400,7 +411,12 @@ data class SavedState(
                     } else {
                         null
                     }
-                val merged = synced.toUserProfile(existing)
+                val effectiveSynced = if (index == 0 && legacyFavorites != null) {
+                    synced.copy(favoriteChannels = legacyFavorites)
+                } else {
+                    synced
+                }
+                val merged = effectiveSynced.toUserProfile(existing)
                 val ageRangeChanged = existing != null && existing.ageRange != merged.ageRange
                 if (keepTmdbCache && !ageRangeChanged) {
                     merged

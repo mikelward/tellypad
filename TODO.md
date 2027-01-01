@@ -117,8 +117,8 @@ These are wanted, but come later.
 - [x] Show what apps share with Android TV as their own watchlist (`WATCH_NEXT_TYPE_WATCHLIST`),
       surfacing them in **Watch later** (still needs checking on a real TV which apps share one;
       tracked in `SPEC.md` *To find out on a real TV*).
-- [ ] Add a saved/favorites list (for keeping or sharing videos and titles after watching) and decide
-      how it interacts with **Watch later** (maintainer, 2027-01-01).
+- [ ] Add a saved/favorites list (per profile, for keeping or sharing videos and titles after watching)
+      and decide how it interacts with **Watch later** (maintainer, 2027-01-01).
 
 ## Pick for me
 

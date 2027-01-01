@@ -324,4 +324,36 @@ class ProfilesTest {
         assertTrue(movedSport.nextCurrentData.followedSports.isEmpty())
         assertEquals(listOf(sport.key), movedSport.profiles.first { it.id == "sam" }.data.followedSports.map { it.key })
     }
+
+    @Test
+    fun `favorite channels, channel order, and hidden channels are per profile and favorite channels sync`() {
+        val alexData = ProfileData(
+            favoriteChannels = listOf("bbc-one", "itv1"),
+            channelOrder = listOf("c4", "five"),
+            hiddenChannels = setOf("cbbc"),
+        )
+        val added = Profiles.add(emptyList(), null, alexData, "Sam")!!
+        assertEquals(alexData, added.profiles[0].data)
+        assertTrue(added.profiles[1].data.favoriteChannels.isEmpty())
+        assertTrue(added.profiles[1].data.channelOrder.isEmpty())
+        assertTrue(added.profiles[1].data.hiddenChannels.isEmpty())
+
+        val switchedToSam = Profiles.switchTo(added.profiles, added.activeProfileId, alexData, added.added.id)!!
+        assertTrue(switchedToSam.nextData.favoriteChannels.isEmpty())
+
+        val samData = switchedToSam.nextData.copy(
+            favoriteChannels = listOf("cbbc", "cbeebies"),
+            hiddenChannels = setOf("bbc-news"),
+        )
+        val backToAlex = Profiles.switchTo(switchedToSam.profiles, switchedToSam.activeProfileId, samData, Profiles.DEFAULT_ID)!!
+        assertEquals(listOf("bbc-one", "itv1"), backToAlex.nextData.favoriteChannels)
+        assertEquals(listOf("c4", "five"), backToAlex.nextData.channelOrder)
+        assertEquals(setOf("cbbc"), backToAlex.nextData.hiddenChannels)
+
+        val synced = backToAlex.profiles.first { it.id == added.added.id }.toSyncedProfile()
+        assertEquals(listOf("cbbc", "cbeebies"), synced.favoriteChannels)
+        val restored = synced.toUserProfile(existing = backToAlex.profiles.first { it.id == added.added.id })
+        assertEquals(listOf("cbbc", "cbeebies"), restored.data.favoriteChannels)
+        assertEquals(setOf("bbc-news"), restored.data.hiddenChannels)
+    }
 }

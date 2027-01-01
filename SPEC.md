@@ -624,12 +624,13 @@ The TV going to sleep on Home doesn't count as leaving it.
   sync that same portable bundle automatically across TVs via Firestore (`users/{uid}/settings/tellypad`),
   merging per-field by last-modified timestamp (with cloud winning ties) so signing in on a second
   device pulls existing cloud settings without overwriting untouched fields. Household profiles sync
-  as part of the bundle (name, color, dock, Home layout, app visibility/sort, and follows per
-  profile), while each TV's active profile and per-profile Continue watching and app usage stay on
-  the TV. Followed series, YouTube channels and sports merge one by one, so following on one TV
-  never drops what another follows, and unfollowing on one unfollows on all. Favorite channels sync
-  as one list; the order of other channels and hidden ones don't, as TVs don't all get the same
-  channels. Importing a file only adds to what's followed and favorite.
+  as part of the bundle (name, color, dock, Home layout, app visibility/sort, follows, and favorite
+  Live TV channels per profile), while each TV's active profile and per-profile Continue watching,
+  app usage, non-favorite channel order, and hidden channels stay on the TV. Followed series,
+  YouTube channels and sports merge one by one, so following on one TV never drops what another
+  follows, and unfollowing on one unfollows on all. Favorite channels sync per profile; the order of
+  other channels and hidden ones don't, as TVs don't all get the same channels. Importing a file
+  only adds to what's followed and favorite.
 - **Direct title links.** Which streaming apps on Google TV cleanly open Wikidata deep links
   (Netflix, Disney+ `/browse/entity-...` from `P13902` vs legacy `P7595`/`P7596` fallback, Prime
   Video, Apple TV, Hulu, BBC iPlayer, MUBI, Crunchyroll, HBO Max UUID `P8298`, Tubi `P7760`/`P7761`,

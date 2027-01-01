@@ -2019,4 +2019,57 @@ class HomeModelTest {
             recommendedOnHome(model.home.value!!, memory.state.value, watchable, listOf(movieProgram)).map { it.key },
         )
     }
+
+    @Test
+    fun `favorite channels and hidden channels stay separate per profile and import per profile`() = runTest {
+        val model = model()
+        model.setFavoriteChannel("bbc-one", favorite = true)
+        model.hideChannel("cbbc")
+        runCurrent()
+        assertEquals(listOf("bbc-one"), memory.state.value.favoriteChannels)
+        assertEquals(setOf("cbbc"), memory.state.value.hiddenChannels)
+
+        assertTrue(model.addProfileNow("Sam", defaultName = "Alex"))
+        val sam = memory.state.value.profiles.first { it.name == "Sam" }
+        assertTrue(model.switchProfileNow(sam.id))
+        assertEquals(emptyList<String>(), memory.state.value.favoriteChannels)
+        assertEquals(emptySet<String>(), memory.state.value.hiddenChannels)
+
+        model.setFavoriteChannel("cbbc", favorite = true)
+        model.hideChannel("bbc-news")
+        runCurrent()
+        assertEquals(listOf("cbbc"), memory.state.value.favoriteChannels)
+
+        val bundle = memory.state.value.toSettingsBundle()
+        assertEquals(listOf("bbc-one"), bundle.favoriteChannels)
+        assertEquals(listOf("bbc-one"), bundle.profiles!!.first { it.id == tv.tellypad.core.Profiles.DEFAULT_ID }.favoriteChannels)
+        assertEquals(listOf("cbbc"), bundle.profiles!!.first { it.id == sam.id }.favoriteChannels)
+
+        assertTrue(model.switchProfileNow(tv.tellypad.core.Profiles.DEFAULT_ID))
+        assertEquals(listOf("bbc-one"), memory.state.value.favoriteChannels)
+        assertEquals(setOf("cbbc"), memory.state.value.hiddenChannels)
+
+        // Importing a multi-profile file adds to each profile's favorite channels without dropping existing ones.
+        val incoming = bundle.copy(
+            favoriteChannels = listOf("itv1"),
+            profiles = listOf(
+                bundle.profiles!!.first { it.id == tv.tellypad.core.Profiles.DEFAULT_ID }.copy(favoriteChannels = listOf("itv1")),
+                bundle.profiles!!.first { it.id == sam.id }.copy(favoriteChannels = listOf("cbeebies")),
+            ),
+        )
+        assertTrue(model.importSettingsNow(incoming))
+        assertEquals(listOf("bbc-one", "itv1"), memory.state.value.favoriteChannels)
+        assertTrue(model.switchProfileNow(sam.id))
+        assertEquals(listOf("cbbc", "cbeebies"), memory.state.value.favoriteChannels)
+
+        // Importing a single-user file (no profiles) while a non-primary profile is active merges with the active profile's favorites.
+        val singleUserIncoming = tv.tellypad.core.SettingsBundle(
+            favoriteChannels = listOf("five"),
+            presentFields = setOf("favoriteChannels"),
+        )
+        assertTrue(model.importSettingsNow(singleUserIncoming))
+        assertEquals(listOf("cbbc", "cbeebies", "five"), memory.state.value.favoriteChannels)
+        assertTrue(model.switchProfileNow(tv.tellypad.core.Profiles.DEFAULT_ID))
+        assertEquals(listOf("bbc-one", "itv1"), memory.state.value.favoriteChannels)
+    }
 }

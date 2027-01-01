@@ -161,10 +161,10 @@ your server or tuner address, token or login.
 - If you sign in with Google under **Sync settings** (available only in builds configured with
   Firebase): Tellypad uses Firebase Authentication and Cloud Firestore to sync your portable
   settings bundle (API keys, Streaming services/channels/plans, household profiles — each profile's name,
-  color, dock, Home layout, app visibility and sort, and followed series, YouTube channels and
-  sports teams or leagues, with a record of the latest ones you stopped following so that your other
-  TVs do too — region badge style, More channels choices, Plex, Jellyfin or Emby config, TV
-  tuner address and login, update-check preference, and favorite Live TV channels) across your TVs
+  color, dock, Home layout, app visibility and sort, favorite Live TV channels, and followed series,
+  YouTube channels and sports teams or leagues, with a record of the latest ones you stopped
+  following so that your other TVs do too — region badge style, More channels choices, Plex,
+  Jellyfin or Emby config, TV tuner address and login, and update-check preference) across your TVs
   under your private user document (`users/{uid}/settings/tellypad`, readable and writable only by
   your signed-in account). Each TV's active profile, your app usage, installed app list, Continue
   watching history, Watch later, reminders, and debug log never sync and stay on the TV.

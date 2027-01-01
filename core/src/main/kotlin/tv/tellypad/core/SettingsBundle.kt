@@ -48,7 +48,7 @@ data class SettingsBundle(
     val follows: Map<String, SyncedFollow>? = null,
     /** Favorite Live TV channels in order, by [GuideChannel.key]. A TV without one of them just skips it. */
     val favoriteChannels: List<String>? = null,
-    /** Household profiles on this account, syncing each profile's name, color, dock, layout, app visibility, and follows. */
+    /** Household profiles on this account, syncing each profile's name, color, dock, layout, app visibility, follows, and favorite channels. */
     val profiles: List<SyncedProfile>? = null,
     /** Optional per-field last-modified timestamps carried inside the synced payload JSON. */
     val fieldUpdatedAt: Map<String, Long>? = null,
