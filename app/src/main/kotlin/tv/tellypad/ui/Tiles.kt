@@ -294,7 +294,7 @@ fun ProfileAvatar(
     }
 }
 
-/** A circular profile button in the top bar showing the active profile's initial. */
+/** A pill profile button in the top bar showing the active profile's colored avatar and full name. */
 @Composable
 fun TopBarProfileButton(
     profile: tv.tellypad.core.UserProfile,
@@ -303,21 +303,30 @@ fun TopBarProfileButton(
     onFocus: () -> Unit = {},
     onClick: () -> Unit,
 ) {
-    val color = TellypadColors.ProfileColors[profile.colorSlot.coerceIn(0, TellypadColors.ProfileColors.lastIndex)]
-    Box(
+    Row(
         modifier
-            .size(TopBarHeight)
+            .height(TopBarHeight)
             .selectable(TopBarHeight / 2, onFocus = onFocus, onClick = onClick)
-            .semantics { this.contentDescription = contentDescription }
-            .background(color, CircleShape),
-        contentAlignment = Alignment.Center,
+            .semantics(mergeDescendants = true) { this.contentDescription = contentDescription }
+            .background(TellypadColors.Surface, RoundedCornerShape(TopBarHeight / 2))
+            .padding(start = 6.dp, end = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        ProfileAvatar(
+            initial = profile.initial,
+            colorSlot = profile.colorSlot,
+            size = 32.dp,
+            fontSize = TextSize.Body,
+        )
         Text(
-            profile.initial,
-            fontSize = TextSize.Title,
-            fontWeight = FontWeight.SemiBold,
-            color = Color.White,
+            profile.name,
+            fontSize = TextSize.Heading,
+            fontWeight = FontWeight.Medium,
             maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 128.dp),
         )
     }
 }

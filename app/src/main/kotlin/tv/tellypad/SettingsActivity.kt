@@ -998,9 +998,10 @@ class SettingsActivity : ComponentActivity() {
             }
             if (selectedProfile != null) {
                 val isActive = selectedProfile.id == activeId
+                val colorNames = (0 until tv.tellypad.core.Profiles.COLOR_COUNT).map { profileColorName(it) }
                 SideMenu(
-                    selectedProfile.name,
-                    buildList {
+                    title = selectedProfile.name,
+                    items = buildList {
                         if (!isActive) {
                             add(
                                 MenuItem(stringResource(R.string.switch_to_profile, selectedProfile.name)) {
@@ -1018,25 +1019,38 @@ class SettingsActivity : ComponentActivity() {
                                 page = Page.PROFILE_NAME
                             },
                         )
-                        add(
-                            MenuItem(stringResource(R.string.profile_color, profileColorName(selectedProfile.colorSlot))) {
-                                lastMenuProfileId = selectedProfile.id
-                                app.home.setProfileColor(selectedProfile.id, (selectedProfile.colorSlot + 1) % tv.tellypad.core.Profiles.COLOR_COUNT)
-                            },
-                        )
-                        if (state.profiles.size > 1) {
-                            add(
-                                MenuItem(stringResource(R.string.profile_delete)) {
-                                    lastMenuProfileId = null
-                                    app.home.deleteProfile(selectedProfile.id)
-                                    menuProfileId = null
-                                },
-                            )
-                        }
                     },
                     onDismiss = {
                         lastMenuProfileId = selectedProfile.id
                         menuProfileId = null
+                    },
+                    leading = {
+                        tv.tellypad.ui.ProfileAvatar(
+                            initial = selectedProfile.initial,
+                            colorSlot = selectedProfile.colorSlot,
+                        )
+                    },
+                    middle = {
+                        tv.tellypad.ui.ProfileColorPalette(
+                            label = stringResource(R.string.profile_color, profileColorName(selectedProfile.colorSlot)),
+                            selectedSlot = selectedProfile.colorSlot,
+                            colorNames = colorNames,
+                            onSelect = { slot ->
+                                lastMenuProfileId = selectedProfile.id
+                                app.home.setProfileColor(selectedProfile.id, slot)
+                            },
+                        )
+                    },
+                    afterItems = if (state.profiles.size > 1) {
+                        listOf(
+                            MenuItem(stringResource(R.string.profile_delete)) {
+                                lastMenuProfileId = null
+                                app.home.deleteProfile(selectedProfile.id)
+                                menuProfileId = null
+                            },
+                        )
+                    } else {
+                        emptyList()
                     },
                 )
             }
