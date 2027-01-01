@@ -1177,6 +1177,13 @@ class SettingsActivity : ComponentActivity() {
         ) {
             app.home.setOpeningRows(!state.openingRows)
         },
+        switch(
+            stringResource(R.string.hide_scrolled_videos),
+            stringResource(R.string.hide_scrolled_videos_about),
+            state.hideScrolledVideos,
+        ) {
+            app.home.setHideScrolledVideos(!state.hideScrolledVideos)
+        },
     )
 
     @Composable
@@ -1669,13 +1676,6 @@ class SettingsActivity : ComponentActivity() {
             ) { go(Page.YOUTUBE_PLAYLIST) },
             switch(stringResource(R.string.show_shorts), stringResource(R.string.show_shorts_about), state.showShorts) {
                 app.home.setShowShorts(!state.showShorts)
-            },
-            switch(
-                stringResource(R.string.hide_scrolled_videos),
-                stringResource(R.string.hide_scrolled_videos_about),
-                state.hideScrolledVideos,
-            ) {
-                app.home.setHideScrolledVideos(!state.hideScrolledVideos)
             },
             youtubeKeyItem(state),
         )

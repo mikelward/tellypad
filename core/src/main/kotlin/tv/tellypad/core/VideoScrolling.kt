@@ -44,8 +44,7 @@ data class OpenedVideo(
             title = update.video.title,
         )
 
-        fun fromRecommendation(item: RecommendedTitle): OpenedVideo? {
-            if (!Recommendations.isVideo(item)) return null
+        fun fromRecommendation(item: RecommendedTitle): OpenedVideo {
             val videoId = if (YouTubeVideos.isYouTubePackage(item.packageName)) {
                 YouTubeVideos.extractVideoId(item.directLink) ?: YouTubeVideos.extractVideoId(item.art)
             } else {

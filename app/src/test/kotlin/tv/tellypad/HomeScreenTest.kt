@@ -2919,4 +2919,69 @@ class HomeScreenTest {
             hiddenIds,
         )
     }
+
+    @Test
+    fun `Hide when scrolled past also hides recommended movies when moving right or down`() {
+        val allMovies = (1..17).map { i ->
+            tv.tellypad.core.RecommendedTitle(
+                key = "rec/tmdb/movie/$i",
+                title = "Movie $i",
+                packageName = "com.netflix.ninja",
+                serviceName = "Netflix",
+                tmdbId = "movie/$i",
+            )
+        }
+        var recs by mutableStateOf(allMovies)
+        var hideScrolled by mutableStateOf(false)
+        val hiddenKeys = mutableListOf<String>()
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        HomeState(emptyList(), home!!),
+                        audio = null,
+                        time = "20:14",
+                        actions = object : HomeActions by actions {
+                            override fun hideVideos(
+                                videoIds: Collection<String>,
+                                recommendations: Collection<tv.tellypad.core.RecommendedTitle>,
+                            ) {
+                                val keys = recommendations.map { it.key }
+                                hiddenKeys += keys
+                                recs = recs.filterNot { it.key in keys }
+                            }
+                        },
+                        recommendations = recs,
+                        openingRows = true,
+                        hideScrolledVideos = hideScrolled,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        // Navigate onto the Movies page, then turn on Hide when scrolled past and move right then down.
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 5)
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        assertSelectedStarts("Movie 5")
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.waitForIdle()
+        assertSelectedStarts("Movie 6")
+
+        hideScrolled = true
+        compose.waitForIdle()
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.waitForIdle()
+        assertSelectedStarts("Movie 7")
+        assertEquals(listOf("rec/tmdb/movie/6"), hiddenKeys)
+
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.waitForIdle()
+        assertSelectedStarts("Movie 13")
+        assertEquals(
+            (6..12).map { "rec/tmdb/movie/$it" },
+            hiddenKeys,
+        )
+    }
 }
