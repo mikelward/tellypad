@@ -45,7 +45,8 @@ enum class Opens { PAGE, ANDROID }
 
 /**
  * One setting, or a group of them. [value] is how it stands now, and [about] what it does. One of several to choose
- * from is [chosen] instead, and one that choosing it turns on or off has [isOn], shown as a switch.
+ * from is [chosen] instead, one that choosing it turns on or off has [isOn], shown as a switch, and one with
+ * [options] shows them side by side with [selectedOption] highlighted.
  */
 data class SettingItem(
     val title: String,
@@ -55,6 +56,8 @@ data class SettingItem(
     @DrawableRes val icon: Int? = null,
     val chosen: Boolean = false,
     val isOn: Boolean? = null,
+    val options: List<String> = emptyList(),
+    val selectedOption: Int = 0,
     val opens: Opens? = null,
     val onClick: () -> Unit,
 )
@@ -98,17 +101,20 @@ fun SettingsScreen(title: String, items: List<SettingItem>, start: Int = 0, abou
                         if (item.about != null) Text(item.about, fontSize = TextSize.Secondary, color = TellypadColors.TextSecondary)
                     }
                     // A long list of names wraps up to two lines, leaving room for the title and fitting on one screen.
-                    Text(
-                        item.value,
-                        Modifier.widthIn(max = 400.dp),
-                        fontSize = TextSize.Heading,
-                        color = TellypadColors.Accent,
-                        textAlign = TextAlign.End,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    if (item.value.isNotEmpty()) {
+                        Text(
+                            item.value,
+                            Modifier.widthIn(max = 400.dp),
+                            fontSize = TextSize.Heading,
+                            color = TellypadColors.Accent,
+                            textAlign = TextAlign.End,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     if (item.chosen) Icon(painterResource(R.drawable.ic_check), stringResource(R.string.chosen), Modifier.size(16.dp), tint = TellypadColors.Accent)
                     if (item.isOn != null) OnOffSwitch(item.isOn)
+                    if (item.options.isNotEmpty()) OptionChips(item.options, item.selectedOption)
                     when (item.opens) {
                         Opens.PAGE -> Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, Modifier.size(20.dp), tint = TellypadColors.TextSecondary)
                         Opens.ANDROID -> Icon(painterResource(R.drawable.ic_open_in_new), stringResource(R.string.opens_android_settings), Modifier.size(20.dp), tint = TellypadColors.TextSecondary)
@@ -117,6 +123,35 @@ fun SettingsScreen(title: String, items: List<SettingItem>, start: Int = 0, abou
                 }
             }
             below()
+        }
+    }
+}
+
+/** Side-by-side chips showing which option is active. The whole row switches it, like [OnOffSwitch]. */
+@Composable
+private fun OptionChips(options: List<String>, selected: Int) {
+    val active = options.getOrNull(selected).orEmpty()
+    Row(
+        Modifier
+            .background(TellypadColors.Background, RoundedCornerShape(7.dp))
+            .border(1.dp, TellypadColors.SettingTile, RoundedCornerShape(7.dp))
+            .padding(2.dp)
+            .semantics(mergeDescendants = true) { contentDescription = active },
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        options.forEachIndexed { index, label ->
+            val isSelected = index == selected
+            Text(
+                label,
+                Modifier
+                    .background(if (isSelected) TellypadColors.Accent else TellypadColors.Background, RoundedCornerShape(5.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                fontSize = TextSize.Secondary,
+                fontWeight = FontWeight.Medium,
+                color = if (isSelected) TellypadColors.Background else TellypadColors.TextSecondary,
+                maxLines = 1,
+            )
         }
     }
 }

@@ -40,7 +40,6 @@ data class SettingsBundle(
     val moreListings: Map<String, String>? = null,
     val shownApps: Set<String>? = null,
     val hiddenApps: Set<String>? = null,
-    val showAppLabels: Boolean? = null,
     val openingRows: Boolean? = null,
     val showShorts: Boolean? = null,
     val tmdbRecommendations: Boolean? = null,
@@ -85,7 +84,6 @@ data class SettingsBundle(
             "moreListings",
             "shownApps",
             "hiddenApps",
-            "showAppLabels",
             "openingRows",
             "showShorts",
             "tmdbRecommendations",
@@ -174,7 +172,6 @@ data class SettingsBundle(
             moreListings != null ||
             shownApps != null ||
             hiddenApps != null ||
-            showAppLabels != null ||
             openingRows != null ||
             showShorts != null ||
             tmdbRecommendations != null ||

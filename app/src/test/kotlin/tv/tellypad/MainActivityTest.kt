@@ -42,7 +42,7 @@ class MainActivityTest {
         val opened = shadowOf(compose.activity.application)
         compose.waitFor { opened.peekNextStartedActivity() != null }
         assertEquals(LiveTvActivity::class.java.name, opened.nextStartedActivity.component?.className)
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.onNodeWithContentDescription("Tellypad settings").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -93,7 +93,7 @@ class MainActivityTest {
             compose.mainClock.advanceTimeByFrame()
             shadowOf(Looper.getMainLooper()).idle()
             banners += count(FINISH) + count(LOST)
-            count("Tellypad settings") > 0
+            count("Live TV") > 0
         }
         assertEquals(0, banners)
     }
@@ -139,7 +139,7 @@ class MainActivityTest {
         compose.waitFor { count("Full time") > 0 }
 
         returnHome()
-        compose.waitFor { count("Chelsea v Arsenal") == 0 && count("Tellypad settings") > 0 }
+        compose.waitFor { count("Chelsea v Arsenal") == 0 && count("Live TV") > 0 }
     }
 
     @Test
@@ -176,7 +176,7 @@ class MainActivityTest {
             Intent(tv.tellypad.apps.ACTION_TV_MEDIA_OUTPUT_DIALOG)
                 .setComponent(ComponentName(tv.tellypad.apps.SYSTEM_UI_PACKAGE, "com.android.systemui.tv.media.TvMediaOutputDialogActivity"))
         }
-        compose.waitFor { count("Tellypad settings") > 0 && count(FINISH) == 0 }
+        compose.waitFor { count("Live TV") > 0 && count(FINISH) == 0 }
         compose.press(KeyEvent.KEYCODE_DPAD_UP)
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 2)
         compose.onNodeWithContentDescription("Headphones").assertIsFocused()
@@ -233,7 +233,7 @@ class MainActivityTest {
             override fun changes() = kotlinx.coroutines.flow.emptyFlow<Unit>()
         }
 
-        compose.waitFor { count("Tellypad settings") > 0 && count(FINISH) == 0 }
+        compose.waitFor { count("Live TV") > 0 && count(FINISH) == 0 }
         compose.press(KeyEvent.KEYCODE_DPAD_UP)
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 2)
         compose.onNodeWithContentDescription("Headphones").assertIsFocused()
@@ -264,7 +264,7 @@ class MainActivityTest {
     private fun returnHome() {
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
-        compose.waitFor { count("Tellypad settings") > 0 }
+        compose.waitFor { count("Live TV") > 0 }
     }
 
     private fun count(text: String) = compose.onAllNodes(hasText(text) or hasContentDescription(text)).fetchSemanticsNodes().size

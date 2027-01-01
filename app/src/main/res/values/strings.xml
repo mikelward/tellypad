@@ -478,10 +478,16 @@
     <string name="other_apps_all_shown">All shown</string>
     <string name="show_on_home">Move to Main</string>
     <string name="hide_from_home">Move to More</string>
-    <string name="opening_rows">Move selected row to top</string>
-    <string name="opening_rows_about">Go right past its end to see the rest.</string>
-    <string name="app_labels">App labels</string>
-    <string name="app_labels_about">Show names on apps without a TV banner.</string>
+    <string name="opening_rows">Show more items</string>
+    <string name="opening_rows_about">Go right past a row\'s end to see more.</string>
+    <string name="opening_rows_scroll">Scroll row</string>
+    <string name="opening_rows_page">Full page</string>
+    <plurals name="youtube_channels_count">
+        <item quantity="one">%1$d channel</item>
+        <item quantity="other">%1$d channels</item>
+    </plurals>
+    <string name="youtube_summary_playlist">Playlist</string>
+    <string name="youtube_summary_channels_and_playlist">%1$s, playlist</string>
     <string name="show_shorts">Show Shorts</string>
     <string name="show_shorts_about">Include short videos in the Videos row.</string>
     <string name="list_summary_more">%1$s, +%2$d more</string>

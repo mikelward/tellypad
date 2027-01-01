@@ -46,14 +46,13 @@ fun AppTile(
     modifier: Modifier = Modifier,
     regionName: String? = null,
     regionDescription: String? = regionName,
-    showLabel: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     onFocus: () -> Unit = {},
     onClick: () -> Unit,
 ) {
     if (app.packageName == Home.LIVE_TV) return LiveTvTile(app.label, modifier, onLongClick, onFocus, onClick)
     // Without its label, an app with the same name and icon as another looks just like it.
-    val labelShown = showLabel || app.isToldApart
+    val labelShown = app.isToldApart
     // What tells it apart comes last, so it mustn't be cut off.
     val labelLines = if (app.isToldApart) 2 else 1
     val loader = LocalAppArt.current

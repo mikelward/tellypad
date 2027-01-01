@@ -214,11 +214,10 @@ From top to bottom:
   Tellypad's settings toggles them individually (synced via `SettingsBundle`).
 - **App icons without a TV banner** use a rectangular adaptive fill (background layer across the
   16:9 tile with the foreground centered) for Android adaptive icons, or a centered icon for
-  legacy icons, and omit text labels by default so tiles stay clean (maintainer, 2026-12-25).
-  **App labels** in Tellypad's settings turns text labels back on for apps without a TV banner
-  (synced via `SettingsBundle`).
+  legacy icons, and omit text labels so tiles stay clean (maintainer, 2026-12-25; setting removed
+  2027-01-01).
 - **Apps with the same name** say which is which, such as "Paramount+ (US)" or "Netflix (phone)".
-  Their labels show even with **App labels** off. Search still finds each by its own name.
+  Their labels always show on their tiles. Search still finds each by its own name.
 - **Regions.** An app that opens in another region shows that region on its tile. So does
   anything from it in Continue watching, so it's clear that resuming will switch. Hold OK on an
   app with zero or one profile (excluding Tellyport itself) to set, change, or clear its
@@ -233,10 +232,12 @@ From top to bottom:
   in both London and New York) shows its regions on Home, offers **Open in \<region\>** in its
   Hold OK menu, and appears as separate per-region options in Search.
 - **Up and Down** go to the next line, to what's nearest to straight above or below, however short that line is.
-  Left and Right stop at its ends.
-- **Move selected row to top** is a setting (synced via `SettingsBundle`), off by default, to try another way through long rows (maintainer, 2026-12-31).
-  - The selected row moves to the top of the screen, so what's above it scrolls away. The first row keeps the top bar.
-  - A row with more than seven things shows six, then a chevron in the margin. Going right past the sixth
+  Left and Right stop at its ends. The selected row moves to the top of the screen, so what's above
+  it scrolls away; the first row keeps the top bar (maintainer, 2027-01-01).
+- **Show more items** is a setting (synced via `SettingsBundle`, **Scroll row** or **Full page**,
+  default **Full page**), choosing what happens past the end of a long row (maintainer, 2026-12-31,
+  2027-01-01).
+  - On **Full page**, a row with more than seven things shows six, then a chevron in the margin. Going right past the sixth
     slides in a page with the rest, six to a line. A page rather than opening them underneath, so that
     nothing on Home moves, and Right is always further along (maintainer, 2026-12-31).
   - A chevron at the left edge of the page shows the way back: Left from the start of a line, or Back,
@@ -580,7 +581,7 @@ The TV going to sleep on Home doesn't count as leaving it.
   on the dark background.
 - **Live TV's filters and channel buttons.** Whether channels from the TV's tuner and apps mark movies and
   sport (`COLUMN_CANONICAL_GENRE`), and whether the remote's channel buttons reach Tellypad.
-- **Move selected row to top.** Whether moving each row to the top and sliding in a page stay smooth on a slow
+- **Show more items.** Whether moving each row to the top and sliding in a page stay smooth on a slow
   TV, and whether the chevrons are clear enough from the couch.
 - **Reminders.** Whether the TV has a **Display over other apps** screen, whether the banner shows over
   video in other apps, including protected video, and whether a notification shows without opening the TV's list of them. How
