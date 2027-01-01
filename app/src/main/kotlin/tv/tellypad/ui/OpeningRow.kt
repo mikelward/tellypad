@@ -38,10 +38,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -73,6 +78,28 @@ import kotlin.math.max
 import tv.tellypad.R
 import tv.tellypad.core.HomeSection
 
+private val ScrolledOffPaint = Paint().apply {
+    alpha = 0.55f
+    colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.20f) })
+}
+
+/** Desaturates and dims cards marked to be hidden without triggering recomposition during scroll. */
+internal fun Modifier.dimWhenScrolledOff(isMarked: () -> Boolean): Modifier = drawWithContent {
+    if (!isMarked()) {
+        drawContent()
+        return@drawWithContent
+    }
+    val bleed = 16.dp.toPx()
+    drawIntoCanvas { canvas ->
+        canvas.saveLayer(Rect(-bleed, -bleed, size.width + bleed, size.height + bleed), ScrolledOffPaint)
+        try {
+            drawContent()
+        } finally {
+            canvas.restore()
+        }
+    }
+}
+
 /** One row of Home's cards. The [chevron] is in the margin after them, if there's more than they show. */
 @Composable
 internal fun <T> CardRow(
@@ -82,6 +109,7 @@ internal fun <T> CardRow(
     chevron: (@Composable () -> Unit)?,
     onOpenPage: (() -> Unit)? = null,
     onScrollChanged: ((viewport: LayoutCoordinates, cardCoords: Map<String, LayoutCoordinates>, scrollValue: Int) -> Unit)? = null,
+    isMarkedHidden: ((String) -> Boolean)? = null,
     card: @Composable (index: Int, card: T) -> Unit,
 ) {
     val rowScroll = rememberScrollState()
@@ -138,8 +166,11 @@ internal fun <T> CardRow(
                 if (index > 0) Spacer(Modifier.width(CardGap))
                 val itemKey = keyOf(it)
                 key(itemKey) {
-                    if (onScrollChanged != null) {
-                        Box(Modifier.onPlaced { coords -> cardCoords[itemKey] = coords }) { card(index, it) }
+                    if (onScrollChanged != null || isMarkedHidden != null) {
+                        val wrapModifier = Modifier
+                            .then(if (onScrollChanged != null) Modifier.onPlaced { coords -> cardCoords[itemKey] = coords } else Modifier)
+                            .then(if (isMarkedHidden != null) Modifier.dimWhenScrolledOff { isMarkedHidden(itemKey) } else Modifier)
+                        Box(wrapModifier) { card(index, it) }
                     } else {
                         card(index, it)
                     }
@@ -254,6 +285,7 @@ internal fun <T> CardGrid(
     perLine: Int,
     pages: RowPages,
     onCardPlaced: ((String, LayoutCoordinates) -> Unit)? = null,
+    isMarkedHidden: ((String) -> Boolean)? = null,
     card: @Composable (T) -> Unit,
 ) {
     FlowRow(
@@ -266,8 +298,11 @@ internal fun <T> CardGrid(
             val itemKey = keyOf(item)
             key(itemKey) {
                 InTurn(index / perLine, pages) {
-                    if (onCardPlaced != null) {
-                        Box(Modifier.onPlaced { coords -> onCardPlaced(itemKey, coords) }) { card(item) }
+                    if (onCardPlaced != null || isMarkedHidden != null) {
+                        val wrapModifier = Modifier
+                            .then(if (onCardPlaced != null) Modifier.onPlaced { coords -> onCardPlaced(itemKey, coords) } else Modifier)
+                            .then(if (isMarkedHidden != null) Modifier.dimWhenScrolledOff { isMarkedHidden(itemKey) } else Modifier)
+                        Box(wrapModifier) { card(item) }
                     } else {
                         card(item)
                     }

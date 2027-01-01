@@ -69,7 +69,10 @@ From top to bottom:
      view — off the left of a horizontal Home row when **Open rows on Home** is off, or when
      paging to the full-screen page and as rows scroll completely off the top of that page when
      **Open rows on Home** is on — without shifting cards currently on screen or touching
-     **Sports and Live** or **Watch later** (maintainer, 2027-01-01).
+     **Sports and Live** or **Watch later**; cards marked to be hidden desaturate and dim
+     (`saturation = 0.20`, `alpha = 0.55`) if you scroll back to them before leaving the row or
+     page, and holding OK on a marked card offers **Unhide** (and saving it to **Watch later**
+     also clears the hidden mark) (maintainer, 2027-01-01).
 
    Once Tellypad has seen a recommended video or film play to the end, it's left out from the next time Home
    opens, and isn't picked (maintainer, 2027-01-01). Seeing that needs notification access. Few apps say what's a

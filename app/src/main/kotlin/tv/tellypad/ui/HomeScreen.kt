@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -124,6 +125,8 @@ interface HomeActions : LaterActions {
     fun openRecommendationInRegion(item: RecommendedTitle, profileId: String?) = openRecommendation(item)
     fun followRecommendation(item: RecommendedTitle) {}
     fun hideRecommendation(item: RecommendedTitle) {}
+    fun unhideRecommendation(item: RecommendedTitle) {}
+    fun unhideYouTubeVideo(videoId: String) {}
     fun hideVideos(
         videoIds: Collection<String>,
         recommendations: Collection<RecommendedTitle>,
@@ -220,6 +223,7 @@ fun HomeScreen(
     var menuFor by remember { mutableStateOf<Any?>(null) }
     var showMoreApps by remember { mutableStateOf(false) }
     var toTop by remember { mutableIntStateOf(0) }
+    val markedHidden = remember(home?.visitId, hideScrolledVideos) { mutableStateMapOf<String, Boolean>() }
     val resolvedActiveProfile = activeUserProfile ?: userProfiles.firstOrNull()
     val showProfileSwitcher = userProfiles.size > 1 && resolvedActiveProfile != null
     val otherUserProfiles = remember(userProfiles, resolvedActiveProfile) {
@@ -376,6 +380,7 @@ fun HomeScreen(
         val hidden = pages.hiddenFromHome
         val row = opened?.let { sectionKeys[it] }?.first.orEmpty()
         pages.close()
+        markedHidden.clear()
         actions.flushScrolledHides()
         if (row.isNotEmpty()) {
             select(row.last())
@@ -424,6 +429,7 @@ fun HomeScreen(
                 ?: all.takeIf { it.isNotEmpty() }?.let { it[selection.place.coerceIn(0, it.lastIndex)] }
             if (onHome) {
                 pages.close()
+                markedHidden.clear()
                 actions.flushScrolledHides()
             }
             select(key)
@@ -447,6 +453,7 @@ fun HomeScreen(
         if (audioOverlay.visible) actions.closeAudio()
         showMoreApps = false
         pages.close()
+        markedHidden.clear()
         actions.flushScrolledHides()
         select(homeKeys.firstOrNull())
         scroll.animateScrollTo(0)
@@ -935,21 +942,20 @@ fun HomeScreen(
                                 val rowName = stringResource(section.kindName)
                                 SectionHeading(rowName)
                                 val cards = splitRowFor(section, allCards, UpNext::key).first
-                                val hiddenInRow = remember(home.visitId, section, hideScrolledVideos, openingRows) { mutableSetOf<String>() }
-                                val nextRowIndex = remember(home.visitId, section, hideScrolledVideos, openingRows, cards.size) { intArrayOf(0) }
+                                val nextRowIndex = remember(home.visitId, section, hideScrolledVideos, openingRows, cards.size, homePresses, toTop) { intArrayOf(0) }
                                 val onRowScrolled: ((LayoutCoordinates, Map<String, LayoutCoordinates>, Int) -> Unit)? = if (hideScrolledVideos && !openingRows) {
                                     { viewport, cardCoords, _ ->
                                         val result = tv.tellypad.core.VideoScrolling.scrolledOffScreen(
                                             cards = cards,
                                             startIndex = nextRowIndex[0],
-                                            alreadyHidden = hiddenInRow,
+                                            alreadyHidden = markedHidden.keys,
                                         ) { card ->
                                             val coords = cardCoords[card.key]?.takeIf { it.isAttached } ?: return@scrolledOffScreen null
                                             viewport.localBoundingBoxOf(coords, clipBounds = false).right
                                         }
                                         nextRowIndex[0] = result.nextIndex
                                         if (result.toHide.isNotEmpty()) {
-                                            hiddenInRow += result.toHide.map { it.key }
+                                            result.toHide.forEach { markedHidden[it.key] = true }
                                             val videoIds = result.toHide.mapNotNull { (it as? UpNext.Upload)?.update?.video?.id }
                                             val recs = result.toHide.mapNotNull { (it as? UpNext.Recommendation)?.title }
                                             actions.hideVideos(videoIds, recs, deferInView = true)
@@ -958,7 +964,15 @@ fun HomeScreen(
                                 } else {
                                     null
                                 }
-                                CardRow(cards, UpNext::key, horizontalMargin, chevron?.let { { it(rowName) } }, openThisPage, onRowScrolled) { index, card ->
+                                CardRow(
+                                    cards = cards,
+                                    keyOf = UpNext::key,
+                                    margin = horizontalMargin,
+                                    chevron = chevron?.let { { it(rowName) } },
+                                    onOpenPage = openThisPage,
+                                    onScrollChanged = onRowScrolled,
+                                    isMarkedHidden = if (hideScrolledVideos && !openingRows) ({ it in markedHidden }) else null,
+                                ) { index, card ->
                                     upNextCard(section, rowName, card, upFromFirstRow(index.coerceAtMost(1)).then(tile(card.key)))
                                 }
                             }
@@ -984,7 +998,6 @@ fun HomeScreen(
                 } else {
                     splitRowFor(shown, kindRows[shown].orEmpty(), UpNext::key).second
                 }
-                val hiddenOnPage = remember(home.visitId, shown, pages.opened, hideScrolledVideos) { mutableSetOf<String>() }
                 val nextPageIndex = remember(home.visitId, shown, pages.opened, hideScrolledVideos, pageCards.size) { intArrayOf(0) }
                 val pageCardCoords = remember(shown) { mutableMapOf<String, LayoutCoordinates>() }
                 val onPageScrolled: ((LayoutCoordinates, Int) -> Unit)? = if (hideScrolledVideos && pageCards.isNotEmpty()) {
@@ -993,14 +1006,14 @@ fun HomeScreen(
                             val result = tv.tellypad.core.VideoScrolling.scrolledOffScreen(
                                 cards = pageCards,
                                 startIndex = nextPageIndex[0],
-                                alreadyHidden = hiddenOnPage,
+                                alreadyHidden = markedHidden.keys,
                             ) { card ->
                                 val coords = pageCardCoords[card.key]?.takeIf { it.isAttached } ?: return@scrolledOffScreen null
                                 viewport.localBoundingBoxOf(coords, clipBounds = false).bottom
                             }
                             nextPageIndex[0] = result.nextIndex
                             if (result.toHide.isNotEmpty()) {
-                                hiddenOnPage += result.toHide.map { it.key }
+                                result.toHide.forEach { markedHidden[it.key] = true }
                                 val videoIds = result.toHide.mapNotNull { (it as? UpNext.Upload)?.update?.video?.id }
                                 val recs = result.toHide.mapNotNull { (it as? UpNext.Recommendation)?.title }
                                 actions.hideVideos(videoIds, recs, deferInView = true)
@@ -1031,6 +1044,7 @@ fun HomeScreen(
                                 perLine = perLine,
                                 pages = pages,
                                 onCardPlaced = if (hideScrolledVideos) ({ k, c -> pageCardCoords[k] = c }) else null,
+                                isMarkedHidden = if (hideScrolledVideos) ({ it in markedHidden }) else null,
                             ) {
                                 upNextCard(shown, rowName, it, tile(it.key, lines))
                             }
@@ -1270,9 +1284,15 @@ fun HomeScreen(
                                 },
                             )
                         }
+                        val uploadKey = UpNext.Upload(about).key
+                        val isMarkedHidden = uploadKey in markedHidden
                         add(
                             MenuItem(stringResource(R.string.watch_later)) {
                                 menuFor = null
+                                if (isMarkedHidden) {
+                                    markedHidden.remove(uploadKey)
+                                    actions.unhideYouTubeVideo(about.video.id)
+                                }
                                 actions.watchLater(WatchLater.from(about.toYouTubeVideo()))
                             },
                         )
@@ -1282,12 +1302,22 @@ fun HomeScreen(
                                 actions.unfollowYouTubeChannel(about.channel)
                             },
                         )
-                        add(
-                            MenuItem(stringResource(R.string.hide)) {
-                                menuFor = null
-                                actions.hideYouTubeVideo(about.video.id)
-                            },
-                        )
+                        if (isMarkedHidden) {
+                            add(
+                                MenuItem(stringResource(R.string.unhide)) {
+                                    menuFor = null
+                                    markedHidden.remove(uploadKey)
+                                    actions.unhideYouTubeVideo(about.video.id)
+                                },
+                            )
+                        } else {
+                            add(
+                                MenuItem(stringResource(R.string.hide)) {
+                                    menuFor = null
+                                    actions.hideYouTubeVideo(about.video.id)
+                                },
+                            )
+                        }
                     },
                     onDismiss = { menuFor = null },
                 )
@@ -1328,6 +1358,8 @@ fun HomeScreen(
             )
             is RecommendedTitle -> {
                 val itemRegions = regions[about.packageName].orEmpty()
+                val recKey = UpNext.Recommendation(about).key
+                val isMarkedHidden = recKey in markedHidden
                 SideMenu(
                     about.title,
                     buildList {
@@ -1369,15 +1401,29 @@ fun HomeScreen(
                         add(
                             MenuItem(stringResource(R.string.watch_later)) {
                                 menuFor = null
+                                if (isMarkedHidden) {
+                                    markedHidden.remove(recKey)
+                                    actions.unhideRecommendation(about)
+                                }
                                 actions.watchLater(WatchLater.from(about))
                             },
                         )
-                        add(
-                            MenuItem(stringResource(R.string.hide)) {
-                                menuFor = null
-                                actions.hideRecommendation(about)
-                            },
-                        )
+                        if (isMarkedHidden) {
+                            add(
+                                MenuItem(stringResource(R.string.unhide)) {
+                                    menuFor = null
+                                    markedHidden.remove(recKey)
+                                    actions.unhideRecommendation(about)
+                                },
+                            )
+                        } else {
+                            add(
+                                MenuItem(stringResource(R.string.hide)) {
+                                    menuFor = null
+                                    actions.hideRecommendation(about)
+                                },
+                            )
+                        }
                     },
                     onDismiss = { menuFor = null },
                 )
