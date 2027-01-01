@@ -32,7 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-private val OkKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.ButtonA)
+internal val OkKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.ButtonA)
 
 /** How far the ring reaches past what it surrounds. */
 private val RingGap = 3.dp
@@ -110,7 +110,7 @@ fun Modifier.selectable(
         }
 }
 
-private class KeyHold(var pressed: Boolean = false)
+internal class KeyHold(var pressed: Boolean = false)
 
 internal val KeyEvent.repeatCount: Int get() = nativeKeyEvent.repeatCount
 

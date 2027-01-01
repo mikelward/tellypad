@@ -15,18 +15,25 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeUp
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import tv.tellypad.core.ChannelArrangement
 import tv.tellypad.core.ChannelChoices
@@ -704,5 +711,100 @@ class GuideScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Follow series").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun `on a phone, swiping vertically scrolls to lower channels and taps watch them`() {
+        show()
+        compose.captureNow("live-tv-guide-phone")
+        compose.onNodeWithText("Two Trains").assertDoesNotExist()
+        repeat(3) {
+            compose.onRoot().performTouchInput {
+                swipeUp(startY = bottom * 0.9f, endY = bottom * 0.4f)
+            }
+            compose.waitForIdle()
+        }
+        compose.onNodeWithText("Two Trains").assertIsDisplayed()
+        compose.onNodeWithText("Two Trains").performClick()
+        assertEquals(listOf("watch Movies 2"), did)
+        assertEquals("Two Trains", watched)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun `on a phone, swiping horizontally scrolls later programs and times into view`() {
+        channels = listOf(
+            channel(
+                1, "101", "BBC One", "tuner",
+                program("The Harbour", 0, 30, "Nell finds the missing boat."),
+                program("Kitchen Rivals", 30, 90),
+                program("News at Ten", 90, 150),
+                program("Midnight Film", 150, 270),
+            ),
+            channel(2, "102", "BBC Two", "tuner", program("Gardens of the North", -30, 60), program("Quiz Hour", 60, 120), program("Late Debate", 120, 180)),
+            channel(3, "103", "ITV1", "tuner", program("Coast Road", 0, 60), program("The Long Shift", 60, 120), program("Night Watch", 120, 180)),
+            channel(4, "104", "Channel 4", "tuner", program("Sold in a Day", -15, 45), program("Grand Sheds", 45, 105), program("After Hours", 105, 165)),
+            channel(5, "105", "5", "tuner"),
+            channel(6, "200", "Pluto Sci-Fi", "pluto", program("Star Harbor", -45, 15), program("Moonbase", 15, 75), program("Rocket Repair", 75, 135)),
+        )
+        show()
+        val beforeLeft = compose.onNodeWithText("Midnight Film").getUnclippedBoundsInRoot().left
+        val beforeTimeLeft = compose.onNodeWithText("22:30").getUnclippedBoundsInRoot().left
+        compose.onRoot().performTouchInput {
+            swipeLeft(startX = right * 0.85f, endX = right * 0.25f, durationMillis = 600)
+        }
+        compose.waitForIdle()
+        val afterLeft = compose.onNodeWithText("Midnight Film").getUnclippedBoundsInRoot().left
+        val afterTimeLeft = compose.onNodeWithText("22:30").getUnclippedBoundsInRoot().left
+        assertTrue("Expected Midnight Film to scroll left ($afterLeft < $beforeLeft)", afterLeft < beforeLeft)
+        assertTrue("Expected time header 22:30 to scroll left ($afterTimeLeft < $beforeTimeLeft)", afterTimeLeft < beforeTimeLeft)
+        compose.captureNow("live-tv-guide-phone-scrolled")
+        compose.onNodeWithText("Midnight Film").assertIsDisplayed().performClick()
+        assertEquals(listOf("watch BBC One"), did)
+        assertEquals("Midnight Film", watched)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun `on a phone, OK and arrow keys work immediately and scroll off-screen channels into view`() {
+        show()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("watch BBC One"), did)
+        assertEquals("The Harbour", watched)
+
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Hide channel").assertIsDisplayed()
+        compose.press(KeyEvent.KEYCODE_BACK)
+
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 8)
+        compose.waitForIdle()
+        assertSelected("Movies 2, Two Trains, 19:00–21:00")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("watch BBC One", "watch Movies 2"), did)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun `on a phone, cell focus follows when incoming listings replace a loading placeholder`() {
+        channels = listOf(
+            lineup[0],
+            GuideChannel(LiveChannel(2, "102", "BBC Two", "tuner"), programs = null),
+        )
+        show()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.waitForIdle()
+        assertSelected("BBC Two, Loading…")
+
+        // Listings arrive with a program starting at 20:10 (after a 20:00–20:10 gap) covering `now` (20:14).
+        channels = listOf(
+            lineup[0],
+            channel(2, "102", "BBC Two", "tuner", program("Arrived Show", 10, 60)),
+        )
+        compose.waitForIdle()
+        assertSelected("BBC Two, Arrived Show, 20:10–21:00")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("watch BBC Two"), did)
+        assertEquals("Arrived Show", watched)
     }
 }

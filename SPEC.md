@@ -432,7 +432,9 @@ Live TV is in Apps.
   extended 2026-12-30).
 - **Channels down, time across**, for twelve hours from the current half hour. What's selected is
   described at the top. Up and down stay at the same time, and the guide doesn't move by itself
-  while you're using it. The remote's channel buttons move a screenful.
+  while you're using it. The remote's channel buttons move a screenful. On phones, the channel list
+  scrolls vertically and the twelve-hour schedule (with its time header and current-time line)
+  scrolls horizontally by touch.
 - **Filter** (maintainer, 2026-12-31), above the channel names and in the Hold OK menu, shows only favorites,
   movies or sport.
   - It's kept on coming back from a channel, but not the next time Live TV opens.
