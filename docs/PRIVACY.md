@@ -22,8 +22,8 @@ notification, if you allow those.
 **The Home and mic buttons** need accessibility access, which is off until you turn it on. Android
 then tells Tellypad about every button you press and which screen opens. Tellypad acts only on
 Home, the mic button and Google's home screen opening. It can't see what's on your screen, and
-doesn't keep or send any of this. If you also choose Tellypad as the TV's optional **Default
-assistant**, Tellypad disables screen text and screenshot sharing (`SHOW_WITH_ASSIST` and
+doesn't keep or send any of this. If you also choose Tellypad as the TV's default
+assistant (in **Mic button**), Tellypad disables screen text and screenshot sharing (`SHOW_WITH_ASSIST` and
 `SHOW_WITH_SCREENSHOT`) and only opens voice search.
 
 **Tellyport**, if you have it and allow this, tells Tellypad which apps have a region, what

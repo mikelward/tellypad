@@ -543,7 +543,7 @@ class SettingsActivityTest {
 
     @Test
     fun `asks for Bluetooth permission to show headphone battery`() {
-        compose.openGroup("Remote and headphones", 4)
+        compose.openGroup("Remote and headphones", 3)
         compose.onNodeWithText("Headphone battery").assertIsFocused()
         compose.captureNow("settings-headphone-battery")
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -677,7 +677,7 @@ class SettingsActivityTest {
             },
         )
         packages.addIntentFilterForActivity(google, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_HOME) })
-        compose.openGroup("Remote and headphones", 3)
+        compose.openGroup("Remote and headphones", 2)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { shadowOf(app).peekNextStartedActivity() != null }
         assertEquals(google, shadowOf(app).nextStartedActivity.component)
@@ -1148,8 +1148,8 @@ class SettingsActivityTest {
         compose.onNodeWithText("Set up Tellypad").assertIsDisplayed()
         compose.onNodeWithText("Allow permissions").assertIsFocused()
 
-        // Navigate down to Set up API keys on your phone (row 8 when permissions are missing).
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 8)
+        // Navigate down to Set up API keys on your phone (row 7 when permissions are missing).
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 7)
         compose.onNodeWithText("Set up API keys on your phone").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Done").assertIsFocused()
@@ -1177,8 +1177,10 @@ class SettingsActivityTest {
     @Test
     fun `Default assistant shows ADB guidance page on TV when voice input settings are absent`() {
         shadowOf(compose.activity.packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true)
-        compose.openGroup("Remote and headphones", 2)
-        compose.onNodeWithText("Default assistant").assertIsFocused()
+        compose.openGroup("Remote and headphones", 1)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Make Tellypad the default assistant").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { compose.onAllNodesWithText("ADB command").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("ADB command").assertIsFocused()
@@ -1186,11 +1188,54 @@ class SettingsActivityTest {
         compose.onNodeWithText("Open TV Apps settings").assertIsDisplayed()
         compose.captureNow("settings-default-assistant")
 
-        // Done returns to Remote and headphones on Default assistant.
+        // Done returns to Mic button, on the row that was left, and Back from there to Remote and headphones.
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
         compose.onNodeWithText("Done").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("Default assistant").assertIsFocused()
+        compose.onNodeWithText("Make Tellypad the default assistant").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithText("Mic button").assertIsFocused()
+    }
+
+    @Test
+    fun `Mic button holds both ways to search in Tellypad, and says On for either`() {
+        compose.openGroup("Remote and headphones", 1)
+        compose.onNodeWithText("Mic button").assertIsFocused().assert(hasText("Off"))
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Mic button searches in Tellypad").assertIsFocused().assert(hasText("Needs permission"))
+        compose.onNodeWithText("Make Tellypad the default assistant").assertIsDisplayed()
+        compose.captureNow("settings-mic-button")
+
+        // Declining the access it needs returns here, and Back to where Mic button was.
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Not now").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Mic button searches in Tellypad").assertIsFocused()
+
+        // Chosen as the assistant in Android's settings.
+        val self = ComponentName(compose.activity, tv.tellypad.apps.AssistantService::class.java).flattenToString()
+        Settings.Secure.putString(compose.activity.contentResolver, "assistant", self)
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        compose.waitFor { compose.onAllNodesWithText("On").fetchSemanticsNodes().isNotEmpty() }
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithText("Mic button").assertIsFocused().assert(hasText("On"))
+    }
+
+    @Test
+    fun `Back from Mic button returns to Setup when that led there`() {
+        compose.openGroup("Finish setting up", 2)
+        compose.onNodeWithText("Mic button").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        // A page opened from Mic button doesn't change where Back goes after it.
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Continue").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithText("Mic button searches in Tellypad").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithText("Mic button").assertIsFocused()
+        compose.onNodeWithText("Home button opens Tellypad").assertIsDisplayed()
     }
 
     @Test

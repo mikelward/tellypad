@@ -261,6 +261,9 @@ From top to bottom:
   - A row says what choosing it does: a switch turns on or off, a chevron opens a page, and an
     arrow out of a box opens Android's settings. One that can't be on yet says **Needs permission**
     or **Needs a key**, not Off.
+  - **Mic button** is one row (maintainer, 2027-01-01). Its page has the two ways to have the button
+    search in Tellypad: through accessibility, then being the TV's default assistant, to try if that
+    doesn't work. The row is On when either is.
   - Labels say what a setting gets you, not which service or permission it uses: **IMDb and Rotten
     Tomatoes scores** rather than OMDb key. The service to get a key from is in the line below.
 - **New version.** Settings in the top bar has a dot when there's a new version, and its menu then
@@ -276,7 +279,7 @@ From top to bottom:
 - **Setup banner.** Until Home button and TV listings are set up (or the banner is
   dismissed), Home shows a compact **Finish setting up** banner that opens a single-page setup
   checklist with one-click **Allow permissions** (requesting missing runtime permissions together),
-  Home/mic button and Default assistant controls, Use this TV's channels and listings, Remember what I watch, Headphone battery, Tellyport
+  Home button and Mic button controls, Use this TV's channels and listings, Remember what I watch, Headphone battery, Tellyport
   access (when installed), and Sync/Copy settings. Returning from Accessibility or Notification
   access while it is still off explains what to turn on (and notes on GitHub builds that Android
   may block sideloaded apps). If the Home or mic button is on and allowed but Android doesn't start Tellypad's

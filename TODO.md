@@ -50,7 +50,7 @@ These are wanted, but come later.
 
 - [x] Reorder or hide sections in Tellypad's settings, such as putting the dock first.
 - [x] Group Tellypad's settings by what they're about, in plainer words, and show what each row does.
-- [ ] One **Mic button** setting, with being the default assistant as its fallback, instead of two.
+- [x] One **Mic button** setting, with being the default assistant as its fallback, instead of two.
 - [ ] Enter a Plex, Jellyfin or Emby server once, and choose search, live TV or both.
 - [x] Disambiguate same-named regional apps (such as two Paramount+ apps) on Home, in Search,
       and in Your services, matching Tellyport and Type Launcher.
