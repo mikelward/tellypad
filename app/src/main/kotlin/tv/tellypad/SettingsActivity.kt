@@ -51,6 +51,7 @@ import tv.tellypad.core.TellypadLog
 import tv.tellypad.core.TvSetting
 import tv.tellypad.core.ListedGuide
 import tv.tellypad.core.UkGuide
+import tv.tellypad.core.tuner
 import tv.tellypad.data.SavedState
 import tv.tellypad.ui.AboutScreen
 import tv.tellypad.ui.AboutScreenRows
@@ -161,6 +162,10 @@ class SettingsActivity : ComponentActivity() {
     private var otherAppsSnapshot by mutableStateOf<List<tv.tellypad.core.TvApp>>(emptyList())
     private var leftServices = 0
     private var leftLibrary = 0
+
+    /** The media server being set up, which stays while neither search nor Live TV uses it, and the page that led there. */
+    private var libraryKind by mutableStateOf<tv.tellypad.core.MediaServerKind?>(null)
+    private var libraryFrom = Page.MOVIES_GROUP
     private var leftMoreChannels = 0
     private var leftLocalTuner = 0
     private var leftSports = 0
@@ -390,6 +395,7 @@ class SettingsActivity : ComponentActivity() {
                         }
                         Page.SETUP -> setupFrom
                         Page.MIC_BUTTON -> micFrom
+                        Page.LIBRARY -> libraryFrom
                         Page.HOME_GROUP, Page.MOVIES_GROUP, Page.LIVE_TV_GROUP, Page.YOUTUBE_GROUP, Page.SEARCH_GROUP, Page.REMOTE_GROUP, Page.ACCOUNT_GROUP -> Page.MAIN
                         else -> parent
                     }
@@ -493,7 +499,7 @@ class SettingsActivity : ComponentActivity() {
                         val invalidAddress = stringResource(R.string.media_server_address_invalid)
                         PhoneKeyEntry(
                             label = stringResource(R.string.media_server_address_enter),
-                            initial = state.mediaServer?.url.orEmpty(),
+                            initial = libraryConfig(state)?.url.orEmpty(),
                             secret = false,
                             validate = { entered ->
                                 if (entered.isNotEmpty() && tv.tellypad.core.PersonalLibrary.normalizeBaseUrl(entered) == null) {
@@ -503,7 +509,7 @@ class SettingsActivity : ComponentActivity() {
                                 }
                             },
                         ) { entered ->
-                            val current = state.mediaServer
+                            val current = libraryConfig(state)
                             if (current != null && entered.isNotEmpty()) {
                                 val normalized = tv.tellypad.core.PersonalLibrary.normalizeBaseUrl(entered) ?: entered
                                 app.home.setMediaServer(current.copy(url = normalized))
@@ -515,7 +521,7 @@ class SettingsActivity : ComponentActivity() {
                         label = stringResource(R.string.media_server_token_enter),
                         secret = true,
                     ) { entered ->
-                        val current = state.mediaServer
+                        val current = libraryConfig(state)
                         if (current != null && entered.isNotEmpty()) {
                             app.home.setMediaServer(current.copy(token = entered))
                         }
@@ -642,7 +648,7 @@ class SettingsActivity : ComponentActivity() {
                         val invalidAddress = stringResource(R.string.media_server_address_invalid)
                         PhoneKeyEntry(
                             label = stringResource(R.string.local_tuner_address_enter),
-                            initial = state.localTuner?.url.orEmpty(),
+                            initial = standaloneTuner(state)?.url.orEmpty(),
                             secret = false,
                             validate = { entered ->
                                 if (entered.isNotEmpty() && tv.tellypad.core.PersonalLibrary.normalizeBaseUrl(entered) == null) {
@@ -652,7 +658,7 @@ class SettingsActivity : ComponentActivity() {
                                 }
                             },
                         ) { entered ->
-                            val current = state.localTuner
+                            val current = standaloneTuner(state)
                             if (current != null && entered.isNotEmpty()) {
                                 val normalized = tv.tellypad.core.PersonalLibrary.normalizeBaseUrl(entered) ?: entered
                                 app.home.setLocalTuner(current.copy(url = normalized))
@@ -660,23 +666,12 @@ class SettingsActivity : ComponentActivity() {
                             page = Page.LOCAL_TUNER
                         }
                     }
-                    Page.LOCAL_TUNER_TOKEN -> {
-                        val current = state.localTuner
-                        val labelRes = if (current?.kind?.acceptsCredentials == true) {
-                            R.string.local_tuner_login_enter
-                        } else {
-                            R.string.media_server_token_enter
-                        }
-                        PhoneKeyEntry(
-                            label = stringResource(labelRes),
-                            secret = true,
-                        ) { entered ->
-                            val active = state.localTuner
-                            if (active != null && (entered.isNotEmpty() || active.kind.acceptsCredentials)) {
-                                app.home.setLocalTuner(active.copy(token = entered))
-                            }
-                            page = Page.LOCAL_TUNER
-                        }
+                    Page.LOCAL_TUNER_TOKEN -> PhoneKeyEntry(
+                        label = stringResource(R.string.local_tuner_login_enter),
+                        secret = true,
+                    ) { entered ->
+                        standaloneTuner(state)?.let { app.home.setLocalTuner(it.copy(token = entered)) }
+                        page = Page.LOCAL_TUNER
                     }
                     Page.TRANSFER -> PhoneTransferSettings(
                         state = state,
@@ -1178,15 +1173,32 @@ class SettingsActivity : ComponentActivity() {
     ) { go(Page.SERVICES) }
 
     @Composable
-    private fun libraryItem(state: SavedState) = SettingItem(
-        stringResource(R.string.personal_library),
-        stringResource(R.string.personal_library_about),
-        state.mediaServer?.kind?.label ?: stringResource(R.string.off),
-        opens = Opens.PAGE,
-    ) {
-        leftLibrary = 0
-        go(Page.LIBRARY)
+    private fun libraryItem(state: SavedState): SettingItem {
+        val used = listOfNotNull(state.activeMediaServer, state.activeLocalTuner?.mediaServer).distinct()
+        return SettingItem(
+            stringResource(R.string.personal_library),
+            stringResource(R.string.personal_library_about),
+            used.joinToString { it.label }.ifEmpty { stringResource(R.string.off) },
+            opens = Opens.PAGE,
+        ) { openLibrary(state) }
     }
+
+    /** Opens the page for the user's media server, leaving [parent] as it was for the page this is on. */
+    private fun openLibrary(state: SavedState) {
+        val forLiveTv = page == Page.MORE_CHANNELS
+        val live = state.activeLocalTuner?.mediaServer
+        libraryKind = if (forLiveTv) live ?: state.activeMediaServer else state.activeMediaServer ?: live
+        leftLibrary = 0
+        libraryFrom = page
+        page = Page.LIBRARY
+    }
+
+    /** What's saved for the media server being set up. */
+    private fun libraryConfig(state: SavedState) =
+        libraryKind?.let { state.mediaServers[it] ?: tv.tellypad.core.MediaServerConfig(it, "") }
+
+    /** The tuner Live TV uses, if it isn't a media server, which has its own page. */
+    private fun standaloneTuner(state: SavedState) = state.localTuner?.takeIf { it.kind.mediaServer == null }
 
     @Composable
     private fun playingItem() = access(R.string.remember_playing, R.string.remember_playing_about, remembersPlaying) {
@@ -1454,7 +1466,7 @@ class SettingsActivity : ComponentActivity() {
 
     @Composable
     private fun libraryItems(state: SavedState): List<SettingItem> {
-        val server = state.mediaServer
+        val server = libraryConfig(state)
         val kinds = tv.tellypad.core.MediaServerKind.entries
         return buildList {
             add(
@@ -1463,7 +1475,8 @@ class SettingsActivity : ComponentActivity() {
                         null -> kinds.first()
                         else -> kinds.getOrNull(kinds.indexOf(current) + 1)
                     }
-                    app.home.setActiveMediaServer(nextKind)
+                    app.home.changeMediaServer(server?.kind, nextKind, forLiveTv = libraryFrom == Page.MORE_CHANNELS)
+                    libraryKind = nextKind
                 },
             )
             if (server != null) {
@@ -1489,9 +1502,26 @@ class SettingsActivity : ComponentActivity() {
                         page = Page.LIBRARY_TOKEN
                     },
                 )
+                val searches = state.activeMediaServer == server.kind
+                add(
+                    switch(stringResource(R.string.media_server_search), instead(state.activeMediaServer?.label, searches), searches) {
+                        app.home.setSearchesServer(server.kind, !searches)
+                    },
+                )
+                val tuner = server.kind.tuner
+                val live = state.activeLocalTuner == tuner
+                add(
+                    switch(stringResource(R.string.media_server_live), instead(state.activeLocalTuner?.label, live), live) {
+                        app.home.setActiveLocalTuner(tuner.takeIf { !live })
+                    },
+                )
             }
         }
     }
+
+    /** Says what turning on something that's off would replace, if [used] now. */
+    @Composable
+    private fun instead(used: String?, isOn: Boolean): String? = used?.takeIf { !isOn }?.let { stringResource(R.string.instead_of, it) }
 
     @Composable
     private fun ServicesPage(state: SavedState, home: HomeState?) {
@@ -2296,7 +2326,7 @@ class SettingsActivity : ComponentActivity() {
         "TMDB recommendations" to state.tmdbRecommendations,
         "Headphone battery" to showsBattery,
         "Reminders over other apps" to remindsOverApps,
-        "Personal library" to state.canSearchLibrary,
+        "Media server search" to state.canSearchLibrary,
         "UK channels" to (state.listings(UkGuide) != null),
         "Australian channels" to (state.listings(AustralianGuide) != null),
         "Austrian channels" to (state.listings(AustrianGuide) != null),
@@ -2325,23 +2355,31 @@ class SettingsActivity : ComponentActivity() {
             page = Page.GUIDE
         }
     } + SettingItem(
-        stringResource(R.string.local_tuner),
-        stringResource(R.string.local_tuner_about),
-        state.activeLocalTuner?.label ?: stringResource(R.string.off),
+        stringResource(R.string.personal_library),
+        stringResource(R.string.media_server_live_about),
+        state.activeLocalTuner?.mediaServer?.label ?: stringResource(R.string.off),
         opens = Opens.PAGE,
     ) {
         leftMoreChannels = ListedGuide.all.size
+        openLibrary(state)
+    } + SettingItem(
+        stringResource(R.string.local_tuner),
+        stringResource(R.string.local_tuner_about),
+        standaloneTuner(state)?.kind?.label ?: stringResource(R.string.off),
+        opens = Opens.PAGE,
+    ) {
+        leftMoreChannels = ListedGuide.all.size + 1
         leftLocalTuner = 0
         page = Page.LOCAL_TUNER
     }
 
     @Composable
     private fun localTunerItems(state: SavedState): List<SettingItem> {
-        val tuner = state.localTuner
-        val kinds = tv.tellypad.core.LocalTunerKind.entries
+        val tuner = standaloneTuner(state)
+        val kinds = tv.tellypad.core.LocalTunerKind.entries.filter { it.mediaServer == null }
         return buildList {
             add(
-                SettingItem(stringResource(R.string.local_tuner_source), null, tuner?.kind?.label ?: stringResource(R.string.off)) {
+                SettingItem(stringResource(R.string.local_tuner_source), instead(state.activeLocalTuner?.label, tuner != null), tuner?.kind?.label ?: stringResource(R.string.off)) {
                     val nextKind = when (val current = tuner?.kind) {
                         null -> kinds.first()
                         else -> kinds.getOrNull(kinds.indexOf(current) + 1)
@@ -2352,7 +2390,7 @@ class SettingsActivity : ComponentActivity() {
             if (tuner != null) {
                 add(
                     SettingItem(
-                        stringResource(R.string.media_server_address),
+                        stringResource(R.string.local_tuner_address),
                         null,
                         tuner.normalizedUrl ?: stringResource(R.string.none),
                         opens = Opens.PAGE,
@@ -2361,15 +2399,10 @@ class SettingsActivity : ComponentActivity() {
                         page = Page.LOCAL_TUNER_URL
                     },
                 )
-                if (tuner.kind.needsToken || tuner.kind.acceptsCredentials) {
-                    val label = stringResource(if (tuner.kind.acceptsCredentials) R.string.local_tuner_login else R.string.media_server_token)
-                    val value = when {
-                        tuner.token.isNotBlank() -> stringResource(R.string.added)
-                        tuner.kind.acceptsCredentials -> stringResource(R.string.optional)
-                        else -> stringResource(R.string.none)
-                    }
+                if (tuner.kind.acceptsCredentials) {
+                    val value = stringResource(if (tuner.token.isNotBlank()) R.string.added else R.string.optional)
                     add(
-                        SettingItem(label, null, value, opens = Opens.PAGE) {
+                        SettingItem(stringResource(R.string.local_tuner_login), null, value, opens = Opens.PAGE) {
                             leftLocalTuner = 2
                             page = Page.LOCAL_TUNER_TOKEN
                         },

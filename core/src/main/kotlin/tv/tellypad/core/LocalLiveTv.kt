@@ -29,7 +29,7 @@ enum class LocalTunerKind(
     val label: String,
     val packageName: String,
     val fallbackPackages: List<String> = emptyList(),
-    /** Reuses the address and API token configured under Personal library when non-null. */
+    /** Reuses the address and API token of the user's media server when non-null. */
     val mediaServer: MediaServerKind? = null,
     val needsToken: Boolean = false,
     /** True when optional HTTP Basic Auth (`user:password`) may be supplied. */
@@ -48,6 +48,9 @@ enum class LocalTunerKind(
         fun forPackage(packageName: String): LocalTunerKind? = entries.firstOrNull { packageName in it.packages }
     }
 }
+
+/** This server as somewhere live TV comes from. */
+val MediaServerKind.tuner: LocalTunerKind get() = LocalTunerKind.entries.first { it.mediaServer == this }
 
 /** Local configuration for a home live TV server or tuner. [token] is a secret: never logged. */
 @Serializable

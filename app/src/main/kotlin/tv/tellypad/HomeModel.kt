@@ -45,6 +45,7 @@ import tv.tellypad.core.WatchItem
 import tv.tellypad.core.Watchable
 import tv.tellypad.core.Watching
 import tv.tellypad.core.WatchLater
+import tv.tellypad.core.tuner
 import tv.tellypad.data.SavedState
 import tv.tellypad.data.SportsSource
 import tv.tellypad.data.TitleSource
@@ -735,40 +736,45 @@ class HomeModel(
         }
     }
 
-    fun setActiveMediaServer(kind: tv.tellypad.core.MediaServerKind?) {
-        scope.launch { update("personal library") { it.copy(activeMediaServer = kind) } }
-    }
-
-    fun setMediaServer(config: tv.tellypad.core.MediaServerConfig) {
+    /**
+     * Uses [to] for whatever [from] was used for, or for nothing if it's null. Going from no server,
+     * it's used for Live TV if [forLiveTv] and nothing else is, and otherwise for search.
+     */
+    fun changeMediaServer(from: tv.tellypad.core.MediaServerKind?, to: tv.tellypad.core.MediaServerKind?, forLiveTv: Boolean) {
         scope.launch {
-            update("personal library") {
-                it.copy(
-                    activeMediaServer = config.kind,
-                    mediaServers = it.mediaServers + (config.kind to config),
-                )
+            update("your media server") {
+                when {
+                    from != null -> it.copy(
+                        activeMediaServer = if (it.activeMediaServer == from) to else it.activeMediaServer,
+                        activeLocalTuner = if (it.activeLocalTuner == from.tuner) to?.tuner else it.activeLocalTuner,
+                    )
+                    !forLiveTv -> it.copy(activeMediaServer = to)
+                    else -> it.copy(activeLocalTuner = it.activeLocalTuner ?: to?.tuner)
+                }
             }
         }
+    }
+
+    /** Whether Search looks in the user's [kind] server. */
+    fun setSearchesServer(kind: tv.tellypad.core.MediaServerKind, on: Boolean) {
+        scope.launch { update("searching your media server") { it.copy(activeMediaServer = kind.takeIf { on }) } }
+    }
+
+    /** Saves [config]'s address and token, whatever it's used for. */
+    fun setMediaServer(config: tv.tellypad.core.MediaServerConfig) {
+        scope.launch { update("your media server") { it.copy(mediaServers = it.mediaServers + (config.kind to config)) } }
     }
 
     fun setActiveLocalTuner(kind: tv.tellypad.core.LocalTunerKind?) {
         scope.launch { update("local live TV") { it.copy(activeLocalTuner = kind) } }
     }
 
+    /** Saves and uses a tuner that isn't a media server: see [setMediaServer] for those. */
     fun setLocalTuner(config: tv.tellypad.core.LocalTunerConfig) {
+        require(config.kind.mediaServer == null) { "${config.kind} is a media server" }
         scope.launch {
             update("local live TV") {
-                val shared = config.kind.mediaServer
-                if (shared != null) {
-                    it.copy(
-                        activeLocalTuner = config.kind,
-                        mediaServers = it.mediaServers + (shared to tv.tellypad.core.MediaServerConfig(shared, config.url, config.token)),
-                    )
-                } else {
-                    it.copy(
-                        activeLocalTuner = config.kind,
-                        localTuners = it.localTuners + (config.kind to config),
-                    )
-                }
+                it.copy(activeLocalTuner = config.kind, localTuners = it.localTuners + (config.kind to config))
             }
         }
     }

@@ -372,49 +372,109 @@ class SettingsActivityTest {
     }
 
     @Test
-    fun `configures home server or tuner under More channels and reuses the media server`() {
-        val app = openMoreChannels(row = 6)
-        compose.onNodeWithText("Home server or tuner").assertIsFocused()
+    fun `configures a tuner under More channels`() {
+        val app = openMoreChannels(row = 7)
+        compose.onNodeWithText("TV tuner").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("Server or tuner").assertIsFocused()
+        compose.onNodeWithText("Tuner").assertIsFocused()
 
-        // Cycle Off -> Plex
-        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.waitFor { app.saved.activeLocalTuner == tv.tellypad.core.LocalTunerKind.PLEX }
-        compose.waitFor { compose.onAllNodesWithText("API token").fetchSemanticsNodes().isNotEmpty() }
-
-        // Enter Plex address -> saved into shared mediaServers for Personal library too
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        compose.onNodeWithText("Server address").assertIsFocused()
-        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        val addrLabel = "Type or paste your server or tuner address (http://…)"
-        compose.onNodeWithContentDescription(addrLabel).assertIsFocused().performTextInput("192.168.1.10:32400")
-        compose.onNodeWithContentDescription(addrLabel).performImeAction()
-        compose.waitFor { app.saved.localTuner?.normalizedUrl == "http://192.168.1.10:32400" }
-        assertEquals("http://192.168.1.10:32400", app.saved.mediaServers[tv.tellypad.core.MediaServerKind.PLEX]?.url)
-        compose.waitFor { compose.onAllNodesWithText("http://192.168.1.10:32400").fetchSemanticsNodes().isNotEmpty() }
-        compose.captureNow("settings-local-tuner")
-
-        // Cycle Plex -> Jellyfin -> Emby -> HDHomeRun (no token row) -> Tvheadend (optional Login row)
-        compose.press(KeyEvent.KEYCODE_DPAD_UP)
-        compose.onNodeWithText("Server or tuner").assertIsFocused()
-        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.waitFor { app.saved.activeLocalTuner == tv.tellypad.core.LocalTunerKind.JELLYFIN }
-        compose.waitFor { compose.onAllNodesWithText("Jellyfin").fetchSemanticsNodes().isNotEmpty() }
-        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.waitFor { app.saved.activeLocalTuner == tv.tellypad.core.LocalTunerKind.EMBY }
-        compose.waitFor { compose.onAllNodesWithText("Emby").fetchSemanticsNodes().isNotEmpty() }
+        // Cycle Off -> HDHomeRun (no login row) -> Tvheadend (optional Login row)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { app.saved.activeLocalTuner == tv.tellypad.core.LocalTunerKind.HDHOMERUN }
         compose.waitFor { compose.onAllNodesWithText("HDHomeRun").fetchSemanticsNodes().isNotEmpty() }
-        compose.waitFor { compose.onAllNodesWithText("API token").fetchSemanticsNodes().isEmpty() }
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Address").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        val addrLabel = "Type or paste your tuner's address (http://…)"
+        compose.onNodeWithContentDescription(addrLabel).assertIsFocused().performTextInput("192.168.1.10")
+        compose.onNodeWithContentDescription(addrLabel).performImeAction()
+        compose.waitFor { app.saved.localTuner?.normalizedUrl == "http://192.168.1.10" }
+        compose.waitFor { compose.onAllNodesWithText("http://192.168.1.10").fetchSemanticsNodes().isNotEmpty() }
+        compose.captureNow("settings-local-tuner")
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.onNodeWithText("Login").assertDoesNotExist()
 
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { app.saved.activeLocalTuner == tv.tellypad.core.LocalTunerKind.TVHEADEND }
         compose.waitFor { compose.onAllNodesWithText("Login").fetchSemanticsNodes().isNotEmpty() }
 
         compose.press(KeyEvent.KEYCODE_BACK)
-        compose.onNodeWithText("Home server or tuner").assertIsFocused()
+        compose.onNodeWithText("TV tuner").assertIsFocused()
+    }
+
+    @Test
+    fun `a media server is entered once, and used for search, Live TV or both`() {
+        val plex = tv.tellypad.core.MediaServerKind.PLEX
+        val plexTuner = tv.tellypad.core.LocalTunerKind.PLEX
+        val app = openMoreChannels(row = 6)
+        app.home.setLocalTuner(tv.tellypad.core.LocalTunerConfig(tv.tellypad.core.LocalTunerKind.HDHOMERUN, "http://192.0.2.20"))
+        compose.waitFor { compose.onAllNodesWithText("HDHomeRun").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Plex, Jellyfin or Emby").assertIsFocused().assert(hasText("Off"))
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { compose.onAllNodesWithText("API token").fetchSemanticsNodes().isNotEmpty() }
+
+        // Choosing a server doesn't replace the tuner by itself: that says what it would replace.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 4)
+        compose.onNodeWithText("Show its channels in Live TV").assertIsFocused().assert(hasText("Instead of HDHomeRun.")).assert(hasContentDescription("Off"))
+        assertEquals(tv.tellypad.core.LocalTunerKind.HDHOMERUN, app.saved.activeLocalTuner)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { app.saved.activeLocalTuner == plexTuner }
+        assertNull(app.saved.activeMediaServer)
+
+        // Entering its address leaves search off.
+        compose.press(KeyEvent.KEYCODE_DPAD_UP, 3)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        val address = compose.onNodeWithContentDescription("Type or paste your server address (http://…)")
+        address.performTextInput("192.0.2.10:32400")
+        address.performImeAction()
+        compose.waitFor { app.saved.localTuner?.normalizedUrl == "http://192.0.2.10:32400" }
+        assertNull(app.saved.activeMediaServer)
+
+        // Search uses the same address.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.onNodeWithText("Search its movies and shows").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { app.saved.mediaServer?.normalizedUrl == "http://192.0.2.10:32400" }
+        compose.waitFor { compose.onAllNodesWithContentDescription("On").fetchSemanticsNodes().size == 2 }
+        compose.captureNow("settings-library-live-tv")
+
+        // With both off the page stays as it is, and the address is kept.
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { app.saved.activeMediaServer == null && app.saved.activeLocalTuner == null }
+        compose.onNodeWithText("Show its channels in Live TV").assertIsFocused()
+        assertEquals("192.0.2.10:32400", app.saved.mediaServers[plex]?.normalizedUrl?.removePrefix("http://"))
+
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithText("Plex, Jellyfin or Emby").assertIsFocused().assert(hasText("Off"))
+        compose.onNodeWithText("TV tuner").assertIsDisplayed()
+        // More channels still goes back to Live TV and sports.
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithText("More channels").assertIsFocused()
+    }
+
+    @Test
+    fun `changing the media server moves everything it's used for`() {
+        val app = compose.activity.application as TellypadApp
+        app.home.setSearchesServer(tv.tellypad.core.MediaServerKind.PLEX, true)
+        app.home.setActiveLocalTuner(tv.tellypad.core.LocalTunerKind.PLEX)
+        compose.waitFor { app.saved.canSearchLibrary || app.saved.activeLocalTuner != null }
+        compose.openGroup("Movies and shows", 1)
+        compose.waitFor { compose.onAllNodesWithText("Plex").fetchSemanticsNodes().isNotEmpty() }
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { app.saved.activeMediaServer == tv.tellypad.core.MediaServerKind.JELLYFIN }
+        assertEquals(tv.tellypad.core.LocalTunerKind.JELLYFIN, app.saved.activeLocalTuner)
+        // On to Emby, then Off.
+        compose.waitFor { compose.onAllNodesWithText("Jellyfin").fetchSemanticsNodes().isNotEmpty() }
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { app.saved.activeMediaServer == tv.tellypad.core.MediaServerKind.EMBY }
+        compose.waitFor { compose.onAllNodesWithText("Emby").fetchSemanticsNodes().isNotEmpty() }
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { app.saved.activeMediaServer == null }
+        assertNull(app.saved.activeLocalTuner)
     }
 
     @Test
