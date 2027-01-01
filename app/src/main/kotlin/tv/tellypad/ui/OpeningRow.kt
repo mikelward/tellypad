@@ -1,5 +1,6 @@
 package tv.tellypad.ui
 
+import android.view.KeyEvent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,8 +21,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
@@ -43,6 +53,7 @@ import androidx.compose.ui.relocation.BringIntoViewModifierNode
 import androidx.compose.ui.relocation.bringIntoView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -50,6 +61,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.max
 import tv.tellypad.R
+import tv.tellypad.core.HomeSection
 
 /** One row of Home's cards. The [chevron] is in the margin after them, if there's more than they show. */
 @Composable
@@ -70,29 +82,118 @@ internal fun <T> CardRow(
     }
 }
 
+/**
+ * The pages past the ends of Home's rows, of which one at a time is drawn. It's drawn before it's opened, out
+ * of sight and a line a frame, as drawing one takes a slow TV long enough to see.
+ *
+ * Opening one mustn't draw all of Home again either, so what changes then is read only when something is
+ * pressed or selected, or in something small.
+ */
+@Stable
+internal class RowPages {
+    /** The sections that have one. */
+    var available by mutableStateOf(emptySet<HomeSection>())
+
+    /** The section with what's selected, if it has a page: the one that's likely to be opened. */
+    var near by mutableStateOf<HomeSection?>(null)
+
+    /** The one that's drawn, in front or not. */
+    var drawn by mutableStateOf<HomeSection?>(null)
+        private set
+
+    /** How many of its lines are, or [ALL]. */
+    var linesDrawn by mutableIntStateOf(0)
+    val isReady get() = linesDrawn == ALL
+
+    /** The one that was opened last, until it's closed. */
+    var opened by mutableStateOf<HomeSection?>(null)
+        private set
+
+    /** What was pressed while the page wasn't ready. */
+    private val kept = mutableListOf<KeyEvent>()
+
+    /** The one in front of Home. It closes by itself once there's nothing left to go on it. */
+    fun inFront(): HomeSection? = opened?.takeIf { it in available }
+
+    /** It's in front, but there isn't everything to select yet. */
+    val isOpening get() = inFront() != null && !isReady
+
+    fun draw(section: HomeSection) {
+        if (drawn == section) return
+        drawn = section
+        linesDrawn = 1
+    }
+
+    fun open(section: HomeSection) {
+        kept.clear()
+        draw(section)
+        opened = section
+    }
+
+    fun close() {
+        kept.clear()
+        opened = null
+    }
+
+    /** Keeps a press for when there's somewhere for it to go. False if it's for something other than the page. */
+    fun keep(event: androidx.compose.ui.input.key.KeyEvent): Boolean {
+        if (event.key !in PageKeys) return false
+        kept += event.nativeKeyEvent
+        return true
+    }
+
+    fun takeKept(): List<KeyEvent> = kept.toList().also { kept.clear() }
+
+    companion object {
+        const val ALL = Int.MAX_VALUE
+        private val PageKeys = OkKeys + setOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight)
+    }
+}
+
+/** Draws [content] once it's the turn of its [line]. */
+@Composable
+private fun InTurn(line: Int, pages: RowPages, content: @Composable () -> Unit) {
+    val isTurn by remember(line, pages) { derivedStateOf { line < pages.linesDrawn } }
+    if (isTurn) content()
+}
+
+/** These tiles of a page, [perLine] to a line with [linesBefore] above them, each drawn in its turn. */
+internal fun List<@Composable () -> Unit>.inTurn(perLine: Int, linesBefore: Int, pages: RowPages): List<@Composable () -> Unit> =
+    mapIndexed { index, tile -> { InTurn(linesBefore + index / perLine, pages, tile) } }
+
+/** Hides [content] from a screen reader unless it [isInFront], without drawing it again when that changes. */
+@Composable
+internal fun InFront(isInFront: () -> Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+    Box(modifier.then(if (isInFront()) Modifier else Modifier.clearAndSetSemantics {})) { content() }
+}
+
 /** What didn't fit in a row, on its page, [perLine] to a line. */
 @Composable
-internal fun <T> CardGrid(cards: List<T>, keyOf: (T) -> String, margin: Dp, perLine: Int, card: @Composable (T) -> Unit) {
+internal fun <T> CardGrid(cards: List<T>, keyOf: (T) -> String, margin: Dp, perLine: Int, pages: RowPages, card: @Composable (T) -> Unit) {
     Column(Modifier.padding(horizontal = margin), verticalArrangement = Arrangement.spacedBy(CardGap)) {
-        cards.chunked(perLine).forEach { line ->
-            Row(horizontalArrangement = Arrangement.spacedBy(CardGap)) { line.forEach { key(keyOf(it)) { card(it) } } }
+        cards.chunked(perLine).forEachIndexed { index, line ->
+            InTurn(index, pages) {
+                Row(horizontalArrangement = Arrangement.spacedBy(CardGap)) { line.forEach { key(keyOf(it)) { card(it) } } }
+            }
         }
     }
 }
 
-/** The page that's past the end of a row, in front of Home. The chevron shows that Left goes back. */
+/** The page that's past the end of a row. It's at its top again once it [isAway]. The chevron shows that Left goes back. */
 @Composable
 internal fun RowPage(
     title: String,
     isTv: Boolean,
-    modifier: Modifier,
+    isAway: () -> Boolean,
     backIsNext: () -> Boolean,
     onBack: () -> Unit,
     content: @Composable () -> Unit,
 ) {
     val back = @Composable { Chevron(R.drawable.ic_chevron_left, stringResource(R.string.back), backIsNext, onBack) }
+    val scroll = rememberScrollState()
+    LaunchedEffect(scroll) { snapshotFlow(isAway).collect { if (it) scroll.scrollTo(0) } }
     // Touches stop here, rather than go to Home behind it.
-    Box(modifier.fillMaxSize().background(TellypadColors.Background).pointerInput(Unit) {}) {
+    Box(Modifier.fillMaxSize().background(TellypadColors.Background).pointerInput(Unit) {}) {
         Column(Modifier.fillMaxSize().padding(top = Overscan.Vertical)) {
             Row(Modifier.padding(horizontal = Overscan.Horizontal), verticalAlignment = Alignment.CenterVertically) {
                 if (!isTv) back()
@@ -100,7 +201,7 @@ internal fun RowPage(
             }
             Column(
                 // The space above is for the ring around the first line.
-                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = Overscan.Vertical),
+                Modifier.weight(1f).verticalScroll(scroll).padding(top = 12.dp, bottom = Overscan.Vertical),
             ) { content() }
         }
         if (isTv) Box(Modifier.align(Alignment.CenterStart).width(Overscan.Horizontal), Alignment.Center) { back() }

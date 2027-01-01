@@ -2278,6 +2278,105 @@ class HomeScreenTest {
         assertSelectedStarts("Movie 5")
     }
 
+    /** Presses buttons one after another, before the screen gets to draw again. */
+    private fun pressBeforeDrawing(vararg keyCodes: Int) {
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread {
+            keyCodes.forEach {
+                compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, it))
+                compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, it))
+            }
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `buttons pressed before a page has been drawn aren't lost`() {
+        showOpeningRows()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 5)
+        assertSelectedStarts("Movie 5")
+        pressBeforeDrawing(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_LEFT)
+        assertSelectedStarts("Movie 7")
+        // There and back, and there again.
+        pressBeforeDrawing(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertSelectedStarts("Movie 5")
+        pressBeforeDrawing(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_DOWN)
+        assertSelectedStarts("Movie 12")
+    }
+
+    @Test
+    fun `OK pressed before a page has been drawn opens what's on the page`() {
+        showOpeningRows()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 4)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, home!!.dock.size - 1)
+        pressBeforeDrawing(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER)
+        assertSelected(home!!.others.first().label)
+        assertEquals(listOf("open ${home!!.others.first().label}"), did)
+    }
+
+    @Test
+    fun `a page is ready by the time it's opened, and can't be reached until then`() {
+        showOpeningRows()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 5)
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        assertSelectedStarts("Movie 5")
+        assertFalse(hasCard("Movie 6"))
+        compose.onNodeWithContentDescription("Back").assertDoesNotExist()
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread {
+            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
+            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT))
+        }
+        // One frame, for what a screen reader sees to change.
+        compose.mainClock.advanceTimeByFrame()
+        assertSelectedStarts("Movie 6")
+        assertTrue(hasCard("Movie 12"))
+        compose.mainClock.autoAdvance = true
+        compose.press(KeyEvent.KEYCODE_BACK)
+        // Right of the top bar is where the page waits.
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 9)
+        compose.onNodeWithContentDescription("Settings").assertIsFocused()
+    }
+
+    @Test
+    fun `opening a page that's ready, or closing it, draws none of the tiles again`() {
+        var drawn = 0
+        val counted = object : tv.tellypad.ui.AppArtLoader(compose.activity) {
+            override fun cached(packageName: String): tv.tellypad.ui.AppArt? {
+                drawn++
+                return null
+            }
+            override suspend fun load(packageName: String): tv.tellypad.ui.AppArt? = null
+        }
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides counted, LocalArt provides pictures) {
+                    HomeScreen(HomeState(partWatched, home!!), null, "20:14", actions, openingRows = true)
+                }
+            }
+        }
+        compose.waitForIdle()
+        while (compose.onAllNodes(androidx.compose.ui.test.isFocused() and androidx.compose.ui.test.hasContentDescription("YouTube")).fetchSemanticsNodes().isEmpty()) {
+            compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        }
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, home!!.dock.size - 1)
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        assertTrue(drawn > home!!.dock.size)
+        drawn = 0
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertSelected(home!!.others.first().label)
+        compose.press(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertSelected(home!!.dock.last().label)
+        assertEquals(0, drawn)
+    }
+
     @Test
     fun `the chevrons work by touch`() {
         showOpeningRows()

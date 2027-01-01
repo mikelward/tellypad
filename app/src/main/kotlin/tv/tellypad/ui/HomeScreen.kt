@@ -50,11 +50,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalView
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import tv.tellypad.core.OpeningRows
@@ -157,7 +163,10 @@ private val PhoneMinGridTileWidth = 104.dp
 private val TileGap = 10.dp
 private val SectionTop = 14.dp
 private const val COLUMNS = 8
-private const val PAGE_SLIDE_MS = 250
+private const val PAGE_SLIDE_MS = 150
+
+/** How long a row has been selected for before its page is got ready, so that going past rows stays smooth. */
+private const val PAGE_PREPARE_MS = 300L
 
 /** [homePresses] goes up each time Home is pressed while Home is showing: it returns to the top. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -259,16 +268,15 @@ fun HomeScreen(
             }
         }
     }
-    fun hasMore(section: HomeSection) = (section == HomeSection.DOCK && dockOpens) || sectionKeys[section]?.second?.isNotEmpty() == true
-    var openPage by remember { mutableStateOf<HomeSection?>(null) }
-    /** The row whose page is in front of Home. It closes by itself once there's nothing left to go on it. */
-    val page = openPage?.takeIf(::hasMore)
-    /** The one that's showing, which is still sliding away for a moment after it closes. */
-    var lastPage by remember { mutableStateOf<HomeSection?>(null) }
+    /** The sections that have a page. */
+    val withPages = remember(sectionKeys, dockOpens) {
+        sectionKeys.filter { (section, keys) -> (section == HomeSection.DOCK && dockOpens) || keys.second.isNotEmpty() }.keys
+    }
+    val pages = remember { RowPages() }
+    SideEffect { pages.available = withPages }
     val homeKeys = remember(sectionKeys) { sectionKeys.values.flatMap { it.first } }
-    /** Everything that can be selected now, in order. */
-    val all = remember(sectionKeys, page) { if (page == null) homeKeys else sectionKeys.getValue(page).second }
-    val allIndex = remember(all) { all.withIndex().associate { it.value to it.index } }
+    /** Everything that can be selected now, in order. Not for composition: see [RowPages]. */
+    fun selectable() = pages.inFront()?.let { sectionKeys[it]?.second } ?: homeKeys
     val appsByPackage = remember(home) {
         home?.apps?.let { (it.dock + it.others + it.hidden).associateBy(TvApp::packageName) }.orEmpty()
     }
@@ -298,39 +306,65 @@ fun HomeScreen(
     val atEdge = remember { mutableStateOf<String?>(null) }
     fun onSelected(key: String) {
         selection.key = key
-        selection.place = allIndex[key] ?: -1
+        selection.place = selectable().indexOf(key)
+        if (pages.inFront() == null) pages.near = withPages.firstOrNull { key in sectionKeys.getValue(it).first }
     }
+    fun selectFirstOn(page: HomeSection) = select(sectionKeys[page]?.second?.firstOrNull() ?: TELLYPAD_SETTINGS_KEY)
     fun openPage(section: HomeSection) {
-        lastPage = section
-        openPage = section
+        pages.open(section)
+        if (!pages.isOpening) selectFirstOn(section)
     }
     fun closePage() {
-        val row = openPage?.let { sectionKeys[it] }?.first
-        openPage = null
+        val row = pages.opened?.let { sectionKeys[it] }?.first
+        pages.close()
         select(row?.lastOrNull())
     }
-    LaunchedEffect(home, menuFor, audioOverlay.visible, hasFocus, showMoreApps, showProfileSwitcher, page) {
-        if (home == null || menuFor != null || audioOverlay.visible || hasFocus) return@LaunchedEffect
-        val key = selection.key.takeIf { it == TOP_SETTINGS_KEY || it == TOP_AUDIO_KEY || (it == TOP_PROFILE_KEY && showProfileSwitcher) || it in allIndex }
-            // Its page has closed with it.
-            ?: openPage?.takeIf { page == null }?.let { sectionKeys[it]?.first?.lastOrNull() }
-            ?: all.getOrNull(selection.place.coerceAtMost(all.lastIndex))
-        if (page == null) openPage = null
-        select(key)
+    val slide = remember { Animatable(0f) }
+    LaunchedEffect(pages) {
+        snapshotFlow { pages.inFront() != null }.collectLatest { isOpen ->
+            // Its first line takes a moment to draw, which would otherwise use up the slide.
+            if (isOpen && pages.isOpening) repeat(2) { withFrameNanos {} }
+            slide.animateTo(if (isOpen) 1f else 0f, tween(PAGE_SLIDE_MS))
+        }
+    }
+    LaunchedEffect(pages) {
+        snapshotFlow { pages.near }.collectLatest { section ->
+            if (section == null || section == pages.drawn) return@collectLatest
+            delay(PAGE_PREPARE_MS)
+            // Another may still be in front, or sliding away.
+            snapshotFlow { pages.inFront() == null && slide.value == 0f }.first { it }
+            pages.draw(section)
+        }
+    }
+    LaunchedEffect(home, menuFor, audioOverlay.visible, showMoreApps, showProfileSwitcher, sectionKeys) {
+        if (home == null || menuFor != null || audioOverlay.visible) return@LaunchedEffect
+        // Not a key of this, as it changes and changes back whenever something else is selected, and drawing Home again is slow.
+        snapshotFlow { hasFocus }.collect { isSelected ->
+            if (isSelected) return@collect
+            val all = selectable()
+            val key = selection.key.takeIf { it == TOP_SETTINGS_KEY || it == TOP_AUDIO_KEY || (it == TOP_PROFILE_KEY && showProfileSwitcher) || it in all }
+                // Its page has closed with it.
+                ?: pages.opened?.takeIf { pages.inFront() == null }?.let { sectionKeys[it]?.first?.lastOrNull() }
+                ?: all.getOrNull(selection.place.coerceAtMost(all.lastIndex))
+            if (pages.inFront() == null) pages.close()
+            select(key)
+        }
     }
 
-    BackHandler { if (page != null) closePage() else toTop++ }
+    BackHandler { if (pages.inFront() != null) closePage() else toTop++ }
     LaunchedEffect(homePresses, toTop) {
         if (home == null || homePresses + toTop == 0) return@LaunchedEffect
         menuFor = null
         if (audioOverlay.visible) actions.closeAudio()
         showMoreApps = false
-        openPage = null
+        pages.close()
         select(homeKeys.firstOrNull())
         scroll.animateScrollTo(0)
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().onFocusChanged { hasFocus = it.hasFocus }) {
+    BoxWithConstraints(
+        Modifier.fillMaxSize().onFocusChanged { hasFocus = it.hasFocus }.onPreviewKeyEvent { pages.isOpening && pages.keep(it) },
+    ) {
         val density = LocalDensity.current
         val horizontalMargin = Overscan.Horizontal
         val contentWidth = (maxWidth - horizontalMargin * 2).coerceAtLeast(1.dp)
@@ -364,23 +398,20 @@ fun HomeScreen(
         val belowSelected = with(density) { 44.dp.toPx() }
         val perLine = ((contentWidth + CardGap) / (CardWidth + CardGap)).toInt().coerceAtLeast(1)
         // Each line of tiles from top to bottom, for Up and Down to go to the one that's next, however short it is.
-        val lines = remember(sectionKeys, page, gridApps, hiddenApps, showMoreApps, gridColumns, perLine) {
-            val appLines = buildList {
+        val appLines = remember(gridApps, hiddenApps, showMoreApps, gridColumns) {
+            buildList {
                 addAll(gridApps.map { it.packageName })
                 if (hiddenApps.isNotEmpty()) add(MORE_APPS_KEY)
                 add(TELLYPAD_SETTINGS_KEY)
                 add(TV_SETTINGS_KEY)
             }.chunked(gridColumns) + if (showMoreApps) hiddenApps.map { it.packageName }.chunked(gridColumns) else emptyList()
-            when (page) {
-                null -> sectionKeys.map { (section, keys) -> if (section == HomeSection.APPS) if (dockOpens) emptyList() else appLines else listOf(keys.first) }.flatten()
-                HomeSection.DOCK -> appLines
-                else -> sectionKeys.getValue(page).second.chunked(perLine)
-            }.filter { it.isNotEmpty() }
         }
-        val lineOf = remember(lines) { lines.flatMapIndexed { index, line -> line.map { it to index } }.toMap() }
+        val homeLines = remember(sectionKeys, appLines, dockOpens) {
+            TileLines(sectionKeys.flatMap { (section, keys) -> if (section == HomeSection.APPS) if (dockOpens) emptyList() else appLines else listOf(keys.first) })
+        }
         /** The last tile of each row that has a page. */
-        val beforePage = remember(sectionKeys) {
-            sectionKeys.filterKeys(::hasMore).entries.mapNotNull { (section, keys) -> keys.first.lastOrNull()?.let { it to section } }.toMap()
+        val beforePage = remember(sectionKeys, withPages) {
+            withPages.mapNotNull { section -> sectionKeys.getValue(section).first.lastOrNull()?.let { it to section } }.toMap()
         }
         /** What's in [line] that's nearest to straight above or below [key]. */
         fun nearest(line: List<String>?, key: String): FocusRequester {
@@ -389,15 +420,17 @@ fun HomeScreen(
             val to = line.orEmpty().filter { middle(it) != null }.minByOrNull { abs(middle(it)!! - from) }
             return if (to == null) FocusRequester.Default else requesterFor(to)
         }
-        /** Goes after what changes where it leads, as the first of those wins. */
-        fun tile(key: String): Modifier {
-            val line = lineOf[key]
+        /** A tile in one of [tiles], which are Home's or a page's. Goes after what changes where it leads, as the first of those wins. */
+        fun tile(key: String, tiles: TileLines = homeLines): Modifier {
+            val lines = tiles.lines
+            val line = tiles.lineOf[key]
+            val isOnPage = tiles !== homeLines
             val isStart = line != null && key == lines[line].first()
             val isEnd = line != null && key == lines[line].last()
-            val next = if (page == null) beforePage[key] else null
+            val next = if (isOnPage) null else beforePage[key]
             val edge = when {
                 next != null -> Modifier.pastEdge(Key.DirectionRight, key, atEdge) { openPage(next) }
-                page != null && isStart -> Modifier.pastEdge(Key.DirectionLeft, key, atEdge, ::closePage)
+                isOnPage && isStart -> Modifier.pastEdge(Key.DirectionLeft, key, atEdge, ::closePage)
                 else -> Modifier
             }
             return Modifier
@@ -405,10 +438,12 @@ fun HomeScreen(
                 .onPlaced { placed[key] = it }
                 .then(edge)
                 .focusProperties {
+                    // It waits beside Home until it's opened.
+                    if (isOnPage && pages.inFront() == null) canFocus = false
                     if (line == null) return@focusProperties
                     // Up from the first is to the top bar, but there isn't one on a page.
-                    if (line > 0) up = nearest(lines[line - 1], key) else if (page != null) up = FocusRequester.Cancel
-                    if (line < lines.lastIndex) down = nearest(lines[line + 1], key) else if (page != null) down = FocusRequester.Cancel
+                    if (line > 0) up = nearest(lines[line - 1], key) else if (isOnPage) up = FocusRequester.Cancel
+                    if (line < lines.lastIndex) down = nearest(lines[line + 1], key) else if (isOnPage) down = FocusRequester.Cancel
                     // Left and Right stay in it, rather than go to a line that reaches further.
                     if (isStart) left = FocusRequester.Cancel
                     if (isEnd) right = FocusRequester.Cancel
@@ -544,14 +579,14 @@ fun HomeScreen(
                 }
             }
         }
-        val appGrid: @Composable ((Int) -> Modifier) -> Unit = { edge ->
+        val appGrid: @Composable (TileLines, (Int) -> Modifier) -> Unit = { lines, edge ->
             val mainTiles = buildList<@Composable () -> Unit> {
                 gridApps.forEachIndexed { index, app ->
                     add {
                         key(app.packageName) {
                             AppTile(
                                 app,
-                                gridTileModifier.then(edge(index)).then(tile(app.packageName)),
+                                gridTileModifier.then(edge(index)).then(tile(app.packageName, lines)),
                                 regionName = regionBadges[app.packageName],
                                 regionDescription = regionDescriptions[app.packageName],
                                 showLabel = showAppLabels,
@@ -565,7 +600,7 @@ fun HomeScreen(
                     add {
                         SettingTile(
                             stringResource(if (showMoreApps) R.string.less else if (dockOpens) R.string.other_apps else R.string.more),
-                            gridTileModifier.then(edge(gridApps.size)).then(tile(MORE_APPS_KEY)),
+                            gridTileModifier.then(edge(gridApps.size)).then(tile(MORE_APPS_KEY, lines)),
                             onFocus = { onSelected(MORE_APPS_KEY) },
                             onClick = { showMoreApps = !showMoreApps },
                         )
@@ -573,13 +608,14 @@ fun HomeScreen(
                 }
                 val afterApps = gridApps.size + if (hiddenApps.isEmpty()) 0 else 1
                 add {
-                    SettingTile(stringResource(R.string.tellypad_settings), gridTileModifier.then(edge(afterApps)).then(tile(TELLYPAD_SETTINGS_KEY)), onClick = actions::openSettings)
+                    SettingTile(stringResource(R.string.tellypad_settings), gridTileModifier.then(edge(afterApps)).then(tile(TELLYPAD_SETTINGS_KEY, lines)), onClick = actions::openSettings)
                 }
                 add {
-                    SettingTile(stringResource(R.string.tv_settings), gridTileModifier.then(edge(afterApps + 1)).then(tile(TV_SETTINGS_KEY)), onClick = actions::openTvSettings)
+                    SettingTile(stringResource(R.string.tv_settings), gridTileModifier.then(edge(afterApps + 1)).then(tile(TV_SETTINGS_KEY, lines)), onClick = actions::openTvSettings)
                 }
             }
-            TileGrid(isTv, gridColumns, horizontalMargin, mainTiles)
+            val isOnPage = lines !== homeLines
+            TileGrid(isTv, gridColumns, horizontalMargin, if (isOnPage) mainTiles.inTurn(gridColumns, 0, pages) else mainTiles)
             if (showMoreApps && hiddenApps.isNotEmpty()) {
                 SectionHeading(stringResource(R.string.other_apps))
                 val moreTiles = hiddenApps.map<TvApp, @Composable () -> Unit> { app ->
@@ -587,7 +623,7 @@ fun HomeScreen(
                         key(app.packageName) {
                             AppTile(
                                 app,
-                                gridTileModifier.then(tile(app.packageName)),
+                                gridTileModifier.then(tile(app.packageName, lines)),
                                 regionName = regionBadges[app.packageName],
                                 regionDescription = regionDescriptions[app.packageName],
                                 showLabel = showAppLabels,
@@ -597,18 +633,14 @@ fun HomeScreen(
                         }
                     }
                 }
-                TileGrid(isTv, gridColumns, horizontalMargin, moreTiles)
+                val linesBefore = (mainTiles.size + gridColumns - 1) / gridColumns
+                TileGrid(isTv, gridColumns, horizontalMargin, if (isOnPage) moreTiles.inTurn(gridColumns, linesBefore, pages) else moreTiles)
             }
         }
-        val slide = animateFloatAsState(if (page != null) 1f else 0f, tween(PAGE_SLIDE_MS), label = "page")
-        val isSliding by remember { derivedStateOf { slide.value > 0f } }
         CompositionLocalProvider(LocalBringIntoViewSpec provides pageSpec) {
-            Column(
+            InFront({ pages.inFront() == null }, Modifier.fillMaxSize().graphicsLayer { translationX = -slide.value * size.width }) { Column(
                 Modifier
                     .fillMaxSize()
-                    .graphicsLayer { translationX = -slide.value * size.width }
-                    // A screen reader reads only what's in front.
-                    .then(if (page != null) Modifier.clearAndSetSemantics {} else Modifier)
                     .verticalScroll(scroll)
                     .padding(vertical = Overscan.Vertical),
             ) {
@@ -618,7 +650,7 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    val firstTile = if (home == null) FocusRequester.Default else requesterFor(all.firstOrNull())
+                    val firstTile = if (home == null) FocusRequester.Default else requesterFor(homeKeys.firstOrNull())
                     val searchDown = if (setupPrompt != null) setupButton else firstTile
                     TopBarIconButton(
                         R.drawable.ic_mic,
@@ -698,7 +730,7 @@ fun HomeScreen(
                     }
                 }
                 if (setupPrompt != null) {
-                    val firstTile = if (home == null) FocusRequester.Default else requesterFor(all.firstOrNull())
+                    val firstTile = if (home == null) FocusRequester.Default else requesterFor(homeKeys.firstOrNull())
                     SetupBanner(setupPrompt, setupButton, firstTile, actions)
                 }
                 if (home != null) {
@@ -719,7 +751,7 @@ fun HomeScreen(
                             else -> Modifier
                         }
                         /** Shows that there's more past the end. */
-                        val chevron: (@Composable (String) -> Unit)? = if (hasMore(section)) {
+                        val chevron: (@Composable (String) -> Unit)? = if (section in withPages) {
                             { rowName ->
                                 Chevron(
                                     R.drawable.ic_chevron_right,
@@ -779,7 +811,7 @@ fun HomeScreen(
                             }
                             HomeSection.APPS -> if (!dockOpens) {
                                 SectionHeading(stringResource(R.string.apps))
-                                appGrid { if (it < gridColumns) upFromFirstRow(it) else Modifier }
+                                appGrid(homeLines) { if (it < gridColumns) upFromFirstRow(it) else Modifier }
                             }
                             else -> kindRows[section]?.let { allCards ->
                                 val rowName = stringResource(section.kindName)
@@ -792,35 +824,58 @@ fun HomeScreen(
                         } } }
                     } }
                 }
-            }
+            } }
         }
-        val shown = lastPage
-        if (home != null && shown != null && hasMore(shown) && (page != null || isSliding)) {
-            val rowName = when (shown) {
-                HomeSection.CONTINUE_WATCHING -> stringResource(R.string.continue_watching)
-                HomeSection.DOCK -> stringResource(R.string.apps)
-                else -> stringResource(shown.kindName)
-            }
-            CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
-                RowPage(
-                    rowName,
-                    isTv,
-                    Modifier.graphicsLayer { translationX = (1 - slide.value) * size.width },
-                    backIsNext = { atEdge.value != null },
-                    onBack = ::closePage,
-                ) {
-                    when (shown) {
-                        HomeSection.DOCK -> appGrid { Modifier }
-                        HomeSection.CONTINUE_WATCHING -> CardGrid(OpeningRows.split(home.watching).second, WatchItem::key, horizontalMargin, perLine) {
-                            watchCard(it, tile(it.key))
-                        }
-                        else -> CardGrid(OpeningRows.split(kindRows[shown].orEmpty()).second, UpNext::key, horizontalMargin, perLine) {
-                            upNextCard(shown, rowName, it, tile(it.key))
+        // What changes as a page opens is read only in here, as drawing Home again takes long enough to see.
+        CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
+            val shown = pages.drawn
+            if (home != null && shown != null && shown in withPages) key(shown) {
+                val rowName = when (shown) {
+                    HomeSection.CONTINUE_WATCHING -> stringResource(R.string.continue_watching)
+                    HomeSection.DOCK -> stringResource(R.string.apps)
+                    else -> stringResource(shown.kindName)
+                }
+                val lines = remember(sectionKeys, appLines, perLine) {
+                    TileLines(if (shown == HomeSection.DOCK) appLines else sectionKeys.getValue(shown).second.chunked(perLine))
+                }
+                InFront({ pages.inFront() == shown }, Modifier.fillMaxSize().graphicsLayer { translationX = (1 - slide.value) * size.width }) {
+                    RowPage(
+                        rowName,
+                        isTv,
+                        isAway = { slide.value == 0f && pages.inFront() == null },
+                        backIsNext = { atEdge.value != null },
+                        onBack = ::closePage,
+                    ) {
+                        when (shown) {
+                            HomeSection.DOCK -> appGrid(lines) { Modifier }
+                            HomeSection.CONTINUE_WATCHING -> CardGrid(OpeningRows.split(home.watching).second, WatchItem::key, horizontalMargin, perLine, pages) {
+                                watchCard(it, tile(it.key, lines))
+                            }
+                            else -> CardGrid(OpeningRows.split(kindRows[shown].orEmpty()).second, UpNext::key, horizontalMargin, perLine, pages) {
+                                upNextCard(shown, rowName, it, tile(it.key, lines))
+                            }
                         }
                     }
                 }
+                val view = LocalView.current
+                LaunchedEffect(lines) {
+                    if (pages.isReady) return@LaunchedEffect
+                    while (pages.linesDrawn < lines.lines.size) {
+                        withFrameNanos {}
+                        // What's selected shows as soon as it's there, and moves once there's everywhere to go.
+                        if (pages.isOpening && atEdge.value in homeKeys) selectFirstOn(shown)
+                        pages.linesDrawn++
+                    }
+                    // The last line has been placed by the one after next.
+                    repeat(2) { withFrameNanos {} }
+                    val wasOpening = pages.isOpening
+                    pages.linesDrawn = RowPages.ALL
+                    if (wasOpening) {
+                        selectFirstOn(shown)
+                        pages.takeKept().forEach { view.dispatchKeyEvent(it) }
+                    }
+                }
             }
-            LaunchedEffect(page) { if (page != null) select(all.firstOrNull() ?: TELLYPAD_SETTINGS_KEY) }
         }
         when (val about = menuFor) {
             ProfileMenu -> if (showProfileSwitcher) {
@@ -1209,6 +1264,13 @@ private fun bluetoothDeviceSubtitle(device: PairedBluetoothAudio): String = when
     PairedBluetoothAudio.ConnectionState.CONNECTING -> stringResource(R.string.audio_connecting)
     PairedBluetoothAudio.ConnectionState.DISCONNECTING -> stringResource(R.string.audio_disconnecting)
     PairedBluetoothAudio.ConnectionState.DISCONNECTED -> stringResource(R.string.audio_not_connected)
+}
+
+
+/** Tiles in lines from top to bottom, and which of the [lines] each is in. */
+private class TileLines(all: List<List<String>>) {
+    val lines = all.filter { it.isNotEmpty() }
+    val lineOf = lines.flatMapIndexed { index, line -> line.map { it to index } }.toMap()
 }
 
 private class Selection(var key: String? = null, var place: Int = 0)
