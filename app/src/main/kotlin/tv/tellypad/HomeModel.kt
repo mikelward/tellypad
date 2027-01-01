@@ -101,37 +101,43 @@ internal fun recommendedOnHome(
     val (localVideos, localMedia) = localAll.partition(tv.tellypad.core.Recommendations::isVideo)
     val (localMovies, localShows) = localMedia.partition(tv.tellypad.core.Recommendations::isMovie)
     val (tmdbMovies, tmdbShows) = tmdbAll.partition(tv.tellypad.core.Recommendations::isMovie)
+    val keptVideo = home.keptOpenedVideo
+    val hiddenRecIds = keptVideo?.recommendationKey?.let { saved.hiddenRecommendations - it } ?: saved.hiddenRecommendations
+    val showsWatching = if (keptVideo == null) watching else watching.filterNot(keptVideo::matchesWatchItem)
     val shows = tv.tellypad.core.Recommendations.blend(
         local = localShows,
         tmdb = tmdbShows,
-        watching = watching,
+        watching = showsWatching,
         allowedTmdbPackages = allowedPackages,
         followedIds = followedIds,
         followedSeries = followedSeries,
-        hiddenIds = saved.hiddenRecommendations,
+        hiddenIds = hiddenRecIds,
         watchable = watchable,
         maxLocalPerApp = tv.tellypad.core.Recommendations.MAX_LOCAL_PER_APP,
     )
     val (finishedMovies, finishedVideos) = saved.finished.partition { it.isMovie == true }
+    val moviesWatching = if (keptVideo == null) {
+        watching + finishedMovies
+    } else {
+        (watching + finishedMovies).filterNot(keptVideo::matchesWatchItem)
+    }
     val movies = tv.tellypad.core.Recommendations.blend(
         local = localMovies,
         tmdb = tmdbMovies,
-        watching = watching + finishedMovies,
+        watching = moviesWatching,
         allowedTmdbPackages = allowedPackages,
         followedIds = followedIds,
         followedSeries = followedSeries,
-        hiddenIds = saved.hiddenRecommendations,
+        hiddenIds = hiddenRecIds,
         watchable = watchable,
         maxLocalPerApp = tv.tellypad.core.Recommendations.MAX_LOCAL_PER_APP,
     )
-    val keptVideo = home.keptOpenedVideo
     val videoWatching = if (keptVideo == null) {
         watching + finishedVideos
     } else {
         (watching + finishedVideos).filterNot(keptVideo::matchesWatchItem)
     }
     val hiddenVideoIds = keptVideo?.videoId?.let { saved.hiddenYouTubeVideos - it } ?: saved.hiddenYouTubeVideos
-    val hiddenRecIds = keptVideo?.recommendationKey?.let { saved.hiddenRecommendations - it } ?: saved.hiddenRecommendations
     val videos = tv.tellypad.core.Recommendations.blendVideos(
         local = localVideos,
         watching = videoWatching,

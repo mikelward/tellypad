@@ -511,7 +511,7 @@ class MainActivity : ComponentActivity(), HomeActions {
     override fun openRecommendationInRegion(item: tv.tellypad.core.RecommendedTitle, profileId: String?) =
         opening(item.title) {
             app.openRecommended(item, profileId).also { opened ->
-                if (opened) tv.tellypad.core.OpenedVideo.fromRecommendation(item)?.let(app.home::rememberOpenedVideo)
+                if (opened) app.home.rememberOpenedVideo(tv.tellypad.core.OpenedVideo.fromRecommendation(item))
             }
         }
 

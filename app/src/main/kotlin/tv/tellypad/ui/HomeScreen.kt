@@ -329,24 +329,25 @@ fun HomeScreen(
         val openSection = pages.inFront()
         if (openSection == null) pages.near = withPages.firstOrNull { key in sectionKeys.getValue(it).first }
         if (hideScrolledVideos && previousKey != null && previousKey != key) {
-            val videoCards = kindRows[HomeSection.VIDEOS].orEmpty()
-            val toHide = when (openSection) {
-                HomeSection.VIDEOS -> tv.tellypad.core.VideoScrolling.scrolledPast(
-                    cards = splitRow(videoCards).second,
-                    perLine = perLine,
-                    fromKey = previousKey,
-                    toKey = key,
-                )
-                null -> {
-                    val rowCards = splitRow(videoCards).first
+            val toHide = if (openSection != null) {
+                kindRows[openSection]?.let { cards ->
+                    tv.tellypad.core.VideoScrolling.scrolledPast(
+                        cards = splitRow(cards).second,
+                        perLine = perLine,
+                        fromKey = previousKey,
+                        toKey = key,
+                    )
+                }.orEmpty()
+            } else {
+                kindRows.values.firstNotNullOfOrNull { cards ->
+                    val rowCards = splitRow(cards).first
                     tv.tellypad.core.VideoScrolling.scrolledPast(
                         cards = rowCards,
                         perLine = rowCards.size,
                         fromKey = previousKey,
                         toKey = key,
-                    )
-                }
-                else -> emptyList()
+                    ).takeIf { it.isNotEmpty() }
+                }.orEmpty()
             }
             if (toHide.isNotEmpty()) {
                 val videoIds = toHide.mapNotNull { (it as? UpNext.Upload)?.update?.video?.id }

@@ -114,7 +114,7 @@ class VideoScrollingTest {
     }
 
     @Test
-    fun openedVideoFromRecommendationIgnoresNonVideosAndMatchesClip() {
+    fun openedVideoFromRecommendationMatchesMoviesShowsAndClips() {
         val movie = RecommendedTitle(
             key = "rec/tmdb/movie/123",
             title = "Some Movie",
@@ -122,7 +122,11 @@ class VideoScrollingTest {
             serviceName = "Netflix",
             tmdbId = "movie/123",
         )
-        assertNull(OpenedVideo.fromRecommendation(movie))
+        val openedMovie = OpenedVideo.fromRecommendation(movie)
+        assertTrue(openedMovie.matchesRecommendation(movie))
+        assertTrue(openedMovie.matchesWatchItem(WatchItem("com.netflix.ninja", "Some Movie")))
+        assertFalse(openedMovie.matchesWatchItem(WatchItem("com.netflix.ninja", "Other Movie")))
+        assertTrue(openedMovie.matchesHidden(emptyList(), listOf(movie)))
 
         val clip = RecommendedTitle(
             key = "rec/shared/video/tv.nebula.app/clip1",
@@ -131,8 +135,7 @@ class VideoScrollingTest {
             serviceName = "Nebula",
         )
         val opened = OpenedVideo.fromRecommendation(clip)
-        assertNotNull(opened)
-        assertTrue(opened!!.matchesRecommendation(clip))
+        assertTrue(opened.matchesRecommendation(clip))
         assertTrue(opened.matchesWatchItem(WatchItem("tv.nebula.app", "Nebula Essay")))
         assertFalse(opened.matchesWatchItem(WatchItem("tv.nebula.app", "Different Essay")))
         assertTrue(opened.matchesHidden(emptyList(), listOf(clip)))

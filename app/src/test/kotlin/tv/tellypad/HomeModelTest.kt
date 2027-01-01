@@ -1877,10 +1877,10 @@ class HomeModelTest {
         assertEquals(emptyList<String>(), model.home.value?.youtubeUpdates?.map { it.video.id })
 
         // Recommended video finished during playback also stays visible on the return visit.
-        val watchable = tv.tellypad.core.Watchable(home = "GB", packages = mapOf("youtube" to yt.packageName))
+        val watchable = tv.tellypad.core.Watchable(home = "GB", packages = mapOf("youtube" to yt.packageName, "netflix" to netflix.packageName))
         val initialRecs = recommendedOnHome(model.home.value!!, memory.state.value, watchable, listOf(clip))
         val recItem = initialRecs.single()
-        model.rememberOpenedVideo(tv.tellypad.core.OpenedVideo.fromRecommendation(recItem)!!)
+        model.rememberOpenedVideo(tv.tellypad.core.OpenedVideo.fromRecommendation(recItem))
         model.sawPlaying(
             WatchItem(
                 packageName = yt.packageName,
@@ -1905,6 +1905,41 @@ class HomeModelTest {
         assertEquals(
             emptyList<String>(),
             recommendedOnHome(model.home.value!!, memory.state.value, watchable, listOf(clip)).map { it.key },
+        )
+
+        // Recommended movie finished during playback also stays visible on the return visit, then hides on the next.
+        val movieProgram = tv.tellypad.core.SharedProgram(
+            packageName = netflix.packageName,
+            title = "Great Film",
+            isMovie = true,
+            included = true,
+        )
+        installed.emit(listOf(yt, netflix))
+        runCurrent()
+        val movieRec = recommendedOnHome(model.home.value!!, memory.state.value, watchable, listOf(movieProgram)).single()
+        model.rememberOpenedVideo(tv.tellypad.core.OpenedVideo.fromRecommendation(movieRec))
+        model.sawPlaying(
+            WatchItem(
+                packageName = netflix.packageName,
+                title = "Great Film",
+                positionMillis = 5_800_000L,
+                durationMillis = 6_000_000L,
+                at = 2_000L,
+                isMovie = true,
+            ),
+        )
+        runCurrent()
+        model.shown()
+        runCurrent()
+        assertEquals(
+            listOf(movieRec.key),
+            recommendedOnHome(model.home.value!!, memory.state.value, watchable, listOf(movieProgram)).map { it.key },
+        )
+        model.shown()
+        runCurrent()
+        assertEquals(
+            emptyList<String>(),
+            recommendedOnHome(model.home.value!!, memory.state.value, watchable, listOf(movieProgram)).map { it.key },
         )
     }
 }

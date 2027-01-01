@@ -491,7 +491,7 @@
     <string name="show_shorts">Show Shorts</string>
     <string name="show_shorts_about">Include short videos in the Videos row.</string>
     <string name="hide_scrolled_videos">Hide when scrolled past</string>
-    <string name="hide_scrolled_videos_about">Hide videos as you move past them.</string>
+    <string name="hide_scrolled_videos_about">Hide titles and videos as you move past them.</string>
     <string name="list_summary_more">%1$s, +%2$d more</string>
     <string name="default_assistant_tv_about">Google TV doesn\'t provide a working screen to change the default digital assistant. Run this command over ADB, or use \"Mic button searches in Tellypad\" instead.</string>
     <string name="default_assistant_tv_active_about">Tellypad is your default digital assistant. To switch back to Google Assistant, run this command over ADB.</string>

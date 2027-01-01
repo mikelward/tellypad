@@ -201,7 +201,7 @@ class SettingsActivityTest {
         val refreshed = mutableListOf<Pair<tv.tellypad.data.ApiKeyKind, String>>()
         app.onRefreshForKey = { kind, key -> refreshed += kind to key }
         app.keyVerifier = { _, _ -> tv.tellypad.data.KeyCheckResult.UNREACHABLE }
-        compose.openGroup("YouTube", 5)
+        compose.openGroup("YouTube", 4)
         compose.onNodeWithText("YouTube key").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithContentDescription("Type or paste your YouTube API key (leave blank to clear)").assertIsFocused().performTextInput(" yt-key-456 ")
@@ -1402,13 +1402,13 @@ class SettingsActivityTest {
     }
 
     @Test
-    fun `Hide when scrolled past toggles on and off in YouTube settings`() {
+    fun `Hide when scrolled past toggles on and off in Home screen settings`() {
         val app = compose.activity.application as TellypadApp
-        compose.openGroup("YouTube", 4)
+        compose.openGroup("Home screen", 4)
         compose.onNodeWithText("Hide when scrolled past").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { runBlocking { app.home.state.first().hideScrolledVideos } }
-        compose.captureNow("settings-youtube-hide-scrolled")
+        compose.captureNow("settings-home-hide-scrolled")
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { runBlocking { !app.home.state.first().hideScrolledVideos } }
     }
