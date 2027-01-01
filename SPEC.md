@@ -236,6 +236,8 @@ From top to bottom:
   - A chevron at the left edge of the page shows the way back: Left from the start of a line, or Back,
     returns to the last card in the row. Up and Down stay on the page. A chevron is blue when the next press goes that way.
   - Holding Right or Left stops at the edge, so that it takes another press to open or close a page.
+  - A row's page is drawn out of sight soon after the row is selected, a line at a time, so that it opens at once
+    even on a slow TV. Anything pressed before it's ready is kept, and done in order once it is (maintainer, 2027-01-01).
   - The rest of the apps are on a page past the end of the dock too, so they aren't a section of their own
     unless the dock is hidden, or on a phone, which has no room for a chevron beside it.
   - A row and its page have up to thirty things from Watch later rather than ten, then **See all**.
