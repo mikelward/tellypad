@@ -76,6 +76,7 @@ class MainActivity : ComponentActivity(), HomeActions {
     private var visitGames by mutableStateOf<Pair<Long, List<tv.tellypad.core.FollowedGame>>?>(null)
     private var visitLiveChannels by mutableStateOf<Pair<Long, List<tv.tellypad.core.LiveChannel>>?>(null)
     private var visitRecommendations by mutableStateOf<Pair<Long, List<tv.tellypad.core.RecommendedTitle>>?>(null)
+    private var deferredScrolledRecommendationKeys: Set<String> = emptySet()
     private var audioOverlay by mutableStateOf(AudioOverlayState())
     private var tvMediaOutputUnavailable = false
     private var tvMediaOutputLaunchedAt = 0L
@@ -219,6 +220,7 @@ class MainActivity : ComponentActivity(), HomeActions {
     }
 
     private fun startVisit() {
+        deferredScrolledRecommendationKeys = emptySet()
         val visitId = app.home.shown()
         currentVisitId = visitId
         val guideRefresh = lifecycleScope.launch(Dispatchers.IO) { app.refreshSharedCatalog() }
@@ -548,6 +550,9 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     override fun hideRecommendation(item: tv.tellypad.core.RecommendedTitle) {
         app.home.hideRecommendation(item)
+        if (item.key in deferredScrolledRecommendationKeys) {
+            deferredScrolledRecommendationKeys = deferredScrolledRecommendationKeys - item.key
+        }
         visitRecommendations = visitRecommendations?.let { (id, list) ->
             id to list.filterNot { it.key == item.key }
         }
@@ -556,10 +561,27 @@ class MainActivity : ComponentActivity(), HomeActions {
     override fun hideVideos(
         videoIds: Collection<String>,
         recommendations: Collection<tv.tellypad.core.RecommendedTitle>,
+        deferInView: Boolean,
     ) {
-        app.home.hideVideos(videoIds, recommendations)
+        app.home.hideVideos(videoIds, recommendations, deferInView)
         if (recommendations.isNotEmpty()) {
             val keys = recommendations.mapTo(HashSet()) { it.key }
+            if (deferInView) {
+                deferredScrolledRecommendationKeys = deferredScrolledRecommendationKeys + keys
+            } else {
+                deferredScrolledRecommendationKeys = deferredScrolledRecommendationKeys - keys
+                visitRecommendations = visitRecommendations?.let { (id, list) ->
+                    id to list.filterNot { it.key in keys }
+                }
+            }
+        }
+    }
+
+    override fun flushScrolledHides() {
+        app.home.flushScrolledHides()
+        val keys = deferredScrolledRecommendationKeys
+        if (keys.isNotEmpty()) {
+            deferredScrolledRecommendationKeys = emptySet()
             visitRecommendations = visitRecommendations?.let { (id, list) ->
                 id to list.filterNot { it.key in keys }
             }

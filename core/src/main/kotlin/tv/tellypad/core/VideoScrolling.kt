@@ -61,35 +61,46 @@ data class OpenedVideo(
 }
 
 /**
- * Pure rules for the optional "Hide when scrolled past" behavior in Home's Videos row and page.
+ * Pure rules for the optional "Hide when scrolled past" behavior on Home rows and full-screen pages.
  */
 object VideoScrolling {
-    /** Only un-saved videos (followed uploads and video recommendations) are hidden when scrolled past. */
+    /** Result of scanning from a monotonic cursor for cards that have scrolled off screen. */
+    data class ScrolledOffResult(
+        val toHide: List<UpNext>,
+        val nextIndex: Int,
+    )
+
+    /** Only un-saved items (followed uploads and recommendations) are hidden when scrolled off screen. */
     fun isHideable(card: UpNext): Boolean = card is UpNext.Upload || card is UpNext.Recommendation
 
     /**
-     * Returns the hideable items in [cards] (laid out [perLine] to a row) on the previous row(s)
-     * scrolled out of view when focus moves down from [fromKey] to [toKey]:
-     * - Moving down to a later row hides every hideable item on the previous row(s).
-     * - Moving right, left, up, or to/from outside [cards] hides nothing.
+     * Scans [cards] forward from [startIndex] and stops at the first card that is still visible
+     * (`trailingEdgePx > 0f`) or not yet placed (`null`). Because cards are laid out monotonically
+     * left-to-right or top-to-bottom, each scroll update checks only the leading boundary (`O(1)`
+     * amortized) instead of rescanning the entire list.
      */
-    fun scrolledPast(
+    fun scrolledOffScreen(
         cards: List<UpNext>,
-        perLine: Int,
-        fromKey: String?,
-        toKey: String?,
-    ): List<UpNext> {
-        if (fromKey == null || toKey == null || fromKey == toKey || perLine <= 0 || cards.isEmpty()) {
-            return emptyList()
+        startIndex: Int = 0,
+        alreadyHidden: Set<String> = emptySet(),
+        trailingEdgePx: (UpNext) -> Float?,
+    ): ScrolledOffResult {
+        if (cards.isEmpty() || startIndex >= cards.size) {
+            return ScrolledOffResult(emptyList(), cards.size)
         }
-        val fromIndex = cards.indexOfFirst { it.key == fromKey }
-        val toIndex = cards.indexOfFirst { it.key == toKey }
-        if (fromIndex < 0 || toIndex < 0) return emptyList()
-        val fromLine = fromIndex / perLine
-        val toLine = toIndex / perLine
-        if (toLine <= fromLine) return emptyList()
-        val start = fromLine * perLine
-        val end = minOf(toLine * perLine, cards.size)
-        return cards.subList(start, end).filter(::isHideable)
+        var index = startIndex.coerceAtLeast(0)
+        val toHide = mutableListOf<UpNext>()
+        while (index < cards.size) {
+            val card = cards[index]
+            val trailing = trailingEdgePx(card) ?: break
+            if (trailing > 0f) break
+            if (isHideable(card) && card.key !in alreadyHidden) {
+                toHide += card
+            }
+            index++
+        }
+        return ScrolledOffResult(toHide, index)
     }
 }
+
+

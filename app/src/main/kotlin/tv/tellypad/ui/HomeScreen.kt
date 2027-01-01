@@ -127,10 +127,12 @@ interface HomeActions : LaterActions {
     fun hideVideos(
         videoIds: Collection<String>,
         recommendations: Collection<RecommendedTitle>,
+        deferInView: Boolean = false,
     ) {
         videoIds.forEach(::hideYouTubeVideo)
         recommendations.forEach(::hideRecommendation)
     }
+    fun flushScrolledHides() {}
     fun watchLater(item: LaterItem) {}
     fun openWatchLater(section: HomeSection) {}
     fun pickForMe(kind: PickKind) {}
@@ -339,26 +341,10 @@ fun HomeScreen(
     fun onSelected(key: String) {
         val place = selectable().indexOf(key)
         if (place < 0) return
-        val previousKey = selection.key
         selection.key = key
         selection.place = place
         val openSection = pages.inFront()
         if (openSection == null) pages.near = withPages.firstOrNull { key in sectionKeys.getValue(it).first }
-        if (hideScrolledVideos && openSection != null && previousKey != null && previousKey != key) {
-            val toHide = kindRows[openSection]?.let { cards ->
-                tv.tellypad.core.VideoScrolling.scrolledPast(
-                    cards = splitRowFor(openSection, cards, UpNext::key).second,
-                    perLine = perLine,
-                    fromKey = previousKey,
-                    toKey = key,
-                )
-            }.orEmpty()
-            if (toHide.isNotEmpty()) {
-                val videoIds = toHide.mapNotNull { (it as? UpNext.Upload)?.update?.video?.id }
-                val recs = toHide.mapNotNull { (it as? UpNext.Recommendation)?.title }
-                actions.hideVideos(videoIds, recs)
-            }
-        }
     }
     fun selectFirstOn(page: HomeSection) = select(sectionKeys[page]?.second?.firstOrNull() ?: TELLYPAD_SETTINGS_KEY)
     fun openPage(section: HomeSection) {
@@ -390,6 +376,7 @@ fun HomeScreen(
         val hidden = pages.hiddenFromHome
         val row = opened?.let { sectionKeys[it] }?.first.orEmpty()
         pages.close()
+        actions.flushScrolledHides()
         if (row.isNotEmpty()) {
             select(row.last())
         } else {
@@ -435,7 +422,10 @@ fun HomeScreen(
                 // Its page has closed with it.
                 ?: pages.opened?.takeIf { onHome }?.let { sectionKeys[it]?.first?.lastOrNull() }
                 ?: all.takeIf { it.isNotEmpty() }?.let { it[selection.place.coerceIn(0, it.lastIndex)] }
-            if (onHome) pages.close()
+            if (onHome) {
+                pages.close()
+                actions.flushScrolledHides()
+            }
             select(key)
         }
         // If the selected item disappeared (e.g. saved to Watch later) and Compose moved focus to a
@@ -457,6 +447,7 @@ fun HomeScreen(
         if (audioOverlay.visible) actions.closeAudio()
         showMoreApps = false
         pages.close()
+        actions.flushScrolledHides()
         select(homeKeys.firstOrNull())
         scroll.animateScrollTo(0)
     }
@@ -908,7 +899,30 @@ fun HomeScreen(
                                 val rowName = stringResource(section.kindName)
                                 SectionHeading(rowName)
                                 val cards = splitRowFor(section, allCards, UpNext::key).first
-                                CardRow(cards, UpNext::key, horizontalMargin, chevron?.let { { it(rowName) } }, openThisPage) { index, card ->
+                                val hiddenInRow = remember(home.visitId, section, hideScrolledVideos, openingRows) { mutableSetOf<String>() }
+                                val nextRowIndex = remember(home.visitId, section, hideScrolledVideos, openingRows, cards.size) { intArrayOf(0) }
+                                val onRowScrolled: ((LayoutCoordinates, Map<String, LayoutCoordinates>, Int) -> Unit)? = if (hideScrolledVideos && !openingRows) {
+                                    { viewport, cardCoords, _ ->
+                                        val result = tv.tellypad.core.VideoScrolling.scrolledOffScreen(
+                                            cards = cards,
+                                            startIndex = nextRowIndex[0],
+                                            alreadyHidden = hiddenInRow,
+                                        ) { card ->
+                                            val coords = cardCoords[card.key]?.takeIf { it.isAttached } ?: return@scrolledOffScreen null
+                                            viewport.localBoundingBoxOf(coords, clipBounds = false).right
+                                        }
+                                        nextRowIndex[0] = result.nextIndex
+                                        if (result.toHide.isNotEmpty()) {
+                                            hiddenInRow += result.toHide.map { it.key }
+                                            val videoIds = result.toHide.mapNotNull { (it as? UpNext.Upload)?.update?.video?.id }
+                                            val recs = result.toHide.mapNotNull { (it as? UpNext.Recommendation)?.title }
+                                            actions.hideVideos(videoIds, recs, deferInView = true)
+                                        }
+                                    }
+                                } else {
+                                    null
+                                }
+                                CardRow(cards, UpNext::key, horizontalMargin, chevron?.let { { it(rowName) } }, openThisPage, onRowScrolled) { index, card ->
                                     upNextCard(section, rowName, card, upFromFirstRow(index.coerceAtMost(1)).then(tile(card.key)))
                                 }
                             }
@@ -929,6 +943,37 @@ fun HomeScreen(
                 val lines = remember(sectionKeys, appLines, perLine) {
                     TileLines(if (shown == HomeSection.DOCK) appLines else sectionKeys.getValue(shown).second.chunked(perLine))
                 }
+                val pageCards = if (shown == HomeSection.DOCK || shown == HomeSection.CONTINUE_WATCHING) {
+                    emptyList()
+                } else {
+                    splitRowFor(shown, kindRows[shown].orEmpty(), UpNext::key).second
+                }
+                val hiddenOnPage = remember(home.visitId, shown, pages.opened, hideScrolledVideos) { mutableSetOf<String>() }
+                val nextPageIndex = remember(home.visitId, shown, pages.opened, hideScrolledVideos, pageCards.size) { intArrayOf(0) }
+                val pageCardCoords = remember(shown) { mutableMapOf<String, LayoutCoordinates>() }
+                val onPageScrolled: ((LayoutCoordinates, Int) -> Unit)? = if (hideScrolledVideos && pageCards.isNotEmpty()) {
+                    { viewport, _ ->
+                        if (pages.inFront() == shown) {
+                            val result = tv.tellypad.core.VideoScrolling.scrolledOffScreen(
+                                cards = pageCards,
+                                startIndex = nextPageIndex[0],
+                                alreadyHidden = hiddenOnPage,
+                            ) { card ->
+                                val coords = pageCardCoords[card.key]?.takeIf { it.isAttached } ?: return@scrolledOffScreen null
+                                viewport.localBoundingBoxOf(coords, clipBounds = false).bottom
+                            }
+                            nextPageIndex[0] = result.nextIndex
+                            if (result.toHide.isNotEmpty()) {
+                                hiddenOnPage += result.toHide.map { it.key }
+                                val videoIds = result.toHide.mapNotNull { (it as? UpNext.Upload)?.update?.video?.id }
+                                val recs = result.toHide.mapNotNull { (it as? UpNext.Recommendation)?.title }
+                                actions.hideVideos(videoIds, recs, deferInView = true)
+                            }
+                        }
+                    }
+                } else {
+                    null
+                }
                 InFront({ pages.inFront() == shown }, Modifier.fillMaxSize().graphicsLayer { translationX = (1 - slide.value) * size.width }) {
                     RowPage(
                         rowName,
@@ -936,13 +981,21 @@ fun HomeScreen(
                         isAway = { slide.value == 0f && pages.inFront() == null },
                         backIsNext = { atEdge.value != null },
                         onBack = ::closePage,
+                        onScrollChanged = onPageScrolled,
                     ) {
                         when (shown) {
                             HomeSection.DOCK -> appGrid(lines) { Modifier }
                             HomeSection.CONTINUE_WATCHING -> CardGrid(splitRow(home.watching).second, WatchItem::key, horizontalMargin, perLine, pages) {
                                 watchCard(it, tile(it.key, lines))
                             }
-                            else -> CardGrid(splitRowFor(shown, kindRows[shown].orEmpty(), UpNext::key).second, UpNext::key, horizontalMargin, perLine, pages) {
+                            else -> CardGrid(
+                                cards = pageCards,
+                                keyOf = UpNext::key,
+                                margin = horizontalMargin,
+                                perLine = perLine,
+                                pages = pages,
+                                onCardPlaced = if (hideScrolledVideos) ({ k, c -> pageCardCoords[k] = c }) else null,
+                            ) {
                                 upNextCard(shown, rowName, it, tile(it.key, lines))
                             }
                         }

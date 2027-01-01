@@ -2881,30 +2881,31 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `Hide when scrolled past does not hide individual videos on Right presses`() {
+    fun `Hide when scrolled past hides horizontal row cards only after they scroll completely off screen`() {
         val channel = tv.tellypad.core.FollowedYouTubeChannel("UC1234567890123456789012", "Tech Talk")
-        val allUploads = (1..4).map { i ->
+        val allUploads = (1..12).map { i ->
             tv.tellypad.core.FollowedYouTubeUpdate(
                 channel = channel,
-                video = tv.tellypad.core.YouTubeChannelVideo("vid0000000$i", "Video $i", 1_000L - i),
+                video = tv.tellypad.core.YouTubeChannelVideo("vid00000%03d".format(i), "Video $i", 2_000L - i),
             )
         }
-        var uploads by mutableStateOf(allUploads)
         val hiddenIds = mutableListOf<String>()
+        val deferredFlags = mutableListOf<Boolean>()
         compose.setContent {
             TellypadTheme {
                 CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
                     HomeScreen(
-                        HomeState(emptyList(), home!!, youtubeUpdates = uploads),
+                        HomeState(emptyList(), home!!, youtubeUpdates = allUploads),
                         audio = null,
                         time = "20:14",
                         actions = object : HomeActions by actions {
                             override fun hideVideos(
                                 videoIds: Collection<String>,
                                 recommendations: Collection<tv.tellypad.core.RecommendedTitle>,
+                                deferInView: Boolean,
                             ) {
                                 hiddenIds += videoIds
-                                uploads = uploads.filterNot { it.video.id in videoIds }
+                                deferredFlags += deferInView
                             }
                         },
                         openingRows = false,
@@ -2915,20 +2916,28 @@ class HomeScreenTest {
         }
         compose.waitForIdle()
 
+        // Moving right while Video 1 is still visible on screen hides nothing.
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertSelectedStarts("Video 1")
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertSelectedStarts("Video 2")
-        compose.press(KeyEvent.KEYCODE_DPAD_LEFT)
-        assertSelectedStarts("Video 1")
         assertEquals(emptyList<String>(), hiddenIds)
+
+        // Continuing right until Video 1 scrolls completely off the left edge hides it (deferred in view).
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 6)
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        assertSelectedStarts("Video 8")
+        assertTrue("Expected Video 1 to be hidden once scrolled off screen, got $hiddenIds", "vid00000001" in hiddenIds)
+        assertTrue("Expected Video 8 (visible) not to be hidden, got $hiddenIds", "vid00000008" !in hiddenIds)
+        assertTrue(deferredFlags.all { it })
     }
 
     @Test
-    fun `Hide when scrolled past hides Home row when paging to Videos page and hides previous row on Down`() {
+    fun `Hide when scrolled past hides Home row on page open and page rows only once scrolled off top`() {
         val channel = tv.tellypad.core.FollowedYouTubeChannel("UC1234567890123456789012", "Tech Talk")
-        // 5 uploads on Home's row (after Pick, AT_ONCE = 6) + 12 uploads on the Videos page (2 rows of 6).
-        val allUploads = (1..17).map { i ->
+        // 5 uploads on Home's row (after Pick, AT_ONCE = 6) + 30 uploads on the Videos page (5 rows of 6).
+        val allUploads = (1..35).map { i ->
             tv.tellypad.core.FollowedYouTubeUpdate(
                 channel = channel,
                 video = tv.tellypad.core.YouTubeChannelVideo("vid00000%03d".format(i), "Video $i", 2_000L - i),
@@ -2936,6 +2945,8 @@ class HomeScreenTest {
         }
         var uploads by mutableStateOf(allUploads)
         val hiddenIds = mutableListOf<String>()
+        var deferredHidden = emptySet<String>()
+        var flushed = false
         compose.setContent {
             TellypadTheme {
                 CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
@@ -2947,9 +2958,22 @@ class HomeScreenTest {
                             override fun hideVideos(
                                 videoIds: Collection<String>,
                                 recommendations: Collection<tv.tellypad.core.RecommendedTitle>,
+                                deferInView: Boolean,
                             ) {
                                 hiddenIds += videoIds
-                                uploads = uploads.filterNot { it.video.id in videoIds }
+                                if (deferInView) {
+                                    deferredHidden = deferredHidden + videoIds
+                                } else {
+                                    uploads = uploads.filterNot { it.video.id in videoIds }
+                                }
+                            }
+
+                            override fun flushScrolledHides() {
+                                flushed = true
+                                if (deferredHidden.isNotEmpty()) {
+                                    uploads = uploads.filterNot { it.video.id in deferredHidden }
+                                    deferredHidden = emptySet()
+                                }
                             }
                         },
                         openingRows = true,
@@ -2973,22 +2997,29 @@ class HomeScreenTest {
         assertSelectedStarts("Video 6")
         assertEquals((1..5).map { "vid00000%03d".format(it) }, hiddenIds)
 
-        // Moving right within row 0 of the Videos page does not hide Video 6.
-        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        compose.waitForIdle()
-        assertSelectedStarts("Video 7")
-        assertEquals((1..5).map { "vid00000%03d".format(it) }, hiddenIds)
-
-        // Moving down from row 0 (Video 6..11) to row 1 (Video 12..17) hides Video 6..11 and focuses Video 13.
+        // Moving down one row while row 0 (Video 6..11) is still visible does NOT hide row 0.
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.waitForIdle()
-        assertSelectedStarts("Video 13")
-        assertEquals((1..11).map { "vid00000%03d".format(it) }, hiddenIds)
+        assertSelectedStarts("Video 12")
+        assertEquals((1..5).map { "vid00000%03d".format(it) }, hiddenIds)
+
+        // Scrolling down further until row 0 (Video 6..11) scrolls completely off the top hides row 0.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        assertSelectedStarts("Video 30")
+        assertEquals((1..11).map { "vid00000%03d".format(it) }, hiddenIds.take(11))
+        assertTrue("Expected row 4 (Video 30) not to be hidden", "vid00000030" !in hiddenIds)
+
+        // Closing the page flushes deferred hides.
+        compose.press(KeyEvent.KEYCODE_DPAD_LEFT)
+        compose.waitForIdle()
+        assertTrue(flushed)
     }
 
     @Test
-    fun `Hide when scrolled past also hides recommended movies when paging from Home and moving down`() {
-        val allMovies = (1..17).map { i ->
+    fun `Hide when scrolled past also hides recommended movies when paging from Home and scrolling off top`() {
+        val allMovies = (1..35).map { i ->
             tv.tellypad.core.RecommendedTitle(
                 key = "rec/tmdb/movie/$i",
                 title = "Movie $i",
@@ -2999,6 +3030,8 @@ class HomeScreenTest {
         }
         var recs by mutableStateOf(allMovies)
         val hiddenKeys = mutableListOf<String>()
+        var homePresses by mutableIntStateOf(0)
+        var flushed = false
         compose.setContent {
             TellypadTheme {
                 CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
@@ -3006,14 +3039,22 @@ class HomeScreenTest {
                         HomeState(emptyList(), home!!),
                         audio = null,
                         time = "20:14",
+                        homePresses = homePresses,
                         actions = object : HomeActions by actions {
                             override fun hideVideos(
                                 videoIds: Collection<String>,
                                 recommendations: Collection<tv.tellypad.core.RecommendedTitle>,
+                                deferInView: Boolean,
                             ) {
                                 val keys = recommendations.map { it.key }
                                 hiddenKeys += keys
-                                recs = recs.filterNot { it.key in keys }
+                                if (!deferInView) {
+                                    recs = recs.filterNot { it.key in keys }
+                                }
+                            }
+
+                            override fun flushScrolledHides() {
+                                flushed = true
                             }
                         },
                         recommendations = recs,
@@ -3037,16 +3078,23 @@ class HomeScreenTest {
         assertSelectedStarts("Movie 6")
         assertEquals((1..5).map { "rec/tmdb/movie/$it" }, hiddenKeys)
 
-        // Pressing Right within row 0 hides nothing; pressing Down hides Movie 6..11.
-        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        compose.waitForIdle()
-        assertSelectedStarts("Movie 7")
-        assertEquals((1..5).map { "rec/tmdb/movie/$it" }, hiddenKeys)
-
+        // Pressing Down once keeps row 0 visible and hides nothing.
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.waitForIdle()
-        assertSelectedStarts("Movie 13")
-        assertEquals((1..11).map { "rec/tmdb/movie/$it" }, hiddenKeys)
+        assertSelectedStarts("Movie 12")
+        assertEquals((1..5).map { "rec/tmdb/movie/$it" }, hiddenKeys)
+
+        // Scrolling down until row 0 scrolls completely off the top hides Movie 6..11.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        assertSelectedStarts("Movie 30")
+        assertEquals((1..11).map { "rec/tmdb/movie/$it" }, hiddenKeys.take(11))
+
+        // Pressing Home closes the page and flushes deferred hides.
+        homePresses++
+        compose.waitForIdle()
+        assertTrue(flushed)
     }
 
     @Test
@@ -3072,10 +3120,11 @@ class HomeScreenTest {
                             override fun hideVideos(
                                 videoIds: Collection<String>,
                                 recommendations: Collection<tv.tellypad.core.RecommendedTitle>,
+                                deferInView: Boolean,
                             ) {
                                 val keys = recommendations.map { it.key }
                                 hiddenKeys += keys
-                                recs = recs.filterNot { it.key in keys }
+                                if (!deferInView) recs = recs.filterNot { it.key in keys }
                             }
                         },
                         recommendations = recs,
