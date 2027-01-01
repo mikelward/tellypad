@@ -61,35 +61,52 @@ data class OpenedVideo(
 }
 
 /**
- * Pure rules for the optional "Hide when scrolled past" behavior in Home's Videos row and page.
+ * Pure rules for the optional "Hide when scrolled past" behavior in Home's media rows and pages.
  */
 object VideoScrolling {
-    /** Only un-saved videos (followed uploads and video recommendations) are hidden when scrolled past. */
-    fun isHideable(card: UpNext): Boolean = card is UpNext.Upload || card is UpNext.Recommendation
+    /** Only un-saved videos and recommendations (with a hideable ID) are hidden when scrolled past. */
+    fun isHideable(card: UpNext): Boolean = when (card) {
+        is UpNext.Upload -> YouTubeVideos.isValidVideoId(card.update.video.id)
+        is UpNext.Recommendation -> true
+        else -> false
+    }
 
     /**
-     * Returns the hideable items in [cards] (laid out [perLine] to a row) on the previous row(s)
-     * scrolled out of view when focus moves down from [fromKey] to [toKey]:
-     * - Moving down to a later row hides every hideable item on the previous row(s).
-     * - Moving right, left, up, or to/from outside [cards] hides nothing.
+     * Returns the hideable items in [cards] whose tile has fully disappeared past the leading edge
+     * of the viewport (top edge on a vertical page, left edge on a horizontal scroll row), stopping
+     * before [focusedKey] so the currently selected item or anything after it is never hidden.
      */
-    fun scrolledPast(
+    fun scrolledOffView(
         cards: List<UpNext>,
-        perLine: Int,
-        fromKey: String?,
-        toKey: String?,
+        focusedKey: String?,
+        isOffScreen: (String) -> Boolean,
     ): List<UpNext> {
-        if (fromKey == null || toKey == null || fromKey == toKey || perLine <= 0 || cards.isEmpty()) {
-            return emptyList()
-        }
-        val fromIndex = cards.indexOfFirst { it.key == fromKey }
-        val toIndex = cards.indexOfFirst { it.key == toKey }
-        if (fromIndex < 0 || toIndex < 0) return emptyList()
-        val fromLine = fromIndex / perLine
-        val toLine = toIndex / perLine
-        if (toLine <= fromLine) return emptyList()
-        val start = fromLine * perLine
-        val end = minOf(toLine * perLine, cards.size)
-        return cards.subList(start, end).filter(::isHideable)
+        if (cards.isEmpty()) return emptyList()
+        val limit = focusedKey?.let { key -> cards.indexOfFirst { it.key == key } }?.takeIf { it >= 0 } ?: cards.size
+        return cards.subList(0, limit).filter { isHideable(it) && isOffScreen(it.key) }
     }
+
+    /**
+     * Pixels to subtract from a vertical grid's scroll offset so the anchor card stays in place
+     * after removing earlier items moves it from [anchorIndexBefore] to [anchorIndexAfter].
+     */
+    fun verticalScrollCompensationPx(
+        anchorIndexBefore: Int,
+        anchorIndexAfter: Int,
+        perLine: Int,
+        rowStepPx: Int,
+    ): Int {
+        if (anchorIndexBefore < 0 || anchorIndexAfter < 0 || perLine <= 0 || rowStepPx <= 0) return 0
+        val rowsRemoved = (anchorIndexBefore / perLine) - (anchorIndexAfter / perLine)
+        return rowsRemoved.coerceAtLeast(0) * rowStepPx
+    }
+
+    /**
+     * Pixels to subtract from a horizontal row's scroll offset so visible cards stay anchored
+     * after removing cards of [removedWidthsPx], each separated by [gapPx].
+     */
+    fun horizontalScrollCompensationPx(
+        removedWidthsPx: List<Int>,
+        gapPx: Int,
+    ): Int = removedWidthsPx.sumOf { (it + gapPx).coerceAtLeast(0) }
 }

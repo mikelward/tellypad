@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -49,7 +50,9 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.requireLayoutCoordinates
@@ -78,6 +81,9 @@ internal fun <T> CardRow(
     margin: Dp,
     chevron: (@Composable () -> Unit)?,
     onOpenPage: (() -> Unit)? = null,
+    scroll: ScrollState = rememberScrollState(),
+    onViewportPlaced: ((LayoutCoordinates) -> Unit)? = null,
+    onTilePlaced: ((String, LayoutCoordinates) -> Unit)? = null,
     card: @Composable (index: Int, card: T) -> Unit,
 ) {
     val openOnDrag = rememberUpdatedState(onOpenPage)
@@ -113,12 +119,20 @@ internal fun <T> CardRow(
     Row(
         Modifier
             .then(if (dragPastEnd != null) Modifier.nestedScroll(dragPastEnd) else Modifier)
-            .horizontalScroll(rememberScrollState())
+            .then(if (onViewportPlaced != null) Modifier.onPlaced(onViewportPlaced) else Modifier)
+            .horizontalScroll(scroll)
             .padding(start = margin, end = if (chevron == null) margin else 0.dp),
     ) {
         cards.forEachIndexed { index, it ->
             if (index > 0) Spacer(Modifier.width(CardGap))
-            key(keyOf(it)) { card(index, it) }
+            val itemKey = keyOf(it)
+            key(itemKey) {
+                if (onTilePlaced != null) {
+                    Box(Modifier.onPlaced { coords -> onTilePlaced(itemKey, coords) }) { card(index, it) }
+                } else {
+                    card(index, it)
+                }
+            }
         }
         // Beside the pictures, not the titles under them.
         if (chevron != null) Box(Modifier.width(maxOf(margin, ChevronSize)).height(CardWidth * (92f / 163)), Alignment.Center) { chevron() }
@@ -220,13 +234,52 @@ internal fun InFront(isInFront: () -> Boolean, modifier: Modifier, content: @Com
 
 /** What didn't fit in a row, on its page, [perLine] to a line. */
 @Composable
-internal fun <T> CardGrid(cards: List<T>, keyOf: (T) -> String, margin: Dp, perLine: Int, pages: RowPages, card: @Composable (T) -> Unit) {
-    Column(Modifier.padding(horizontal = margin), verticalArrangement = Arrangement.spacedBy(CardGap)) {
-        cards.chunked(perLine).forEachIndexed { index, line ->
-            key(keyOf(line.first())) {
-                InTurn(index, pages) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(CardGap)) { line.forEach { key(keyOf(it)) { card(it) } } }
+internal fun <T> CardGrid(
+    cards: List<T>,
+    keyOf: (T) -> String,
+    margin: Dp,
+    perLine: Int,
+    pages: RowPages,
+    onTilePlaced: ((String, LayoutCoordinates) -> Unit)? = null,
+    card: @Composable (T) -> Unit,
+) {
+    // Flat per-card keys keep a focused card's composition slot (and focus) intact when earlier cards
+    // are hidden and it reflows onto an earlier row.
+    val gapPx = with(LocalDensity.current) { CardGap.roundToPx() }
+    Layout(
+        content = {
+            cards.forEachIndexed { index, item ->
+                val itemKey = keyOf(item)
+                key(itemKey) {
+                    InTurn(index / perLine, pages) {
+                        if (onTilePlaced != null) {
+                            Box(Modifier.onPlaced { onTilePlaced(itemKey, it) }) { card(item) }
+                        } else {
+                            card(item)
+                        }
+                    }
                 }
+            }
+        },
+        modifier = Modifier.padding(horizontal = margin),
+    ) { measurables, constraints ->
+        val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+        val placeables = measurables.map { it.measure(childConstraints) }
+        val lines = placeables.chunked(perLine)
+        val rowWidths = lines.map { line -> line.sumOf { it.width } + gapPx * (line.size - 1).coerceAtLeast(0) }
+        val rowHeights = lines.map { line -> line.maxOf { it.height } }
+        val width = (rowWidths.maxOrNull() ?: 0).coerceIn(constraints.minWidth, constraints.maxWidth)
+        val totalHeight = rowHeights.sum() + gapPx * (lines.size - 1).coerceAtLeast(0)
+        val height = totalHeight.coerceIn(constraints.minHeight, constraints.maxHeight)
+        layout(width, height) {
+            var y = 0
+            lines.forEachIndexed { rowIndex, line ->
+                var x = 0
+                line.forEach { placeable ->
+                    placeable.placeRelative(x, y)
+                    x += placeable.width + gapPx
+                }
+                y += rowHeights[rowIndex] + gapPx
             }
         }
     }
@@ -240,10 +293,11 @@ internal fun RowPage(
     isAway: () -> Boolean,
     backIsNext: () -> Boolean,
     onBack: () -> Unit,
+    scroll: ScrollState = rememberScrollState(),
+    onViewportPlaced: ((LayoutCoordinates) -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val back = @Composable { Chevron(R.drawable.ic_chevron_left, stringResource(R.string.back), backIsNext, onBack) }
-    val scroll = rememberScrollState()
     val backOnSwipe = rememberUpdatedState(onBack)
     val awayNow = rememberUpdatedState(isAway)
     val swipeThresholdPx = with(LocalDensity.current) { DragOpenThreshold.toPx() }
@@ -291,7 +345,11 @@ internal fun RowPage(
             }
             Column(
                 // The space above is for the ring around the first line.
-                Modifier.weight(1f).verticalScroll(scroll).padding(top = 12.dp, bottom = Overscan.Vertical),
+                Modifier
+                    .weight(1f)
+                    .then(if (onViewportPlaced != null) Modifier.onPlaced(onViewportPlaced) else Modifier)
+                    .verticalScroll(scroll)
+                    .padding(top = 12.dp, bottom = Overscan.Vertical),
             ) { content() }
         }
         if (isTv) Box(Modifier.align(Alignment.CenterStart).width(Overscan.Horizontal), Alignment.Center) { back() }

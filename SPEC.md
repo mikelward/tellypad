@@ -64,10 +64,12 @@ From top to bottom:
      `/shorts/` links in YouTube RSS and `PreviewPrograms`, duration ≤ 150 s, vertical aspect
      ratios, or TikTok) are included in **Videos** by default and can be hidden via **Show Shorts**
      under Settings → **YouTube**. An optional **Hide when scrolled past** setting (off
-     by default, under Settings → **Home screen**) hides all un-saved titles and videos on the
-     previous row when you page from Home to the **Videos**, **Shows**, **Movies**, or **Other**
-     page or move down a row on that page, without hiding individual items on Left/Right moves
-     within a row or touching **Sports and Live** or **Watch later** (maintainer, 2027-01-01).
+     by default, under Settings → **Home screen**) hides un-saved titles and videos in **Videos**,
+     **Shows**, **Movies**, and **Other** once their tile has fully disappeared from view — when
+     paging from Home to a full row page, once a tile scrolls fully off the top of that page, or
+     (with **Open rows on Home** off) once a tile scrolls fully off the left edge of a horizontal
+     row — anchoring the scroll position so visible tiles stay still and never touching **Sports
+     and Live** or **Watch later** (maintainer, 2027-01-01).
 
    Once Tellypad has seen a recommended video or film play to the end, it's left out from the next time Home
    opens, and isn't picked (maintainer, 2027-01-01). Seeing that needs notification access. Few apps say what's a
@@ -665,6 +667,9 @@ The TV going to sleep on Home doesn't count as leaving it.
 - **Connect YouTube OAuth.** Whether `Identity.getAuthorizationClient` with `youtube.readonly`
   presents a D-pad-usable account picker and consent screen on real Google TV hardware and returns
   the selected account name (`toGoogleSignInAccount()?.email`) for silent daily subscription refresh.
+- **Hide when scrolled past.** Whether hiding scrolled-off tiles on a full row page and on a
+  horizontal scroll row anchors the remaining tiles smoothly on real Google TV hardware without
+  any visible frame jump during DataStore persistence.
 
 ## Where movie and show data comes from
 

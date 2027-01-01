@@ -37,54 +37,65 @@ class VideoScrollingTest {
     )
 
     @Test
-    fun movingRightOnSameRowNeverHidesItems() {
-        val v1 = upload("aaaaaaaaaaa")
-        val v2 = upload("bbbbbbbbbbb")
-        val cards = listOf(UpNext.Pick(HomeSection.VIDEOS), v1, v2)
-
-        assertEquals(emptyList<UpNext>(), VideoScrolling.scrolledPast(cards, cards.size, cards[0].key, v1.key))
-        assertEquals(emptyList<UpNext>(), VideoScrolling.scrolledPast(cards, cards.size, v1.key, v2.key))
-    }
-
-    @Test
-    fun movingLeftOrUpNeverHidesVideos() {
-        val cards = listOf(
-            upload("aaaaaaaaaaa"),
-            upload("bbbbbbbbbbb"),
-            upload("ccccccccccc"),
-            upload("ddddddddddd"),
-        )
-
-        assertEquals(emptyList<UpNext>(), VideoScrolling.scrolledPast(cards, 2, cards[1].key, cards[0].key))
-        assertEquals(emptyList<UpNext>(), VideoScrolling.scrolledPast(cards, 2, cards[2].key, cards[0].key))
-        assertEquals(emptyList<UpNext>(), VideoScrolling.scrolledPast(cards, 2, cards[0].key, cards[0].key))
-    }
-
-    @Test
-    fun movingDownARowHidesAllHideableVideosOnPreviousRow() {
+    fun scrolledOffViewHidesOnlyOffScreenHideableItemsBeforeFocusedCard() {
+        val pick = UpNext.Pick(HomeSection.VIDEOS)
         val l1 = later("saved111111")
         val v1 = upload("aaaaaaaaaaa")
+        val badUpload = upload("bad/id")
         val r1 = rec("bbbbbbbbbbb")
         val v2 = upload("ccccccccccc")
         val v3 = upload("ddddddddddd")
-        val cards = listOf(l1, v1, r1, v2, v3)
+        val cards = listOf(pick, l1, v1, badUpload, r1, v2, v3)
+        val offScreen = setOf(pick.key, l1.key, v1.key, badUpload.key, r1.key, v2.key, v3.key)
 
-        // 3 per row: row 0 = [l1, v1, r1], row 1 = [v2, v3]. Moving down from l1 to v2 hides v1 and r1, keeping l1.
-        assertEquals(listOf(v1, r1), VideoScrolling.scrolledPast(cards, 3, l1.key, v2.key))
-        // Moving down from r1 to v3 also hides all hideable videos on row 0 (v1 and r1).
-        assertEquals(listOf(v1, r1), VideoScrolling.scrolledPast(cards, 3, r1.key, v3.key))
+        // Stops before focusedKey (v2), skips non-hideable (pick, l1) and invalid upload IDs.
+        assertEquals(
+            listOf(v1, r1),
+            VideoScrolling.scrolledOffView(cards, focusedKey = v2.key) { it in offScreen },
+        )
+        // Focused on the first card hides nothing.
+        assertEquals(
+            emptyList<UpNext>(),
+            VideoScrolling.scrolledOffView(cards, focusedKey = pick.key) { it in offScreen },
+        )
+        // Nothing off-screen hides nothing.
+        assertEquals(
+            emptyList<UpNext>(),
+            VideoScrolling.scrolledOffView(cards, focusedKey = v3.key) { false },
+        )
+        // Empty cards hides nothing.
+        assertEquals(
+            emptyList<UpNext>(),
+            VideoScrolling.scrolledOffView(emptyList(), focusedKey = null) { true },
+        )
+        // Focused outside cards considers all off-screen hideable cards.
+        assertEquals(
+            listOf(v1, r1, v2, v3),
+            VideoScrolling.scrolledOffView(cards, focusedKey = "other-section") { it in offScreen },
+        )
     }
 
     @Test
-    fun movingToOrFromOutsideCardsHidesNothing() {
-        val v1 = upload("aaaaaaaaaaa")
-        val v2 = upload("bbbbbbbbbbb")
-        val cards = listOf(v1, v2)
+    fun verticalScrollCompensationMatchesRowsShiftedUp() {
+        // Focused card moves from row 3 (index 18) to row 2 (index 12) in a 6-column grid.
+        assertEquals(150, VideoScrolling.verticalScrollCompensationPx(18, 12, perLine = 6, rowStepPx = 150))
+        // Partial row removal still shifts row 3 (index 18) to row 2 (index 13).
+        assertEquals(150, VideoScrolling.verticalScrollCompensationPx(18, 13, perLine = 6, rowStepPx = 150))
+        // Two rows removed.
+        assertEquals(300, VideoScrolling.verticalScrollCompensationPx(18, 6, perLine = 6, rowStepPx = 150))
+        // Invalid or non-shrinking inputs yield 0.
+        assertEquals(0, VideoScrolling.verticalScrollCompensationPx(-1, 6, perLine = 6, rowStepPx = 150))
+        assertEquals(0, VideoScrolling.verticalScrollCompensationPx(6, -1, perLine = 6, rowStepPx = 150))
+        assertEquals(0, VideoScrolling.verticalScrollCompensationPx(6, 12, perLine = 6, rowStepPx = 150))
+        assertEquals(0, VideoScrolling.verticalScrollCompensationPx(12, 6, perLine = 0, rowStepPx = 150))
+        assertEquals(0, VideoScrolling.verticalScrollCompensationPx(12, 6, perLine = 6, rowStepPx = 0))
+    }
 
-        assertEquals(emptyList<UpNext>(), VideoScrolling.scrolledPast(cards, 2, "other-section", v1.key))
-        assertEquals(emptyList<UpNext>(), VideoScrolling.scrolledPast(cards, 2, v1.key, "other-section"))
-        assertEquals(emptyList<UpNext>(), VideoScrolling.scrolledPast(cards, 2, null, v1.key))
-        assertEquals(emptyList<UpNext>(), VideoScrolling.scrolledPast(cards, 0, v1.key, v2.key))
+    @Test
+    fun horizontalScrollCompensationSumsRemovedWidthsAndGaps() {
+        assertEquals(0, VideoScrolling.horizontalScrollCompensationPx(emptyList(), gapPx = 12))
+        assertEquals(146, VideoScrolling.horizontalScrollCompensationPx(listOf(134), gapPx = 12))
+        assertEquals(292, VideoScrolling.horizontalScrollCompensationPx(listOf(134, 134), gapPx = 12))
     }
 
     @Test
