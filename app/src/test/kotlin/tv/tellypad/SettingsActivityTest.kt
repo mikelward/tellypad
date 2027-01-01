@@ -619,7 +619,7 @@ class SettingsActivityTest {
 
     @Test
     fun `asks for Bluetooth permission to show headphone battery`() {
-        compose.openGroup("Remote and headphones", 3)
+        compose.openGroup("Remote and headphones", 4)
         compose.onNodeWithText("Headphone battery").assertIsFocused()
         compose.captureNow("settings-headphone-battery")
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -753,7 +753,7 @@ class SettingsActivityTest {
             },
         )
         packages.addIntentFilterForActivity(google, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_HOME) })
-        compose.openGroup("Remote and headphones", 2)
+        compose.openGroup("Remote and headphones", 3)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { shadowOf(app).peekNextStartedActivity() != null }
         assertEquals(google, shadowOf(app).nextStartedActivity.component)
@@ -1329,6 +1329,68 @@ class SettingsActivityTest {
         compose.press(KeyEvent.KEYCODE_BACK)
         compose.onNodeWithText("Mic button").assertIsFocused()
         compose.onNodeWithText("Home button opens Tellypad").assertIsDisplayed()
+    }
+
+    @Test
+    fun `Button shortcuts captures remote keys, rejects reserved keys, assigns actions, and removes`() {
+        val app = compose.activity.application as TellypadApp
+        val self = ComponentName(compose.activity, tv.tellypad.apps.ButtonService::class.java).flattenToShortString()
+        Settings.Secure.putString(compose.activity.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, self)
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+
+        compose.openGroup("Remote and headphones", 2)
+        compose.onNodeWithText("Button shortcuts").assertIsFocused().assert(hasText("Off"))
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Add shortcut").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Cancel").assertIsFocused()
+        compose.onNodeWithText("Press the button you want to use on your remote. Press Back to cancel.").assertIsDisplayed()
+
+        // Leaving Settings while capturing clears the global accessibility capture, and returning restores it.
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+        compose.waitForIdle()
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        compose.waitForIdle()
+
+        // Reserved key shows a hint without assigning.
+        compose.runOnUiThread {
+            compose.activity.onKeyDown(KeyEvent.KEYCODE_DPAD_UP, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP))
+        }
+        compose.onNodeWithText("That button can't be used. Press another, or Back to cancel.").assertIsDisplayed()
+
+        // Assignable key opens Choose action; pick Switch profile.
+        compose.runOnUiThread {
+            compose.activity.onKeyDown(KeyEvent.KEYCODE_PROG_RED, KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_PROG_RED, 0, 0, 0, 398))
+        }
+        compose.onNodeWithText("Switch profile").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { app.home.state.first().buttonShortcuts.size } == 1 }
+        compose.onNodeWithText("Red").assertIsDisplayed().assert(hasText("Switch profile"))
+
+        // Add a second shortcut for Add to Watch later.
+        compose.onNodeWithText("Add shortcut").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.runOnUiThread {
+            compose.activity.onKeyDown(KeyEvent.KEYCODE_PROG_GREEN, KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_PROG_GREEN, 0, 0, 0, 399))
+        }
+        compose.onNodeWithText("Switch profile").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Add to Watch later").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { app.home.state.first().buttonShortcuts.size } == 2 }
+        compose.onNodeWithText("Green").assertIsDisplayed().assert(hasText("Add to Watch later"))
+        compose.captureNow("settings-button-shortcuts")
+
+        // Open Red shortcut and remove it.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Red").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.onNodeWithText("Remove").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { app.home.state.first().buttonShortcuts.size } == 1 }
+        compose.onNodeWithText("Add shortcut").assertIsFocused()
     }
 
     @Test

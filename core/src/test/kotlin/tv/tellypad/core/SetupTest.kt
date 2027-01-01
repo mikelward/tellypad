@@ -59,6 +59,18 @@ class SetupTest {
         for ((home, mic) in listOf(true to false, false to true)) {
             assertEquals(SetupPrompt.REBIND_BUTTONS, banner(home, mic, allowed = true, lost = true))
         }
+        assertEquals(
+            SetupPrompt.REBIND_BUTTONS,
+            Setup.banner(
+                homeButton = false,
+                micButton = false,
+                buttonsAllowed = true,
+                buttonsLost = true,
+                sharesWatching = true,
+                setupBannerDismissed = true,
+                buttonShortcuts = true,
+            ),
+        )
         assertNull(banner(home = false, mic = false, allowed = true, lost = true))
     }
 

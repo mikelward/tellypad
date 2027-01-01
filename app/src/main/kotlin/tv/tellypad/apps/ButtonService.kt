@@ -53,11 +53,13 @@ class ButtonService : AccessibilityService(), ButtonPresses.Actions {
     override fun onServiceConnected() {
         TellypadLog.event("buttons: connected")
         _connected.value = true
+        presses.capture = pendingCapture
         scope.launch { googleHome = withContext(Dispatchers.IO) { googleHome(this@ButtonService) } }
         scope.launch {
             app.home.state.collect {
                 presses.homeOn = it.homeButton
                 presses.micOn = it.micButton
+                presses.shortcuts = it.buttonShortcuts
             }
         }
     }
@@ -79,6 +81,7 @@ class ButtonService : AccessibilityService(), ButtonPresses.Actions {
             running = null
             _connected.value = false
         }
+        presses.capture = null
         handler.removeCallbacksAndMessages(null)
         scope.cancel()
     }
@@ -86,6 +89,21 @@ class ButtonService : AccessibilityService(), ButtonPresses.Actions {
     override fun openHome() = open(homeIntent(this), "home")
 
     override fun openVoiceSearch() = open(SearchActivity.intent(this, byVoice = true), "voice search")
+
+    override fun cycleProfile() = open(MainActivity.cycleProfileIntent(this), "profile switcher")
+
+    override fun addToWatchLater() {
+        val item = focusedWatchLaterProvider?.invoke()
+            ?: PlaybackListener.takeCurrentPlayingForWatchLater()?.let(tv.tellypad.core.WatchLater::from)
+        if (item != null) {
+            app.home.watchLater(item)
+            TellypadLog.event("buttons: added item to Watch later")
+            android.widget.Toast.makeText(this, tv.tellypad.R.string.added_to_watch_later, android.widget.Toast.LENGTH_SHORT).show()
+        } else {
+            TellypadLog.event("buttons: nothing to add to Watch later")
+            android.widget.Toast.makeText(this, tv.tellypad.R.string.nothing_to_watch_later, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
 
     override fun openTvSettings() {
         scope.launch { app.opener.open(TvSetting.TV) }
@@ -105,6 +123,8 @@ class ButtonService : AccessibilityService(), ButtonPresses.Actions {
     companion object {
         /** The one Android is running, if it is. Main thread only. */
         private var running: ButtonService? = null
+        private var pendingCapture: ((keyCode: Int, scanCode: Int) -> Boolean)? = null
+        private var focusedWatchLaterProvider: (() -> tv.tellypad.core.LaterItem?)? = null
         private val _connected = kotlinx.coroutines.flow.MutableStateFlow(false)
 
         /** True while Android has bound [ButtonService] and [onServiceConnected] has run. */
@@ -116,6 +136,17 @@ class ButtonService : AccessibilityService(), ButtonPresses.Actions {
         /** Lets Google's home screen stay up when the user asks for it. */
         fun visitGoogle(visiting: Boolean) {
             running?.presses?.visitingGoogle = visiting
+        }
+
+        /** Temporarily intercepts the next remote key press while Settings is assigning a button. */
+        fun setCapture(listener: ((keyCode: Int, scanCode: Int) -> Boolean)?) {
+            pendingCapture = listener
+            running?.presses?.capture = listener
+        }
+
+        /** Registers the currently resumed Tellypad screen's focused item for the Watch later shortcut. */
+        fun setFocusedWatchLaterProvider(provider: (() -> tv.tellypad.core.LaterItem?)?) {
+            focusedWatchLaterProvider = provider
         }
 
         @WorkerThread

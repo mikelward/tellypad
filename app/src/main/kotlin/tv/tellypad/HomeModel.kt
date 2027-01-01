@@ -422,9 +422,9 @@ class HomeModel(
     }
 
     /** What was playing, saved one at a time and in order, so a finished film can't be put back by an earlier report. */
-    private val playing = Channel<WatchItem>(Channel.UNLIMITED).also { reports ->
+    private val playing = Channel<Pair<WatchItem, Boolean>>(Channel.UNLIMITED).also { reports ->
         scope.launch {
-            for (item in reports) update("what was playing") {
+            for ((item, preserveWatchLater) in reports) update("what was playing") {
                 // Asked as it's written, so a late report can't bring back what losing access cleared.
                 if (!mayRememberPlaying()) {
                     it
@@ -445,7 +445,7 @@ class HomeModel(
                         videos = it.cachedPlaylistVideos,
                         previous = previous,
                     )
-                    val nextHidden = if (Watching.isStarted(enriched)) {
+                    val nextHidden = if (!preserveWatchLater && Watching.isStarted(enriched)) {
                         WatchLater.hideStartedWatchlist(it.hidden, it.shared + snapshot.value?.shared.orEmpty(), listOf(enriched), now())
                     } else {
                         it.hidden
@@ -459,7 +459,11 @@ class HomeModel(
                             isMovie = item.isMovie ?: it.shared.find { known -> known.key == item.key }?.isMovie,
                         ),
                         // Now, as what's short or watched to the end isn't kept in what was seen.
-                        watchLater = if (Watching.isStarted(enriched)) WatchLater.finishStarted(it.watchLater, listOf(enriched)) else it.watchLater,
+                        watchLater = when {
+                            preserveWatchLater -> WatchLater.preserveActiveSession(it.watchLater, enriched)
+                            Watching.isStarted(enriched) -> WatchLater.finishStarted(it.watchLater, listOf(enriched))
+                            else -> it.watchLater
+                        },
                         hidden = nextHidden,
                         hiddenYouTubeVideos = tv.tellypad.core.YouTubeChannels.rememberHiddenVideos(
                             existing = it.hiddenYouTubeVideos,
@@ -485,8 +489,8 @@ class HomeModel(
     }
 
     /** Something was playing in an app that may not share it. */
-    fun sawPlaying(item: WatchItem) {
-        playing.trySend(item)
+    fun sawPlaying(item: WatchItem, preserveWatchLater: Boolean = false) {
+        playing.trySend(item to preserveWatchLater)
     }
 
     fun hide(item: WatchItem) {
@@ -775,6 +779,22 @@ class HomeModel(
 
     fun setMicButton(on: Boolean) {
         scope.launch { update("the mic button") { it.copy(micButton = on) } }
+    }
+
+    fun setButtonShortcut(shortcut: tv.tellypad.core.ButtonShortcut) {
+        scope.launch {
+            update("button shortcuts") {
+                it.copy(buttonShortcuts = tv.tellypad.core.RemoteButtons.put(it.buttonShortcuts, shortcut))
+            }
+        }
+    }
+
+    fun removeButtonShortcut(button: tv.tellypad.core.RemoteButton) {
+        scope.launch {
+            update("button shortcuts") {
+                it.copy(buttonShortcuts = tv.tellypad.core.RemoteButtons.remove(it.buttonShortcuts, button))
+            }
+        }
     }
 
     fun setMine(serviceId: String, mine: Boolean) {

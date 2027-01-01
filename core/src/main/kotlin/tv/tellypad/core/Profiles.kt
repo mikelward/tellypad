@@ -225,6 +225,14 @@ object Profiles {
         return profiles.filter { it.id != current.id }
     }
 
+    /** The next profile after [activeId], wrapping around, or null when fewer than two profiles exist. */
+    fun nextProfile(profiles: List<UserProfile>, activeId: String?): UserProfile? {
+        if (profiles.size < 2) return null
+        val current = active(profiles, activeId)
+        val index = profiles.indexOfFirst { it.id == current?.id }
+        return profiles[if (index < 0) 0 else (index + 1) % profiles.size]
+    }
+
     /**
      * Adds a new profile named [rawName]. If no profiles exist yet, wraps the TV's existing state
      * into a default profile first so nothing is lost. Returns null if [rawName] is blank.

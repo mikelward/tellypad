@@ -207,6 +207,12 @@ object WatchLater {
     fun finishStarted(items: List<LaterItem>, watching: List<WatchItem>): List<LaterItem> =
         if (items.none { startedSince(it, watching) }) items else trim(items.map { if (startedSince(it, watching)) it.copy(done = true) else it })
 
+    /** Advances [LaterItem.savedAt] for an already-playing session so its own updates don't clear the save. */
+    fun preserveActiveSession(items: List<LaterItem>, played: WatchItem): List<LaterItem> =
+        items.map {
+            if (!it.done && !played.isNew && played.at > it.savedAt && isSame(it, played)) it.copy(savedAt = played.at) else it
+        }
+
     /** Which saves were dealt with by being started. One saved again since is another save. */
     fun started(items: List<LaterItem>): Set<Pair<String, Long>> =
         items.filter { it.done }.mapTo(HashSet()) { it.key to it.savedAt }

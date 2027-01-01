@@ -79,11 +79,22 @@ class PlaybackListener : NotificationListenerService() {
             val playing = Playing(
                 packageName = controller.packageName,
                 saveBitmap = tellypad.art::cacheBitmap,
-            ) { tellypad.home.sawPlaying(it) }
+            ) { item, preserveWatchLater -> tellypad.home.sawPlaying(item, preserveWatchLater) }
             val callback = object : MediaController.Callback() {
-                override fun onMetadataChanged(metadata: MediaMetadata?) = playing.metadata(metadata)
-                override fun onPlaybackStateChanged(state: PlaybackState?) = playing.state(state)
-                override fun onSessionDestroyed() = playing.ended()
+                override fun onMetadataChanged(metadata: MediaMetadata?) {
+                    playing.metadata(metadata)
+                    publishCurrentPlaying()
+                }
+
+                override fun onPlaybackStateChanged(state: PlaybackState?) {
+                    playing.state(state)
+                    publishCurrentPlaying()
+                }
+
+                override fun onSessionDestroyed() {
+                    playing.ended()
+                    publishCurrentPlaying()
+                }
             }
             controller.registerCallback(callback, worker)
             watched[controller] = Followed(playing, callback)
@@ -91,9 +102,36 @@ class PlaybackListener : NotificationListenerService() {
             playing.state(controller.playbackState)
             TellypadLog.event("playing: following %s", controller.packageName)
         }
+        publishCurrentPlaying()
+    }
+
+    private fun publishCurrentPlaying() {
+        val active = watched.entries
+            .firstOrNull { (controller, followed) ->
+                controller.playbackState?.state == PlaybackState.STATE_PLAYING && followed.playing.currentItem() != null
+            }?.value?.playing
+            ?: watched.values.firstOrNull { it.playing.currentItem() != null }?.playing
+        currentSession = active
+        currentPlaying = active?.currentItem()
     }
 
     companion object {
+        @Volatile
+        private var currentSession: Playing? = null
+
+        /** Most recent active playback item seen by [PlaybackListener], or null when nothing is playing. */
+        @Volatile
+        internal var currentPlaying: WatchItem? = null
+
+        /**
+         * Returns the currently playing item and marks its active session so subsequent updates or
+         * stopping that same session won't clear the newly saved Watch later entry.
+         */
+        internal fun takeCurrentPlayingForWatchLater(): WatchItem? {
+            currentSession?.markSavedToWatchLater()
+            return currentPlaying
+        }
+
         fun isAllowed(context: Context): Boolean = context.getSystemService(NotificationManager::class.java)
             .isNotificationListenerAccessGranted(ComponentName(context, PlaybackListener::class.java))
     }
@@ -108,8 +146,16 @@ internal class Playing(
     private val elapsed: () -> Long = SystemClock::elapsedRealtime,
     private val now: () -> Long = System::currentTimeMillis,
     private val saveBitmap: (key: String, Bitmap) -> String? = { _, _ -> null },
-    private val report: (WatchItem) -> Unit,
+    private val report: (WatchItem, Boolean) -> Unit,
 ) {
+    constructor(
+        packageName: String,
+        elapsed: () -> Long = SystemClock::elapsedRealtime,
+        now: () -> Long = System::currentTimeMillis,
+        saveBitmap: (key: String, Bitmap) -> String? = { _, _ -> null },
+        report: (WatchItem) -> Unit,
+    ) : this(packageName, elapsed, now, saveBitmap, { item, _ -> report(item) })
+
     private var title: String? = null
     private var duration = 0L
     private var art: String? = null
@@ -123,11 +169,19 @@ internal class Playing(
     private var picture: Pair<Bitmap, String>? = null
     private var state: PlaybackState? = null
 
+    /** True after the user saved this playing title to Watch later, until the title changes or ends. */
+    @Volatile
+    private var savedToWatchLater = false
+
     /** When it last moved, while it isn't playing: sitting paused isn't watching. */
     private var stoppedAt = 0L
 
     /** How far it had got when it last went back to the start, and when: maybe the next thing, not yet named. */
     private var beforeJump: Pair<WatchItem, Long>? = null
+
+    fun markSavedToWatchLater() {
+        savedToWatchLater = true
+    }
 
     fun metadata(metadata: MediaMetadata?) {
         val newTitle = metadata?.run { getString(MediaMetadata.METADATA_KEY_TITLE) ?: getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) }?.trim()
@@ -140,8 +194,9 @@ internal class Playing(
                 state = null
             } else {
                 // It started before it was named, so the state is already the new one's.
-                report(started.first)
+                report(started.first, savedToWatchLater)
             }
+            savedToWatchLater = false
             beforeJump = null
             art = null
             hasAddress = false
@@ -210,6 +265,7 @@ internal class Playing(
             // A stopped player often reports position zero; the last real one is what counts.
             report()
             state = null
+            savedToWatchLater = false
         } else {
             val last = state
             val before = item()
@@ -223,8 +279,10 @@ internal class Playing(
 
     fun ended() = state(null)
 
+    internal fun currentItem(): WatchItem? = item()
+
     private fun report() {
-        item()?.let(report)
+        item()?.let { report(it, savedToWatchLater) }
     }
 
     /** What's on now and how far it's got, if the player has said enough. */
