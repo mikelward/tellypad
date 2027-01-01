@@ -100,7 +100,12 @@ class PhoneEntryServer(
                 val client = try {
                     socket.accept()
                 } catch (e: IOException) {
-                    TellypadLog.failure(e, if (stopped.get()) "phone: accept ended during shutdown" else "phone: accept failed")
+                    if (stopped.get()) {
+                        // Expected: stop() closes the server socket to unblock accept().
+                        TellypadLog.event("phone: accept ended during shutdown")
+                    } else {
+                        TellypadLog.failure(e, "phone: accept failed")
+                    }
                     break
                 }
                 if (!waitForSlot()) {
@@ -120,7 +125,12 @@ class PhoneEntryServer(
                     }
                 } catch (e: java.util.concurrent.RejectedExecutionException) {
                     activeClients -= client
-                    TellypadLog.failure(e, if (stopped.get()) "phone: client dispatch rejected during shutdown" else "phone: client dispatch rejected")
+                    if (stopped.get()) {
+                        // Expected: stop() shuts down the executor while acceptLoop is exiting.
+                        TellypadLog.event("phone: client dispatch rejected during shutdown")
+                    } else {
+                        TellypadLog.failure(e, "phone: client dispatch rejected")
+                    }
                     closeClient(client)
                     slots.release()
                     break
@@ -286,7 +296,12 @@ class PhoneEntryServer(
                 else -> writeResponse(socket, 405, "Method Not Allowed", "text/plain; charset=utf-8", "Method not allowed")
             }
         } catch (e: IOException) {
-            TellypadLog.failure(e, if (stopped.get()) "phone: request ended during shutdown" else "phone: request failed")
+            if (stopped.get()) {
+                // Expected: stop() closes active client sockets during shutdown.
+                TellypadLog.event("phone: request ended during shutdown")
+            } else {
+                TellypadLog.failure(e, "phone: request failed")
+            }
         }
     }
 

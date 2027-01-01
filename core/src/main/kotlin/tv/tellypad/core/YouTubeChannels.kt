@@ -1,14 +1,18 @@
 package tv.tellypad.core
 
+import com.mikelward.androidlog.safe
 import kotlinx.serialization.Serializable
 import org.xml.sax.Attributes
 import org.xml.sax.InputSource
 import org.xml.sax.SAXException
+import org.xml.sax.SAXNotRecognizedException
+import org.xml.sax.SAXNotSupportedException
 import org.xml.sax.helpers.DefaultHandler
 import java.io.IOException
 import java.io.StringReader
 import java.time.OffsetDateTime
 import java.time.format.DateTimeParseException
+import java.util.concurrent.ConcurrentHashMap
 import javax.xml.parsers.ParserConfigurationException
 import javax.xml.parsers.SAXParserFactory
 
@@ -333,13 +337,25 @@ object YouTubeChannels {
         return out.sortedWith(order)
     }
 
+    private val unsupportedXmlFeatures = ConcurrentHashMap.newKeySet<String>()
+
     private fun SAXParserFactory.setFeatureSafely(name: String, value: Boolean) {
+        if (name in unsupportedXmlFeatures) return
         try {
             setFeature(name, value)
-        } catch (e: Exception) {
-            // Android's Expat SAX parser does not support all Xerces security feature URIs;
+        } catch (e: SAXNotRecognizedException) {
+            // Android's Expat SAX parser does not recognize Xerces security feature URIs;
             // resolveEntity() also blocks all external entity resolution.
-            TellypadLog.failure(e, "youtube-feed: XML feature unsupported")
+            if (unsupportedXmlFeatures.add(name)) {
+                TellypadLog.event("youtube-feed: XML feature unsupported (%s)", safe(name))
+            }
+        } catch (e: SAXNotSupportedException) {
+            // Expected when the platform parser does not support toggling a feature.
+            if (unsupportedXmlFeatures.add(name)) {
+                TellypadLog.event("youtube-feed: XML feature unsupported (%s)", safe(name))
+            }
+        } catch (e: ParserConfigurationException) {
+            TellypadLog.failure(e, "youtube-feed: XML feature configuration failed")
         }
     }
 
