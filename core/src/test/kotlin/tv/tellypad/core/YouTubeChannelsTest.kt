@@ -328,4 +328,58 @@ class YouTubeChannelsTest {
         assertFalse("vid00000001" in capped)
         assertTrue("newestVid01" in capped)
     }
+
+    @Test
+    fun `parseFeed detects Shorts links and updates caps to one per channel when more than 5 total`() {
+        val xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns="http://www.w3.org/2005/Atom">
+              <yt:channelId>UC0intLFzLaudFG-xAvUEO-A</yt:channelId>
+              <title>Blender Studio</title>
+              <entry>
+                <yt:videoId>shortVid001</yt:videoId>
+                <title>Quick Tip</title>
+                <link rel="alternate" href="https://www.youtube.com/shorts/shortVid001"/>
+                <published>2026-12-30T12:00:00+00:00</published>
+              </entry>
+              <entry>
+                <yt:videoId>longVid0001</yt:videoId>
+                <title>Full Breakdown</title>
+                <link rel="alternate" href="https://www.youtube.com/watch?v=longVid0001"/>
+                <published>2026-12-29T12:00:00+00:00</published>
+              </entry>
+            </feed>
+        """.trimIndent()
+        val feed = YouTubeChannels.parseFeed(xml, "UC0intLFzLaudFG-xAvUEO-A")
+        assertEquals(2, feed.videos.size)
+        assertTrue(feed.videos[0].isShort)
+        assertFalse(feed.videos[1].isShort)
+
+        val now = 1_800_000_000_000L
+        val channelWithBoth = FollowedYouTubeChannel("UC0intLFzLaudFG-xAvUEO-A", "Blender Studio", feed.videos)
+        assertEquals(
+            listOf("shortVid001", "longVid0001"),
+            YouTubeChannels.updates(listOf(channelWithBoth), now, includeShorts = true).map { it.video.id },
+        )
+        assertEquals(
+            listOf("longVid0001"),
+            YouTubeChannels.updates(listOf(channelWithBoth), now, includeShorts = false).map { it.video.id },
+        )
+
+        // With 6 channels each having 2 fresh uploads (12 total > 5), cap strictly to 1 per channel.
+        val sixChannels = (1..6).map { idx ->
+            FollowedYouTubeChannel(
+                channelId = "UC000000000000000000000$idx",
+                name = "Channel $idx",
+                latestVideos = listOf(
+                    YouTubeChannelVideo("ch${idx}vid00001", "Newest $idx", now - idx * 60_000L),
+                    YouTubeChannelVideo("ch${idx}vid00002", "Second $idx", now - idx * 60_000L - 1_000L),
+                ),
+            )
+        }
+        val capped = YouTubeChannels.updates(sixChannels, now)
+        assertEquals(6, capped.size)
+        assertEquals(6, capped.map { it.channel.channelId }.toSet().size)
+        assertEquals((1..6).map { "ch${it}vid00001" }, capped.map { it.video.id })
+    }
 }

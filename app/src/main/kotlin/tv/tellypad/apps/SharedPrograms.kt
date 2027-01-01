@@ -80,6 +80,10 @@ open class SharedPrograms(private val context: Context) {
                 offerPrice = row.string(PreviewPrograms.COLUMN_OFFER_PRICE),
                 type = row.long(PreviewPrograms.COLUMN_TYPE),
                 rowName = rowName,
+                author = row.string(PreviewPrograms.COLUMN_AUTHOR),
+                durationMillis = row.long(PreviewPrograms.COLUMN_DURATION_MILLIS),
+                posterAspectRatio = row.long(PreviewPrograms.COLUMN_POSTER_ART_ASPECT_RATIO),
+                thumbnailAspectRatio = row.long(PreviewPrograms.COLUMN_THUMBNAIL_ASPECT_RATIO),
             ),
         )
     }

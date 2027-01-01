@@ -59,7 +59,11 @@ From top to bottom:
      quality-ranked local rows deduplicated across apps and capped per app). In Videos, on-device
      `PreviewPrograms` clips (`TYPE_CLIP`) from standalone video apps (YouTube, SmartTube, Nebula,
      Curiosity Stream, Twitch, Vimeo, TikTok, Dailymotion, TED) also appear after followed uploads
-     and Watch later, deduplicated by YouTube video ID where available.
+     and Watch later, deduplicated by YouTube video ID where available. When more than 5 uploads or
+     clip recommendations are available, each channel is capped to 1 video. Shorts (detected from
+     `/shorts/` links in YouTube RSS and `PreviewPrograms`, duration ≤ 150 s, vertical aspect
+     ratios, or TikTok) are included in **Videos** by default and can be hidden via **Show Shorts**
+     under **Settings → Home**.
 
    What's saved for later that no app says the kind of is in a last row, **Other**. These rows were one,
    Up next, which grew too long to look through.

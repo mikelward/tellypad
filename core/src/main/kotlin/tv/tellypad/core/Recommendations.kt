@@ -26,6 +26,10 @@ data class RecommendedTitle(
     val owned: Boolean = false,
     /** Matching local `PreviewPrograms` keys absorbed when blending with TMDB, so hiding suppresses both. */
     val aliasKeys: List<String> = emptyList(),
+    /** Creator or channel name from `PreviewPrograms.COLUMN_AUTHOR`, when present. */
+    val author: String? = null,
+    /** True when this video recommendation is a Short. */
+    val isShort: Boolean = false,
 )
 
 /**
@@ -198,6 +202,8 @@ object Recommendations {
                 regionName = region?.name?.ifBlank { null },
                 regionIcon = region?.icon?.trim()?.ifEmpty { null },
                 owned = program.owned,
+                author = program.author,
+                isShort = program.isShort,
             )
         }
 
@@ -458,10 +464,12 @@ object Recommendations {
     }
 
     /**
-     * Filters and blends on-device YouTube clip recommendations for Home's Videos row, excluding
-     * videos already present in [uploads], [watchLater] (including finished saves), [watching],
-     * [hiddenVideoIds], or [hiddenIds]. Matches by video ID whenever extractable (ignoring title
-     * renames) and preserves distinct videos that share a title.
+     * Filters and blends on-device clip recommendations for Home's Videos (and optional Shorts) row,
+     * excluding videos already present in [uploads], [watchLater] (including finished saves),
+     * [watching], [hiddenVideoIds], or [hiddenIds]. Matches by video ID whenever extractable
+     * (ignoring title renames), preserves distinct videos that share a title, and restricts clips
+     * with a known channel/author to at most one per channel when more than
+     * [YouTubeChannels.ONE_PER_CHANNEL_THRESHOLD] total clips exist in a group.
      */
     fun blendVideos(
         local: List<RecommendedTitle>,
@@ -473,6 +481,7 @@ object Recommendations {
         watchable: Watchable? = null,
         limit: Int = MAX_ITEMS,
         maxLocalPerApp: Int? = MAX_ITEMS_PER_KIND,
+        includeShorts: Boolean = true,
     ): List<RecommendedTitle> {
         if (local.isEmpty() || limit <= 0) return emptyList()
         val shownVideoIds = buildSet {
@@ -487,24 +496,72 @@ object Recommendations {
             }
         }
         val shownUploadTitles = uploads.map { it.video.title }
-        val filtered = local.filterNot { rec ->
-            if (!YouTubeVideos.isYouTubePackage(rec.packageName)) return@filterNot false
+        val filtered = local.filter { rec ->
+            if (rec.isShort && !includeShorts) return@filter false
+            if (!YouTubeVideos.isYouTubePackage(rec.packageName)) return@filter true
             val vid = YouTubeVideos.extractVideoId(rec.directLink) ?: YouTubeVideos.extractVideoId(rec.art)
             if (vid != null) {
-                vid in shownVideoIds
+                vid !in shownVideoIds
             } else {
-                shownUploadTitles.any { Titles.sameName(it, rec.title) }
+                shownUploadTitles.none { Titles.sameName(it, rec.title) }
             }
         }
-        return blend(
+        val blended = blend(
             local = filtered,
             tmdb = emptyList(),
             watching = watching,
             hiddenIds = hiddenIds,
             watchable = watchable,
-            limit = limit,
-            maxLocalPerApp = maxLocalPerApp,
+            limit = Int.MAX_VALUE,
+            maxLocalPerApp = null,
         )
+        val diversified = capOnePerChannelIfMany(blended)
+        val cappedPerApp = when {
+            maxLocalPerApp == null -> diversified
+            maxLocalPerApp <= 0 -> diversified.filter { it.owned }
+            else -> {
+                val perApp = HashMap<String, Int>()
+                diversified.filter { item ->
+                    if (item.owned) return@filter true
+                    val count = perApp[item.packageName] ?: 0
+                    if (count < maxLocalPerApp) {
+                        perApp[item.packageName] = count + 1
+                        true
+                    } else {
+                        false
+                    }
+                }
+            }
+        }
+        return cappedPerApp.take(limit)
+    }
+
+    /**
+     * When more than [threshold] clips exist, restricts clips with a known channel ([RecommendedTitle.author])
+     * to at most one per `(packageName, author)`. If fewer than [threshold] survive that pass, fills
+     * up to [threshold] from remaining clips so sparse rows don't shrink below [threshold].
+     */
+    private fun capOnePerChannelIfMany(
+        items: List<RecommendedTitle>,
+        threshold: Int = YouTubeChannels.ONE_PER_CHANNEL_THRESHOLD,
+    ): List<RecommendedTitle> {
+        if (items.size <= threshold) return items
+        val seenChannels = HashSet<Pair<String, String>>()
+        val pass1 = ArrayList<RecommendedTitle>(items.size)
+        val overflow = ArrayList<RecommendedTitle>()
+        for (item in items) {
+            val authorKey = item.author?.trim()?.lowercase()?.ifEmpty { null }
+            if (authorKey == null || seenChannels.add(item.packageName to authorKey)) {
+                pass1 += item
+            } else {
+                overflow += item
+            }
+        }
+        return if (pass1.size >= threshold || overflow.isEmpty()) {
+            pass1
+        } else {
+            pass1 + overflow.take(threshold - pass1.size)
+        }
     }
 
     private fun matchesWatchableRegion(item: RecommendedTitle, watchable: Watchable): Boolean {

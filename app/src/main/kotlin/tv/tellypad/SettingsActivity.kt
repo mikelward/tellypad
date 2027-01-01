@@ -1109,7 +1109,17 @@ class SettingsActivity : ComponentActivity() {
                 else -> stringResource(R.string.youtube_playlist_linked)
             },
         ) { go(Page.YOUTUBE_PLAYLIST) },
+        SettingItem(stringResource(R.string.show_shorts), stringResource(R.string.show_shorts_about), onOff(state.showShorts)) {
+            app.home.setShowShorts(!state.showShorts)
+        },
     )
+
+    @Composable
+    private fun summarizeList(names: List<String>): String = when {
+        names.isEmpty() -> stringResource(R.string.none)
+        names.size <= 3 -> names.joinToString()
+        else -> stringResource(R.string.list_summary_more, names.take(2).joinToString(), names.size - 2)
+    }
 
     @Composable
     private fun serviceItems(state: SavedState, home: HomeState?): List<SettingItem> = listOf(
@@ -1129,9 +1139,10 @@ class SettingsActivity : ComponentActivity() {
         SettingItem(
             stringResource(R.string.more_channels),
             stringResource(R.string.more_channels_about),
-            (listOfNotNull(state.activeLocalTuner?.label) + ListedGuide.all.filter { state.listings(it) != null }.map { stringResource(it.title) })
-                .joinToString()
-                .ifEmpty { stringResource(R.string.none) },
+            summarizeList(
+                listOfNotNull(state.activeLocalTuner?.label) +
+                    ListedGuide.all.filter { state.listings(it) != null }.map { stringResource(it.title) },
+            ),
         ) {
             selectedGuide = ListedGuide.all.first()
             leftMoreChannels = 0
@@ -1140,7 +1151,7 @@ class SettingsActivity : ComponentActivity() {
         SettingItem(
             stringResource(R.string.sports_and_leagues),
             stringResource(R.string.sports_and_leagues_about),
-            state.followedSports.joinToString { it.label }.ifEmpty { stringResource(R.string.none) },
+            summarizeList(state.followedSports.map { it.label }),
         ) {
             leftSports = 0
             go(Page.SPORTS)
@@ -1148,9 +1159,7 @@ class SettingsActivity : ComponentActivity() {
         SettingItem(
             stringResource(R.string.followed_shows),
             stringResource(R.string.followed_shows_about),
-            (state.followedSeries.map { it.name } + state.followedYouTubeChannels.map { it.name })
-                .joinToString()
-                .ifEmpty { stringResource(R.string.none) },
+            summarizeList(state.followedSeries.map { it.name } + state.followedYouTubeChannels.map { it.name }),
         ) {
             go(Page.FOLLOWED_SHOWS)
         },
@@ -2200,6 +2209,7 @@ class SettingsActivity : ComponentActivity() {
         "Sort apps by name" to (state.appSort == AppSort.NAME),
         "Open rows on Home" to state.openingRows,
         "App labels" to state.showAppLabels,
+        "Show Shorts" to state.showShorts,
         "TMDB recommendations" to state.tmdbRecommendations,
         "Headphone battery" to showsBattery,
         "Reminders over other apps" to remindsOverApps,

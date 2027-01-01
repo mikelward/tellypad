@@ -25,6 +25,7 @@ data class YouTubeChannelVideo(
     val title: String,
     val publishedAtMillis: Long,
     val thumbnail: String? = null,
+    val isShort: Boolean = false,
 )
 
 /** A YouTube channel the user follows so Tellypad can surface new uploads on Home. */
@@ -74,8 +75,11 @@ object YouTubeChannels {
     /** Number of recent videos cached per channel from its RSS feed. */
     const val MAX_CACHED_VIDEOS = 10
 
-    /** Maximum fresh uploads per channel on Home so one active channel doesn't crowd the row. */
+    /** Maximum fresh uploads per channel on Home when total uploads are at or below [ONE_PER_CHANNEL_THRESHOLD]. */
     const val MAX_PER_CHANNEL = 2
+
+    /** Above this many total videos, restrict to at most one upload per channel. */
+    const val ONE_PER_CHANNEL_THRESHOLD = 5
 
     /** Minimum surfaced uploads before backfilling older or additional uploads from followed channels. */
     const val MIN_UPDATES = 6
@@ -219,9 +223,11 @@ object YouTubeChannels {
 
     /**
      * Returns recent uploads for [followed] channels as of [nowMillis], newest first. Prefers up to
-     * [maxPerChannel] uploads per channel from the last [NEW_WINDOW_DAYS] days; when fewer than
-     * [minUpdates] fresh uploads exist, backfills with the newest remaining uploads from followed
-     * channels. Always excludes uploads in [hiddenVideoIds] and videos already in [watching].
+     * [maxPerChannel] uploads per channel from the last [NEW_WINDOW_DAYS] days, restricting to one
+     * per channel whenever more than [ONE_PER_CHANNEL_THRESHOLD] total uploads are available. When
+     * fewer than [minUpdates] fresh uploads exist, backfills with the newest remaining uploads
+     * (one per unrepresented channel first). Always excludes uploads in [hiddenVideoIds], videos
+     * already in [watching], and omits Shorts when [includeShorts] is false.
      */
     fun updates(
         followed: List<FollowedYouTubeChannel>,
@@ -230,6 +236,7 @@ object YouTubeChannels {
         hiddenVideoIds: Set<String> = emptySet(),
         maxPerChannel: Int = MAX_PER_CHANNEL,
         minUpdates: Int = MIN_UPDATES,
+        includeShorts: Boolean = true,
     ): List<FollowedYouTubeUpdate> {
         if (followed.isEmpty() || maxPerChannel <= 0) return emptyList()
         val watchingYouTube = watching.filter { YouTubeVideos.isYouTubePackage(it.packageName) }
@@ -244,7 +251,8 @@ object YouTubeChannels {
             }
         }
         fun isEligible(channel: FollowedYouTubeChannel, video: YouTubeChannelVideo): Boolean =
-            video.id !in hiddenVideoIds &&
+            (includeShorts || !video.isShort) &&
+                video.id !in hiddenVideoIds &&
                 video.id !in watchingIds &&
                 unidentifiedWatching.none { item ->
                     (item.channel.isNullOrBlank() || Titles.sameName(item.channel, channel.name)) &&
@@ -255,8 +263,9 @@ object YouTubeChannels {
             .thenBy(String.CASE_INSENSITIVE_ORDER) { it.channel.name }
             .thenBy { it.video.id }
 
-        val out = ArrayList<FollowedYouTubeUpdate>()
-        val selectedIds = HashSet<String>()
+        val freshOnePerChannel = ArrayList<FollowedYouTubeUpdate>()
+        val freshExtra = ArrayList<FollowedYouTubeUpdate>()
+        val seenFreshIds = HashSet<String>()
         for (channel in followed) {
             val fresh = channel.latestVideos
                 .asSequence()
@@ -266,27 +275,60 @@ object YouTubeChannels {
                 }
                 .sortedByDescending { it.publishedAtMillis }
                 .take(maxPerChannel)
-            for (video in fresh) {
-                if (selectedIds.add(video.id)) {
-                    out += FollowedYouTubeUpdate(channel, video)
-                }
+                .toList()
+            for ((index, video) in fresh.withIndex()) {
+                if (!seenFreshIds.add(video.id)) continue
+                val update = FollowedYouTubeUpdate(channel, video)
+                if (index == 0) freshOnePerChannel += update else freshExtra += update
             }
         }
+        val out = ArrayList<FollowedYouTubeUpdate>()
+        val selectedIds = HashSet<String>()
+        val representedChannels = HashSet<String>()
+        fun addUpdate(update: FollowedYouTubeUpdate) {
+            if (selectedIds.add(update.video.id)) {
+                out += update
+                representedChannels += update.channel.channelId
+            }
+        }
+        val totalFresh = freshOnePerChannel.size + freshExtra.size
+        if (totalFresh > ONE_PER_CHANNEL_THRESHOLD) {
+            freshOnePerChannel.sortedWith(order).forEach(::addUpdate)
+            if (out.size < ONE_PER_CHANNEL_THRESHOLD) {
+                freshExtra.sortedWith(order).take(ONE_PER_CHANNEL_THRESHOLD - out.size).forEach(::addUpdate)
+            }
+        } else {
+            (freshOnePerChannel + freshExtra).sortedWith(order).forEach(::addUpdate)
+        }
         if (out.size < minUpdates) {
-            val extras = ArrayList<FollowedYouTubeUpdate>()
+            val unrepresented = ArrayList<FollowedYouTubeUpdate>()
+            val remaining = ArrayList<FollowedYouTubeUpdate>()
             val seenExtraIds = HashSet(selectedIds)
             for (channel in followed) {
-                for (video in channel.latestVideos) {
-                    if (video.publishedAtMillis <= nowMillis &&
-                        isEligible(channel, video) &&
-                        seenExtraIds.add(video.id)
-                    ) {
-                        extras += FollowedYouTubeUpdate(channel, video)
+                val eligible = channel.latestVideos
+                    .asSequence()
+                    .filter { video ->
+                        video.publishedAtMillis <= nowMillis &&
+                            isEligible(channel, video) &&
+                            seenExtraIds.add(video.id)
+                    }
+                    .sortedByDescending { it.publishedAtMillis }
+                    .toList()
+                for ((index, video) in eligible.withIndex()) {
+                    val update = FollowedYouTubeUpdate(channel, video)
+                    if (index == 0 && channel.channelId !in representedChannels) {
+                        unrepresented += update
+                    } else {
+                        remaining += update
                     }
                 }
             }
-            extras.sortWith(order)
-            out += extras.take(minUpdates - out.size)
+            unrepresented.sortWith(order)
+            unrepresented.take(minUpdates - out.size).forEach(::addUpdate)
+            if (out.size < minUpdates && out.size <= ONE_PER_CHANNEL_THRESHOLD) {
+                remaining.sortWith(order)
+                remaining.take(minUpdates - out.size).forEach(::addUpdate)
+            }
         }
         return out.sortedWith(order)
     }
@@ -312,6 +354,7 @@ object YouTubeChannels {
         private var entryTitle: String? = null
         private var entryPublishedMillis: Long? = null
         private var entryThumbnail: String? = null
+        private var entryIsShort = false
         private var text: StringBuilder? = null
 
         override fun resolveEntity(publicId: String?, systemId: String?): InputSource =
@@ -327,8 +370,14 @@ object YouTubeChannels {
                     entryTitle = null
                     entryPublishedMillis = null
                     entryThumbnail = null
+                    entryIsShort = false
                 }
                 inEntry && name == "author" -> inAuthor = true
+                inEntry && !inAuthor && name == "link" -> {
+                    if (YouTubeVideos.isShortUrl(attributes.getValue("href"))) {
+                        entryIsShort = true
+                    }
+                }
                 inEntry && name == "thumbnail" && (qName == "media:thumbnail" || uri == MEDIA_NS) -> {
                     if (entryThumbnail == null) {
                         entryThumbnail = YouTubeVideos.normalizeArtUri(attributes.getValue("url"))
@@ -365,7 +414,7 @@ object YouTubeChannels {
                     val published = entryPublishedMillis
                     if (id != null && title != null && published != null) {
                         val thumb = if (standardVideoId.matches(id)) YouTubeVideos.thumbnailUrl(id) else entryThumbnail
-                        videos += YouTubeChannelVideo(id, title, published, thumb)
+                        videos += YouTubeChannelVideo(id, title, published, thumb, isShort = entryIsShort)
                     }
                     inEntry = false
                     inAuthor = false

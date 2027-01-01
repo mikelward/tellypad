@@ -115,6 +115,8 @@ data class SavedState(
     /** Whether apps without a TV banner show text labels on their tiles. */
     val showAppLabels: Boolean = false,
     val openingRows: Boolean = false,
+    /** Whether short-form videos (Shorts) appear in Home's Videos row. */
+    val showShorts: Boolean = true,
     /** Opt-in: show TMDB recommendations seeded from followed shows, Continue watching, and trending on Home. */
     val tmdbRecommendations: Boolean = false,
     /** Last fetched TMDB recommendations, drawn immediately when Home opens. */
@@ -316,6 +318,7 @@ data class SavedState(
             hiddenApps = primary?.hiddenApps ?: hiddenApps,
             showAppLabels = showAppLabels,
             openingRows = openingRows,
+            showShorts = showShorts,
             tmdbRecommendations = tmdbRecommendations,
             follows = primary?.follows ?: follows.toSynced(),
             favoriteChannels = favoriteChannels,
@@ -366,6 +369,7 @@ data class SavedState(
             moreListings = clean.moreListings ?: moreListings,
             showAppLabels = clean.showAppLabels ?: showAppLabels,
             openingRows = clean.openingRows ?: openingRows,
+            showShorts = clean.showShorts ?: showShorts,
             tmdbRecommendations = nextTmdbRecs,
             cachedTmdbRecommendations = if (keepTmdbCache) cachedTmdbRecommendations else emptyList(),
             tmdbRecommendationsCheckedAtMillis = if (keepTmdbCache) tmdbRecommendationsCheckedAtMillis else 0L,

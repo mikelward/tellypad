@@ -71,6 +71,7 @@ object SettingsSync {
         hiddenApps = emptySet(),
         showAppLabels = false,
         openingRows = false,
+        showShorts = true,
         tmdbRecommendations = false,
         follows = emptyMap(),
         favoriteChannels = emptyList(),
@@ -591,6 +592,7 @@ object SettingsSync {
             hiddenApps = mergedHiddenApps,
             showAppLabels = mergeField("showAppLabels", cleanLocal.showAppLabels, cleanRemote.showAppLabels, "showAppLabels" in cleanLocal.presentFields, "showAppLabels" in cleanRemote.presentFields),
             openingRows = mergeField("openingRows", cleanLocal.openingRows, cleanRemote.openingRows, "openingRows" in cleanLocal.presentFields, "openingRows" in cleanRemote.presentFields),
+            showShorts = mergeField("showShorts", cleanLocal.showShorts, cleanRemote.showShorts, "showShorts" in cleanLocal.presentFields, "showShorts" in cleanRemote.presentFields),
             tmdbRecommendations = mergeField("tmdbRecommendations", cleanLocal.tmdbRecommendations, cleanRemote.tmdbRecommendations, "tmdbRecommendations" in cleanLocal.presentFields, "tmdbRecommendations" in cleanRemote.presentFields),
             follows = mergedFollows.takeIf { hasFollows },
             favoriteChannels = mergedFavorites,
@@ -655,6 +657,7 @@ object SettingsSync {
             if (a.hiddenApps != b.hiddenApps) add("hiddenApps")
             if (a.showAppLabels != b.showAppLabels) add("showAppLabels")
             if (a.openingRows != b.openingRows) add("openingRows")
+            if (a.showShorts != b.showShorts) add("showShorts")
             if (a.tmdbRecommendations != b.tmdbRecommendations) add("tmdbRecommendations")
             // Only following and unfollowing count. A new name or picture, looked up in the background,
             // mustn't outrank an unfollow on another TV.
@@ -722,6 +725,7 @@ object SettingsSync {
             if (!clean.hiddenApps.isNullOrEmpty()) add("hiddenApps")
             if (clean.showAppLabels != null && clean.showAppLabels != defaultBundle.showAppLabels) add("showAppLabels")
             if (clean.openingRows != null && clean.openingRows != defaultBundle.openingRows) add("openingRows")
+            if (clean.showShorts != null && clean.showShorts != defaultBundle.showShorts) add("showShorts")
             if (clean.tmdbRecommendations != null && clean.tmdbRecommendations != defaultBundle.tmdbRecommendations) add("tmdbRecommendations")
             clean.follows.orEmpty().keys.forEach { add(followFieldKey(it)) }
             if (!clean.favoriteChannels.isNullOrEmpty()) add("favoriteChannels")
