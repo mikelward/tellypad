@@ -782,7 +782,7 @@ private fun GuideRow(
                 val details = listOfNotNull(channel.channel.number, source.takeIf { it != channel.channel.name }).joinToString(" · ")
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (isFavorite) {
-                        Icon(painterResource(R.drawable.ic_star), stringResource(R.string.favorite), Modifier.size(12.dp), tint = TellypadColors.LiveTv)
+                        Icon(painterResource(R.drawable.ic_star), stringResource(R.string.favorite), Modifier.size(12.dp), tint = TellypadColors.Star)
                     }
                     if (details.isNotEmpty()) {
                         Text(details, fontSize = TextSize.Secondary, color = TellypadColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)

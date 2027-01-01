@@ -4,6 +4,7 @@ package tv.tellypad.core
 enum class ProgramKind {
     FILM,
     SPORT,
+    NEWS,
     ;
 
     companion object {
@@ -12,9 +13,11 @@ enum class ProgramKind {
             "sport", "sports", "motorsport", "motorsports", "racing", "fußball", "football", "soccer", "cricket", "rugby",
             "tennis", "golf", "basketball", "baseball", "boxing", "hockey",
         )
+        private val news = setOf("news", "weather", "nachrichten", "wetter", "aktuelles", "nouvelles", "actualités", "météo")
+        private val newsPhrases = listOf("current affairs")
 
         /** What a category has when it's about films or sport, rather than being one. */
-        private val about = setOf("talk", "stage", "short", "news", "nouvelles", "transport")
+        private val about = setOf("talk", "stage", "short", "transport")
         private val aboutParts = listOf("doku", "docu", "magaz", "seri", "sitcom", "kurz", "reihe", "porträt")
 
         private val notLetters = Regex("[^\\p{L}]+")
@@ -25,8 +28,10 @@ enum class ProgramKind {
          */
         fun of(categories: List<String>): ProgramKind? {
             val kinds = categories.map { category ->
-                val words = category.lowercase().split(notLetters)
+                val lower = category.lowercase()
+                val words = lower.split(notLetters)
                 when {
+                    words.any { it in news } || newsPhrases.any { it in lower } -> NEWS
                     words.any { word -> word in about || aboutParts.any { it in word } } -> null
                     // German puts the kind of film first, such as "Actionfilm".
                     words.any { it in films || it.endsWith("film") } -> FILM

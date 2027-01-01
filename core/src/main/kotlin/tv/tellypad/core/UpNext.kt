@@ -2,9 +2,13 @@ package tv.tellypad.core
 
 /** Something to watch next, in one of Home's [HomeLayout.KINDS] rows. [key] tells it from everything else on Home. */
 sealed class UpNext(val key: String) {
+    /** The Live TV button first in Sports and Live. */
+    data object LiveTv : UpNext("up-next:live-tv")
+
     /** The dice for one row. */
     data class Pick(val section: HomeSection) : UpNext("pick:$section")
     data class Game(val game: FollowedGame) : UpNext(game.key)
+    data class Channel(val channel: LiveChannel) : UpNext("live:${channel.id}")
     data class Episode(val update: FollowedUpdate) : UpNext(update.key)
     data class Upload(val update: FollowedYouTubeUpdate) : UpNext(update.key)
     data class Later(val item: LaterItem) : UpNext(item.focusKey)
@@ -16,14 +20,17 @@ sealed class UpNext(val key: String) {
     companion object {
         /**
          * The rows that have anything in them. Each goes in order: the dice, what's new, the latest of
-         * what's been saved, what's coming, then recommendations.
+         * what's been saved, what's coming, then recommendations. Sports and Live starts with Live TV,
+         * then live games, focused live TV channels, and upcoming games.
          */
         fun rows(
             /** Whether shows and films can be picked from the user's services. */
             searchesTitles: Boolean = false,
-            /** Whether there's a choice of games to watch. See [gamesToPick]. */
-            picksGames: Boolean = false,
             games: List<FollowedGame> = emptyList(),
+            /** Focused live TV channels (news, weather, breakfast) for Sports and Live. */
+            liveChannels: List<LiveChannel> = emptyList(),
+            /** Keys of games that were live when the visit started, so progress updates never reorder the row. */
+            liveGameKeys: Set<String>? = null,
             episodes: List<FollowedUpdate> = emptyList(),
             uploads: List<FollowedYouTubeUpdate> = emptyList(),
             later: List<LaterItem> = emptyList(),
@@ -37,34 +44,45 @@ sealed class UpNext(val key: String) {
             val laterBySection = later.groupBy { section(WatchLater.kind(it, watchingIds)) }
             val recommendedBySection = recommendations.groupBy { section(WatchLater.kind(WatchLater.from(it))) }
             return HomeLayout.KINDS.associateWith { section ->
-                val new = when (section) {
-                    HomeSection.SPORTS -> games.map(::Game)
-                    HomeSection.SHOWS -> out.map(::Episode)
-                    HomeSection.VIDEOS -> uploads.map(::Upload)
-                    else -> emptyList()
-                }
-                val saved = laterBySection[section].orEmpty()
-                val recommended = recommendedBySection[section].orEmpty()
-                val canPick = when (section) {
-                    HomeSection.SPORTS -> picksGames
-                    HomeSection.OTHER -> false
-                    HomeSection.VIDEOS -> new.isNotEmpty() || saved.isNotEmpty() || recommended.isNotEmpty()
-                    else -> searchesTitles || new.isNotEmpty() || saved.isNotEmpty() || recommended.isNotEmpty()
-                }
-                buildList {
-                    if (canPick) add(Pick(section))
-                    addAll(new)
-                    saved.take(maxLater).mapTo(this, ::Later)
-                    if (saved.size > maxLater) add(SeeAll(section))
-                    if (section == HomeSection.SHOWS) soon.mapTo(this, ::Episode)
-                    recommended.mapTo(this, ::Recommendation)
+                if (section == HomeSection.SPORTS) {
+                    val settledLive = liveGameKeys ?: games.filter { it.event.isLive }.mapTo(HashSet()) { it.key }
+                    val (liveGames, upcomingGames) = games.partition { it.key in settledLive }
+                    val gameChannelIds = liveGames.mapNotNull { it.liveChannel?.id }.toSet()
+                    val channels = liveChannels.filter { it.id !in gameChannelIds }
+                    if (games.isEmpty() && channels.isEmpty()) {
+                        emptyList()
+                    } else {
+                        buildList {
+                            add(LiveTv)
+                            liveGames.mapTo(this, ::Game)
+                            channels.mapTo(this, ::Channel)
+                            upcomingGames.mapTo(this, ::Game)
+                        }
+                    }
+                } else {
+                    val new = when (section) {
+                        HomeSection.SHOWS -> out.map(::Episode)
+                        HomeSection.VIDEOS -> uploads.map(::Upload)
+                        else -> emptyList()
+                    }
+                    val saved = laterBySection[section].orEmpty()
+                    val recommended = recommendedBySection[section].orEmpty()
+                    val canPick = when (section) {
+                        HomeSection.OTHER -> false
+                        HomeSection.VIDEOS -> new.isNotEmpty() || saved.isNotEmpty() || recommended.isNotEmpty()
+                        else -> searchesTitles || new.isNotEmpty() || saved.isNotEmpty() || recommended.isNotEmpty()
+                    }
+                    buildList {
+                        if (canPick) add(Pick(section))
+                        addAll(new)
+                        saved.take(maxLater).mapTo(this, ::Later)
+                        if (saved.size > maxLater) add(SeeAll(section))
+                        if (section == HomeSection.SHOWS) soon.mapTo(this, ::Episode)
+                        recommended.mapTo(this, ::Recommendation)
+                    }
                 }
             }.filterValues { it.isNotEmpty() }
         }
-
-        /** The games being played now that something can open. With fewer than two there's no choice to make. */
-        fun gamesToPick(games: List<FollowedGame>): List<FollowedGame> =
-            games.filter { it.event.isLive && (it.liveChannel != null || it.watchOption != null) }
 
         private fun section(kind: PickKind?): HomeSection = when (kind) {
             PickKind.VIDEO -> HomeSection.VIDEOS

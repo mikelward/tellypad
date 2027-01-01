@@ -29,4 +29,11 @@ class ProgramKindTest {
     fun `a film about sport is a film`() {
         assertEquals(ProgramKind.FILM, of("Drama", "Sports", "Movie"))
     }
+
+    @Test
+    fun `news and weather categories resolve to NEWS, not film or sport`() {
+        for (news in listOf("News", "NEWS", "Weather", "News / Current Affairs", "Nachrichten", "Wetter", "Aktuelles", "Nouvelles", "Météo", "Sports News", "Film News")) {
+            assertEquals(news, ProgramKind.NEWS, of(news))
+        }
+    }
 }

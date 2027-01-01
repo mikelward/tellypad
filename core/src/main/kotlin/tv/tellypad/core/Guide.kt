@@ -33,7 +33,7 @@ data class GuideChannel(val channel: LiveChannel, val programs: List<GuideProgra
      * What the user's choices about a channel are saved by. Not its ID, which changes when the TV
      * scans for channels again.
      */
-    val key: String get() = listOf(channel.packageName, channel.number, channel.name).joinToString("/") { it.orEmpty() }
+    val key: String get() = channel.choiceKey
 }
 
 /** What the user chose about channels, each by its [GuideChannel.key]. */

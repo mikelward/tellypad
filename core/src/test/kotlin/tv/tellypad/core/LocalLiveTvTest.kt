@@ -286,6 +286,22 @@ class LocalLiveTvTest {
         fun event(genre: Int, extra: String = "") = """{"channelUuid":"a","title":"T","start":100,"stop":200,"genre":[$genre]$extra}"""
         val events = listOf(event(0x11), event(0x40), event(0x11, ""","episodeNumber":3"""), event(0x15), event(0x20))
         val tvheadend = LocalLiveTv.parseTvheadendPrograms("""{"entries":${events.joinToString(",", "[", "]")}}""", 0, 1_000_000).getValue("a")
-        assertEquals(listOf(ProgramKind.FILM, ProgramKind.SPORT, null, null, null), tvheadend.map { it.kind })
+        assertEquals(listOf(ProgramKind.FILM, ProgramKind.SPORT, null, null, ProgramKind.NEWS), tvheadend.map { it.kind })
+    }
+
+    @Test
+    fun `news-tagged programs from Plex, Jellyfin, and Tvheadend surface in Home Sports and Live`() {
+        val now = 150_000L
+        val plex = """{"MediaContainer":{"Metadata":[
+            {"type":"episode","grandparentTitle":"60 Minutes","title":"Sunday","Genre":[{"tag":"News"}],"beginsAt":100,"endsAt":200,"channelVcn":"2"}]}}"""
+        val plexChannels = LocalLiveTv.attachPlexPrograms(listOf(LocalChannel("cbs", "2", "CBS")), plex, 0, 1_000_000)
+        val plexLive = LocalLiveTv.live(LocalGuideData(LocalTunerKind.PLEX, "http://plex", now, plexChannels), now)
+        assertEquals(listOf("CBS"), LiveTv.homeChannels(plexLive, nowMillis = now).map { it.name })
+
+        val jellyfinBody = """{"Items":[{"ChannelId":"cbs","Name":"60 Minutes","StartDate":"1970-01-01T00:01:40Z","EndDate":"1970-01-01T00:03:20Z","IsNews":true}]}"""
+        val jellyfinPrograms = LocalLiveTv.parseJellyfinPrograms(jellyfinBody, 0, 1_000_000)
+        val jellyfinChannels = listOf(LocalChannel("cbs", "2", "CBS", programs = jellyfinPrograms.getValue("cbs")))
+        val jellyfinLive = LocalLiveTv.live(LocalGuideData(LocalTunerKind.JELLYFIN, "http://jf", now, jellyfinChannels), now)
+        assertEquals(listOf("CBS"), LiveTv.homeChannels(jellyfinLive, nowMillis = now).map { it.name })
     }
 }

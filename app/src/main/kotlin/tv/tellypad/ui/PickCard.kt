@@ -23,6 +23,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import tv.tellypad.R
 
+/** The Live TV button first in Sports and Live. */
+@Composable
+internal fun LiveTvCard(row: String, modifier: Modifier = Modifier, onFocus: () -> Unit = {}, onClick: () -> Unit) {
+    val label = stringResource(R.string.live_tv)
+    IconCard(R.drawable.ic_live_tv, label, modifier, "$label, $row", onFocus = onFocus, onClick = onClick)
+}
+
 /** The dice first in a row, which picks something from it. */
 @Composable
 internal fun PickCard(row: String, modifier: Modifier = Modifier, onFocus: () -> Unit = {}, onClick: () -> Unit) =

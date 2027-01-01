@@ -387,6 +387,82 @@ private fun BoxScope.GamePicture(game: tv.tellypad.core.FollowedGame, title: Gam
     )
 }
 
+/** A live TV channel (news, weather, or breakfast) shown in Home's Sports and Live row. */
+@Composable
+fun LiveChannelCard(
+    channel: tv.tellypad.core.LiveChannel,
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    onFocus: () -> Unit = {},
+    width: Dp = FollowCardWidth,
+    onClick: () -> Unit,
+) {
+    val title = channel.nowPlaying ?: channel.name
+    val subtitle = if (channel.nowPlaying != null) channel.name else stringResource(R.string.live_tv)
+    val badge = stringResource(R.string.live_now)
+    val description = listOfNotNull(
+        title,
+        badge,
+        channel.name.takeIf { it != title },
+    ).joinToString(", ")
+
+    Column(Modifier.width(width)) {
+        Box(
+            modifier
+                .fillMaxWidth()
+                .aspectRatio(163f / 92)
+                .selectable(TileCorner, onLongClick, onFocus, onClick)
+                .semantics { contentDescription = description }
+                .clip(RoundedCornerShape(TileCorner))
+                .background(TellypadColors.Surface),
+        ) {
+            val picture = followPicture(channel.art, channel.packageName)
+            if (picture != null) {
+                Image(picture, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            } else {
+                Text(
+                    channel.name,
+                    fontSize = TextSize.Heading,
+                    fontWeight = FontWeight.Bold,
+                    color = TellypadColors.Text.copy(alpha = 0.85f),
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 10.dp),
+                )
+            }
+            Text(
+                badge,
+                fontSize = TextSize.Badge,
+                fontWeight = FontWeight.Bold,
+                color = TellypadColors.Text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp)
+                    .background(LiveBadgeColor, RoundedCornerShape(4.dp))
+                    .padding(horizontal = 5.dp, vertical = 1.dp),
+            )
+        }
+        Text(
+            title,
+            fontSize = TextSize.Body,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        Text(
+            subtitle,
+            fontSize = TextSize.Secondary,
+            color = TellypadColors.TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 internal fun formatKickoff(startMillis: Long, locale: Locale, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String {
     val zoned = java.time.Instant.ofEpochMilli(startMillis).atZone(zone)
     val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "EEEdMMMHHmm")
