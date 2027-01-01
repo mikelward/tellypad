@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import tv.tellypad.R
 
@@ -84,8 +85,16 @@ fun SettingsScreen(title: String, items: List<SettingItem>, start: Int = 0, abou
                         Text(item.title, fontSize = TextSize.Heading, fontWeight = FontWeight.Medium)
                         if (item.about != null) Text(item.about, fontSize = TextSize.Secondary, color = TellypadColors.TextSecondary)
                     }
-                    // A long list of names wraps, leaving room for the title.
-                    Text(item.value, Modifier.widthIn(max = 400.dp), fontSize = TextSize.Heading, color = TellypadColors.Accent, textAlign = TextAlign.End)
+                    // A long list of names wraps up to two lines, leaving room for the title and fitting on one screen.
+                    Text(
+                        item.value,
+                        Modifier.widthIn(max = 400.dp),
+                        fontSize = TextSize.Heading,
+                        color = TellypadColors.Accent,
+                        textAlign = TextAlign.End,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     if (item.chosen) Icon(painterResource(R.drawable.ic_check), stringResource(R.string.chosen), Modifier.size(16.dp), tint = TellypadColors.Accent)
                 }
             }

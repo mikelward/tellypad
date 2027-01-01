@@ -1254,4 +1254,32 @@ class SettingsActivityTest {
         compose.onNodeWithText("YouTube playlist").assertIsDisplayed()
         compose.captureNow("settings-youtube-playlist")
     }
+
+    @Test
+    fun `Show Shorts toggles off and on in Home screen settings`() {
+        val app = compose.activity.application as TellypadApp
+        compose.openGroup("Home screen", 9)
+        compose.onNodeWithText("Show Shorts").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { !app.home.state.first().showShorts } }
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { app.home.state.first().showShorts } }
+    }
+
+    @Test
+    fun `Followed shows row caps long channel lists on the right hand side`() {
+        val app = compose.activity.application as TellypadApp
+        val channels = (1..20).map { i ->
+            tv.tellypad.core.FollowedYouTubeChannel("UC0000000000000000000%03d".format(i), "Channel $i")
+        }
+        runBlocking {
+            app.home.importYouTubeSubscriptions(
+                accountName = "alex@example.invalid",
+                channels = channels.map { tv.tellypad.core.YouTubeChannelRef(it.channelId, it.name) },
+            )
+        }
+        compose.openGroup("Services", 4)
+        compose.onNodeWithText("Followed shows").assertIsFocused()
+        compose.onNodeWithText("Channel 1, Channel 2, +18 more", useUnmergedTree = true).assertIsDisplayed()
+    }
 }

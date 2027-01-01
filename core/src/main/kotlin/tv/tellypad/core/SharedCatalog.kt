@@ -17,6 +17,14 @@ data class PreviewRow(
     val type: Long? = null,
     /** Display name of the app's Android TV preview channel (`TvContract.Channels.COLUMN_DISPLAY_NAME`). */
     val rowName: String? = null,
+    /** Creator or channel name (`TvContract.PreviewPrograms.COLUMN_AUTHOR`), when reported. */
+    val author: String? = null,
+    /** Playback length in milliseconds (`TvContract.PreviewPrograms.COLUMN_DURATION_MILLIS`), when reported. */
+    val durationMillis: Long? = null,
+    /** `TvContract.PreviewPrograms.COLUMN_POSTER_ART_ASPECT_RATIO`, when reported. */
+    val posterAspectRatio: Long? = null,
+    /** `TvContract.PreviewPrograms.COLUMN_THUMBNAIL_ASPECT_RATIO`, when reported. */
+    val thumbnailAspectRatio: Long? = null,
 )
 
 /** One film or show an installed app already shares on this TV's home screen rows. */
@@ -40,6 +48,10 @@ data class SharedProgram(
     val isClip: Boolean = false,
     /** Name of the app's Android TV preview row, when the app published one. */
     val rowName: String? = null,
+    /** Creator or channel name (`COLUMN_AUTHOR`), when the app published one. */
+    val author: String? = null,
+    /** True when a clip is a Short (vertical aspect ratio, `/shorts/` URL, ≤ 150 s, or TikTok). */
+    val isShort: Boolean = false,
 )
 
 /** Pure-Kotlin parser, deduplicator, and search result merger for on-TV shared app rows. */
@@ -59,7 +71,22 @@ object SharedCatalog {
     const val TYPE_TV_EPISODE = 3L
     const val TYPE_CLIP = 4L
 
+    /** Matches `TvContract.PreviewPrograms` vertical portrait aspect ratios. */
+    const val ASPECT_RATIO_2_3 = 4L
+    const val ASPECT_RATIO_MOVIE_POSTER = 5L
+
+    /** Clips with a known duration at or under 150 seconds are treated as Shorts. */
+    const val SHORT_MAX_DURATION_MILLIS = 150_000L
+
     private val YEAR = Regex("^(\\d{4})\\b")
+
+    private val verticalAspectRatios = setOf(ASPECT_RATIO_2_3, ASPECT_RATIO_MOVIE_POSTER)
+
+    private val shortFormPackages = setOf(
+        "com.tiktok.tv",
+        "com.zhiliaoapp.musically",
+        "com.ss.android.ugc.trill",
+    )
 
     /**
      * Standalone video apps whose Android TV `TYPE_CLIP` preview rows are real videos for Home's
@@ -72,17 +99,28 @@ object SharedCatalog {
         "tv.twitch.android.app",
         "com.fgl27.twitch",
         "com.vimeo.android.videoapp",
-        "com.tiktok.tv",
-        "com.zhiliaoapp.musically",
-        "com.ss.android.ugc.trill",
         "com.dailymotion.dailymotion",
         "com.ted.android.tv",
         "com.ted.android",
-    )
+    ) + shortFormPackages
 
     /** True when [packageName] is a video-first app whose `TYPE_CLIP` preview rows belong in Videos. */
     fun isVideoClipPackage(packageName: String): Boolean =
         YouTubeVideos.isYouTubePackage(packageName) || packageName in extraVideoClipPackages
+
+    /** True when a clip from [packageName] looks like a Short (vertical, `/shorts/`, ≤ 150 s, or short-form app). */
+    fun isShortClip(
+        packageName: String,
+        link: String?,
+        durationMillis: Long?,
+        posterAspectRatio: Long?,
+        thumbnailAspectRatio: Long?,
+    ): Boolean =
+        packageName in shortFormPackages ||
+            YouTubeVideos.isShortUrl(link) ||
+            (durationMillis != null && durationMillis in 1L..SHORT_MAX_DURATION_MILLIS) ||
+            posterAspectRatio in verticalAspectRatios ||
+            thumbnailAspectRatio in verticalAspectRatios
 
     /**
      * Stable identifier for a video clip: YouTube's 11-character video ID for YouTube apps, or a
@@ -125,6 +163,14 @@ object SharedCatalog {
         val isOwned = row.availability == AVAILABILITY_PURCHASED
         val isPaid = !isOwned && (row.availability == AVAILABILITY_PAID_CONTENT || !row.offerPrice.isNullOrBlank())
         val rowName = row.rowName?.trim()?.takeIf { it.isNotEmpty() }
+        val author = row.author?.trim()?.takeIf { it.isNotEmpty() }
+        val isShort = isClip && isShortClip(
+            packageName = pkg,
+            link = link,
+            durationMillis = row.durationMillis,
+            posterAspectRatio = row.posterAspectRatio,
+            thumbnailAspectRatio = row.thumbnailAspectRatio,
+        )
         return SharedProgram(
             packageName = pkg,
             title = title,
@@ -138,6 +184,8 @@ object SharedCatalog {
             isEpisode = row.type == TYPE_TV_EPISODE,
             isClip = isClip,
             rowName = rowName,
+            author = author,
+            isShort = isShort,
         )
     }
 
@@ -175,6 +223,8 @@ object SharedCatalog {
                     owned = owned,
                     isEpisode = if (takeNewLink) program.isEpisode else existing.isEpisode,
                     rowName = existing.rowName ?: program.rowName,
+                    author = existing.author ?: program.author,
+                    isShort = existing.isShort || program.isShort,
                 )
             }
         }

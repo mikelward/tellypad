@@ -42,6 +42,7 @@ data class SettingsBundle(
     val hiddenApps: Set<String>? = null,
     val showAppLabels: Boolean? = null,
     val openingRows: Boolean? = null,
+    val showShorts: Boolean? = null,
     val tmdbRecommendations: Boolean? = null,
     /** Followed TV series, YouTube channels and sports, each by its own key, so two TVs' lists merge. */
     val follows: Map<String, SyncedFollow>? = null,
@@ -86,6 +87,7 @@ data class SettingsBundle(
             "hiddenApps",
             "showAppLabels",
             "openingRows",
+            "showShorts",
             "tmdbRecommendations",
             "follows",
             "favoriteChannels",
@@ -174,6 +176,7 @@ data class SettingsBundle(
             hiddenApps != null ||
             showAppLabels != null ||
             openingRows != null ||
+            showShorts != null ||
             tmdbRecommendations != null ||
             follows != null ||
             favoriteChannels != null ||

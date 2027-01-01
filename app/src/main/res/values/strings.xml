@@ -461,6 +461,9 @@
     <string name="opening_rows_about">Moves the selected row to the top. Go right past its end to see the rest.</string>
     <string name="app_labels">App labels</string>
     <string name="app_labels_about">Show names on apps without a TV banner.</string>
+    <string name="show_shorts">Show Shorts</string>
+    <string name="show_shorts_about">Include short videos in the Videos row.</string>
+    <string name="list_summary_more">%1$s, +%2$d more</string>
     <string name="default_assistant_tv_about">Google TV doesn\'t provide a working screen to change the default digital assistant. Run this command over ADB, or use \"Mic button opens Tellypad\" instead.</string>
     <string name="default_assistant_tv_active_about">Tellypad is your default digital assistant. To switch back to Google Assistant, run this command over ADB.</string>
     <string name="default_assistant_adb_title">ADB command</string>

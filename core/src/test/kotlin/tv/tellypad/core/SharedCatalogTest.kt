@@ -609,4 +609,173 @@ class SharedCatalogTest {
         assertEquals("curiositystream", Services.forPackage("com.curiosity.curiositystream")?.id)
         assertEquals(listOf("curiositystream"), Services.forProvider("Curiosity Stream", "US").map { it.id })
     }
+
+    @Test
+    fun `detects Shorts on PreviewPrograms clips, caps clip recommendations to 1 per channel when over 5, and routes Shorts to their own row`() {
+        val shortByUrl = SharedCatalog.read(
+            PreviewRow(
+                packageName = "com.google.android.youtube.tv",
+                title = "Vertical Clip",
+                browsable = 1L,
+                poster = null,
+                thumbnail = null,
+                link = "https://www.youtube.com/shorts/dQw4w9WgXcQ?feature=share",
+                type = SharedCatalog.TYPE_CLIP,
+                author = "Creator A",
+            ),
+        )!!
+        val shortByDuration = SharedCatalog.read(
+            PreviewRow(
+                packageName = "tv.standard.nebula",
+                title = "Quick Explainer",
+                browsable = 1L,
+                poster = null,
+                thumbnail = null,
+                link = "https://nebula.tv/videos/quick",
+                type = SharedCatalog.TYPE_CLIP,
+                durationMillis = 120_000L,
+                author = "Creator B",
+            ),
+        )!!
+        val shortByAspect = SharedCatalog.read(
+            PreviewRow(
+                packageName = "com.vimeo.android.videoapp",
+                title = "Portrait Reel",
+                browsable = 1L,
+                poster = null,
+                thumbnail = null,
+                link = "https://vimeo.com/12345",
+                type = SharedCatalog.TYPE_CLIP,
+                posterAspectRatio = SharedCatalog.ASPECT_RATIO_2_3,
+                durationMillis = 300_000L,
+            ),
+        )!!
+        val shortByApp = SharedCatalog.read(
+            PreviewRow(
+                packageName = "com.tiktok.tv",
+                title = "Dance Clip",
+                browsable = 1L,
+                poster = null,
+                thumbnail = null,
+                link = "tiktok://video/1",
+                type = SharedCatalog.TYPE_CLIP,
+            ),
+        )!!
+        val fullVideo = SharedCatalog.read(
+            PreviewRow(
+                packageName = "tv.standard.nebula",
+                title = "Full Documentary",
+                browsable = 1L,
+                poster = null,
+                thumbnail = null,
+                link = "https://nebula.tv/videos/full",
+                type = SharedCatalog.TYPE_CLIP,
+                durationMillis = 1_800_000L,
+                posterAspectRatio = 0L,
+                author = "Creator B",
+            ),
+        )!!
+        val moviePoster = SharedCatalog.read(
+            PreviewRow(
+                packageName = "com.netflix.ninja",
+                title = "Feature Film",
+                browsable = 1L,
+                poster = null,
+                thumbnail = null,
+                link = "netflix://movie/1",
+                type = SharedCatalog.TYPE_MOVIE,
+                posterAspectRatio = SharedCatalog.ASPECT_RATIO_MOVIE_POSTER,
+                durationMillis = 90_000L,
+            ),
+        )!!
+
+        assertEquals(true, shortByUrl.isShort)
+        assertEquals(true, shortByDuration.isShort)
+        assertEquals(true, shortByAspect.isShort)
+        assertEquals(true, shortByApp.isShort)
+        assertEquals(false, fullVideo.isShort)
+        assertEquals(false, moviePoster.isShort)
+
+        val appNames = mapOf(
+            "com.google.android.youtube.tv" to "YouTube",
+            "tv.standard.nebula" to "Nebula",
+            "com.vimeo.android.videoapp" to "Vimeo",
+            "com.tiktok.tv" to "TikTok",
+        )
+        val recs = Recommendations.fromSharedPrograms(
+            programs = listOf(shortByUrl, shortByDuration, fullVideo),
+            appNames = appNames,
+        )
+        // With showShorts = true (default), Shorts stay in Videos; with false, they are excluded.
+        val withShorts = Recommendations.blendVideos(local = recs)
+        assertEquals(
+            setOf("Vertical Clip", "Quick Explainer", "Full Documentary"),
+            withShorts.map { it.title }.toSet(),
+        )
+        val withoutShorts = Recommendations.blendVideos(local = recs, includeShorts = false)
+        assertEquals(listOf("Full Documentary"), withoutShorts.map { it.title })
+
+        val videoRows = UpNext.rows(recommendations = withShorts)
+        assertEquals(
+            setOf("Vertical Clip", "Quick Explainer", "Full Documentary"),
+            videoRows[HomeSection.VIDEOS]!!.filterIsInstance<UpNext.Recommendation>().map { it.title.title }.toSet(),
+        )
+
+        // When more than 5 clip recommendations exist, cap to 1 per channel/author.
+        val manyClips = (1..6).flatMap { ch ->
+            listOf(
+                SharedProgram(
+                    packageName = "tv.standard.nebula",
+                    title = "Channel $ch Video 1",
+                    link = "https://nebula.tv/v/$ch/1",
+                    isMovie = false,
+                    isClip = true,
+                    author = "Creator $ch",
+                ),
+                SharedProgram(
+                    packageName = "tv.standard.nebula",
+                    title = "Channel $ch Video 2",
+                    link = "https://nebula.tv/v/$ch/2",
+                    isMovie = false,
+                    isClip = true,
+                    author = "Creator $ch",
+                ),
+            )
+        }
+        val manyRecs = Recommendations.fromSharedPrograms(
+            programs = manyClips,
+            appNames = mapOf("tv.standard.nebula" to "Nebula"),
+        )
+        val blendedMany = Recommendations.blendVideos(local = manyRecs, maxLocalPerApp = 20)
+        assertEquals(6, blendedMany.size)
+        assertEquals(6, blendedMany.map { it.author }.toSet().size)
+
+        // Diversification runs before maxLocalPerApp so 10 clips from one creator don't crowd out 5 other creators.
+        val skewedClips = (1..10).map { i ->
+            SharedProgram(
+                packageName = "tv.standard.nebula",
+                title = "Creator A Video $i",
+                link = "https://nebula.tv/a/$i",
+                isMovie = false,
+                isClip = true,
+                author = "Creator A",
+            )
+        } + (1..5).map { ch ->
+            SharedProgram(
+                packageName = "tv.standard.nebula",
+                title = "Other Creator $ch Video",
+                link = "https://nebula.tv/other/$ch",
+                isMovie = false,
+                isClip = true,
+                author = "Other $ch",
+            )
+        }
+        val skewedRecs = Recommendations.fromSharedPrograms(
+            programs = skewedClips,
+            appNames = mapOf("tv.standard.nebula" to "Nebula"),
+        )
+        val blendedSkewed = Recommendations.blendVideos(local = skewedRecs, maxLocalPerApp = 10)
+        assertEquals(6, blendedSkewed.size)
+        assertEquals(6, blendedSkewed.map { it.author }.toSet().size)
+    }
 }

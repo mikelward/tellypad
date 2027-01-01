@@ -129,6 +129,7 @@ internal fun recommendedOnHome(
         hiddenIds = saved.hiddenRecommendations,
         watchable = watchable,
         maxLocalPerApp = tv.tellypad.core.Recommendations.MAX_ITEMS_PER_KIND,
+        includeShorts = saved.showShorts,
     )
     return shows + movies + videos
 }
@@ -181,6 +182,7 @@ class HomeModel(
         val hiddenApps: Set<String>,
         val watchLater: List<tv.tellypad.core.LaterItem>,
         val youtubePlaylistId: String?,
+        val showShorts: Boolean,
     )
 
     /**
@@ -220,6 +222,7 @@ class HomeModel(
             it.hiddenApps,
             it.watchLater,
             it.youtubePlaylistId,
+            it.showShorts,
         )
     }.distinctUntilChanged()
 
@@ -289,6 +292,7 @@ class HomeModel(
                     choices.watchLater.mapNotNull { it.youTubeId } +
                     sharedWatchlistYouTubeIds +
                     playlistItems.mapNotNull { it.youTubeId },
+                includeShorts = choices.showShorts,
             ),
             snapshot.followedSports.filter { it.key in choices.followedSportKeys },
             snapshot.sportEvents,
@@ -526,6 +530,10 @@ class HomeModel(
 
     fun setShowAppLabels(show: Boolean) {
         scope.launch { update("app labels") { it.copy(showAppLabels = show) } }
+    }
+
+    fun setShowShorts(show: Boolean) {
+        scope.launch { update("show shorts") { it.copy(showShorts = show) } }
     }
 
     fun setTmdbRecommendations(on: Boolean) {

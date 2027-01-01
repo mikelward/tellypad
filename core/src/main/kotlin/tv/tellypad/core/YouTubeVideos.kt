@@ -70,6 +70,11 @@ object YouTubeVideos {
 
     fun isValidVideoId(id: String): Boolean = validVideoId.matches(id)
 
+    private val shortUrl = Regex("^https?://(?:(?:www|m)\\.)?youtube\\.com/shorts/[A-Za-z0-9_-]{11}(?:[/?#]|$)", RegexOption.IGNORE_CASE)
+
+    /** True when [url] is a YouTube Shorts link (`/shorts/<id>`). */
+    fun isShortUrl(url: String?): Boolean = url != null && shortUrl.containsMatchIn(url.trim())
+
     /** Standard YouTube watch URL for [videoId]. */
     fun watchUrl(videoId: String): String = "https://www.youtube.com/watch?v=$videoId"
 

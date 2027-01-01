@@ -43,6 +43,7 @@ class SettingsBundleTest {
             gameTitleStyle = GameTitleStyle.HOME_V_AWAY,
             showAppLabels = true,
             openingRows = true,
+            showShorts = false,
             tmdbRecommendations = true,
         )
         val json = SettingsBundle.encode(raw)
@@ -64,9 +65,11 @@ class SettingsBundleTest {
         assertEquals(GameTitleStyle.HOME_V_AWAY, decoded.gameTitleStyle)
         assertEquals(true, decoded.showAppLabels)
         assertEquals(true, decoded.openingRows)
+        assertEquals(false, decoded.showShorts)
         assertEquals(true, decoded.tmdbRecommendations)
         assertTrue(SettingsSync.hasConfiguredValues(SettingsBundle(showAppLabels = true)))
         assertTrue(SettingsSync.hasConfiguredValues(SettingsBundle(openingRows = true)))
+        assertTrue(SettingsSync.hasConfiguredValues(SettingsBundle(showShorts = false)))
         assertTrue(SettingsSync.hasConfiguredValues(SettingsBundle(tmdbRecommendations = true)))
         assertEquals("http://192.0.2.10:8096", decoded.mediaServers?.get(MediaServerKind.JELLYFIN)?.url)
         assertEquals("tok", decoded.mediaServers?.get(MediaServerKind.JELLYFIN)?.token)
