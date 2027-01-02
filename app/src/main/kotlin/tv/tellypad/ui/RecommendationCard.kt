@@ -44,6 +44,7 @@ fun RecommendationCard(
     onFocus: () -> Unit = {},
     width: Dp = RecommendationCardWidth,
     isSaved: Boolean = false,
+    isWatched: Boolean = false,
     onClick: () -> Unit,
 ) {
     val subtitle = listOfNotNull(
@@ -54,6 +55,7 @@ fun RecommendationCard(
         item.title,
         subtitle.ifBlank { null },
         regionDescription?.ifBlank { null },
+        if (isWatched) stringResource(R.string.watched) else null,
         if (isSaved) stringResource(R.string.watch_later) else null,
     ).joinToString(", ")
 
@@ -71,7 +73,7 @@ fun RecommendationCard(
             if (picture != null) {
                 Image(picture, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
-            if (isSaved) SavedBadge()
+            CardCornerBadges(isSaved = isSaved, isWatched = isWatched)
             if (!regionBadge.isNullOrBlank()) {
                 Text(
                     regionBadge,

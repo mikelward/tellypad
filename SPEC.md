@@ -82,8 +82,10 @@ From top to bottom:
    opens, and isn't picked (maintainer, 2027-01-01). Seeing that needs notification access. Few apps say what's a
    film, so anything an hour or longer counts as one unless its app has said it's a show. Returning
    directly from watching a video, show, or film opened from Home keeps it in place for that visit so
-   you can save (or in future share) it before it goes away on the next visit or when moved past
-   (maintainer, 2027-01-01).
+   you can save (or in future share) it before it goes away on the next visit or when moved past; cards
+   Tellypad has seen finish (that kept card on return, and finished **Watch later** items) show a white
+   check-mark badge on a dark pill in the top-right corner of the thumbnail, matching the white-on-dark-pill
+   **Watch later** bookmark and pending-hide trash-can badges (maintainer, 2027-01-01).
 
    What's saved for later that no app says the kind of is in a last row, **Other**. These rows were one,
    Up next, which grew too long to look through.

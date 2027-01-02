@@ -72,6 +72,10 @@ data class HomeState(
     val watchingIds: Map<String, String> = emptyMap(),
     /** Video the user just returned from watching, kept visible for this visit until moved past or hidden. */
     val keptOpenedVideo: tv.tellypad.core.OpenedVideo? = null,
+    /** Precomputed YouTube video IDs from [youtubeUpdates] that Tellypad has seen finish. */
+    val watchedUploadIds: Set<String> = emptySet(),
+    /** Precomputed [LaterItem.key] values from [later] that Tellypad has seen finish. */
+    val watchedLaterKeys: Set<String> = emptySet(),
 )
 
 /** The recommendations on Home. They don't leave out what's been saved for later since [home] came up. */
@@ -205,6 +209,7 @@ class HomeModel(
         val watchLater: List<tv.tellypad.core.LaterItem>,
         val youtubePlaylistId: String?,
         val showShorts: Boolean,
+        val finished: List<WatchItem>,
     )
 
     /**
@@ -255,6 +260,7 @@ class HomeModel(
             it.watchLater,
             it.youtubePlaylistId,
             it.showShorts,
+            it.finished,
         )
     }.distinctUntilChanged()
 
@@ -306,6 +312,16 @@ class HomeModel(
         val keptVideo = snapshot.keptOpenedVideo
         val uploadWatching = if (keptVideo == null) allWatching else allWatching.filterNot(keptVideo::matchesWatchItem)
         val effectiveHiddenYouTubeVideos = keptVideo?.videoId?.let { unDeferredHiddenVideos - it } ?: unDeferredHiddenVideos
+        val youtubeUpdates = tv.tellypad.core.YouTubeChannels.updates(
+            snapshot.followedYouTubeChannels.filter { it.channelId in choices.followedYouTubeChannelIds },
+            snapshot.at,
+            watching = uploadWatching,
+            hiddenVideoIds = effectiveHiddenYouTubeVideos +
+                choices.watchLater.mapNotNull { it.youTubeId } +
+                sharedWatchlistYouTubeIds +
+                playlistItems.mapNotNull { it.youTubeId },
+            includeShorts = choices.showShorts,
+        )
         HomeState(
             watching,
             Home.arrange(
@@ -322,16 +338,7 @@ class HomeModel(
             choices.layout,
             Following.updates(snapshot.followed.filter { it.tmdbId in choices.followedIds }, todayIso)
                 .filterNot { WatchLater.key(it) in laterKeys },
-            tv.tellypad.core.YouTubeChannels.updates(
-                snapshot.followedYouTubeChannels.filter { it.channelId in choices.followedYouTubeChannelIds },
-                snapshot.at,
-                watching = uploadWatching,
-                hiddenVideoIds = effectiveHiddenYouTubeVideos +
-                    choices.watchLater.mapNotNull { it.youTubeId } +
-                    sharedWatchlistYouTubeIds +
-                    playlistItems.mapNotNull { it.youTubeId },
-                includeShorts = choices.showShorts,
-            ),
+            youtubeUpdates,
             snapshot.followedSports.filter { it.key in choices.followedSportKeys },
             snapshot.sportEvents,
             snapshot.sportsCheckedAtMillis,
@@ -341,6 +348,8 @@ class HomeModel(
             laterKeys,
             snapshot.watchingIds,
             keptVideo,
+            Watching.finishedUploadIds(youtubeUpdates, choices.finished),
+            Watching.finishedLaterKeys(waitingLater, choices.finished),
         )
     }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 

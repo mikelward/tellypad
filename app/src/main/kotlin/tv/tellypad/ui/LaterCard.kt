@@ -1,16 +1,18 @@
 package tv.tellypad.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -48,6 +50,7 @@ internal fun LaterCard(
     labels: LaterLabels,
     modifier: Modifier = Modifier,
     isMarked: Boolean = false,
+    isWatched: Boolean = false,
     onLongClick: () -> Unit,
     onFocus: () -> Unit,
     onClick: () -> Unit,
@@ -56,7 +59,7 @@ internal fun LaterCard(
     val regionDescription = item.regionName ?: item.packageName?.let(labels.regionDescriptions::get)
     val watching = item.watching
     if (watching != null) {
-        WatchCard(watching, labels.appNames[watching.packageName].orEmpty(), modifier, region, regionDescription, onLongClick, onFocus, isSaved = isMarked, onClick = onClick)
+        WatchCard(watching, labels.appNames[watching.packageName].orEmpty(), modifier, region, regionDescription, onLongClick, onFocus, isSaved = isMarked, isWatched = isWatched, onClick = onClick)
     } else {
         val own = if (item.regionName != null || item.regionIcon != null || item.profileId != null) {
             val live = item.profileId?.let(labels.profiles::get)
@@ -64,20 +67,43 @@ internal fun LaterCard(
         } else {
             region
         }
-        RecommendationCard(item.toRecommendedTitle(), modifier, own, regionDescription, onLongClick, onFocus, isSaved = isMarked, onClick = onClick)
+        RecommendationCard(item.toRecommendedTitle(), modifier, own, regionDescription, onLongClick, onFocus, isSaved = isMarked, isWatched = isWatched, onClick = onClick)
     }
 }
 
-/** Says that a card is in Watch later. */
+/** Top-right status badges for a card thumbnail (watched check mark and/or Watch later bookmark). */
 @Composable
-internal fun BoxScope.SavedBadge() = Box(
-    Modifier
-        .align(Alignment.TopEnd)
-        .padding(4.dp)
-        .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(4.dp))
-        .padding(2.dp),
+internal fun BoxScope.CardCornerBadges(
+    isSaved: Boolean = false,
+    isWatched: Boolean = false,
 ) {
-    Icon(painterResource(R.drawable.ic_bookmark), contentDescription = null, Modifier.size(12.dp), tint = TellypadColors.Accent)
+    if (!isSaved && !isWatched) return
+    Row(
+        Modifier
+            .align(Alignment.TopEnd)
+            .padding(4.dp)
+            .background(Color.Black.copy(alpha = 0.72f), CircleShape)
+            .padding(horizontal = if (isSaved && isWatched) 5.dp else 3.dp, vertical = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (isWatched) {
+            Icon(
+                painterResource(R.drawable.ic_check),
+                contentDescription = null,
+                Modifier.size(14.dp).testTag("watched-badge"),
+                tint = TellypadColors.Text,
+            )
+        }
+        if (isSaved) {
+            Icon(
+                painterResource(R.drawable.ic_bookmark),
+                contentDescription = null,
+                Modifier.size(14.dp),
+                tint = TellypadColors.Text,
+            )
+        }
+    }
 }
 
 @Composable

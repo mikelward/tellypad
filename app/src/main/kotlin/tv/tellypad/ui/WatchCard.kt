@@ -47,12 +47,17 @@ fun WatchCard(
     onFocus: () -> Unit = {},
     width: Dp = CardWidth,
     isSaved: Boolean = false,
+    isWatched: Boolean = false,
     showDetails: Boolean = false,
     onClick: () -> Unit,
 ) {
     val details = listOfNotNull(appName.ifEmpty { null }, regionName?.ifBlank { null }, status(item)).joinToString(" · ")
     val spokenDetails = listOfNotNull(appName.ifEmpty { null }, regionDescription?.ifBlank { null }, status(item)).joinToString(" · ")
-    val description = listOfNotNull("${item.title}, $spokenDetails", if (isSaved) stringResource(R.string.watch_later) else null).joinToString(", ")
+    val description = listOfNotNull(
+        "${item.title}, $spokenDetails",
+        if (isWatched) stringResource(R.string.watched) else null,
+        if (isSaved) stringResource(R.string.watch_later) else null,
+    ).joinToString(", ")
     Column(Modifier.width(width)) {
         Box(
             modifier
@@ -70,7 +75,7 @@ fun WatchCard(
             item.progress?.let {
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(it).height(4.dp).background(TellypadColors.Accent))
             }
-            if (isSaved) SavedBadge()
+            CardCornerBadges(isSaved = isSaved, isWatched = isWatched)
             if (!showDetails && !regionName.isNullOrBlank()) {
                 Text(
                     regionName,

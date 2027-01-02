@@ -210,4 +210,120 @@ class WatchingTest {
         )
         assertEquals("https://i.ytimg.com/vi/bbbbbbbbbbb/mqdefault.jpg", linkOnly?.art)
     }
+
+    @Test
+    fun `finished key helpers match finished uploads, recommendations, and Watch later items without colliding videos with app-less films`() {
+        val channel = FollowedYouTubeChannel("UC1234567890123456789012", "Tech Talk")
+        val finished = listOf(
+            WatchItem(youTube, "Finished Upload", link = "https://www.youtube.com/watch?v=aaaaaaaaaaa"),
+            WatchItem(youTube, "Title Only Video"),
+            WatchItem("com.netflix.ninja", "The Great Movie", isMovie = true),
+        )
+
+        val matchedById = FollowedYouTubeUpdate(channel, YouTubeChannelVideo("aaaaaaaaaaa", "Different Title", 1_000L))
+        val matchedByTitle = FollowedYouTubeUpdate(channel, YouTubeChannelVideo("bbbbbbbbbbb", "Title Only Video", 1_000L))
+        val unmatchedUpload = FollowedYouTubeUpdate(channel, YouTubeChannelVideo("ccccccccccc", "Unwatched", 1_000L))
+        assertEquals(
+            setOf("aaaaaaaaaaa", "bbbbbbbbbbb"),
+            Watching.finishedUploadIds(listOf(matchedById, matchedByTitle, unmatchedUpload), finished),
+        )
+        assertEquals(emptySet<String>(), Watching.finishedUploadIds(listOf(matchedById), emptyList()))
+
+        val matchedMovieRec = RecommendedTitle(
+            key = "rec/shared/movie/com.netflix.ninja/1",
+            title = "The Great Movie",
+            packageName = "com.netflix.ninja",
+            serviceName = "Netflix",
+        )
+        val matchedYtRec = RecommendedTitle(
+            key = "rec/yt/1",
+            title = "Any",
+            packageName = youTube,
+            serviceName = "YouTube",
+            directLink = "https://www.youtube.com/watch?v=aaaaaaaaaaa",
+        )
+        val showRecSharingFilmTitle = RecommendedTitle(
+            key = "rec/tmdb/tv/99",
+            title = "The Great Movie",
+            packageName = "com.netflix.ninja",
+            serviceName = "Netflix",
+            tmdbId = "tv/99",
+        )
+        val unmatchedRec = RecommendedTitle(
+            key = "rec/shared/movie/com.netflix.ninja/2",
+            title = "Another Movie",
+            packageName = "com.netflix.ninja",
+            serviceName = "Netflix",
+        )
+        assertEquals(
+            setOf("rec/shared/movie/com.netflix.ninja/1", "rec/yt/1"),
+            Watching.finishedRecommendationKeys(
+                listOf(matchedMovieRec, matchedYtRec, showRecSharingFilmTitle, unmatchedRec),
+                finished,
+            ),
+        )
+        assertEquals(emptySet<String>(), Watching.finishedRecommendationKeys(listOf(matchedMovieRec), emptyList()))
+
+        val laterYt = LaterItem("yt:aaaaaaaaaaa", "Saved YT", savedAt = 1_000L, youTubeId = "aaaaaaaaaaa")
+        val laterMovie = LaterItem("m:1", "The Great Movie", savedAt = 1_000L, packageName = "com.netflix.ninja")
+        val laterWatching = LaterItem("w:1", "The Great Movie", savedAt = 1_000L, watching = WatchItem("com.netflix.ninja", "The Great Movie"))
+        val laterUnmatched = LaterItem("m:2", "Unwatched Movie", savedAt = 1_000L, packageName = "com.netflix.ninja")
+        val laterAppLessFilm = LaterItem("t:1", "The Great Movie", savedAt = 1_000L, tmdbId = "movie/10")
+        // App-less saved film sharing a title with a finished YouTube video must NOT match.
+        val laterAppLessCollidingWithVideo = LaterItem("t:2", "Title Only Video", savedAt = 1_000L)
+        // Known TV shows sharing a title with a finished film must NOT match (with or without a package).
+        val laterAppLessShow = LaterItem("s:1", "The Great Movie", savedAt = 1_000L, tmdbId = "tv/10")
+        val laterPackageShow = LaterItem("s:2", "The Great Movie", savedAt = 1_000L, packageName = "com.netflix.ninja", tmdbId = "tv/11")
+        assertEquals(
+            setOf("yt:aaaaaaaaaaa", "m:1", "w:1", "t:1"),
+            Watching.finishedLaterKeys(
+                listOf(
+                    laterYt,
+                    laterMovie,
+                    laterWatching,
+                    laterUnmatched,
+                    laterAppLessFilm,
+                    laterAppLessCollidingWithVideo,
+                    laterAppLessShow,
+                    laterPackageShow,
+                ),
+                finished,
+            ),
+        )
+        assertEquals(emptySet<String>(), Watching.finishedLaterKeys(listOf(laterYt), emptyList()))
+    }
+
+    @Test
+    fun `non-YouTube clips with the same title and different links remain distinct when matching finished items`() {
+        val twitch = "tv.twitch.android.app"
+        val finished = listOf(
+            WatchItem(twitch, "Highlights", link = "https://www.twitch.tv/videos/111"),
+        )
+        val sameClipRec = RecommendedTitle(
+            key = "rec/shared/video/tv.twitch.android.app/111",
+            title = "Highlights",
+            packageName = twitch,
+            serviceName = "Twitch",
+            directLink = "https://www.twitch.tv/videos/111",
+        )
+        val otherClipRec = RecommendedTitle(
+            key = "rec/shared/video/tv.twitch.android.app/222",
+            title = "Highlights",
+            packageName = twitch,
+            serviceName = "Twitch",
+            directLink = "https://www.twitch.tv/videos/222",
+        )
+        assertEquals(
+            setOf("rec/shared/video/tv.twitch.android.app/111"),
+            Watching.finishedRecommendationKeys(listOf(sameClipRec, otherClipRec), finished),
+        )
+
+        val sameClipLater = LaterItem("c:1", "Highlights", savedAt = 1_000L, packageName = twitch, link = "https://www.twitch.tv/videos/111")
+        val otherClipLater = LaterItem("c:2", "Highlights", savedAt = 1_000L, packageName = twitch, link = "https://www.twitch.tv/videos/222")
+        val linklessClipLater = LaterItem("c:3", "Highlights", savedAt = 1_000L, packageName = twitch)
+        assertEquals(
+            setOf("c:1", "c:3"),
+            Watching.finishedLaterKeys(listOf(sameClipLater, otherClipLater, linklessClipLater), finished),
+        )
+    }
 }
