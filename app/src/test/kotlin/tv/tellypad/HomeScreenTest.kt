@@ -583,6 +583,8 @@ class HomeScreenTest {
         }
         compose.waitForIdle()
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Watch later").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("Open in 🇬🇧 London").assertIsFocused()
         compose.onNodeWithText("Open in 🇺🇸 New York").assertIsDisplayed()
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
@@ -1680,9 +1682,11 @@ class HomeScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("rec:Blue Planet II"), did)
 
-        // Dune is in Movies (multi-region Netflix), Hold OK opens region picker.
+        // Dune is in Movies (multi-region Netflix), Hold OK opens menu with Watch later first, then region options.
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Watch later").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("Open in 🇬🇧 London").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("Open in 🇺🇸 New York").assertIsFocused()
@@ -1731,28 +1735,28 @@ class HomeScreenTest {
         }
         compose.waitForIdle()
 
-        // Hold OK on Continue watching offers Open Netflix first, then Follow series, then Remove.
+        // Hold OK on Continue watching offers Watch later first, then Open Netflix, Follow series, Remove.
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("Open Netflix").assertIsFocused()
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Watch later").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
         compose.onNodeWithText("Follow series").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("follow-watch:Slow Horses"), did)
 
-        // Down moves to Shows, with a TV recommendation ("Dark"): Hold OK offers Open Netflix, Follow series, and Hide.
+        // Down moves to Shows, with a TV recommendation ("Dark"): Hold OK offers Watch later, Open Netflix, Follow series, Hide.
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("Open Netflix").assertIsFocused()
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Watch later").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
         compose.onNodeWithText("Follow series").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("follow-watch:Slow Horses", "follow-rec:Dark"), did)
 
-        // Down moves to Movies ("Dune"): Hold OK offers Open Netflix, Watch later and Hide (not Follow series).
+        // Down moves to Movies ("Dune"): Hold OK offers Watch later, Open Netflix, and Hide (not Follow series).
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("Open Netflix").assertIsFocused()
+        compose.onNodeWithText("Watch later").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
         compose.onNodeWithText("Hide").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -1786,26 +1790,29 @@ class HomeScreenTest {
         }
         compose.waitForIdle()
 
-        // Hold OK offers Open Blender Studio, Open YouTube, Follow channel, and Remove (no Follow series on YouTube).
+        // Hold OK offers Watch later first, then Open Blender Studio, Open YouTube, Follow channel, Remove (no Follow series).
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("Open Blender Studio").assertIsFocused()
+        compose.onNodeWithText("Watch later").assertIsFocused()
+        compose.onNodeWithText("Open Blender Studio").assertIsDisplayed()
         compose.onNodeWithText("Open YouTube").assertIsDisplayed()
         compose.onNodeWithText("Follow channel").assertIsDisplayed()
         compose.onNodeWithText("Follow series").assertDoesNotExist()
         compose.captureNow("home-youtube-menu")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Open Blender Studio").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("channel:Blender Studio"), did)
 
-        // Hold OK again -> Down -> OK opens YouTube itself.
+        // Hold OK again -> Down x2 -> OK opens YouTube itself.
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
         compose.onNodeWithText("Open YouTube").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("channel:Blender Studio", "open YouTube"), did)
 
-        // Hold OK again -> Down x2 -> OK follows the YouTube channel.
+        // Hold OK again -> Down x3 -> OK follows the YouTube channel.
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
         compose.onNodeWithText("Follow channel").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("channel:Blender Studio", "open YouTube", "follow-yt:Blender Studio"), did)
@@ -1857,9 +1864,10 @@ class HomeScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("yt-upload:aqz-KE-bpKQ"), did)
 
-        // Hold OK offers Open channel, Open YouTube, Unfollow channel, and Hide.
+        // Hold OK offers Watch later first, then Open channel, Open YouTube, Unfollow channel, Hide.
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("Open Blender Studio").assertIsFocused()
+        compose.onNodeWithText("Watch later").assertIsFocused()
+        compose.onNodeWithText("Open Blender Studio").assertIsDisplayed()
         compose.onNodeWithText("Open YouTube").assertIsDisplayed()
         compose.onNodeWithText("Unfollow Blender Studio").assertIsDisplayed()
         compose.onNodeWithText("Hide").assertIsDisplayed()
@@ -2072,9 +2080,8 @@ class HomeScreenTest {
         }
         compose.waitForIdle()
 
-        // Continue watching: Open Apple TV, Watch later, Remove.
+        // Continue watching: Watch later, Open Apple TV, Remove.
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNode(androidx.compose.ui.test.hasText("Watch later") and androidx.compose.ui.test.hasClickAction()).assertIsFocused()
         compose.captureNow("home-watch-later-menu")
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -2088,7 +2095,6 @@ class HomeScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals("open-later:Slow Horses", did.last())
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("Remove from Watch later").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals("remove-later:Slow Horses", did.last())
@@ -2123,12 +2129,23 @@ class HomeScreenTest {
         }
         compose.waitForIdle()
 
-        // First tile is Continue watching; Hold OK offers Open <app>, Move to Sam, Move to Kids, Watch later, Remove.
+        // First tile is Continue watching; Hold OK offers Watch later, Open <app>, Move to profile, Remove.
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("Move to Sam").assertIsDisplayed()
-        compose.onNodeWithText("Move to Kids").assertIsDisplayed()
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        compose.onNodeWithText("Move to Sam").assertIsFocused()
+        compose.onNodeWithText("Watch later").assertIsFocused()
+        compose.onNodeWithText("Move to profile").assertIsDisplayed()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.onNodeWithText("Move to profile").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Move to profile").assertIsDisplayed()
+        compose.onNodeWithText("Sam").assertIsFocused()
+        compose.onNodeWithText("Kids").assertIsDisplayed()
+        // Back returns to the item's Hold OK menu.
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithText("Move to profile").assertIsDisplayed()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.onNodeWithText("Move to profile").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Sam").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("move:${partWatched.first().title}:sam"), did)
 
@@ -2263,19 +2280,26 @@ class HomeScreenTest {
         // Shows row starts on "Pick for me, Shows"; Right lands on Severance (FollowedUpdate).
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("Move to Sam").assertIsDisplayed()
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        compose.onNodeWithText("Move to Sam").assertIsFocused()
+        compose.onNodeWithText("Watch later").assertIsFocused()
+        compose.onNodeWithText("Move to profile").assertIsDisplayed()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.onNodeWithText("Move to profile").assertIsFocused()
         compose.captureNow("home-move-to-profile-menu")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Move to profile").assertIsDisplayed()
+        compose.onNodeWithText("Sam").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("series:tv/10:sam"), moved)
 
-        // Move down to Movies -> Arrival (RecommendedTitle) -> Hold OK still offers Move to Sam.
+        // Move down to Movies -> Arrival (RecommendedTitle) -> Hold OK still offers Move to profile.
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("Move to Sam").assertIsDisplayed()
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        compose.onNodeWithText("Move to Sam").assertIsFocused()
+        compose.onNodeWithText("Watch later").assertIsFocused()
+        compose.onNodeWithText("Move to profile").assertIsDisplayed()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.onNodeWithText("Move to profile").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Sam").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("series:tv/10:sam", "rec:movie/42:sam"), moved)
     }
@@ -2924,10 +2948,21 @@ class HomeScreenTest {
 
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT) // Past Pick for me.
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.onNodeWithText("Move to Sam").assertIsDisplayed()
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        compose.onNodeWithText("Move to Sam").assertIsFocused()
+        compose.onNodeWithText("Remove from Watch later").assertIsFocused()
+        compose.onNodeWithText("Move to profile").assertIsDisplayed()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.onNodeWithText("Move to profile").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Move to profile").assertIsDisplayed()
+        compose.onNodeWithText("Sam").assertIsFocused()
         compose.captureNow("home-watch-later-move-profile")
+        // Back returns to LaterMenu.
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithText("Remove from Watch later").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.onNodeWithText("Move to profile").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Sam").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("move-later:Dune:sam"), did)
     }

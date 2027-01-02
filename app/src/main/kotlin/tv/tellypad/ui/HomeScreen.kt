@@ -1384,9 +1384,27 @@ fun HomeScreen(
                 onBack = { menuFor = about.app },
                 close = { menuFor = null },
             )
+            is ProfilePicker -> if (otherUserProfiles.isNotEmpty()) {
+                MoveToProfileMenu(
+                    profiles = otherUserProfiles,
+                    onPick = { target ->
+                        menuFor = null
+                        about.onPick(target)
+                    },
+                    onBack = { menuFor = about.parent },
+                )
+            } else {
+                menuFor = about.parent
+            }
             is WatchItem -> SideMenu(
                 about.title,
                 buildList {
+                    add(
+                        MenuItem(stringResource(R.string.watch_later)) {
+                            menuFor = null
+                            actions.watchLater(WatchLater.from(about))
+                        },
+                    )
                     val itemRegions = regions[about.packageName].orEmpty()
                     if (itemRegions.size > 1) {
                         itemRegions.forEach { region ->
@@ -1431,20 +1449,15 @@ fun HomeScreen(
                             },
                         )
                     }
-                    otherUserProfiles.forEach { target ->
+                    if (otherUserProfiles.isNotEmpty()) {
                         add(
-                            MenuItem(stringResource(R.string.move_to_profile, target.name)) {
-                                menuFor = null
-                                actions.moveWatchingToProfile(about, target)
+                            MenuItem(stringResource(R.string.move_to_profile), submenu = true) {
+                                menuFor = ProfilePicker(about) { target ->
+                                    actions.moveWatchingToProfile(about, target)
+                                }
                             },
                         )
                     }
-                    add(
-                        MenuItem(stringResource(R.string.watch_later)) {
-                            menuFor = null
-                            actions.watchLater(WatchLater.from(about))
-                        },
-                    )
                     add(
                         MenuItem(stringResource(R.string.remove)) {
                             menuFor = null
@@ -1457,6 +1470,12 @@ fun HomeScreen(
             is FollowedUpdate -> SideMenu(
                 about.series.name,
                 buildList {
+                    add(
+                        MenuItem(stringResource(R.string.watch_later)) {
+                            menuFor = null
+                            actions.watchLater(WatchLater.from(about))
+                        },
+                    )
                     about.series.packageName?.let(appsByPackage::get)?.let { targetApp ->
                         add(
                             MenuItem(stringResource(R.string.open_app_name, targetApp.label)) {
@@ -1465,20 +1484,15 @@ fun HomeScreen(
                             },
                         )
                     }
-                    otherUserProfiles.forEach { target ->
+                    if (otherUserProfiles.isNotEmpty()) {
                         add(
-                            MenuItem(stringResource(R.string.move_to_profile, target.name)) {
-                                menuFor = null
-                                actions.moveFollowedSeriesToProfile(about.series, target)
+                            MenuItem(stringResource(R.string.move_to_profile), submenu = true) {
+                                menuFor = ProfilePicker(about) { target ->
+                                    actions.moveFollowedSeriesToProfile(about.series, target)
+                                }
                             },
                         )
                     }
-                    add(
-                        MenuItem(stringResource(R.string.watch_later)) {
-                            menuFor = null
-                            actions.watchLater(WatchLater.from(about))
-                        },
-                    )
                     add(
                         MenuItem(stringResource(R.string.unfollow)) {
                             menuFor = null
@@ -1490,9 +1504,21 @@ fun HomeScreen(
             )
             is tv.tellypad.core.FollowedYouTubeUpdate -> {
                 val youtubeApp = appsByPackage.values.firstOrNull { tv.tellypad.core.YouTubeVideos.isYouTubePackage(it.packageName) }
+                val uploadKey = UpNext.Upload(about).key
+                val isMarkedHidden = uploadKey in markedHidden
                 SideMenu(
                     about.video.title,
                     buildList {
+                        add(
+                            MenuItem(stringResource(R.string.watch_later)) {
+                                menuFor = null
+                                if (isMarkedHidden) {
+                                    markedHidden.remove(uploadKey)
+                                    actions.unhideYouTubeVideo(about.video.id)
+                                }
+                                actions.watchLater(WatchLater.from(about.toYouTubeVideo()))
+                            },
+                        )
                         about.channel.name.trim().ifEmpty { null }?.let { channelName ->
                             add(
                                 MenuItem(stringResource(R.string.open_app_name, channelName)) {
@@ -1509,26 +1535,15 @@ fun HomeScreen(
                                 },
                             )
                         }
-                        otherUserProfiles.forEach { target ->
+                        if (otherUserProfiles.isNotEmpty()) {
                             add(
-                                MenuItem(stringResource(R.string.move_to_profile, target.name)) {
-                                    menuFor = null
-                                    actions.moveFollowedYouTubeChannelToProfile(about.channel, target)
+                                MenuItem(stringResource(R.string.move_to_profile), submenu = true) {
+                                    menuFor = ProfilePicker(about) { target ->
+                                        actions.moveFollowedYouTubeChannelToProfile(about.channel, target)
+                                    }
                                 },
                             )
                         }
-                        val uploadKey = UpNext.Upload(about).key
-                        val isMarkedHidden = uploadKey in markedHidden
-                        add(
-                            MenuItem(stringResource(R.string.watch_later)) {
-                                menuFor = null
-                                if (isMarkedHidden) {
-                                    markedHidden.remove(uploadKey)
-                                    actions.unhideYouTubeVideo(about.video.id)
-                                }
-                                actions.watchLater(WatchLater.from(about.toYouTubeVideo()))
-                            },
-                        )
                         add(
                             MenuItem(stringResource(R.string.unfollow_name, about.channel.name)) {
                                 menuFor = null
@@ -1558,11 +1573,12 @@ fun HomeScreen(
             is FollowedGame -> SideMenu(
                 about.event.title(gameTitleStyle).name,
                 buildList {
-                    otherUserProfiles.forEach { target ->
+                    if (otherUserProfiles.isNotEmpty()) {
                         add(
-                            MenuItem(stringResource(R.string.move_to_profile, target.name)) {
-                                menuFor = null
-                                actions.moveFollowedSportToProfile(about.followed, target)
+                            MenuItem(stringResource(R.string.move_to_profile), submenu = true) {
+                                menuFor = ProfilePicker(about) { target ->
+                                    actions.moveFollowedSportToProfile(about.followed, target)
+                                }
                             },
                         )
                     }
@@ -1596,6 +1612,16 @@ fun HomeScreen(
                 SideMenu(
                     about.title,
                     buildList {
+                        add(
+                            MenuItem(stringResource(R.string.watch_later)) {
+                                menuFor = null
+                                if (isMarkedHidden) {
+                                    markedHidden.remove(recKey)
+                                    actions.unhideRecommendation(about)
+                                }
+                                actions.watchLater(WatchLater.from(about))
+                            },
+                        )
                         if (itemRegions.size > 1) {
                             itemRegions.forEach { region ->
                                 val label = region.menuLabel() ?: region.name
@@ -1623,24 +1649,15 @@ fun HomeScreen(
                                 },
                             )
                         }
-                        otherUserProfiles.forEach { target ->
+                        if (otherUserProfiles.isNotEmpty()) {
                             add(
-                                MenuItem(stringResource(R.string.move_to_profile, target.name)) {
-                                    menuFor = null
-                                    actions.moveRecommendationToProfile(about, target)
+                                MenuItem(stringResource(R.string.move_to_profile), submenu = true) {
+                                    menuFor = ProfilePicker(about) { target ->
+                                        actions.moveRecommendationToProfile(about, target)
+                                    }
                                 },
                             )
                         }
-                        add(
-                            MenuItem(stringResource(R.string.watch_later)) {
-                                menuFor = null
-                                if (isMarkedHidden) {
-                                    markedHidden.remove(recKey)
-                                    actions.unhideRecommendation(about)
-                                }
-                                actions.watchLater(WatchLater.from(about))
-                            },
-                        )
                         if (isMarkedHidden) {
                             add(
                                 MenuItem(stringResource(R.string.unhide)) {
@@ -1793,6 +1810,7 @@ internal val HomeSection.kindName: Int
     @StringRes get() = if (this == HomeSection.SPORTS) R.string.sports else UpNext.kind(this).row
 
 private data class RegionPicker(val app: TvApp)
+private data class ProfilePicker(val parent: Any, val onPick: (tv.tellypad.core.UserProfile) -> Unit)
 private const val TOP_AUDIO_KEY = "top:audio"
 private const val TOP_SETTINGS_KEY = "top:settings"
 private const val TOP_PROFILE_KEY = "top:profile"

@@ -56,7 +56,6 @@ class WatchLaterActivityTest {
         assertEquals("aqz-KE-bpKQ", started!!.data!!.getQueryParameter("v"))
 
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("Remove from Watch later").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { compose.activity.isFinishing }

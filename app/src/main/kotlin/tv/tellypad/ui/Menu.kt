@@ -52,9 +52,10 @@ data class MenuItem(
     @param:DrawableRes val icon: Int? = null,
     val accent: Boolean = false,
     val subtitle: String? = null,
+    val submenu: Boolean = false,
     val onClick: () -> Unit,
 ) {
-    constructor(label: String, onClick: () -> Unit) : this(label, icon = null, accent = false, subtitle = null, onClick = onClick)
+    constructor(label: String, onClick: () -> Unit) : this(label, icon = null, accent = false, subtitle = null, submenu = false, onClick = onClick)
 }
 
 /** [heading] is null for choices that need none. [emptyNote] renders muted copy when [items] is empty. */
@@ -265,7 +266,7 @@ private fun SideMenuRow(item: MenuItem, modifier: Modifier, verticalPadding: Dp)
     val labelColor = if (item.accent && item.subtitle == null) TellypadColors.Accent else TellypadColors.Text
     val iconColor = if (item.accent) TellypadColors.Accent else TellypadColors.Text
     val subtitleColor = if (item.accent) TellypadColors.Accent else TellypadColors.TextSecondary
-    if (item.icon == null && item.subtitle == null) {
+    if (item.icon == null && item.subtitle == null && !item.submenu) {
         Text(
             item.label,
             fontSize = TextSize.Heading,
@@ -294,7 +295,7 @@ private fun SideMenuRow(item: MenuItem, modifier: Modifier, verticalPadding: Dp)
                     modifier = Modifier.size(18.dp),
                 )
             }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     item.label,
                     fontSize = TextSize.Heading,
@@ -311,6 +312,14 @@ private fun SideMenuRow(item: MenuItem, modifier: Modifier, verticalPadding: Dp)
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+            if (item.submenu) {
+                Icon(
+                    painterResource(R.drawable.ic_chevron_right),
+                    contentDescription = null,
+                    tint = TellypadColors.TextSecondary,
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
     }
