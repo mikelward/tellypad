@@ -593,6 +593,7 @@ class SettingsActivity : ComponentActivity() {
                     }
                     Page.ABOUT -> AboutScreen(
                         version = BuildConfig.VERSION_NAME,
+                        buildAge = tv.tellypad.core.Updates.formatBuildAge(BuildConfig.BUILD_TIME_MILLIS, System.currentTimeMillis()),
                         updateState = updateState,
                         isDebug = app.updater.isDebug,
                         onUpdateAction = { handleUpdateAction(updateState) },

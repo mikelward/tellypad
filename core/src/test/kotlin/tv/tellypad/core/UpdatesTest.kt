@@ -103,4 +103,26 @@ class UpdatesTest {
         assertEquals(19, play.update.versionCode)
         assertEquals(UpdateCheck.UpToDate, Updates.latestUpdate(json, currentVersionCode = 19, requirePlayPublished = true))
     }
+
+    @Test
+    fun `formats build age up to days and omits unknown or future timestamps`() {
+        val builtAt = 1_700_000_000_000L
+        val minute = 60_000L
+        val hour = 60 * minute
+        val day = 24 * hour
+
+        assertNull(Updates.formatBuildAge(0L, builtAt))
+        assertNull(Updates.formatBuildAge(-1L, builtAt))
+        assertNull(Updates.formatBuildAge(builtAt, builtAt - 1L))
+        assertEquals("just now", Updates.formatBuildAge(builtAt, builtAt))
+        assertEquals("just now", Updates.formatBuildAge(builtAt, builtAt + 59_999L))
+        assertEquals("1 minute ago", Updates.formatBuildAge(builtAt, builtAt + minute))
+        assertEquals("59 minutes ago", Updates.formatBuildAge(builtAt, builtAt + 59 * minute + 59_999L))
+        assertEquals("1 hour ago", Updates.formatBuildAge(builtAt, builtAt + hour))
+        assertEquals("2 hours ago", Updates.formatBuildAge(builtAt, builtAt + 2 * hour))
+        assertEquals("23 hours ago", Updates.formatBuildAge(builtAt, builtAt + 23 * hour + 59 * minute))
+        assertEquals("1 day ago", Updates.formatBuildAge(builtAt, builtAt + day))
+        assertEquals("3 days ago", Updates.formatBuildAge(builtAt, builtAt + 3 * day))
+        assertEquals("45 days ago", Updates.formatBuildAge(builtAt, builtAt + 45 * day))
+    }
 }
