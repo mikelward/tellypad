@@ -82,7 +82,7 @@ fun AppTile(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            TileLabel(app.label, maxLines = labelLines, modifier = Modifier.weight(1f))
+                            TileLabel(app.label, maxLines = labelLines, modifier = Modifier.weight(1f), color = TellypadColors.OnScrim)
                             if (!regionName.isNullOrBlank()) {
                                 RegionTileBadge(regionName)
                             }
@@ -120,7 +120,7 @@ private fun RegionTileBadge(regionName: String, modifier: Modifier = Modifier) {
     Text(
         regionName,
         fontSize = TextSize.Badge,
-        color = TellypadColors.Text,
+        color = TellypadColors.OnScrim,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
@@ -178,11 +178,17 @@ private fun Tile(
 }
 
 @Composable
-private fun TileLabel(label: String, maxLines: Int, modifier: Modifier = Modifier) {
+private fun TileLabel(
+    label: String,
+    maxLines: Int,
+    modifier: Modifier = Modifier,
+    color: Color = TellypadColors.Text,
+) {
     Text(
         label,
         fontSize = TextSize.Body,
         fontWeight = FontWeight.Bold,
+        color = color,
         textAlign = TextAlign.Center,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,

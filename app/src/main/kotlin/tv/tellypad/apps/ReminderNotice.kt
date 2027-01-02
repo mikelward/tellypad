@@ -27,7 +27,6 @@ import tv.tellypad.LiveTvActivity
 import tv.tellypad.R
 import tv.tellypad.core.Reminder
 import tv.tellypad.core.TellypadLog
-import tv.tellypad.ui.TellypadColors
 import java.util.Date
 
 /** Says what's about to start, over whatever's on: a small banner if that's allowed, or else a notification. */
@@ -145,12 +144,12 @@ internal fun reminderBanner(context: Context, due: List<Reminder>, now: Long): V
         LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = context.px(above) },
     )
     due.take(MAX_SHOWN).forEachIndexed { index, reminder ->
-        line(reminder.title, 16f, TellypadColors.Text.toArgb(), above = if (index == 0) 0 else 8, bold = true)
-        line(reminderText(context, reminder, now), 13f, TellypadColors.TextSecondary.toArgb(), above = 0, bold = false)
+        line(reminder.title, 16f, tv.tellypad.ui.TellypadPalette.Default.text.toArgb(), above = if (index == 0) 0 else 8, bold = true)
+        line(reminderText(context, reminder, now), 13f, tv.tellypad.ui.TellypadPalette.Default.textSecondary.toArgb(), above = 0, bold = false)
     }
     if (due.size > MAX_SHOWN) {
         val more = due.size - MAX_SHOWN
-        line(context.resources.getQuantityString(R.plurals.more_reminders, more, more), 13f, TellypadColors.TextSecondary.toArgb(), above = 8, bold = false)
+        line(context.resources.getQuantityString(R.plurals.more_reminders, more, more), 13f, tv.tellypad.ui.TellypadPalette.Default.textSecondary.toArgb(), above = 8, bold = false)
     }
 }
 

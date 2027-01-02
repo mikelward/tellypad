@@ -44,6 +44,7 @@ class WatchLaterActivity : ComponentActivity(), LaterActions {
         val labels: LaterLabels,
         val otherProfiles: List<UserProfile>,
         val activeProfileColorSlot: Int?,
+        val activeProfileLightTheme: Boolean,
         val watchedKeys: Set<String>,
     )
 
@@ -64,6 +65,7 @@ class WatchLaterActivity : ComponentActivity(), LaterActions {
                 ),
                 saved.profiles.filter { it.id != saved.activeProfile?.id },
                 saved.activeProfile?.colorSlot,
+                saved.activeProfile?.lightTheme == true,
                 tv.tellypad.core.Watching.finishedLaterKeys(home.later, saved.finished),
             )
         }.flowOn(Dispatchers.Default)
@@ -73,7 +75,10 @@ class WatchLaterActivity : ComponentActivity(), LaterActions {
         super.onCreate(savedInstanceState)
         setContent {
             val shown = page.collectAsStateWithLifecycle(null).value
-            TellypadTheme(profileColorSlot = shown?.activeProfileColorSlot) {
+            TellypadTheme(
+                profileColorSlot = shown?.activeProfileColorSlot,
+                lightTheme = shown?.activeProfileLightTheme == true,
+            ) {
                 CompositionLocalProvider(LocalAppArt provides app.appArt, LocalArt provides app.art) {
                     if (shown == null) return@CompositionLocalProvider
                     WatchLaterScreen(shown.kinds, this, shown.labels, shown.regions, shown.apps, shown.otherProfiles, shown.watchedKeys)

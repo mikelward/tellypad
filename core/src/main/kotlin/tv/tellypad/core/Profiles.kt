@@ -61,6 +61,7 @@ data class UserProfile(
     val id: String,
     val name: String,
     val colorIndex: Int = 0,
+    val lightTheme: Boolean = false,
     val ageRange: ProfileAgeRange = ProfileAgeRange.ALL,
     val data: ProfileData = ProfileData(),
 ) {
@@ -81,6 +82,7 @@ data class UserProfile(
         id = id,
         name = Profiles.sanitizeName(name).ifEmpty { Profiles.DEFAULT_NAME },
         colorIndex = colorSlot,
+        lightTheme = lightTheme,
         ageRange = ageRange,
         dock = liveData.dock,
         homeOrder = HomeLayout(liveData.homeOrder).synced().order,
@@ -99,6 +101,7 @@ data class SyncedProfile(
     val id: String,
     val name: String,
     val colorIndex: Int = 0,
+    val lightTheme: Boolean = false,
     val ageRange: ProfileAgeRange = ProfileAgeRange.ALL,
     val dock: List<String>? = null,
     val homeOrder: List<HomeSection> = HomeLayout.SYNCED_SECTIONS,
@@ -141,6 +144,7 @@ data class SyncedProfile(
             id = clean.id,
             name = clean.name,
             colorIndex = clean.colorIndex,
+            lightTheme = clean.lightTheme,
             ageRange = clean.ageRange,
             data = base.copy(
                 dock = clean.dock,
@@ -317,6 +321,10 @@ object Profiles {
         val slot = ((colorIndex % COLOR_COUNT) + COLOR_COUNT) % COLOR_COUNT
         return profiles.map { if (it.id == profileId) it.copy(colorIndex = slot) else it }
     }
+
+    /** Updates whether [profileId] uses the light background theme. */
+    fun setLightTheme(profiles: List<UserProfile>, profileId: String, lightTheme: Boolean): List<UserProfile> =
+        profiles.map { if (it.id == profileId) it.copy(lightTheme = lightTheme) else it }
 
     /** Updates [profileId]'s age range and clears its cached TMDB recommendations when changed. */
     fun setAgeRange(profiles: List<UserProfile>, profileId: String, ageRange: ProfileAgeRange): List<UserProfile> =

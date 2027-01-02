@@ -2248,6 +2248,50 @@ class HomeScreenTest {
     }
 
     @Test
+    fun `light-theme profile renders light amber palette with dark text and accent`() {
+        val lightAmber = tv.tellypad.core.UserProfile(
+            id = "amber-light",
+            name = "Kids",
+            colorIndex = 2,
+            lightTheme = true,
+        )
+        var seenBackground: androidx.compose.ui.graphics.Color? = null
+        var seenSurface: androidx.compose.ui.graphics.Color? = null
+        var seenText: androidx.compose.ui.graphics.Color? = null
+        var seenAccent: androidx.compose.ui.graphics.Color? = null
+        watching = listOf(partWatched.first())
+        compose.setContent {
+            TellypadTheme(
+                profileColorSlot = lightAmber.colorSlot,
+                lightTheme = lightAmber.lightTheme,
+            ) {
+                seenBackground = tv.tellypad.ui.TellypadColors.Background
+                seenSurface = tv.tellypad.ui.TellypadColors.Surface
+                seenText = tv.tellypad.ui.TellypadColors.Text
+                seenAccent = tv.tellypad.ui.TellypadColors.Accent
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        home?.let { HomeState(watching, it) },
+                        audio = null,
+                        time = "20:14",
+                        actions = actions,
+                        userProfiles = listOf(lightAmber),
+                        activeUserProfile = lightAmber,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        val palette = tv.tellypad.core.ProfileTheme.paletteFor(lightAmber.colorSlot, lightTheme = true)
+        assertEquals(androidx.compose.ui.graphics.Color(palette.background), seenBackground)
+        assertEquals(androidx.compose.ui.graphics.Color(palette.surface), seenSurface)
+        assertEquals(androidx.compose.ui.graphics.Color(palette.text), seenText)
+        assertEquals(androidx.compose.ui.graphics.Color(palette.accent), seenAccent)
+        compose.captureNow("home-profile-amber-light")
+    }
+
+    @Test
     fun `Hold OK keeps Move to profile available on followed shows and recommendations`() {
         val alex = tv.tellypad.core.UserProfile(id = "alex", name = "Alex", colorIndex = 0)
         val sam = tv.tellypad.core.UserProfile(id = "sam", name = "Sam", colorIndex = 1)

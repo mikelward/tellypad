@@ -120,7 +120,7 @@ private fun BoxScope.PendingHideBadge(isMarked: () -> Boolean) {
             painterResource(R.drawable.ic_delete),
             contentDescription = null,
             Modifier.size(14.dp),
-            tint = TellypadColors.Text,
+            tint = TellypadColors.OnScrim,
         )
     }
 }

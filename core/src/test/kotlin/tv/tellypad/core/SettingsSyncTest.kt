@@ -835,4 +835,34 @@ class SettingsSyncTest {
         assertEquals(HideScrolledMode.OFF, merged.hideScrolledMode)
         assertEquals(false, merged.hideScrolledVideos)
     }
+
+    @Test
+    fun `concurrent profile lightTheme and color edits merge per field`() {
+        val baseSam = SyncedProfile(id = "sam", name = "Sam", colorIndex = 2, lightTheme = false)
+        val baseBundle = SettingsBundle(profiles = listOf(baseSam), presentFields = setOf("profiles"))
+        val baseStamps = SettingsSync.configuredFields(baseBundle).associateWith { 100L }
+
+        val localBundle = SettingsBundle(
+            profiles = listOf(baseSam.copy(lightTheme = true)),
+            presentFields = setOf("profiles"),
+        )
+        val localStamps = baseStamps + SettingsSync.changedFields(baseBundle, localBundle).associateWith { 250L }
+
+        val remoteBundle = SettingsBundle(
+            profiles = listOf(baseSam.copy(colorIndex = 4)),
+            presentFields = setOf("profiles"),
+        )
+        val remoteStamps = baseStamps + SettingsSync.changedFields(baseBundle, remoteBundle).associateWith { 300L }
+
+        val merged = SettingsSync.reconcile(
+            local = localBundle,
+            localUpdatedAtMillis = 250L,
+            remote = CloudSettings(remoteBundle, updatedAtMillis = 300L, fieldUpdatedAt = remoteStamps),
+            nowMillis = 400L,
+            localFieldUpdatedAt = localStamps,
+        ) as SyncDecision.Merge
+        val sam = merged.bundle.profiles!!.single()
+        assertEquals(true, sam.lightTheme)
+        assertEquals(4, sam.colorIndex)
+    }
 }

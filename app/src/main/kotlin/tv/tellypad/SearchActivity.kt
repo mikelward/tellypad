@@ -81,7 +81,10 @@ class SearchActivity : ComponentActivity(), SearchActions, Voice.Listener {
         }
         setContent {
             val savedState by app.home.state.collectAsStateWithLifecycle(null)
-            TellypadTheme(profileColorSlot = savedState?.activeProfile?.colorSlot) {
+            TellypadTheme(
+                profileColorSlot = savedState?.activeProfile?.colorSlot,
+                lightTheme = savedState?.activeProfile?.lightTheme == true,
+            ) {
                 CompositionLocalProvider(LocalAppArt provides app.appArt, LocalArt provides app.art) {
                     val query by model.query.collectAsStateWithLifecycle()
                     val results by model.results.collectAsStateWithLifecycle()

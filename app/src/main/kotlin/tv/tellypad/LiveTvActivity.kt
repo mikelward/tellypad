@@ -113,7 +113,10 @@ class LiveTvActivity : ComponentActivity(), GuideActions {
         }
         setContent {
             val saved by app.home.state.collectAsStateWithLifecycle(null)
-            TellypadTheme(profileColorSlot = saved?.activeProfile?.colorSlot) {
+            TellypadTheme(
+                profileColorSlot = saved?.activeProfile?.colorSlot,
+                lightTheme = saved?.activeProfile?.lightTheme == true,
+            ) {
                 CompositionLocalProvider(
                     LocalArt provides app.art,
                     LocalAppArt provides app.appArt,

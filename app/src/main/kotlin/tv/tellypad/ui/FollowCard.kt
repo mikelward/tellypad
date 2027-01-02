@@ -92,7 +92,7 @@ fun FollowCard(
                 badge,
                 fontSize = TextSize.Badge,
                 fontWeight = if (isNew) FontWeight.Bold else FontWeight.Medium,
-                color = if (isNew) TellypadColors.Background else TellypadColors.Text,
+                color = if (isNew) TellypadColors.Background else TellypadColors.OnScrim,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
@@ -113,7 +113,7 @@ fun FollowCard(
                 Text(
                     region,
                     fontSize = TextSize.Badge,
-                    color = TellypadColors.Text,
+                    color = TellypadColors.OnScrim,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -182,7 +182,7 @@ fun YouTubeUploadCard(
                     Text(
                         regionBadge,
                         fontSize = TextSize.Badge,
-                        color = TellypadColors.Text,
+                        color = TellypadColors.OnScrim,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
@@ -293,7 +293,7 @@ fun GameCard(
                 badge,
                 fontSize = TextSize.Badge,
                 fontWeight = if (isLive) FontWeight.Bold else FontWeight.Medium,
-                color = TellypadColors.Text,
+                color = TellypadColors.OnScrim,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier

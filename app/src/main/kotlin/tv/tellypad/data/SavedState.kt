@@ -425,11 +425,12 @@ data class SavedState(
                 val existing = existingById[synced.id]
                     ?: if (adoptLocalData && index == 0) {
                         tv.tellypad.core.UserProfile(
-                            synced.id,
-                            synced.name,
-                            synced.colorIndex,
-                            tv.tellypad.core.ProfileAgeRange.ALL,
-                            currentProfileData(),
+                            id = synced.id,
+                            name = synced.name,
+                            colorIndex = synced.colorIndex,
+                            lightTheme = synced.lightTheme,
+                            ageRange = tv.tellypad.core.ProfileAgeRange.ALL,
+                            data = currentProfileData(),
                         )
                     } else {
                         null
