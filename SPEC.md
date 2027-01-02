@@ -108,8 +108,9 @@ From top to bottom:
   again). Holding OK on a recommendation offers **Follow series** (for TV shows) and
   **Hide**.
 - **Watch later** (maintainer, 2026-12-31) is one list of movies, shows and YouTube videos, each in the row for its kind.
-  - **Holding OK** on anything in Continue watching or those rows, except a game, offers **Watch later**.
-    That moves it to Watch later.
+  - **Holding OK** on anything in Continue watching or those rows, except a game, offers **Watch later**
+    first (and **Remove from Watch later** first on saved items). That moves it to Watch later. When
+    other profiles exist, **Move to profile** opens a submenu to pick the target profile.
   - Search and **Browse catalog** offer it too. If none of your services has it, opening it
     searches again.
   - Everything stays in Watch later until you start it or remove it.

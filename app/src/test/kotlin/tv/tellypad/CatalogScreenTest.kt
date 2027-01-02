@@ -122,18 +122,19 @@ class CatalogScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithContentDescription("Succession", substring = true).assertIsFocused()
 
-        // Hold OK opens the title menu; Down + OK picks Search in HBO Max.
+        // Hold OK opens the title menu (Watch later first, then Open HBO Max, Search in HBO Max, Follow).
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Watch later").assertIsFocused()
         compose.onNodeWithText("Search in HBO Max").assertIsDisplayed()
         compose.onNodeWithText("Follow").assertIsDisplayed()
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.onNodeWithText("Search in HBO Max").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("Succession"), actions.searched.map { it.title.name })
 
-        // Hold OK again and pick Follow (third item: Watch, Search in HBO Max, Follow).
+        // Hold OK again and pick Follow (fourth item: Watch later, Open HBO Max, Search in HBO Max, Follow).
         compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
         compose.onNodeWithText("Follow").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("Succession"), actions.toggled.map { it.title.name })

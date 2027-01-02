@@ -300,6 +300,7 @@ fun CatalogScreen(
             SideMenu(
                 entry.title.name,
                 buildList {
+                    add(watchLaterChoice(tv.tellypad.core.WatchLater.from(entry.title, entry.option), laterKeys, actions::watchLater, actions::removeFromWatchLater) { menuFor = null })
                     add(
                         MenuItem(stringResource(R.string.open_app_name, state.appLabel)) {
                             menuFor = null
@@ -321,7 +322,6 @@ fun CatalogScreen(
                             },
                         )
                     }
-                    add(watchLaterChoice(tv.tellypad.core.WatchLater.from(entry.title, entry.option), laterKeys, actions::watchLater, actions::removeFromWatchLater) { menuFor = null })
                 },
                 onDismiss = { menuFor = null },
             )

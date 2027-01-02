@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -115,6 +119,18 @@ internal fun LaterMenu(
     actions: LaterActions,
     close: () -> Unit,
 ) {
+    var pickingProfile by remember(item) { mutableStateOf(false) }
+    if (pickingProfile && otherUserProfiles.isNotEmpty()) {
+        MoveToProfileMenu(
+            profiles = otherUserProfiles,
+            onPick = { target ->
+                close()
+                actions.moveLaterToProfile(item, target)
+            },
+            onBack = { pickingProfile = false },
+        )
+        return
+    }
     fun item(label: String, action: () -> Unit) = MenuItem(label) {
         close()
         action()
@@ -122,17 +138,32 @@ internal fun LaterMenu(
     SideMenu(
         item.title,
         buildList {
+            add(item(stringResource(R.string.remove_from_watch_later)) { actions.removeFromWatchLater(item) })
             if (regions.size > 1) {
                 regions.forEach { region ->
                     add(item(stringResource(R.string.open_in_region_name, region.menuLabel() ?: region.name)) { actions.openLater(item, region.profileId) })
                 }
             }
             if (app != null) add(item(stringResource(R.string.open_app_name, app.label)) { actions.open(app) })
-            otherUserProfiles.forEach { target ->
-                add(item(stringResource(R.string.move_to_profile, target.name)) { actions.moveLaterToProfile(item, target) })
+            if (otherUserProfiles.isNotEmpty()) {
+                add(MenuItem(stringResource(R.string.move_to_profile), submenu = true) { pickingProfile = true })
             }
-            add(item(stringResource(R.string.remove_from_watch_later)) { actions.removeFromWatchLater(item) })
         },
         onDismiss = close,
+    )
+}
+
+@Composable
+internal fun MoveToProfileMenu(
+    profiles: List<UserProfile>,
+    onPick: (UserProfile) -> Unit,
+    onBack: () -> Unit,
+) {
+    SideMenu(
+        stringResource(R.string.move_to_profile),
+        profiles.map { target ->
+            MenuItem(target.name) { onPick(target) }
+        },
+        onDismiss = onBack,
     )
 }

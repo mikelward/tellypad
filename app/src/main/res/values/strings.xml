@@ -546,7 +546,7 @@
     <string name="profile_rename">Rename</string>
     <string name="profile_color">Color: %1$s</string>
     <string name="profile_delete">Delete profile</string>
-    <string name="move_to_profile">Move to %1$s</string>
+    <string name="move_to_profile">Move to profile</string>
     <string name="moved_to_profile">Moved to %1$s</string>
     <string name="profile_color_blue">Blue</string>
     <string name="profile_color_teal">Teal</string>

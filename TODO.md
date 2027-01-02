@@ -70,6 +70,7 @@ These are wanted, but come later.
 - [ ] Consider closing any open full row page when returning to Tellypad from another app so you
   land back on Home instead of staying on the full page (maintainer, 2027-01-01).
 - [ ] Consider hiding an item (for a week or forever) after scrolling past it (maintainer, 2027-01-01).
+- [ ] Add a way to show more info for a selected item, such as a bottom half sheet on dwell (maintainer, 2027-01-02).
 - [ ] Show "Red flag" on a stopped Formula 1 session (maintainer, 2026-12-27). ESPN's scoreboard doesn't
   say. Its other address does have a `flag` for each session
   (`sports.core.api.espn.com/v2/sports/racing/leagues/f1/events/<id>/competitions/<id>/status`), but
