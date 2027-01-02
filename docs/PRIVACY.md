@@ -69,7 +69,9 @@ your server or tuner address, token or login.
   If you turn on **Suggested movies and shows** in Movies and shows settings, Tellypad also asks TMDB at most
   once every six hours for recommendations based on the TMDB IDs of TV series you follow and the
   titles in Continue watching (caching their resolved TMDB IDs on the TV), falls back to TMDB's
-  weekly trending list, and checks where those titles stream. Choosing **Follow series** on a
+  weekly trending list, checks where those titles stream, and — as you scroll near the end of
+  Shows or Movies — asks TMDB for further pages of well-rated titles on your services in the
+  countries you use them in. Choosing **Follow series** on a
   Continue watching title or a Live TV program also sends that title to TMDB to match the show.
   When you use **Pick for me**, Tellypad asks TMDB for well-rated movies and shows on your services in
   the countries you use them in, and for details of what it might pick, by TMDB ID. Those can include

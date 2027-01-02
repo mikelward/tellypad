@@ -88,6 +88,7 @@ class MainActivity : ComponentActivity(), HomeActions {
     private var deferredScrolledRecommendationKeys: Set<String> = emptySet()
     private var pendingFlushedRecommendationKeys: Set<String> = emptySet()
     private var flushRecommendationsJob: Job? = null
+    private val loadMoreRecommendationJobs = mutableMapOf<tv.tellypad.core.HomeSection, Job>()
     private var audioOverlay by mutableStateOf(AudioOverlayState())
     private var cycleTargetProfileId by mutableStateOf<String?>(null)
     private var cycleDwellJob: Job? = null
@@ -262,6 +263,8 @@ class MainActivity : ComponentActivity(), HomeActions {
         deferredScrolledRecommendationKeys = emptySet()
         pendingFlushedRecommendationKeys = emptySet()
         flushRecommendationsJob?.cancel()
+        loadMoreRecommendationJobs.values.forEach { it.cancel() }
+        loadMoreRecommendationJobs.clear()
         visitRecommendationsWithoutWatched = null
         val visitId = app.home.shown()
         currentVisitId = visitId
@@ -737,6 +740,46 @@ class MainActivity : ComponentActivity(), HomeActions {
                 visitRecommendations = visitRecommendations?.let { (id, list) ->
                     id to list.filterNot { it.key in keys }
                 }
+            }
+        }
+    }
+
+    override fun loadMoreRecommendations(section: tv.tellypad.core.HomeSection) {
+        val isMovie = when (section) {
+            tv.tellypad.core.HomeSection.SHOWS -> false
+            tv.tellypad.core.HomeSection.MOVIES -> true
+            else -> return
+        }
+        if (loadMoreRecommendationJobs[section]?.isActive == true) return
+        val visitId = currentVisitId
+        loadMoreRecommendationJobs[section] = lifecycleScope.launch {
+            val recSource = app.recommendationTitles.value ?: return@launch
+            val watchable = app.watchable.firstOrNull() ?: return@launch
+            val alreadyShown = visitRecommendations?.second.orEmpty().flatMapTo(HashSet()) { item ->
+                buildList {
+                    add(item.key)
+                    add(tv.tellypad.core.Recommendations.hideKey(item))
+                    addAll(item.aliasKeys)
+                }
+            }
+            val loaded = app.home.loadMoreTmdbRecommendations(
+                isMovie = isMovie,
+                source = recSource,
+                watchable = watchable,
+                alreadyShownIds = alreadyShown,
+            )
+            if (loaded.isEmpty() || currentVisitId != visitId) return@launch
+            val current = visitRecommendations ?: return@launch
+            if (current.first != visitId) return@launch
+            val excluded = deferredScrolledRecommendationKeys + pendingFlushedRecommendationKeys
+            val merged = tv.tellypad.core.Recommendations.appendUnique(
+                existing = current.second,
+                incoming = loaded,
+                excludedKeys = excluded,
+            )
+            if (merged !== current.second) {
+                visitRecommendationsWithoutWatched = null
+                visitRecommendations = visitId to merged
             }
         }
     }

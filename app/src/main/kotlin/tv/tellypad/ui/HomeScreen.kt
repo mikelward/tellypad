@@ -144,6 +144,7 @@ interface HomeActions : LaterActions {
         recommendations.forEach(::hideRecommendation)
     }
     fun flushScrolledHides(includeWatched: Boolean = false) {}
+    fun loadMoreRecommendations(section: HomeSection) {}
     fun watchLater(item: LaterItem) {}
     fun openWatchLater(section: HomeSection) {}
     fun pickForMe(kind: PickKind) {}
@@ -367,13 +368,34 @@ fun HomeScreen(
     val placed = remember { mutableMapOf<String, LayoutCoordinates>() }
     /** What's selected, if the next press of Left or Right goes to or from a page. */
     val atEdge = remember { mutableStateOf<String?>(null) }
+    fun maybeLoadMore(section: HomeSection, keys: List<String>, selectedKey: String?) {
+        if (section != HomeSection.SHOWS && section != HomeSection.MOVIES) return
+        if (selectedKey == null) return
+        val index = keys.indexOf(selectedKey)
+        if (tv.tellypad.core.Recommendations.shouldLoadMore(index, keys.size)) {
+            actions.loadMoreRecommendations(section)
+        }
+    }
     fun onSelected(key: String) {
         val place = selectable().indexOf(key)
         if (place < 0) return
         selection.key = key
         selection.place = place
         val openSection = pages.inFront()
-        if (openSection == null) pages.near = withPages.firstOrNull { key in sectionKeys.getValue(it).first }
+        if (openSection == null) {
+            pages.near = withPages.firstOrNull { key in sectionKeys.getValue(it).first }
+            for (section in listOf(HomeSection.SHOWS, HomeSection.MOVIES)) {
+                if (openingRows && section in withPages) continue
+                val rowKeys = sectionKeys[section]?.first ?: continue
+                if (key in rowKeys) {
+                    maybeLoadMore(section, rowKeys, key)
+                    break
+                }
+            }
+        } else {
+            val pageKeys = sectionKeys[openSection]?.second.orEmpty()
+            maybeLoadMore(openSection, pageKeys, key)
+        }
     }
     fun selectFirstOn(page: HomeSection) = select(sectionKeys[page]?.second?.firstOrNull() ?: TELLYPAD_SETTINGS_KEY)
     fun openPage(section: HomeSection) {
@@ -984,6 +1006,13 @@ fun HomeScreen(
                                 val rowName = stringResource(section.kindName)
                                 SectionHeading(rowName)
                                 val cards = splitRowFor(section, allCards, UpNext::key).first
+                                if ((!openingRows || section !in withPages) && (section == HomeSection.SHOWS || section == HomeSection.MOVIES)) {
+                                    LaunchedEffect(section, cards.size) {
+                                        if (pages.inFront() == null) {
+                                            maybeLoadMore(section, cards.map(UpNext::key), selection.key)
+                                        }
+                                    }
+                                }
                                 val rowScroll = rememberScrollState()
                                 val hiddenInRow = remember(home.visitId, section, hideScrolledMode, openingRows) { mutableSetOf<String>() }
                                 val nextRowIndex = remember(home.visitId, section, hideScrolledMode, openingRows, cards.size, homePresses, toTop) { intArrayOf(0) }
@@ -1141,6 +1170,13 @@ fun HomeScreen(
                     emptyList()
                 } else {
                     splitRowFor(shown, kindRows[shown].orEmpty(), UpNext::key).second
+                }
+                if (shown == HomeSection.SHOWS || shown == HomeSection.MOVIES) {
+                    LaunchedEffect(shown, pageCards.size, pages.inFront()) {
+                        if (pages.inFront() == shown) {
+                            maybeLoadMore(shown, pageCards.map(UpNext::key), selection.key)
+                        }
+                    }
                 }
                 val pageScroll = rememberScrollState()
                 val hiddenOnPage = remember(home.visitId, shown, pages.opened, hideScrolledMode) { mutableSetOf<String>() }

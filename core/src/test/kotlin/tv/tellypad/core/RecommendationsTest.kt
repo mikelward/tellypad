@@ -1,6 +1,7 @@
 package tv.tellypad.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -378,5 +379,59 @@ class RecommendationsTest {
         // Canonical WatchLater key matches YouTube search/playlist saves (video:<id>).
         assertEquals(WatchLater.videoKey("ddddddddddd"), WatchLater.key(blended.first()))
         assertEquals(WatchLater.videoKey("ddddddddddd"), WatchLater.from(blended.first()).key)
+    }
+
+    @Test
+    fun `shouldLoadMore triggers once focus enters the trailing threshold`() {
+        assertFalse(Recommendations.shouldLoadMore(focusedIndex = 0, totalCount = 0))
+        assertFalse(Recommendations.shouldLoadMore(focusedIndex = -1, totalCount = 20))
+        assertFalse(Recommendations.shouldLoadMore(focusedIndex = 0, totalCount = 20, threshold = 6))
+        assertFalse(Recommendations.shouldLoadMore(focusedIndex = 12, totalCount = 20, threshold = 6))
+        assertTrue(Recommendations.shouldLoadMore(focusedIndex = 13, totalCount = 20, threshold = 6))
+        assertTrue(Recommendations.shouldLoadMore(focusedIndex = 19, totalCount = 20, threshold = 6))
+        assertTrue(Recommendations.shouldLoadMore(focusedIndex = 0, totalCount = 5, threshold = 6))
+    }
+
+    @Test
+    fun `appendUnique preserves order, skips duplicates and excluded keys, and keeps same title across movie and show`() {
+        val existing = listOf(
+            RecommendedTitle(
+                key = "rec/tmdb/tv/1",
+                title = "Fargo",
+                packageName = "com.netflix.ninja",
+                serviceName = "Netflix",
+                tmdbId = "tv/1",
+                aliasKeys = listOf("rec/shared/tv/com.netflix.ninja/fargo"),
+            ),
+            RecommendedTitle(
+                key = "rec/tmdb/tv/2",
+                title = "Dark",
+                packageName = "com.netflix.ninja",
+                serviceName = "Netflix",
+                tmdbId = "tv/2",
+            ),
+        )
+        val incoming = listOf(
+            // Duplicate by TMDB ID
+            RecommendedTitle("rec/tmdb/tv/1", "Fargo", "com.netflix.ninja", "Netflix", tmdbId = "tv/1"),
+            // Duplicate by alias key
+            RecommendedTitle("rec/shared/tv/com.netflix.ninja/fargo", "Fargo (2014)", "com.netflix.ninja", "Netflix"),
+            // Duplicate by normalized title within same kind
+            RecommendedTitle("rec/tmdb/tv/99", "DARK!", "com.netflix.ninja", "Netflix", tmdbId = "tv/99"),
+            // Excluded key
+            RecommendedTitle("rec/tmdb/tv/3", "Excluded Show", "com.netflix.ninja", "Netflix", tmdbId = "tv/3"),
+            // Same title but movie (different kind) -> kept
+            RecommendedTitle("rec/tmdb/movie/275", "Fargo", "com.netflix.ninja", "Netflix", tmdbId = "movie/275"),
+            // Fresh show -> kept
+            RecommendedTitle("rec/tmdb/tv/4", "Severance", "com.apple.atve.androidtv.appletv", "Apple TV+", tmdbId = "tv/4"),
+        )
+        val merged = Recommendations.appendUnique(existing, incoming, excludedKeys = setOf("tv/3"))
+        assertEquals(
+            listOf("rec/tmdb/tv/1", "rec/tmdb/tv/2", "rec/tmdb/movie/275", "rec/tmdb/tv/4"),
+            merged.map { it.key },
+        )
+        // Returns the same list instance when nothing new is appended.
+        val unchanged = Recommendations.appendUnique(merged, listOf(incoming.last()))
+        assertTrue(unchanged === merged)
     }
 }

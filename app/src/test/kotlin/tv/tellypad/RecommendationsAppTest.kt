@@ -416,4 +416,70 @@ class RecommendationsAppTest {
         assertTrue(videoCards.first() is tv.tellypad.core.UpNext.Pick)
         assertEquals(2, videoCards.filterIsInstance<tv.tellypad.core.UpNext.Recommendation>().size)
     }
+
+    @Test
+    fun `loadMoreTmdbRecommendations paginates discover pages, skips shown and hidden titles, and stops when exhausted`() = runTest {
+        val store = MemoryStore(
+            SavedState(
+                tmdbRecommendations = true,
+                tmdbKey = "test-key",
+                hiddenRecommendations = setOf("tv/2"),
+            ),
+        )
+        val apps = listOf(tv.tellypad.core.TvApp("com.netflix.ninja", "Netflix"))
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = TestScope(dispatcher)
+        val model = HomeModel(store, flowOf(apps), scope, now = { 10_000L })
+        val watchable = Watchable(
+            home = "GB",
+            packages = mapOf("netflix" to "com.netflix.ninja"),
+            names = mapOf("com.netflix.ninja" to "Netflix"),
+        )
+        val requestedPages = mutableListOf<Int>()
+        val source = object : TitleSource {
+            override suspend fun search(query: String): List<Title> = emptyList()
+            override suspend fun details(id: String): TitleDetails =
+                TitleDetails(offers = listOf(Offer("Netflix", "GB", included = true)))
+            override suspend fun wellRated(
+                serviceIds: Set<String>,
+                country: String,
+                plans: Set<String>,
+                channels: Set<String>,
+                isMovie: Boolean,
+                page: Int,
+            ): tv.tellypad.core.TitlePage {
+                requestedPages += page
+                val start = (page - 1) * 10 + 1
+                val titles = (start until start + 10).map { n ->
+                    Title("tv/$n", "Discover Show $n", "2024", popularity = 100.0 - n)
+                }
+                return tv.tellypad.core.TitlePage(titles = titles, pages = 2)
+            }
+        }
+
+        // First call skips already-shown tv/1 and hidden tv/2, fills LOAD_MORE_BATCH across pages 1 and 2.
+        val firstBatch = model.loadMoreTmdbRecommendations(
+            isMovie = false,
+            source = source,
+            watchable = watchable,
+            alreadyShownIds = setOf("tv/1"),
+            dispatcher = dispatcher,
+        )
+        assertEquals(listOf(1, 2), requestedPages)
+        assertEquals(Recommendations.LOAD_MORE_BATCH, firstBatch.size)
+        assertTrue(firstBatch.none { it.tmdbId == "tv/1" || it.tmdbId == "tv/2" })
+        assertEquals("tv/3", firstBatch.first().tmdbId)
+        assertEquals(Recommendations.LOAD_MORE_BATCH, store.data.first().cachedTmdbRecommendations.size)
+
+        // Second call sees all pages exhausted and makes no further network requests.
+        val secondBatch = model.loadMoreTmdbRecommendations(
+            isMovie = false,
+            source = source,
+            watchable = watchable,
+            alreadyShownIds = setOf("tv/1") + firstBatch.mapNotNull { it.tmdbId },
+            dispatcher = dispatcher,
+        )
+        assertEquals(emptyList<tv.tellypad.core.RecommendedTitle>(), secondBatch)
+        assertEquals(listOf(1, 2), requestedPages)
+    }
 }
