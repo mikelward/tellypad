@@ -65,6 +65,8 @@ These are wanted, but come later.
       while keeping movie/TV streaming apps' trailers and promos out.
 
 - [x] Add "Open app" to **Button shortcuts** using Tellypad's fuzzy app filtering and optionally voice search to choose the target app (maintainer, 2027-01-01).
+- [ ] Support multi-tap in **Button shortcuts** (different action on double/multi-tap, and/or deterministic profile selection where 1 tap = profile 1, 2 taps = profile 2, etc.) (maintainer, 2027-01-02).
+- [ ] Allow configuring **Hold Home** (currently hardcoded to TV settings when **Home button opens Tellypad** is on, keeping TV settings reachable in Tellypad settings) and add a **Choose profile** button action that stays on screen with D-Pad Up/Down navigation (distinct from **Switch profile** cycling) (maintainer, 2027-01-02).
 - [ ] Consider closing any open full row page when returning to Tellypad from another app so you
   land back on Home instead of staying on the full page (maintainer, 2027-01-01).
 - [ ] Consider hiding an item (for a week or forever) after scrolling past it (maintainer, 2027-01-01).
