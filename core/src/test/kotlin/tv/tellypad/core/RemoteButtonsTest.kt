@@ -73,17 +73,49 @@ class RemoteButtonsTest {
 
         list = RemoteButtons.put(list, ButtonShortcut(red, ButtonAction.CycleProfile))
         list = RemoteButtons.put(list, ButtonShortcut(custom, ButtonAction.AddToWatchLater))
-        assertEquals(ButtonAction.CycleProfile, RemoteButtons.find(list, 183, 0)?.action)
-        assertEquals(ButtonAction.AddToWatchLater, RemoteButtons.find(list, 0, 240)?.action)
+        assertEquals(ButtonAction.CycleProfile, RemoteButtons.find(list, 183, 0)?.press)
+        assertEquals(ButtonAction.AddToWatchLater, RemoteButtons.find(list, 0, 240)?.press)
 
         // Replacing an existing button preserves its position.
-        list = RemoteButtons.put(list, ButtonShortcut(red, ButtonAction.AddToWatchLater))
+        list = RemoteButtons.put(list, ButtonShortcut(red, press = ButtonAction.AddToWatchLater))
         assertEquals(2, list.size)
-        assertEquals(ButtonAction.AddToWatchLater, list[0].action)
+        assertEquals(ButtonAction.AddToWatchLater, list[0].press)
 
-        list = RemoteButtons.remove(list, red)
+        // Updating press and hold independently keeps the entry until both are cleared.
+        list = RemoteButtons.setAction(list, red, isHold = true, action = ButtonAction.CycleProfile)
+        assertEquals(ButtonAction.AddToWatchLater, list[0].press)
+        assertEquals(ButtonAction.CycleProfile, list[0].hold)
+
+        list = RemoteButtons.setAction(list, red, isHold = false, action = null)
+        assertEquals(null, list[0].press)
+        assertEquals(ButtonAction.CycleProfile, list[0].hold)
+
+        list = RemoteButtons.setAction(list, red, isHold = true, action = null)
         assertEquals(1, list.size)
         assertEquals(null, RemoteButtons.find(list, 183, 398))
+    }
+
+    @Test
+    fun `legacy single-action ButtonShortcut JSON decodes as short press`() {
+        val legacyJson = """{"button":{"keyCode":183,"scanCode":398},"action":{"type":"cycle_profile"}}"""
+        val decoded = kotlinx.serialization.json.Json.decodeFromString(ButtonShortcut.serializer(), legacyJson)
+        assertEquals(RemoteButton(183, 398), decoded.button)
+        assertEquals(ButtonAction.CycleProfile, decoded.press)
+        assertEquals(null, decoded.hold)
+    }
+
+    @Test
+    fun `filterAppChoices preserves order when blank and fuzzy-matches app names and regions`() {
+        val choices = listOf(
+            AppChoice(TvApp("com.google.android.youtube.tv", "YouTube")),
+            AppChoice(TvApp("com.plexapp.android", "Plex")),
+            AppChoice(TvApp("com.netflix.ninja", "Netflix"), profileId = "uk", regionName = "London"),
+            AppChoice(TvApp("com.netflix.ninja", "Netflix"), profileId = "us", regionName = "New York"),
+        )
+        assertEquals(choices, RemoteButtons.filterAppChoices("", choices))
+        assertEquals(listOf("com.plexapp.android"), RemoteButtons.filterAppChoices("pl", choices).map { it.app.packageName })
+        assertEquals(listOf("com.google.android.youtube.tv"), RemoteButtons.filterAppChoices("yt", choices).map { it.app.packageName })
+        assertEquals(listOf("us"), RemoteButtons.filterAppChoices("netflix new york", choices).map { it.profileId })
     }
 
     @Test

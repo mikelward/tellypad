@@ -92,6 +92,25 @@ class ButtonService : AccessibilityService(), ButtonPresses.Actions {
 
     override fun cycleProfile() = open(MainActivity.cycleProfileIntent(this), "profile switcher")
 
+    override fun openApp(packageName: String, profileId: String?) {
+        scope.launch { openAppNow(packageName, profileId) }
+    }
+
+    internal suspend fun openAppNow(packageName: String, profileId: String?) {
+        if (app.opener.openApp(packageName, profileId)) {
+            app.home.opened(packageName)
+        } else {
+            val label = app.home.home.value?.apps?.all?.firstOrNull { it.packageName == packageName }?.label
+                ?: packageName
+            TellypadLog.event("buttons: couldn't open shortcut app")
+            android.widget.Toast.makeText(
+                this@ButtonService,
+                getString(tv.tellypad.R.string.could_not_open, label),
+                android.widget.Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+
     override fun addToWatchLater() {
         val item = focusedWatchLaterProvider?.invoke()
             ?: PlaybackListener.takeCurrentPlayingForWatchLater()?.let(tv.tellypad.core.WatchLater::from)

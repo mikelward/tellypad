@@ -64,7 +64,7 @@ These are wanted, but come later.
       Curiosity Stream, Twitch, Vimeo, TikTok, Dailymotion, TED) in Home's **Videos** row,
       while keeping movie/TV streaming apps' trailers and promos out.
 
-- [ ] Add "Open app" to **Button shortcuts** using Tellypad's fuzzy app filtering and optionally voice search to choose the target app (maintainer, 2027-01-01).
+- [x] Add "Open app" to **Button shortcuts** using Tellypad's fuzzy app filtering and optionally voice search to choose the target app (maintainer, 2027-01-01).
 - [ ] Consider closing any open full row page when returning to Tellypad from another app so you
   land back on Home instead of staying on the full page (maintainer, 2027-01-01).
 - [ ] Consider hiding an item (for a week or forever) after scrolling past it (maintainer, 2027-01-01).

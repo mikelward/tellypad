@@ -26,6 +26,9 @@ class ButtonsTest {
             override fun openVoiceSearch() { did += "voice" }
             override fun cycleProfile() { did += "profiles" }
             override fun addToWatchLater() { did += "watchLater" }
+            override fun openApp(packageName: String, profileId: String?) {
+                did += if (profileId == null) "app:$packageName" else "app:$packageName:$profileId"
+            }
         },
         { _, action ->
             waiting = action
@@ -75,11 +78,11 @@ class ButtonsTest {
         presses.shortcuts = listOf(
             tv.tellypad.core.ButtonShortcut(
                 tv.tellypad.core.RemoteButton(keyCode = KeyEvent.KEYCODE_PROG_RED, scanCode = 398),
-                tv.tellypad.core.ButtonAction.CycleProfile,
+                press = tv.tellypad.core.ButtonAction.CycleProfile,
             ),
             tv.tellypad.core.ButtonShortcut(
                 tv.tellypad.core.RemoteButton(keyCode = KeyEvent.KEYCODE_UNKNOWN, scanCode = 240),
-                tv.tellypad.core.ButtonAction.AddToWatchLater,
+                press = tv.tellypad.core.ButtonAction.AddToWatchLater,
             ),
         )
         assertTrue(down(KeyEvent.KEYCODE_PROG_RED, scanCode = 398))
@@ -92,6 +95,30 @@ class ButtonsTest {
         assertTrue(down(KeyEvent.KEYCODE_UNKNOWN, repeat = 1, scanCode = 240))
         assertTrue(up(KeyEvent.KEYCODE_UNKNOWN, scanCode = 240))
         assertEquals(listOf("profiles", "watchLater"), did)
+    }
+
+    @Test
+    fun `shortcut with both Press and Hold runs Press on early release and Hold when held`() {
+        presses.shortcuts = listOf(
+            tv.tellypad.core.ButtonShortcut(
+                tv.tellypad.core.RemoteButton(keyCode = KeyEvent.KEYCODE_PROG_RED, scanCode = 398),
+                press = tv.tellypad.core.ButtonAction.OpenApp("com.netflix.ninja", "us"),
+                hold = tv.tellypad.core.ButtonAction.CycleProfile,
+            ),
+        )
+        // Short press waits for release, then runs OpenApp.
+        assertTrue(down(KeyEvent.KEYCODE_PROG_RED, scanCode = 398))
+        assertEquals(emptyList<String>(), did)
+        assertTrue(up(KeyEvent.KEYCODE_PROG_RED, scanCode = 398))
+        assertEquals(listOf("app:com.netflix.ninja:us"), did)
+        assertEquals(null, waiting)
+
+        // Long press fires Hold when timer expires and ignores release.
+        assertTrue(down(KeyEvent.KEYCODE_PROG_RED, scanCode = 398))
+        waiting?.invoke()
+        assertTrue(down(KeyEvent.KEYCODE_PROG_RED, repeat = 1, scanCode = 398))
+        assertTrue(up(KeyEvent.KEYCODE_PROG_RED, scanCode = 398))
+        assertEquals(listOf("app:com.netflix.ninja:us", "profiles"), did)
     }
 
     @Test
@@ -175,5 +202,15 @@ class ButtonsTest {
         val self = ComponentName(context, ButtonService::class.java)
         Settings.Secure.putString(context.contentResolver, key, "other/.Service:" + self.flattenToShortString())
         assertTrue(ButtonService.isAllowed(context))
+    }
+
+    @Test
+    fun `ButtonService shows an error toast when a shortcut app cannot be opened`() {
+        val controller = org.robolectric.Robolectric.buildService(ButtonService::class.java).create()
+        val service = controller.get()
+        org.robolectric.shadows.ShadowToast.reset()
+        kotlinx.coroutines.runBlocking { service.openAppNow("com.example.uninstalled", null) }
+        assertEquals("Couldn't open com.example.uninstalled", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        controller.destroy()
     }
 }

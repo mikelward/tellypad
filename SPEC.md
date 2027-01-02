@@ -291,12 +291,15 @@ From top to bottom:
     doesn't work. The row is On when either is.
   - **Button shortcuts** (maintainer, 2027-01-01), under **Remote and headphones**, lets you
     assign non-reserved remote buttons (such as YouTube or Netflix, captured live through
-    accessibility by keycode or scan code) to **Switch profile** (cycling to the next Tellypad
-    profile from any screen, or opening Profiles settings when only one profile exists) or
-    **Add to Watch later** (saving the focused item on Home, or what's currently playing in another
-    app when notification access is on). Shortcuts stay on this TV and do not sync.
-    See `docs/REMOTE_BUTTONS.md` for how this pairs with Google TV Streamer's Star button for HDMI
-    input switching.
+    accessibility by keycode or scan code) to separate **Press** (short press) and **Hold**
+    (600 ms press-and-hold) actions: **Switch profile** (cycling to the next Tellypad profile from
+    any screen, or opening Profiles settings when only one profile exists), **Add to Watch later**
+    (saving the focused item on Home, or what's currently playing in another app when notification
+    access is on), or **Open app** (picked with Tellypad's fuzzy app search and optional voice
+    input, including separate tiles for multi-region Tellyport profiles). Press-only shortcuts fire
+    immediately on key down; when Hold is also set, short press fires on release. Shortcuts stay on
+    this TV and do not sync. See `docs/REMOTE_BUTTONS.md` for how this pairs with Google TV
+    Streamer's Star button for HDMI input switching.
   - Labels say what a setting gets you, not which service or permission it uses: **IMDb and Rotten
     Tomatoes scores** rather than OMDb key. The service to get a key from is in the line below.
 - **New version.** Settings in the top bar has a dot when there's a new version, and its menu then
@@ -587,7 +590,8 @@ The TV going to sleep on Home doesn't count as leaving it.
   instead of Google Assistant / Gemini. Home also has a standalone **Voice search** button.
 - **Button shortcuts.** On Google TV Streamer and other remotes, which shortcut buttons
   (such as YouTube, Netflix, or Star) reach `ButtonService.onKeyEvent` before the OS acts on them,
-  and whether assigning them cleanly cycles profiles or saves what's playing to Watch later from
+  whether they hold `ACTION_DOWN` until release so **Hold** actions fire cleanly, and whether
+  assigning them cleanly cycles profiles, opens apps, or saves what's playing to Watch later from
   inside another app without launching the button's original app.
 - **Continue watching.** Which apps share it. Android TV has a shared list that apps can add
   to and a launcher may be able to read, with the user's permission. Netflix isn't expected
