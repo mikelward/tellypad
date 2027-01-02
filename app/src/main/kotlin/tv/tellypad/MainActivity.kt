@@ -82,8 +82,11 @@ class MainActivity : ComponentActivity(), HomeActions {
     private var audioOverlay by mutableStateOf(AudioOverlayState())
     private var cycleTargetProfileId by mutableStateOf<String?>(null)
     private var cycleDwellJob: Job? = null
-    private var cachedProfiles: List<tv.tellypad.core.UserProfile> = emptyList()
-    private var cachedActiveProfileId: String? = null
+    /** These are as Home last drew them, so a press of the Switch profile button needn't wait for what's saved. */
+    internal var cachedProfiles: List<tv.tellypad.core.UserProfile> = emptyList()
+        private set
+    internal var cachedActiveProfileId: String? = null
+        private set
     internal var cycleDwellMillis: Long = tv.tellypad.core.Profiles.CYCLE_DWELL_MILLIS
     private var tvMediaOutputUnavailable = false
     private var tvMediaOutputLaunchedAt = 0L
