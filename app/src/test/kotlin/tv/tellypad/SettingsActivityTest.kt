@@ -497,7 +497,7 @@ class SettingsActivityTest {
     fun `Send bug report opens from About, and Back returns to it`() {
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 8)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 4)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
         compose.onNodeWithText("Get Tellyport").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -953,7 +953,7 @@ class SettingsActivityTest {
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 8)
         compose.onNodeWithText("About Tellypad").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 5)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
         compose.onNodeWithText("Send bug report").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
 
@@ -982,7 +982,7 @@ class SettingsActivityTest {
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 8)
         compose.onNodeWithText("About Tellypad").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 5)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
         compose.onNodeWithText("Send bug report").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
 
