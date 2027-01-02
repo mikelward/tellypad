@@ -3099,7 +3099,7 @@ class HomeScreenTest {
                                 }
                             }
 
-                            override fun flushScrolledHides() {
+                            override fun flushScrolledHides(includeWatched: Boolean) {
                                 flushed = true
                                 if (deferredHidden.isNotEmpty()) {
                                     uploads = uploads.filterNot { it.video.id in deferredHidden }
@@ -3184,7 +3184,7 @@ class HomeScreenTest {
                                 }
                             }
 
-                            override fun flushScrolledHides() {
+                            override fun flushScrolledHides(includeWatched: Boolean) {
                                 flushed = true
                             }
                         },
@@ -3678,5 +3678,64 @@ class HomeScreenTest {
         assertEquals(1, committed)
         assertEquals(0, openedApps)
         assertEquals(null, cyclingId)
+    }
+
+    @Test
+    fun `Scrolling past a watched card keeps check mark instead of trash badge and commits per setting`() {
+        val channel = tv.tellypad.core.FollowedYouTubeChannel("UC1234567890123456789012", "Tech Talk")
+        val uploads = (1..10).map { i ->
+            tv.tellypad.core.FollowedYouTubeUpdate(
+                channel = channel,
+                video = tv.tellypad.core.YouTubeChannelVideo("vid00000%03d".format(i), "Video $i", 2_000L - i),
+            )
+        }
+        val hiddenIds = mutableListOf<String>()
+        val deferredFlags = mutableListOf<Boolean>()
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        HomeState(
+                            emptyList(),
+                            home!!,
+                            youtubeUpdates = uploads,
+                            watchedUploadIds = setOf("vid00000001"),
+                        ),
+                        audio = null,
+                        time = "20:14",
+                        actions = object : HomeActions by actions {
+                            override fun hideVideos(
+                                videoIds: Collection<String>,
+                                recommendations: Collection<tv.tellypad.core.RecommendedTitle>,
+                                deferInView: Boolean,
+                            ) {
+                                hiddenIds += videoIds
+                                deferredFlags += deferInView
+                            }
+                        },
+                        openingRows = false,
+                        hideScrolledMode = tv.tellypad.core.HideScrolledMode.WHEN_YOU_LEAVE,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        // Scroll past Video 1 (watched) and Video 2 (unwatched) in When you leave mode.
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 8)
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        assertTrue("Expected watched Video 1 to commit on scroll-off, got $hiddenIds", "vid00000001" in hiddenIds)
+        assertTrue("When you leave mode must commit with deferInView = true", deferredFlags.all { it })
+
+        // Scroll back to Video 1: it still shows the watched check-mark badge, not a stacked trash badge.
+        compose.press(KeyEvent.KEYCODE_DPAD_LEFT, 8)
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        assertEquals(1, compose.onAllNodesWithTag("watched-badge", useUnmergedTree = true).fetchSemanticsNodes().size)
+        // Only unwatched scrolled-off cards (not Video 1) carry the pending-hide trash badge.
+        val trashCount = compose.onAllNodesWithTag("pending-hide-badge", useUnmergedTree = true).fetchSemanticsNodes().size
+        val unwatchedHiddenCount = hiddenIds.distinct().count { it != "vid00000001" }
+        assertEquals(unwatchedHiddenCount, trashCount)
     }
 }

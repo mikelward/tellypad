@@ -226,6 +226,9 @@ class HomeModel(
     private val deferredWatchlistHides = MutableStateFlow<Map<String, Long?>>(emptyMap())
     /** YouTube video IDs hidden by scrolling off screen during the current visit; cleared on [shown] or [flushScrolledHides] so the row/page holds still. */
     private val deferredScrolledVideos = MutableStateFlow<Set<String>>(emptySet())
+    /** Precomputed off the main thread: the current kept video if it matches a finished item, used by [flushScrolledHides] in O(1). */
+    @Volatile
+    private var finishedKeptVideo: tv.tellypad.core.OpenedVideo? = null
 
     /** Remembers a video the user just opened so returning from watching it keeps it visible for that visit. */
     fun rememberOpenedVideo(video: tv.tellypad.core.OpenedVideo) {
@@ -322,6 +325,7 @@ class HomeModel(
                 playlistItems.mapNotNull { it.youTubeId },
             includeShorts = choices.showShorts,
         )
+        finishedKeptVideo = keptVideo?.takeIf { kept -> choices.finished.any(kept::matchesWatchItem) }
         HomeState(
             watching,
             Home.arrange(
@@ -1132,9 +1136,16 @@ class HomeModel(
         }
     }
 
-    /** Applies any deferred scroll-off video hides to the live Home state (e.g. when closing a row page). */
-    fun flushScrolledHides() {
+    /** Applies any deferred scroll-off video hides to the live Home state, and when [includeWatched] is true (explicit page close or Home press), drops a finished kept video too. */
+    fun flushScrolledHides(includeWatched: Boolean = false) {
         if (deferredScrolledVideos.value.isNotEmpty()) deferredScrolledVideos.value = emptySet()
+        if (!includeWatched) return
+        val current = snapshot.value
+        val kept = current?.keptOpenedVideo
+        if (kept != null && kept == finishedKeptVideo) {
+            finishedKeptVideo = null
+            snapshot.value = current.copy(keptOpenedVideo = null)
+        }
     }
 
     /** Hides one or more videos (uploads and/or video recommendations) in a single atomic update. */

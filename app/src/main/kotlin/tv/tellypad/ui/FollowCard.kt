@@ -163,51 +163,53 @@ fun YouTubeUploadCard(
         if (isWatched) stringResource(R.string.watched) else null,
     ).joinToString(", ")
 
-    Column(Modifier.width(width)) {
-        Box(
-            modifier
-                .fillMaxWidth()
-                .aspectRatio(163f / 92)
-                .selectable(TileCorner, onLongClick, onFocus, onClick)
-                .semantics { contentDescription = description }
-                .clip(RoundedCornerShape(TileCorner))
-                .background(TellypadColors.Surface),
-        ) {
-            val picture = followPicture(video.thumbnail, youtubePackage)
-            if (picture != null) {
-                Image(picture, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    Box(Modifier.width(width)) {
+        Column(Modifier.fillMaxWidth().dimWhenScrolledOff { isWatched }) {
+            Box(
+                modifier
+                    .fillMaxWidth()
+                    .aspectRatio(163f / 92)
+                    .selectable(TileCorner, onLongClick, onFocus, onClick)
+                    .semantics { contentDescription = description }
+                    .clip(RoundedCornerShape(TileCorner))
+                    .background(TellypadColors.Surface),
+            ) {
+                val picture = followPicture(video.thumbnail, youtubePackage)
+                if (picture != null) {
+                    Image(picture, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                }
+                if (!regionBadge.isNullOrBlank()) {
+                    Text(
+                        regionBadge,
+                        fontSize = TextSize.Badge,
+                        color = TellypadColors.Text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(4.dp)
+                            .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 4.dp, vertical = 1.dp),
+                    )
+                }
             }
-            CardCornerBadges(isWatched = isWatched)
-            if (!regionBadge.isNullOrBlank()) {
-                Text(
-                    regionBadge,
-                    fontSize = TextSize.Badge,
-                    color = TellypadColors.Text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(4.dp)
-                        .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(4.dp))
-                        .padding(horizontal = 4.dp, vertical = 1.dp),
-                )
-            }
+            Text(
+                video.title,
+                fontSize = TextSize.Body,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            Text(
+                channel.name,
+                fontSize = TextSize.Secondary,
+                color = TellypadColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        Text(
-            video.title,
-            fontSize = TextSize.Body,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp),
-        )
-        Text(
-            channel.name,
-            fontSize = TextSize.Secondary,
-            color = TellypadColors.TextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        CardCornerBadges(isWatched = isWatched)
     }
 }
 

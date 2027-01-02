@@ -58,50 +58,52 @@ fun WatchCard(
         if (isWatched) stringResource(R.string.watched) else null,
         if (isSaved) stringResource(R.string.watch_later) else null,
     ).joinToString(", ")
-    Column(Modifier.width(width)) {
-        Box(
-            modifier
-                .fillMaxWidth()
-                .aspectRatio(163f / 92)
-                .selectable(TileCorner, onLongClick, onFocus, onClick)
-                .semantics { contentDescription = description }
-                .clip(RoundedCornerShape(TileCorner))
-                .background(TellypadColors.Surface),
-        ) {
-            val picture = picture(item)
-            if (picture != null) {
-                Image(picture, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    Box(Modifier.width(width)) {
+        Column(Modifier.fillMaxWidth().dimWhenScrolledOff { isWatched }) {
+            Box(
+                modifier
+                    .fillMaxWidth()
+                    .aspectRatio(163f / 92)
+                    .selectable(TileCorner, onLongClick, onFocus, onClick)
+                    .semantics { contentDescription = description }
+                    .clip(RoundedCornerShape(TileCorner))
+                    .background(TellypadColors.Surface),
+            ) {
+                val picture = picture(item)
+                if (picture != null) {
+                    Image(picture, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                }
+                item.progress?.let {
+                    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(it).height(4.dp).background(TellypadColors.Accent))
+                }
+                if (!showDetails && !regionName.isNullOrBlank()) {
+                    Text(
+                        regionName,
+                        fontSize = TextSize.Badge,
+                        color = TellypadColors.Text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(4.dp)
+                            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.72f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 4.dp, vertical = 1.dp),
+                    )
+                }
             }
-            item.progress?.let {
-                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(it).height(4.dp).background(TellypadColors.Accent))
-            }
-            CardCornerBadges(isSaved = isSaved, isWatched = isWatched)
-            if (!showDetails && !regionName.isNullOrBlank()) {
-                Text(
-                    regionName,
-                    fontSize = TextSize.Badge,
-                    color = TellypadColors.Text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(4.dp)
-                        .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.72f), RoundedCornerShape(4.dp))
-                        .padding(horizontal = 4.dp, vertical = 1.dp),
-                )
+            Text(
+                item.title,
+                fontSize = TextSize.Body,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            if (showDetails) {
+                Text(details, fontSize = TextSize.Secondary, color = TellypadColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Text(
-            item.title,
-            fontSize = TextSize.Body,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp),
-        )
-        if (showDetails) {
-            Text(details, fontSize = TextSize.Secondary, color = TellypadColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+        CardCornerBadges(isSaved = isSaved, isWatched = isWatched)
     }
 }
 

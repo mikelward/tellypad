@@ -84,7 +84,10 @@ class MainActivity : ComponentActivity(), HomeActions {
     private var openingGame: Job? = null
     private var visitRecommendations by mutableStateOf<Pair<Long, List<tv.tellypad.core.RecommendedTitle>>?>(null)
     private var visitWatchedRecommendationKeys by mutableStateOf<Pair<Long, Set<String>>?>(null)
+    private var visitRecommendationsWithoutWatched: Pair<Pair<Long, List<tv.tellypad.core.RecommendedTitle>>, Pair<Long, List<tv.tellypad.core.RecommendedTitle>>>? = null
     private var deferredScrolledRecommendationKeys: Set<String> = emptySet()
+    private var pendingFlushedRecommendationKeys: Set<String> = emptySet()
+    private var flushRecommendationsJob: Job? = null
     private var audioOverlay by mutableStateOf(AudioOverlayState())
     private var cycleTargetProfileId by mutableStateOf<String?>(null)
     private var cycleDwellJob: Job? = null
@@ -232,6 +235,9 @@ class MainActivity : ComponentActivity(), HomeActions {
                     lastProfileId = id
                     visitRecommendations = null
                     visitWatchedRecommendationKeys = null
+                    visitRecommendationsWithoutWatched = null
+                    pendingFlushedRecommendationKeys = emptySet()
+                    flushRecommendationsJob?.cancel()
                     visitGames = null
                     followingWatching?.cancel()
                     followingChannel?.cancel()
@@ -254,6 +260,9 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     private fun startVisit() {
         deferredScrolledRecommendationKeys = emptySet()
+        pendingFlushedRecommendationKeys = emptySet()
+        flushRecommendationsJob?.cancel()
+        visitRecommendationsWithoutWatched = null
         val visitId = app.home.shown()
         currentVisitId = visitId
         val guideRefresh = lifecycleScope.launch(Dispatchers.IO) { app.refreshSharedCatalog() }
@@ -267,8 +276,12 @@ class MainActivity : ComponentActivity(), HomeActions {
             val installed = h.apps.all.mapTo(HashSet()) { it.packageName }
             fun liveHere() = tv.tellypad.core.LiveTv.onThisTv(app.liveChannels.value, installed)
             val recs = recommendedOnHome(h, saved, w, app.catalog.value)
-            visitRecommendations = visitId to recs
-            visitWatchedRecommendationKeys = visitId to tv.tellypad.core.Watching.finishedRecommendationKeys(recs, saved.finished)
+            val watchedRecKeys = tv.tellypad.core.Watching.finishedRecommendationKeys(recs, saved.finished)
+            val recsPair = visitId to recs
+            val withoutWatched = if (watchedRecKeys.isEmpty()) null else (recsPair to (visitId to recs.filterNot { it.key in watchedRecKeys }))
+            visitRecommendations = recsPair
+            visitWatchedRecommendationKeys = visitId to watchedRecKeys
+            visitRecommendationsWithoutWatched = withoutWatched
             suspend fun games() = tv.tellypad.core.Sports.games(
                 h.followedSports,
                 h.sportEvents,
@@ -656,6 +669,7 @@ class MainActivity : ComponentActivity(), HomeActions {
     override fun followRecommendation(item: tv.tellypad.core.RecommendedTitle) {
         val tmdbId = item.tmdbId ?: return
         if (!tv.tellypad.core.Following.canFollow(tmdbId)) return
+        visitRecommendationsWithoutWatched = null
         visitRecommendations = visitRecommendations?.let { (id, list) ->
             id to list.filterNot { it.key == item.key }
         }
@@ -689,6 +703,7 @@ class MainActivity : ComponentActivity(), HomeActions {
         if (item.key in deferredScrolledRecommendationKeys) {
             deferredScrolledRecommendationKeys = deferredScrolledRecommendationKeys - item.key
         }
+        visitRecommendationsWithoutWatched = null
         visitRecommendations = visitRecommendations?.let { (id, list) ->
             id to list.filterNot { it.key == item.key }
         }
@@ -715,6 +730,10 @@ class MainActivity : ComponentActivity(), HomeActions {
                 deferredScrolledRecommendationKeys = deferredScrolledRecommendationKeys + keys
             } else {
                 deferredScrolledRecommendationKeys = deferredScrolledRecommendationKeys - keys
+                visitRecommendationsWithoutWatched = null
+                visitWatchedRecommendationKeys = visitWatchedRecommendationKeys?.let { (id, watched) ->
+                    id to (watched - keys)
+                }
                 visitRecommendations = visitRecommendations?.let { (id, list) ->
                     id to list.filterNot { it.key in keys }
                 }
@@ -722,13 +741,39 @@ class MainActivity : ComponentActivity(), HomeActions {
         }
     }
 
-    override fun flushScrolledHides() {
-        app.home.flushScrolledHides()
-        val keys = deferredScrolledRecommendationKeys
-        if (keys.isNotEmpty()) {
-            deferredScrolledRecommendationKeys = emptySet()
-            visitRecommendations = visitRecommendations?.let { (id, list) ->
-                id to list.filterNot { it.key in keys }
+    override fun flushScrolledHides(includeWatched: Boolean) {
+        app.home.flushScrolledHides(includeWatched)
+        val watchedRecs = if (includeWatched) visitWatchedRecommendationKeys?.second.orEmpty() else emptySet()
+        val scrolledKeys = deferredScrolledRecommendationKeys
+        if (watchedRecs.isEmpty() && scrolledKeys.isEmpty()) return
+        deferredScrolledRecommendationKeys = emptySet()
+        if (watchedRecs.isNotEmpty()) visitWatchedRecommendationKeys = null
+        val prepared = visitRecommendationsWithoutWatched
+        visitRecommendationsWithoutWatched = null
+        val current = visitRecommendations ?: return
+        if (scrolledKeys.isEmpty() && pendingFlushedRecommendationKeys.isEmpty() && prepared != null && prepared.first === current) {
+            visitRecommendations = prepared.second
+        } else {
+            pendingFlushedRecommendationKeys = pendingFlushedRecommendationKeys + scrolledKeys + watchedRecs
+            val visitId = current.first
+            flushRecommendationsJob?.cancel()
+            flushRecommendationsJob = lifecycleScope.launch {
+                while (true) {
+                    val snapshot = visitRecommendations
+                    if (snapshot == null || snapshot.first != visitId) {
+                        pendingFlushedRecommendationKeys = emptySet()
+                        return@launch
+                    }
+                    val keysToRemove = pendingFlushedRecommendationKeys
+                    val filtered = withContext(Dispatchers.Default) {
+                        snapshot.second.filterNot { it.key in keysToRemove }
+                    }
+                    if (visitRecommendations === snapshot && pendingFlushedRecommendationKeys === keysToRemove) {
+                        pendingFlushedRecommendationKeys = emptySet()
+                        visitRecommendations = visitId to filtered
+                        return@launch
+                    }
+                }
             }
         }
     }
