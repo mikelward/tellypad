@@ -1,7 +1,7 @@
 ---
 trigger: always_on
 alwaysApply: true
-last_modified: 2026-12-24
+last_modified: 2027-01-02
 ---
 
 # Tellypad
@@ -163,7 +163,7 @@ Shared by every mikelward repo and the user-level agent config; canonical in mik
   `./gradlew test -Proborazzi.test.record=true` re-records `app/src/test/snapshots/images`;
   commit the PNGs with the change. CI re-records and fails when any pixel differs.
 - **UI**. 4dp grid at 960×540dp, short copy, standard Material icons, and the look of
-  `docs/mocks/`. Dark only.
+  `docs/mocks/`. Dark by default; household profiles can opt into a light pastel theme.
 - **Logging**. Through `TellypadLog` (mikelward/androidlog), never `android.util.Log`: a format
   string plus arguments, one line per decision, with the reason. Every catch logs with
   `failure(e, ...)`.

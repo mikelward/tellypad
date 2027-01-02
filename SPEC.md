@@ -711,9 +711,12 @@ The TV going to sleep on Home doesn't count as leaving it.
 - **Profile background shading.** When household profiles are configured, Tellypad shades the
   background and card/panel surfaces across every screen with a dark tint of the active profile's
   color (falling back to the default `#0A0F18` dark navy in single-user mode) so the active profile
-  is obvious across the room without hurting dark-theme contrast (maintainer, 2027-01-01). Check on a
-  real TV panel that all eight dark shades stay distinct and comfortable in a dim room without
-  washing out artwork or focus rings.
+  is obvious across the room without hurting dark-theme contrast (maintainer, 2027-01-01). Each
+  profile can also switch **Background** between **Dark** (default) and **Light** (tuned pastel
+  tint with dark text and high-contrast sky-blue focus ring, synced in `SyncedProfile`) for
+  household members who prefer a lighter screen (maintainer, 2027-01-02). Check on a real TV panel
+  that all eight dark and light shades stay distinct and comfortable in a dim room without washing
+  out artwork, overlay badges, or focus rings.
 - **Hide when scrolled past (Immediately).** Whether immediate removal with scroll anchoring and
   sparse-row padding feels visually smooth on real Google TV hardware during DataStore persistence.
 

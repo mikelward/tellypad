@@ -1103,12 +1103,14 @@ class HomeModelTest {
         assertEquals(listOf(film), model.home.value?.watching)
         assertTrue(memory.state.value.followedSeries.isEmpty())
 
-        // Rename and recolor Sam, then delete Sam -> switches back to Alex cleanly.
+        // Rename, recolor, and switch Sam to light theme, then delete Sam -> switches back to Alex cleanly.
         model.renameProfile(sam.id, "Sammy")
         model.setProfileColor(sam.id, 3)
+        model.setProfileLightTheme(sam.id, true)
         runCurrent()
         assertEquals("Sammy", memory.state.value.activeProfile?.name)
         assertEquals(3, memory.state.value.activeProfile?.colorSlot)
+        assertEquals(true, memory.state.value.activeProfile?.lightTheme)
 
         assertTrue(model.deleteProfileNow(sam.id))
         runCurrent()

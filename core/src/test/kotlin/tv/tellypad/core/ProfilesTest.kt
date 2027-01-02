@@ -189,6 +189,11 @@ class ProfilesTest {
         val recolored = Profiles.setColor(renamed, "a", -1)
         assertEquals(Profiles.COLOR_COUNT - 1, recolored.single().colorSlot)
 
+        val light = Profiles.setLightTheme(recolored, "a", true)
+        assertTrue(light.single().lightTheme)
+        assertTrue(light.single().toSyncedProfile().toUserProfile().lightTheme)
+        assertTrue(!Profiles.setLightTheme(light, "a", false).single().lightTheme)
+
         assertEquals("?", UserProfile(id = "x", name = "   ").initial)
         assertEquals(Profiles.MAX_NAME_LENGTH, Profiles.sanitizeName("a".repeat(50)).length)
     }

@@ -401,7 +401,10 @@ class SettingsActivity : ComponentActivity() {
         setContent {
             val loaded by app.home.state.collectAsStateWithLifecycle(null)
             val state = loaded ?: SavedState()
-            TellypadTheme(profileColorSlot = state.activeProfile?.colorSlot) {
+            TellypadTheme(
+                profileColorSlot = state.activeProfile?.colorSlot,
+                lightTheme = state.activeProfile?.lightTheme == true,
+            ) {
                 val home by app.home.home.collectAsStateWithLifecycle()
                 val updateState by app.updater.state.collectAsStateWithLifecycle()
                 val newVersion by app.newVersion.collectAsStateWithLifecycle()
@@ -1129,6 +1132,17 @@ class SettingsActivity : ComponentActivity() {
                         )
                     },
                     afterItems = buildList {
+                        add(
+                            MenuItem(
+                                label = stringResource(R.string.profile_theme),
+                                subtitle = stringResource(
+                                    if (selectedProfile.lightTheme) R.string.profile_theme_light else R.string.profile_theme_dark,
+                                ),
+                            ) {
+                                lastMenuProfileId = selectedProfile.id
+                                app.home.setProfileLightTheme(selectedProfile.id, !selectedProfile.lightTheme)
+                            },
+                        )
                         add(
                             MenuItem(
                                 label = stringResource(R.string.profile_age_range),

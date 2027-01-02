@@ -140,7 +140,10 @@ class MainActivity : ComponentActivity(), HomeActions {
         handleCycleProfileIntent(intent)
         setContent {
             val state by app.home.state.collectAsStateWithLifecycle(null)
-            TellypadTheme(profileColorSlot = state?.activeProfile?.colorSlot) {
+            TellypadTheme(
+                profileColorSlot = state?.activeProfile?.colorSlot,
+                lightTheme = state?.activeProfile?.lightTheme == true,
+            ) {
                 CompositionLocalProvider(LocalAppArt provides app.appArt, LocalArt provides app.art) {
                     val home by app.home.home.collectAsStateWithLifecycle()
                     val audio by app.audio.collectAsStateWithLifecycle()

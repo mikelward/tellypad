@@ -96,7 +96,7 @@ internal fun BoxScope.CardCornerBadges(
                 painterResource(R.drawable.ic_check),
                 contentDescription = null,
                 Modifier.size(14.dp).testTag("watched-badge"),
-                tint = TellypadColors.Text,
+                tint = TellypadColors.OnScrim,
             )
         }
         if (isSaved) {
@@ -104,7 +104,7 @@ internal fun BoxScope.CardCornerBadges(
                 painterResource(R.drawable.ic_bookmark),
                 contentDescription = null,
                 Modifier.size(14.dp),
-                tint = TellypadColors.Text,
+                tint = TellypadColors.OnScrim,
             )
         }
     }

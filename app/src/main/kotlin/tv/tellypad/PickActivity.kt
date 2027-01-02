@@ -62,7 +62,10 @@ class PickActivity : ComponentActivity(), PickActions {
         super.onCreate(savedInstanceState)
         setContent {
             val saved by app.home.state.collectAsStateWithLifecycle(null)
-            TellypadTheme(profileColorSlot = saved?.activeProfile?.colorSlot) {
+            TellypadTheme(
+                profileColorSlot = saved?.activeProfile?.colorSlot,
+                lightTheme = saved?.activeProfile?.lightTheme == true,
+            ) {
                 CompositionLocalProvider(LocalAppArt provides app.appArt, LocalArt provides app.art) {
                     val state by model.state.collectAsStateWithLifecycle()
                     val later by laterKeys.collectAsStateWithLifecycle(emptySet())

@@ -2055,6 +2055,14 @@ class HomeModel(
         }
     }
 
+    fun setProfileLightTheme(profileId: String, lightTheme: Boolean) {
+        scope.launch {
+            update("profile theme") { current ->
+                current.copy(profiles = tv.tellypad.core.Profiles.setLightTheme(current.profiles, profileId, lightTheme))
+            }
+        }
+    }
+
     /** Updates [profileId]'s age range and clears its cached TMDB recommendations when changed. */
     fun setProfileAgeRange(profileId: String, ageRange: tv.tellypad.core.ProfileAgeRange) {
         scope.launch {

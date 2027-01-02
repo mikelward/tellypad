@@ -102,6 +102,7 @@ object SettingsSync {
     private val PROFILE_SETTING_FIELDS = setOf(
         "name",
         "colorIndex",
+        "lightTheme",
         "ageRange",
         "dock",
         "homeOrder",
@@ -477,6 +478,7 @@ object SettingsSync {
 
                 val mergedName = mergeProfileSetting("name", localProfile?.name ?: baseProfile.name, remoteProfile?.name ?: baseProfile.name, baseProfile.name)
                 val mergedColor = mergeProfileSetting("colorIndex", localProfile?.colorIndex ?: baseProfile.colorIndex, remoteProfile?.colorIndex ?: baseProfile.colorIndex, baseProfile.colorIndex)
+                val mergedLightTheme = mergeProfileSetting("lightTheme", localProfile?.lightTheme ?: baseProfile.lightTheme, remoteProfile?.lightTheme ?: baseProfile.lightTheme, baseProfile.lightTheme)
                 val mergedAgeRange = mergeProfileSetting("ageRange", localProfile?.ageRange ?: baseProfile.ageRange, remoteProfile?.ageRange ?: baseProfile.ageRange, baseProfile.ageRange)
                 val mergedDock = mergeProfileSetting("dock", localProfile?.dock, remoteProfile?.dock, baseProfile.dock)
                 val mergedHomeOrder = mergeProfileSetting("homeOrder", localProfile?.homeOrder ?: baseProfile.homeOrder, remoteProfile?.homeOrder ?: baseProfile.homeOrder, baseProfile.homeOrder)
@@ -604,6 +606,7 @@ object SettingsSync {
                 baseProfile.copy(
                     name = mergedName,
                     colorIndex = mergedColor,
+                    lightTheme = mergedLightTheme,
                     ageRange = mergedAgeRange,
                     dock = mergedDock,
                     homeOrder = mergedHomeOrder,
@@ -765,6 +768,7 @@ object SettingsSync {
                 } else {
                     if (pBefore.name != pAfter.name) add(profileSettingFieldKey(pid, "name"))
                     if (pBefore.colorIndex != pAfter.colorIndex) add(profileSettingFieldKey(pid, "colorIndex"))
+                    if (pBefore.lightTheme != pAfter.lightTheme) add(profileSettingFieldKey(pid, "lightTheme"))
                     if (pBefore.ageRange != pAfter.ageRange) add(profileSettingFieldKey(pid, "ageRange"))
                     if (pBefore.dock != pAfter.dock) add(profileSettingFieldKey(pid, "dock"))
                     if (pBefore.homeOrder != pAfter.homeOrder) add(profileSettingFieldKey(pid, "homeOrder"))

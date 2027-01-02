@@ -78,7 +78,7 @@ fun RecommendationCard(
                     Text(
                         regionBadge,
                         fontSize = TextSize.Badge,
-                        color = TellypadColors.Text,
+                        color = TellypadColors.OnScrim,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier

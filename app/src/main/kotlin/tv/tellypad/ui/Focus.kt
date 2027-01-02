@@ -57,6 +57,7 @@ fun Modifier.selectable(
     val hold = remember { KeyHold() }
     val click by rememberUpdatedState(onClick)
     val longClick by rememberUpdatedState(onLongClick)
+    val accent = TellypadColors.Accent
     return this
         .onFocusChanged {
             if (it.isFocused && !focused) onFocus?.invoke()
@@ -68,7 +69,7 @@ fun Modifier.selectable(
             if (focused) {
                 val out = (RingGap + RingWidth / 2).toPx()
                 drawRoundRect(
-                    color = TellypadColors.Accent,
+                    color = accent,
                     topLeft = Offset(-out, -out),
                     size = Size(size.width + 2 * out, size.height + 2 * out),
                     cornerRadius = CornerRadius(corner.toPx() + out),
