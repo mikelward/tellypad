@@ -279,7 +279,8 @@ class MainActivityTest {
         app.home.addProfile("Sam", defaultName = "Alex")
         compose.waitFor { runBlocking { app.home.state.first().profiles.size } == 2 }
         app.home.addProfile("Kids", defaultName = "Alex")
-        compose.waitFor { runBlocking { app.home.state.first().profiles.size } == 3 }
+        // Saved isn't enough: the button goes by what Home has drawn, which is a moment later.
+        compose.waitFor { compose.activity.cachedProfiles.size == 3 }
         val firstId = runBlocking { app.home.state.first().activeProfileId }
         val kidsId = runBlocking { app.home.state.first().profiles.first { it.name == "Kids" }.id }
 
@@ -295,6 +296,7 @@ class MainActivityTest {
         assertEquals(kidsId, runBlocking { app.home.state.first().activeProfileId })
 
         // Single press wraps from Kids back to Alex after the dwell.
+        compose.waitFor { compose.activity.cachedActiveProfileId == kidsId }
         compose.runOnUiThread {
             compose.activity.handleCycleProfileIntent(MainActivity.cycleProfileIntent(compose.activity))
         }
