@@ -154,7 +154,7 @@ internal fun <T> CardRow(
     chevron: (@Composable () -> Unit)?,
     onOpenPage: (() -> Unit)? = null,
     onScrollChanged: ((viewport: LayoutCoordinates, cardCoords: Map<String, LayoutCoordinates>, scrollValue: Int, isScrolling: Boolean) -> Unit)? = null,
-    isMarkedHidden: ((String) -> Boolean)? = null,
+    isMarkedHidden: ((T) -> Boolean)? = null,
     scroll: ScrollState = rememberScrollState(),
     card: @Composable (index: Int, card: T) -> Unit,
 ) {
@@ -211,7 +211,7 @@ internal fun <T> CardRow(
                 key(itemKey) {
                     TrackableCard(
                         onPlaced = if (onScrollChanged != null) ({ coords -> cardCoords[itemKey] = coords }) else null,
-                        isMarkedHidden = if (isMarkedHidden != null) ({ isMarkedHidden(itemKey) }) else null,
+                        isMarkedHidden = if (isMarkedHidden != null) ({ isMarkedHidden(it) }) else null,
                     ) {
                         card(index, it)
                     }
@@ -330,7 +330,7 @@ internal fun <T> CardGrid(
     pages: RowPages,
     anchorKey: String? = null,
     onCardPlaced: ((String, LayoutCoordinates) -> Unit)? = null,
-    isMarkedHidden: ((String) -> Boolean)? = null,
+    isMarkedHidden: ((T) -> Boolean)? = null,
     card: @Composable (T) -> Unit,
 ) {
     val gapPx = with(LocalDensity.current) { CardGap.roundToPx() }
@@ -345,7 +345,7 @@ internal fun <T> CardGrid(
                         InTurn(rowIndex, pages) {
                             TrackableCard(
                                 onPlaced = if (onCardPlaced != null) ({ coords -> onCardPlaced(itemKey, coords) }) else null,
-                                isMarkedHidden = if (isMarkedHidden != null) ({ isMarkedHidden(itemKey) }) else null,
+                                isMarkedHidden = if (isMarkedHidden != null) ({ isMarkedHidden(item) }) else null,
                             ) {
                                 card(item)
                             }

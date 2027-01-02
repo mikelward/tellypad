@@ -1970,6 +1970,50 @@ class HomeModelTest {
     }
 
     @Test
+    fun `flushScrolledHides removes a finished kept video on page close or Home press`() = runTest {
+        val yt = TvApp("com.google.android.youtube.tv", "YouTube")
+        val videoA = tv.tellypad.core.YouTubeChannelVideo("aaaaaaaaaaa", "Video A", 900L)
+        val videoB = tv.tellypad.core.YouTubeChannelVideo("bbbbbbbbbbb", "Video B", 800L)
+        val channel = tv.tellypad.core.FollowedYouTubeChannel(
+            channelId = "UC1234567890123456789012",
+            name = "Tech Talk",
+            latestVideos = listOf(videoA, videoB),
+        )
+        memory.state.value = SavedState(followedYouTubeChannels = listOf(channel))
+        installed.emit(listOf(yt))
+        val model = model()
+
+        // User opens Video A and finishes watching it in YouTube.
+        model.rememberOpenedVideo(tv.tellypad.core.OpenedVideo.fromUpload(tv.tellypad.core.FollowedYouTubeUpdate(channel, videoA)))
+        model.sawPlaying(
+            WatchItem(
+                packageName = yt.packageName,
+                title = "Video A",
+                positionMillis = 590_000L,
+                durationMillis = 600_000L,
+                at = 1_000L,
+                link = "https://www.youtube.com/watch?v=aaaaaaaaaaa",
+                channel = "Tech Talk",
+            ),
+        )
+        runCurrent()
+        model.shown()
+        runCurrent()
+        assertEquals(listOf("aaaaaaaaaaa", "bbbbbbbbbbb"), model.home.value?.youtubeUpdates?.map { it.video.id })
+        assertEquals(setOf("aaaaaaaaaaa"), model.home.value?.watchedUploadIds)
+
+        // Ordinary focus restoration (includeWatched = false) keeps the watched card in place.
+        model.flushScrolledHides()
+        runCurrent()
+        assertEquals(listOf("aaaaaaaaaaa", "bbbbbbbbbbb"), model.home.value?.youtubeUpdates?.map { it.video.id })
+
+        // Closing the page or pressing Home (includeWatched = true) flushes the watched kept video.
+        model.flushScrolledHides(includeWatched = true)
+        runCurrent()
+        assertEquals(listOf("bbbbbbbbbbb"), model.home.value?.youtubeUpdates?.map { it.video.id })
+    }
+
+    @Test
     fun `explicitly hiding or scrolling past a just-watched video on return hides it right away`() = runTest {
         val yt = TvApp("com.google.android.youtube.tv", "YouTube")
         val videoA = tv.tellypad.core.YouTubeChannelVideo("aaaaaaaaaaa", "Video A", 900L)

@@ -127,6 +127,7 @@ These are wanted, but come later.
       tracked in `SPEC.md` *To find out on a real TV*).
 - [ ] Add a saved/favorites list (per profile, for keeping or sharing videos and titles after watching)
       and decide how it interacts with **Watch later** (maintainer, 2027-01-01).
+- [ ] Consider adding a favorite state for titles (distinct from **Watch later**) (maintainer, 2027-01-02).
 
 ## Pick for me
 

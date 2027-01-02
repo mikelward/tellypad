@@ -143,7 +143,7 @@ interface HomeActions : LaterActions {
         videoIds.forEach(::hideYouTubeVideo)
         recommendations.forEach(::hideRecommendation)
     }
-    fun flushScrolledHides() {}
+    fun flushScrolledHides(includeWatched: Boolean = false) {}
     fun watchLater(item: LaterItem) {}
     fun openWatchLater(section: HomeSection) {}
     fun pickForMe(kind: PickKind) {}
@@ -277,6 +277,14 @@ fun HomeScreen(
             )
         }.orEmpty()
     }
+    val watchedUploadIds = home?.watchedUploadIds.orEmpty()
+    val watchedLaterKeys = home?.watchedLaterKeys.orEmpty()
+    fun isWatchedCard(card: UpNext): Boolean = when (card) {
+        is UpNext.Upload -> card.update.video.id in watchedUploadIds
+        is UpNext.Later -> card.item.key in watchedLaterKeys
+        is UpNext.Recommendation -> card.title.key in watchedRecommendationKeys
+        else -> false
+    }
     // The rest of the apps are what's past the end of the dock. Without one, or where there's no room beside it, they're a section as usual.
     val isTv = LocalContext.current.isTv
     val dockOpens = isTv && openingRows && showDock && HomeSection.APPS in visibleSections && home?.apps?.dock?.isNotEmpty() == true
@@ -398,7 +406,7 @@ fun HomeScreen(
         val row = opened?.let { sectionKeys[it] }?.first.orEmpty()
         pages.close()
         markedHidden.clear()
-        actions.flushScrolledHides()
+        actions.flushScrolledHides(includeWatched = true)
         if (row.isNotEmpty()) {
             select(row.last())
         } else {
@@ -482,7 +490,7 @@ fun HomeScreen(
         showMoreApps = false
         pages.close()
         markedHidden.clear()
-        actions.flushScrolledHides()
+        actions.flushScrolledHides(includeWatched = true)
         select(homeKeys.firstOrNull())
         scroll.animateScrollTo(0)
     }
@@ -1090,7 +1098,7 @@ fun HomeScreen(
                                     chevron = chevron?.let { { it(rowName) } },
                                     onOpenPage = openThisPage,
                                     onScrollChanged = onRowScrolled,
-                                    isMarkedHidden = if (hideScrolledVideos && !openingRows) ({ it in markedHidden || it in previewRowHidden }) else null,
+                                    isMarkedHidden = if (hideScrolledVideos && !openingRows) ({ !isWatchedCard(it) && (it.key in markedHidden || it.key in previewRowHidden) }) else null,
                                     scroll = rowScroll,
                                 ) { index, card ->
                                     upNextCard(section, rowName, card, upFromFirstRow(index.coerceAtMost(1)).then(tile(card.key)))
@@ -1283,7 +1291,7 @@ fun HomeScreen(
                                 pages = pages,
                                 anchorKey = pageAnchorKey,
                                 onCardPlaced = if (hideScrolledVideos) ({ k, c -> pageCardCoords[k] = c }) else null,
-                                isMarkedHidden = if (hideScrolledVideos) ({ it in markedHidden || it in previewPageHidden }) else null,
+                                isMarkedHidden = if (hideScrolledVideos) ({ !isWatchedCard(it) && (it.key in markedHidden || it.key in previewPageHidden) }) else null,
                             ) {
                                 upNextCard(shown, rowName, it, tile(it.key, lines))
                             }
@@ -1512,7 +1520,7 @@ fun HomeScreen(
             is tv.tellypad.core.FollowedYouTubeUpdate -> {
                 val youtubeApp = appsByPackage.values.firstOrNull { tv.tellypad.core.YouTubeVideos.isYouTubePackage(it.packageName) }
                 val uploadKey = UpNext.Upload(about).key
-                val isMarkedHidden = uploadKey in markedHidden
+                val isMarkedHidden = uploadKey in markedHidden && about.video.id !in watchedUploadIds
                 SideMenu(
                     about.video.title,
                     buildList {
@@ -1615,7 +1623,7 @@ fun HomeScreen(
             is RecommendedTitle -> {
                 val itemRegions = regions[about.packageName].orEmpty()
                 val recKey = UpNext.Recommendation(about).key
-                val isMarkedHidden = recKey in markedHidden
+                val isMarkedHidden = recKey in markedHidden && about.key !in watchedRecommendationKeys
                 SideMenu(
                     about.title,
                     buildList {
