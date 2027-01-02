@@ -245,23 +245,26 @@ object YouTubeChannels {
         if (followed.isEmpty() || maxPerChannel <= 0) return emptyList()
         val watchingYouTube = watching.filter { YouTubeVideos.isYouTubePackage(it.packageName) }
         val watchingIds = HashSet<String>()
-        val unidentifiedWatching = ArrayList<WatchItem>()
+        /** The words of each one's title, and of its channel if it's known. */
+        val unidentifiedWatching = ArrayList<Pair<List<String>, List<String>?>>()
         for (item in watchingYouTube) {
             val id = YouTubeVideos.extractVideoId(item.link) ?: YouTubeVideos.extractVideoId(item.art)
             if (id != null) {
                 watchingIds += id
             } else {
-                unidentifiedWatching += item
+                unidentifiedWatching += Search.words(item.title) to item.channel?.ifBlank { null }?.let(Search::words)
             }
+        }
+        fun isUnidentified(channel: FollowedYouTubeChannel, video: YouTubeChannelVideo): Boolean {
+            if (unidentifiedWatching.isEmpty()) return false
+            val title = Search.words(video.title)
+            return unidentifiedWatching.any { (watched, by) -> watched == title && (by == null || by == Search.words(channel.name)) }
         }
         fun isEligible(channel: FollowedYouTubeChannel, video: YouTubeChannelVideo): Boolean =
             (includeShorts || !video.isShort) &&
                 video.id !in hiddenVideoIds &&
                 video.id !in watchingIds &&
-                unidentifiedWatching.none { item ->
-                    (item.channel.isNullOrBlank() || Titles.sameName(item.channel, channel.name)) &&
-                        Titles.sameName(item.title, video.title)
-                }
+                !isUnidentified(channel, video)
 
         val order = compareByDescending<FollowedYouTubeUpdate> { it.video.publishedAtMillis }
             .thenBy(String.CASE_INSENSITIVE_ORDER) { it.channel.name }

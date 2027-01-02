@@ -1,6 +1,8 @@
 package tv.tellypad.core
 
 import kotlinx.serialization.Serializable
+import java.util.IdentityHashMap
+import java.util.Optional
 
 /** One recommended film or show on Home's Recommendations row. */
 @Serializable
@@ -311,19 +313,26 @@ object Recommendations {
         } else {
             followedIds + followedSeries.map { it.tmdbId }
         }
+        // Every title is compared with many others, and getting its words is slow enough on a TV to hold Home up.
+        val wordsByTitle = HashMap<String, List<String>>()
+        fun wordsOf(title: String): List<String> = wordsByTitle.getOrPut(title) { Search.words(title) }
+        val followedWords = followedSeries.mapTo(HashSet()) { wordsOf(it.name) }
+        val watched = WatchedIndex(watching, ::wordsOf)
         fun videoIdOf(item: RecommendedTitle): String? =
             if (isVideo(item) && YouTubeVideos.isYouTubePackage(item.packageName)) {
                 YouTubeVideos.extractVideoId(item.directLink) ?: YouTubeVideos.extractVideoId(item.art)
             } else {
                 null
             }
-        fun clipIdOf(item: RecommendedTitle): String? =
-            if (isVideo(item)) SharedCatalog.clipIdentity(item.packageName, item.directLink, item.art) else null
+        val clipIds = IdentityHashMap<RecommendedTitle, Optional<String>>()
+        fun clipIdOf(item: RecommendedTitle): String? = clipIds.getOrPut(item) {
+            Optional.ofNullable(if (isVideo(item)) SharedCatalog.clipIdentity(item.packageName, item.directLink, item.art) else null)
+        }.orElse(null)
         fun isFollowed(item: RecommendedTitle): Boolean {
             val id = item.tmdbId
             if (id != null) return id in allFollowedIds
             if (isMovie(item) || isVideo(item)) return false
-            return followedSeries.any { Titles.sameName(it.name, item.title) }
+            return wordsOf(item.title) in followedWords
         }
         fun isHidden(item: RecommendedTitle): Boolean =
             hiddenIds.isNotEmpty() && (hideKey(item) in hiddenIds || item.key in hiddenIds)
@@ -340,27 +349,15 @@ object Recommendations {
                     }
                 }
             }
-            return Titles.sameName(a.title, b.title) &&
+            return wordsOf(a.title) == wordsOf(b.title) &&
                 isMovie(a) == isMovie(b) &&
                 (a.year == null || b.year == null || a.year == b.year)
         }
         fun isWatching(item: RecommendedTitle): Boolean {
             val vid = videoIdOf(item)
-            if (vid != null) {
-                return watching.any { w ->
-                    val wVid = YouTubeVideos.idOf(w)
-                    if (wVid != null) vid == wVid else Titles.sameName(w.title, item.title)
-                }
-            }
-            if (isVideo(item)) {
-                val clipId = clipIdOf(item)
-                return watching.any { w ->
-                    if (w.packageName != item.packageName) return@any false
-                    val wClipId = SharedCatalog.clipIdentity(w.packageName, w.link, w.art)
-                    if (clipId != null && wClipId != null) clipId == wClipId else Titles.sameName(w.title, item.title)
-                }
-            }
-            return watching.any { w -> Titles.sameName(w.title, item.title) }
+            if (vid != null) return watched.hasVideo(vid, item.title)
+            if (isVideo(item)) return watched.hasClip(item.packageName, clipIdOf(item), item.title)
+            return watched.hasTitle(item.title)
         }
 
         val keptLocal = local.filter { item ->
@@ -376,7 +373,7 @@ object Recommendations {
             if (isFollowed(item) || isHidden(item)) continue
             if (allowedTmdbPackages != null && item.packageName !in allowedTmdbPackages) continue
             if (watchable != null && !matchesWatchableRegion(item, watchable)) continue
-            if (watching.any { Titles.sameName(it.title, item.title) }) continue
+            if (watched.hasTitle(item.title)) continue
             if (seenTmdb.any { sameTitle(it, item) }) continue
             seenTmdb += item
 
@@ -468,6 +465,37 @@ object Recommendations {
         }.take(limit)
     }
 
+    /** What's in [watching], looked up rather than gone through for each recommendation. */
+    private class WatchedIndex(watching: List<WatchItem>, private val wordsOf: (String) -> List<String>) {
+        private val titles = watching.mapTo(HashSet()) { wordsOf(it.title) }
+        private val videoIds = HashSet<String>()
+        private val titlesWithoutVideoId = HashSet<List<String>>()
+        private val packageTitles = HashSet<Pair<String, List<String>>>()
+        private val clipIds = HashSet<Pair<String, String>>()
+        private val packageTitlesWithoutClipId = HashSet<Pair<String, List<String>>>()
+
+        init {
+            for (item in watching) {
+                val words = wordsOf(item.title)
+                YouTubeVideos.idOf(item)?.let(videoIds::add) ?: titlesWithoutVideoId.add(words)
+                packageTitles += item.packageName to words
+                val clipId = SharedCatalog.clipIdentity(item.packageName, item.link, item.art)
+                if (clipId != null) clipIds += item.packageName to clipId else packageTitlesWithoutClipId += item.packageName to words
+            }
+        }
+
+        fun hasTitle(title: String): Boolean = wordsOf(title) in titles
+
+        /** By ID where both have one, or else by title. */
+        fun hasVideo(id: String, title: String): Boolean = id in videoIds || wordsOf(title) in titlesWithoutVideoId
+
+        /** As [hasVideo], within one app. */
+        fun hasClip(packageName: String, id: String?, title: String): Boolean {
+            val named = packageName to wordsOf(title)
+            return if (id == null) named in packageTitles else (packageName to id) in clipIds || named in packageTitlesWithoutClipId
+        }
+    }
+
     /**
      * Filters and blends on-device clip recommendations for Home's Videos (and optional Shorts) row,
      * excluding videos already present in [uploads], [watchLater] (including finished saves),
@@ -500,7 +528,7 @@ object Recommendations {
                 YouTubeVideos.idOf(item)?.let(::add)
             }
         }
-        val shownUploadTitles = uploads.map { it.video.title }
+        val shownUploadTitles by lazy { uploads.mapTo(HashSet()) { Search.words(it.video.title) } }
         val filtered = local.filter { rec ->
             if (rec.isShort && !includeShorts) return@filter false
             if (!YouTubeVideos.isYouTubePackage(rec.packageName)) return@filter true
@@ -508,7 +536,7 @@ object Recommendations {
             if (vid != null) {
                 vid !in shownVideoIds
             } else {
-                shownUploadTitles.none { Titles.sameName(it, rec.title) }
+                Search.words(rec.title) !in shownUploadTitles
             }
         }
         val blended = blend(
