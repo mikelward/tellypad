@@ -225,12 +225,24 @@ object Profiles {
         return profiles.filter { it.id != current.id }
     }
 
+    /** Dwell duration before an Alt+Tab-style profile cycle commits the switch. */
+    const val CYCLE_DWELL_MILLIS = 450L
+
     /** The next profile after [activeId], wrapping around, or null when fewer than two profiles exist. */
     fun nextProfile(profiles: List<UserProfile>, activeId: String?): UserProfile? {
         if (profiles.size < 2) return null
         val current = active(profiles, activeId)
         val index = profiles.indexOfFirst { it.id == current?.id }
         return profiles[if (index < 0) 0 else (index + 1) % profiles.size]
+    }
+
+    /**
+     * Steps an Alt+Tab-style profile cycle forward from [pendingId] (or [activeId] on the first
+     * press), wrapping around, or returns null when fewer than two profiles exist.
+     */
+    fun stepCycle(profiles: List<UserProfile>, activeId: String?, pendingId: String?): UserProfile? {
+        if (profiles.size < 2) return null
+        return nextProfile(profiles, pendingId ?: activeId)
     }
 
     /**
