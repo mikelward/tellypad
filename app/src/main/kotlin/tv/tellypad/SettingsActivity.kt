@@ -2593,7 +2593,7 @@ class SettingsActivity : ComponentActivity() {
         "Open rows on Home" to state.openingRows,
         "Show Shorts" to state.showShorts,
         "Hide when scrolled past" to state.effectiveHideScrolledMode.isEnabled,
-        "Hide when scrolled past right away" to (state.effectiveHideScrolledMode == tv.tellypad.core.HideScrolledMode.RIGHT_AWAY),
+        "Hide when scrolled past immediately" to (state.effectiveHideScrolledMode == tv.tellypad.core.HideScrolledMode.RIGHT_AWAY),
         "TMDB recommendations" to state.tmdbRecommendations,
         "Headphone battery" to showsBattery,
         "Reminders over other apps" to remindsOverApps,

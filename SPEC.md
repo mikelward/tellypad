@@ -64,7 +64,7 @@ From top to bottom:
      `/shorts/` links in YouTube RSS and `PreviewPrograms`, duration ≤ 150 s, vertical aspect
      ratios, or TikTok) are included in **Videos** by default and can be hidden via **Show Shorts**
      under Settings → **YouTube**. An optional **Hide when scrolled past** setting (**Off**,
-     **When you leave**, or **Right away**; off by default, under Settings → **Home screen**)
+     **When you leave**, or **Immediately**; off by default, under Settings → **Home screen**)
      hides un-saved titles and videos in **Videos**, **Shows**, **Movies**, and **Other** once
      their card scrolls completely out of view — off the left of a horizontal Home row when
      **Open rows on Home** is off, or when paging to the full-screen page and as rows scroll
@@ -73,7 +73,7 @@ From top to bottom:
      until you close the page or revisit Home; cards marked to be hidden desaturate and dim
      (`saturation = 0.20`, `alpha = 0.55`) if you scroll back to them before leaving, and holding
      OK on a marked card offers **Unhide** (and saving it to **Watch later** also clears the
-     hidden mark). **Right away** removes them immediately, anchors the scroll offset so visible
+     hidden mark). **Immediately** removes them immediately, anchors the scroll offset so visible
      cards stay still, and collapses kept items above into sparse rows padded to the row boundary
      so the current row and rows below keep their columns (maintainer, 2027-01-01).
 
@@ -692,7 +692,7 @@ The TV going to sleep on Home doesn't count as leaving it.
   is obvious across the room without hurting dark-theme contrast (maintainer, 2027-01-01). Check on a
   real TV panel that all eight dark shades stay distinct and comfortable in a dim room without
   washing out artwork or focus rings.
-- **Hide when scrolled past (Right away).** Whether immediate removal with scroll anchoring and
+- **Hide when scrolled past (Immediately).** Whether immediate removal with scroll anchoring and
   sparse-row padding feels visually smooth on real Google TV hardware during DataStore persistence.
 
 ## Where movie and show data comes from
