@@ -3444,4 +3444,74 @@ class HomeScreenTest {
         assertSelectedStarts("Unwatched Saved")
         assertEquals(listOf("upload:vid00000001", "later:yt:vid00000003"), opened)
     }
+
+    @Test
+    fun `Partially scrolled-off card previews pending-trash badge in Immediately mode and clears if scrolled back`() {
+        val channel = tv.tellypad.core.FollowedYouTubeChannel("UC1234567890123456789012", "Tech Talk")
+        var uploads by mutableStateOf(
+            (1..12).map { i ->
+                tv.tellypad.core.FollowedYouTubeUpdate(
+                    channel = channel,
+                    video = tv.tellypad.core.YouTubeChannelVideo("vid00000%03d".format(i), "Video $i", 2_000L - i),
+                )
+            },
+        )
+        val hiddenIds = mutableListOf<String>()
+        val deferredFlags = mutableListOf<Boolean>()
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        HomeState(emptyList(), home!!, youtubeUpdates = uploads),
+                        audio = null,
+                        time = "20:14",
+                        actions = object : HomeActions by actions {
+                            override fun hideVideos(
+                                videoIds: Collection<String>,
+                                recommendations: Collection<tv.tellypad.core.RecommendedTitle>,
+                                deferInView: Boolean,
+                            ) {
+                                hiddenIds += videoIds
+                                deferredFlags += deferInView
+                                if (!deferInView) {
+                                    uploads = uploads.filterNot { it.video.id in videoIds }
+                                }
+                            }
+                        },
+                        openingRows = false,
+                        hideScrolledMode = tv.tellypad.core.HideScrolledMode.RIGHT_AWAY,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        // Press Right step by step until Video 1 is partially clipped off the left edge (not yet committed).
+        var sawPartialPreview = false
+        for (step in 1..10) {
+            compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            compose.mainClock.advanceTimeBy(2_000)
+            compose.waitForIdle()
+            val badgeCount = compose.onAllNodesWithTag("pending-hide-badge", useUnmergedTree = true).fetchSemanticsNodes().size
+            if (badgeCount > 0 && hiddenIds.isEmpty()) {
+                sawPartialPreview = true
+                compose.captureNow("home-scrolled-partial-preview")
+                // Scrolling back before it leaves the screen clears the preview without hiding anything.
+                compose.press(KeyEvent.KEYCODE_DPAD_LEFT, step)
+                compose.mainClock.advanceTimeBy(2_000)
+                compose.waitForIdle()
+                assertEquals(0, compose.onAllNodesWithTag("pending-hide-badge", useUnmergedTree = true).fetchSemanticsNodes().size)
+                assertEquals(emptyList<String>(), hiddenIds)
+                break
+            }
+        }
+        assertTrue("Expected pending-trash preview badge while Video 1 was partially off screen", sawPartialPreview)
+
+        // Scrolling all the way past commits and removes Video 1 in Immediately mode.
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 8)
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        assertTrue("Expected Video 1 to commit once fully off screen, got $hiddenIds", "vid00000001" in hiddenIds)
+        assertTrue("Immediately mode must commit with deferInView = false", deferredFlags.all { !it })
+    }
 }

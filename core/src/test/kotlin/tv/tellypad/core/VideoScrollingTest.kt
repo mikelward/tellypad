@@ -135,6 +135,50 @@ class VideoScrollingTest {
     }
 
     @Test
+    fun partiallyScrolledOffMarksOnlyHideablePartiallyClippedCardsAndStaysBounded() {
+        val pick = UpNext.Pick(HomeSection.VIDEOS)
+        val saved = later("saved111111")
+        val v1 = upload("aaaaaaaaaaa")
+        val v2 = upload("bbbbbbbbbbb")
+        val r1 = rec("ccccccccccc")
+        val v3 = upload("ddddddddddd")
+        val cards = listOf(pick, saved, v1, v2, r1, v3)
+        val bounds = mapOf(
+            pick.key to (-400f to -240f),
+            saved.key to (-220f to -60f),
+            v1.key to (-180f to 0f), // fully off screen, not partial
+            v2.key to (-40f to 120f), // partially off screen
+            r1.key to (-40f to 120f), // partially off screen (same grid row)
+            v3.key to (130f to 290f), // fully visible
+        )
+
+        val first = VideoScrolling.partiallyScrolledOff(cards) { bounds[it.key] }
+        assertEquals(setOf(v2.key, r1.key), first.keys)
+        assertEquals(3, first.nextHintIndex)
+
+        // Resuming from nextHintIndex skips already-off-screen prefix (pick, saved) completely.
+        val queried = mutableListOf<String>()
+        val resumed = VideoScrolling.partiallyScrolledOff(cards, hintIndex = first.nextHintIndex) {
+            queried += it.key
+            bounds[it.key]
+        }
+        assertEquals(setOf(v2.key, r1.key), resumed.keys)
+        assertEquals(3, resumed.nextHintIndex)
+        assertFalse(pick.key in queried)
+        assertFalse(saved.key in queried)
+
+        // Scrolling back walks the hint backward so v1 becomes partially visible again.
+        val scrolledBack = bounds + (v1.key to (-20f to 140f)) + (v2.key to (150f to 310f))
+        val back = VideoScrolling.partiallyScrolledOff(cards, hintIndex = resumed.nextHintIndex) { scrolledBack[it.key] }
+        assertEquals(setOf(v1.key), back.keys)
+        assertEquals(2, back.nextHintIndex)
+
+        assertEquals(setOf(r1.key), VideoScrolling.partiallyScrolledOff(cards, keepKey = v2.key) { bounds[it.key] }.keys)
+        assertEquals(emptySet<String>(), VideoScrolling.partiallyScrolledOff(cards) { 0f to 160f }.keys)
+        assertEquals(VideoScrolling.PartialScrollResult(emptySet(), 0), VideoScrolling.partiallyScrolledOff(emptyList()) { -10f to 10f })
+    }
+
+    @Test
     fun hideScrolledModeCyclesAndReportsEnabled() {
         assertFalse(HideScrolledMode.OFF.isEnabled)
         assertTrue(HideScrolledMode.WHEN_YOU_LEAVE.isEnabled)

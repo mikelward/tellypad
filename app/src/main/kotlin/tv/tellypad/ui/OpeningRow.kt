@@ -153,22 +153,19 @@ internal fun <T> CardRow(
     margin: Dp,
     chevron: (@Composable () -> Unit)?,
     onOpenPage: (() -> Unit)? = null,
-    onScrollChanged: ((viewport: LayoutCoordinates, cardCoords: Map<String, LayoutCoordinates>, scrollValue: Int) -> Unit)? = null,
+    onScrollChanged: ((viewport: LayoutCoordinates, cardCoords: Map<String, LayoutCoordinates>, scrollValue: Int, isScrolling: Boolean) -> Unit)? = null,
     isMarkedHidden: ((String) -> Boolean)? = null,
     scroll: ScrollState = rememberScrollState(),
-    waitForScrollStop: Boolean = false,
     card: @Composable (index: Int, card: T) -> Unit,
 ) {
     var viewport by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val cardCoords = remember { mutableMapOf<String, LayoutCoordinates>() }
     val scrollChanged = rememberUpdatedState(onScrollChanged)
-    LaunchedEffect(scroll, onScrollChanged != null, waitForScrollStop) {
+    LaunchedEffect(scroll, onScrollChanged != null) {
         if (onScrollChanged == null) return@LaunchedEffect
         snapshotFlow { scroll.value to scroll.isScrollInProgress }.collect { (value, scrolling) ->
-            if (value > 0 && (!waitForScrollStop || !scrolling)) {
-                val coords = viewport?.takeIf { it.isAttached } ?: return@collect
-                scrollChanged.value?.invoke(coords, cardCoords, value)
-            }
+            val coords = viewport?.takeIf { it.isAttached } ?: return@collect
+            scrollChanged.value?.invoke(coords, cardCoords, value, scrolling)
         }
     }
     val openOnDrag = rememberUpdatedState(onOpenPage)
@@ -397,9 +394,8 @@ internal fun RowPage(
     isAway: () -> Boolean,
     backIsNext: () -> Boolean,
     onBack: () -> Unit,
-    onScrollChanged: ((viewport: LayoutCoordinates, scrollValue: Int) -> Unit)? = null,
+    onScrollChanged: ((viewport: LayoutCoordinates, scrollValue: Int, isScrolling: Boolean) -> Unit)? = null,
     scroll: ScrollState = rememberScrollState(),
-    waitForScrollStop: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val back = @Composable { Chevron(R.drawable.ic_chevron_left, stringResource(R.string.back), backIsNext, onBack) }
@@ -409,12 +405,12 @@ internal fun RowPage(
     val scrollChanged = rememberUpdatedState(onScrollChanged)
     val swipeThresholdPx = with(LocalDensity.current) { DragOpenThreshold.toPx() }
     LaunchedEffect(scroll) { snapshotFlow(isAway).collect { if (it) scroll.scrollTo(0) } }
-    LaunchedEffect(scroll, onScrollChanged != null, waitForScrollStop) {
+    LaunchedEffect(scroll, onScrollChanged != null) {
         if (onScrollChanged == null) return@LaunchedEffect
         snapshotFlow { scroll.value to scroll.isScrollInProgress }.collect { (value, scrolling) ->
-            if (value > 0 && !awayNow.value() && (!waitForScrollStop || !scrolling)) {
+            if (!awayNow.value()) {
                 val coords = viewport?.takeIf { it.isAttached } ?: return@collect
-                scrollChanged.value?.invoke(coords, value)
+                scrollChanged.value?.invoke(coords, value, scrolling)
             }
         }
     }

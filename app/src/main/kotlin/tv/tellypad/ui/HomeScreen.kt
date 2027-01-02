@@ -951,6 +951,8 @@ fun HomeScreen(
                                 val rowScroll = rememberScrollState()
                                 val hiddenInRow = remember(home.visitId, section, hideScrolledMode, openingRows) { mutableSetOf<String>() }
                                 val nextRowIndex = remember(home.visitId, section, hideScrolledMode, openingRows, cards.size, homePresses, toTop) { intArrayOf(0) }
+                                val previewRowHint = remember(home.visitId, section, hideScrolledMode, openingRows, cards.size, homePresses, toTop) { intArrayOf(0) }
+                                var previewRowHidden by remember(home.visitId, section, hideScrolledMode, openingRows) { mutableStateOf(emptySet<String>()) }
                                 var rowViewport by remember(home.visitId, section) { mutableStateOf<LayoutCoordinates?>(null) }
                                 var rowCardCoords by remember(home.visitId, section) { mutableStateOf<Map<String, LayoutCoordinates>>(emptyMap()) }
                                 var pendingHorizontalHide by remember(home.visitId, section, hideScrolledMode, openingRows) {
@@ -976,14 +978,47 @@ fun HomeScreen(
                                             withFrameNanos {}
                                         }
                                     }
+                                    if (viewport != null) {
+                                        val preview = tv.tellypad.core.VideoScrolling.partiallyScrolledOff(
+                                            cards = cards,
+                                            hintIndex = 0,
+                                            keepKey = selection.key,
+                                        ) { card ->
+                                            val coords = rowCardCoords[card.key]?.takeIf { it.isAttached } ?: return@partiallyScrolledOff null
+                                            val box = viewport.localBoundingBoxOf(coords, clipBounds = false)
+                                            box.left to box.right
+                                        }
+                                        previewRowHint[0] = preview.nextHintIndex
+                                        previewRowHidden = preview.keys
+                                    } else {
+                                        previewRowHint[0] = 0
+                                        previewRowHidden = emptySet()
+                                    }
                                     nextRowIndex[0] = 0
                                     pendingHorizontalHide = null
                                 }
-                                val onRowScrolled: ((LayoutCoordinates, Map<String, LayoutCoordinates>, Int) -> Unit)? = if (hideScrolledVideos && !openingRows) {
-                                    { viewport, cardCoords, scrollX ->
+                                val onRowScrolled: ((LayoutCoordinates, Map<String, LayoutCoordinates>, Int, Boolean) -> Unit)? = if (hideScrolledVideos && !openingRows) {
+                                    { viewport, cardCoords, scrollX, isScrolling ->
                                         rowViewport = viewport
                                         rowCardCoords = cardCoords
-                                        if (!hideScrolledRightAway || pendingHorizontalHide == null) {
+                                        val nextPreview = if (scrollX > 0) {
+                                            val preview = tv.tellypad.core.VideoScrolling.partiallyScrolledOff(
+                                                cards = cards,
+                                                hintIndex = previewRowHint[0],
+                                                keepKey = if (hideScrolledRightAway) selection.key else null,
+                                            ) { card ->
+                                                val coords = cardCoords[card.key]?.takeIf { it.isAttached } ?: return@partiallyScrolledOff null
+                                                val box = viewport.localBoundingBoxOf(coords, clipBounds = false)
+                                                box.left to box.right
+                                            }
+                                            previewRowHint[0] = preview.nextHintIndex
+                                            preview.keys
+                                        } else {
+                                            previewRowHint[0] = 0
+                                            emptySet()
+                                        }
+                                        if (previewRowHidden != nextPreview) previewRowHidden = nextPreview
+                                        if (scrollX > 0 && (!hideScrolledRightAway || (!isScrolling && pendingHorizontalHide == null))) {
                                             val result = tv.tellypad.core.VideoScrolling.scrolledOffScreen(
                                                 cards = cards,
                                                 startIndex = nextRowIndex[0],
@@ -1030,9 +1065,8 @@ fun HomeScreen(
                                     chevron = chevron?.let { { it(rowName) } },
                                     onOpenPage = openThisPage,
                                     onScrollChanged = onRowScrolled,
-                                    isMarkedHidden = if (hideScrolledVideos && !hideScrolledRightAway && !openingRows) ({ it in markedHidden }) else null,
+                                    isMarkedHidden = if (hideScrolledVideos && !openingRows) ({ it in markedHidden || it in previewRowHidden }) else null,
                                     scroll = rowScroll,
-                                    waitForScrollStop = hideScrolledRightAway,
                                 ) { index, card ->
                                     upNextCard(section, rowName, card, upFromFirstRow(index.coerceAtMost(1)).then(tile(card.key)))
                                 }
@@ -1075,6 +1109,8 @@ fun HomeScreen(
                 val pageScroll = rememberScrollState()
                 val hiddenOnPage = remember(home.visitId, shown, pages.opened, hideScrolledMode) { mutableSetOf<String>() }
                 val nextPageIndex = remember(home.visitId, shown, pages.opened, hideScrolledMode, pageCards.size) { intArrayOf(0) }
+                val previewPageHint = remember(home.visitId, shown, pages.opened, hideScrolledMode, pageCards.size) { intArrayOf(0) }
+                var previewPageHidden by remember(home.visitId, shown, pages.opened, hideScrolledMode) { mutableStateOf(emptySet<String>()) }
                 val pageCardCoords = remember(shown) { mutableMapOf<String, LayoutCoordinates>() }
                 var pageViewport by remember(shown) { mutableStateOf<LayoutCoordinates?>(null) }
                 var pendingVerticalHide by remember(home.visitId, shown, pages.opened, hideScrolledMode) {
@@ -1084,6 +1120,8 @@ fun HomeScreen(
                     if (pages.inFront() != shown) {
                         pendingVerticalHide = null
                         pageAnchorKey = null
+                        previewPageHint[0] = 0
+                        previewPageHidden = emptySet()
                     }
                 }
                 LaunchedEffect(pageCards, pendingVerticalHide) {
@@ -1106,56 +1144,91 @@ fun HomeScreen(
                             withFrameNanos {}
                         }
                     }
+                    if (viewport != null) {
+                        val preview = tv.tellypad.core.VideoScrolling.partiallyScrolledOff(
+                            cards = pageCards,
+                            hintIndex = 0,
+                            keepKey = selection.key,
+                        ) { card ->
+                            val coords = pageCardCoords[card.key]?.takeIf { it.isAttached } ?: return@partiallyScrolledOff null
+                            val box = viewport.localBoundingBoxOf(coords, clipBounds = false)
+                            box.top to box.bottom
+                        }
+                        previewPageHint[0] = preview.nextHintIndex
+                        previewPageHidden = preview.keys
+                    } else {
+                        previewPageHint[0] = 0
+                        previewPageHidden = emptySet()
+                    }
                     nextPageIndex[0] = 0
                     pendingVerticalHide = null
                 }
-                val onPageScrolled: ((LayoutCoordinates, Int) -> Unit)? = if (hideScrolledVideos && pageCards.isNotEmpty()) {
-                    { viewport, scrollY ->
+                val onPageScrolled: ((LayoutCoordinates, Int, Boolean) -> Unit)? = if (hideScrolledVideos && pageCards.isNotEmpty()) {
+                    { viewport, scrollY, isScrolling ->
                         pageViewport = viewport
-                        if (pages.inFront() == shown && (!hideScrolledRightAway || pendingVerticalHide == null)) {
-                            val result = tv.tellypad.core.VideoScrolling.scrolledOffScreen(
-                                cards = pageCards,
-                                startIndex = nextPageIndex[0],
-                                alreadyHidden = if (hideScrolledRightAway) hiddenOnPage else markedHidden.keys,
-                                keepKey = if (hideScrolledRightAway) selection.key else null,
-                            ) { card ->
-                                val coords = pageCardCoords[card.key]?.takeIf { it.isAttached } ?: return@scrolledOffScreen null
-                                viewport.localBoundingBoxOf(coords, clipBounds = false).bottom
-                            }
-                            nextPageIndex[0] = result.nextIndex
-                            if (result.toHide.isNotEmpty()) {
-                                if (hideScrolledRightAway) {
-                                    val hideKeys = result.toHide.mapTo(HashSet()) { it.key }
-                                    hiddenOnPage += hideKeys
-                                    // Anchor at the start of the row containing result.nextIndex so a
-                                    // partially visible row never splits mid-row into column 0.
-                                    val nextAnchor = tv.tellypad.core.VideoScrolling.gridRowStartKey(
-                                        cards = pageCards,
-                                        index = result.nextIndex,
-                                        perLine = perLine,
-                                        anchorKey = pageAnchorKey,
-                                        keyOf = UpNext::key,
-                                    )
-                                    val focusAnchor = selection.key?.takeIf { k ->
-                                        pageCards.indexOfFirst { it.key == k } >= result.nextIndex
-                                    } ?: nextAnchor
-                                    val anchorCoords = focusAnchor?.let { pageCardCoords[it]?.takeIf { c -> c.isAttached } }
-                                    if (nextAnchor != null) pageAnchorKey = nextAnchor
-                                    if (focusAnchor != null && anchorCoords != null) {
-                                        val anchorContentYBefore = viewport.localBoundingBoxOf(anchorCoords, clipBounds = false).top + scrollY
-                                        pendingVerticalHide = PendingScrollAnchor(
-                                            hiddenKeys = hideKeys,
-                                            anchorKey = focusAnchor,
-                                            anchorContentPosBefore = anchorContentYBefore,
-                                            scrollBefore = scrollY,
-                                        )
-                                    }
-                                } else {
-                                    result.toHide.forEach { markedHidden[it.key] = true }
+                        if (pages.inFront() == shown) {
+                            val nextPreview = if (scrollY > 0) {
+                                val preview = tv.tellypad.core.VideoScrolling.partiallyScrolledOff(
+                                    cards = pageCards,
+                                    hintIndex = previewPageHint[0],
+                                    keepKey = if (hideScrolledRightAway) selection.key else null,
+                                ) { card ->
+                                    val coords = pageCardCoords[card.key]?.takeIf { it.isAttached } ?: return@partiallyScrolledOff null
+                                    val box = viewport.localBoundingBoxOf(coords, clipBounds = false)
+                                    box.top to box.bottom
                                 }
-                                val videoIds = result.toHide.mapNotNull { (it as? UpNext.Upload)?.update?.video?.id }
-                                val recs = result.toHide.mapNotNull { (it as? UpNext.Recommendation)?.title }
-                                actions.hideVideos(videoIds, recs, deferInView = !hideScrolledRightAway)
+                                previewPageHint[0] = preview.nextHintIndex
+                                preview.keys
+                            } else {
+                                previewPageHint[0] = 0
+                                emptySet()
+                            }
+                            if (previewPageHidden != nextPreview) previewPageHidden = nextPreview
+                            if (scrollY > 0 && (!hideScrolledRightAway || (!isScrolling && pendingVerticalHide == null))) {
+                                val result = tv.tellypad.core.VideoScrolling.scrolledOffScreen(
+                                    cards = pageCards,
+                                    startIndex = nextPageIndex[0],
+                                    alreadyHidden = if (hideScrolledRightAway) hiddenOnPage else markedHidden.keys,
+                                    keepKey = if (hideScrolledRightAway) selection.key else null,
+                                ) { card ->
+                                    val coords = pageCardCoords[card.key]?.takeIf { it.isAttached } ?: return@scrolledOffScreen null
+                                    viewport.localBoundingBoxOf(coords, clipBounds = false).bottom
+                                }
+                                nextPageIndex[0] = result.nextIndex
+                                if (result.toHide.isNotEmpty()) {
+                                    if (hideScrolledRightAway) {
+                                        val hideKeys = result.toHide.mapTo(HashSet()) { it.key }
+                                        hiddenOnPage += hideKeys
+                                        // Anchor at the start of the row containing result.nextIndex so a
+                                        // partially visible row never splits mid-row into column 0.
+                                        val nextAnchor = tv.tellypad.core.VideoScrolling.gridRowStartKey(
+                                            cards = pageCards,
+                                            index = result.nextIndex,
+                                            perLine = perLine,
+                                            anchorKey = pageAnchorKey,
+                                            keyOf = UpNext::key,
+                                        )
+                                        val focusAnchor = selection.key?.takeIf { k ->
+                                            pageCards.indexOfFirst { it.key == k } >= result.nextIndex
+                                        } ?: nextAnchor
+                                        val anchorCoords = focusAnchor?.let { pageCardCoords[it]?.takeIf { c -> c.isAttached } }
+                                        if (nextAnchor != null) pageAnchorKey = nextAnchor
+                                        if (focusAnchor != null && anchorCoords != null) {
+                                            val anchorContentYBefore = viewport.localBoundingBoxOf(anchorCoords, clipBounds = false).top + scrollY
+                                            pendingVerticalHide = PendingScrollAnchor(
+                                                hiddenKeys = hideKeys,
+                                                anchorKey = focusAnchor,
+                                                anchorContentPosBefore = anchorContentYBefore,
+                                                scrollBefore = scrollY,
+                                            )
+                                        }
+                                    } else {
+                                        result.toHide.forEach { markedHidden[it.key] = true }
+                                    }
+                                    val videoIds = result.toHide.mapNotNull { (it as? UpNext.Upload)?.update?.video?.id }
+                                    val recs = result.toHide.mapNotNull { (it as? UpNext.Recommendation)?.title }
+                                    actions.hideVideos(videoIds, recs, deferInView = !hideScrolledRightAway)
+                                }
                             }
                         }
                     }
@@ -1171,7 +1244,6 @@ fun HomeScreen(
                         onBack = ::closePage,
                         onScrollChanged = onPageScrolled,
                         scroll = pageScroll,
-                        waitForScrollStop = hideScrolledRightAway,
                     ) {
                         when (shown) {
                             HomeSection.DOCK -> appGrid(lines) { Modifier }
@@ -1186,7 +1258,7 @@ fun HomeScreen(
                                 pages = pages,
                                 anchorKey = pageAnchorKey,
                                 onCardPlaced = if (hideScrolledVideos) ({ k, c -> pageCardCoords[k] = c }) else null,
-                                isMarkedHidden = if (hideScrolledVideos && !hideScrolledRightAway) ({ it in markedHidden }) else null,
+                                isMarkedHidden = if (hideScrolledVideos) ({ it in markedHidden || it in previewPageHidden }) else null,
                             ) {
                                 upNextCard(shown, rowName, it, tile(it.key, lines))
                             }

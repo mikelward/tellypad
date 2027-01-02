@@ -69,14 +69,15 @@ From top to bottom:
      their card scrolls completely out of view — off the left of a horizontal Home row when
      **Open rows on Home** is off, or when paging to the full-screen page and as rows scroll
      completely off the top of that page when **Open rows on Home** is on — without touching
-     **Sports and Live** or **Watch later**. **When you leave** keeps scrolled-off cards in place
-     until you close the page or revisit Home; cards marked to be hidden desaturate, dim
-     (`saturation = 0.20`, `alpha = 0.55`), and show a trash-can badge in the top-right corner of
-     the thumbnail if you scroll back to them before leaving, and holding OK on a marked card
-     offers **Unhide** (and saving it to **Watch later** also clears the hidden mark).
-     **Immediately** removes them immediately, anchors the scroll offset so visible
-     cards stay still, and collapses kept items above into sparse rows padded to the row boundary
-     so the current row and rows below keep their columns (maintainer, 2027-01-01).
+     **Sports and Live** or **Watch later**. In both enabled modes, a hideable card that is
+     partially scrolled past the leading edge previews the pending-hide state (desaturated,
+     dimmed, and badged with a white trash can on a dark pill) and clears if you scroll back
+     before it leaves the screen. Once completely off screen, **When you leave** commits the hide
+     and keeps the card in place (dimmed and badged, offering **Unhide** on Hold OK, and cleared
+     if saved to **Watch later**) until you close the page or revisit Home; **Immediately**
+     commits and removes it right away, anchors the scroll offset so visible cards stay still,
+     and collapses kept items above into sparse rows padded to the row boundary so the current
+     row and rows below keep their columns (maintainer, 2027-01-01).
 
    Once Tellypad has seen a recommended video or film play to the end, it's left out from the next time Home
    opens, and isn't picked (maintainer, 2027-01-01). Seeing that needs notification access. Few apps say what's a
