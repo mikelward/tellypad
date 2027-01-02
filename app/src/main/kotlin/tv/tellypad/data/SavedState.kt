@@ -8,10 +8,13 @@ import androidx.datastore.core.Serializer
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.dataStoreFile
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import tv.tellypad.BuildConfig
 import tv.tellypad.core.AppSort
 import tv.tellypad.core.AustralianGuide
@@ -116,12 +119,12 @@ data class SavedState(
     val shownApps: Set<String> = emptySet(),
     /** Apps shown by default (TV apps, YouTube, VPN-mapped apps) that the user chose to hide under More. */
     val hiddenApps: Set<String> = emptySet(),
-    val openingRows: Boolean = true,
+    val openingRows: Boolean = false,
     /** Whether short-form videos (Shorts) appear in Home's Videos row. */
     val showShorts: Boolean = true,
     /** Whether moving past a video in the Videos row or page hides it. */
-    val hideScrolledVideos: Boolean = false,
-    /** When scrolled-off items are removed: off, when you leave, or right away. */
+    val hideScrolledVideos: Boolean = true,
+    /** When scrolled-off items are removed: off, when you leave, or immediately. */
     val hideScrolledMode: tv.tellypad.core.HideScrolledMode? = null,
     /** Opt-in: show TMDB recommendations seeded from followed shows, Continue watching, and trending on Home. */
     val tmdbRecommendations: Boolean = false,
@@ -157,6 +160,10 @@ data class SavedState(
     val profiles: List<tv.tellypad.core.UserProfile> = emptyList(),
     /** Active profile ID in [profiles], or null when only the default single-user state is used. */
     val activeProfileId: String? = null,
+    /** Schema version for default setting values so upgrading installs keep their prior defaults. */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.ALWAYS)
+    val defaultsVersion: Int = CURRENT_DEFAULTS_VERSION,
 ) {
     val activeProfile: tv.tellypad.core.UserProfile?
         get() = tv.tellypad.core.Profiles.active(profiles, activeProfileId)
@@ -462,6 +469,9 @@ data class SavedState(
             hiddenApps = mergedHidden,
         ).let { next -> clean.follows?.let { next.withFollows(follows.matching(it)) } ?: next }
     }
+    companion object {
+        const val CURRENT_DEFAULTS_VERSION = 1
+    }
 }
 
 object SavedStateSerializer : Serializer<SavedState> {
@@ -473,7 +483,29 @@ object SavedStateSerializer : Serializer<SavedState> {
     override val defaultValue = SavedState()
 
     override suspend fun readFrom(input: InputStream): SavedState = try {
-        json.decodeFromString(SavedState.serializer(), input.readBytes().decodeToString())
+        val text = input.readBytes().decodeToString()
+        val obj = json.parseToJsonElement(text) as? JsonObject
+            ?: throw SerializationException("Saved state root is not an object")
+        val decoded = json.decodeFromJsonElement(SavedState.serializer(), obj)
+        val savedVersion = if ("defaultsVersion" in obj) decoded.defaultsVersion else 0
+        if (savedVersion < SavedState.CURRENT_DEFAULTS_VERSION) {
+            val openingRows = if ("openingRows" in obj) decoded.openingRows else true
+            val hasHideSetting = "hideScrolledVideos" in obj || "hideScrolledMode" in obj
+            val hideScrolledMode = if (hasHideSetting) decoded.hideScrolledMode else null
+            val hideScrolledVideos = when {
+                "hideScrolledVideos" in obj -> decoded.hideScrolledVideos
+                hideScrolledMode != null -> hideScrolledMode.isEnabled
+                else -> false
+            }
+            decoded.copy(
+                openingRows = openingRows,
+                hideScrolledVideos = hideScrolledVideos,
+                hideScrolledMode = hideScrolledMode,
+                defaultsVersion = SavedState.CURRENT_DEFAULTS_VERSION,
+            )
+        } else {
+            decoded
+        }
     } catch (e: SerializationException) {
         // Its message quotes the file, which has keys in it, so only its type goes any further.
         throw CorruptionException("Saved state isn't readable: ${e.javaClass.simpleName}")

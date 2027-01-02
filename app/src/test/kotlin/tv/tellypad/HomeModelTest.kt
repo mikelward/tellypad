@@ -434,6 +434,42 @@ class HomeModelTest {
     }
 
     @Test
+    fun `legacy saved state without defaultsVersion keeps Full page and Off while fresh installs default to Scroll row and When you leave`() = runTest {
+        val fresh = SavedStateSerializer.defaultValue
+        assertFalse(fresh.openingRows)
+        assertEquals(tv.tellypad.core.HideScrolledMode.WHEN_YOU_LEAVE, fresh.effectiveHideScrolledMode)
+
+        // Legacy file written when openingRows=true and hideScrolledVideos=false were omitted defaults.
+        val legacyDefault = SavedStateSerializer.readFrom(ByteArrayInputStream("""{"dock":["a"]}""".encodeToByteArray()))
+        assertTrue(legacyDefault.openingRows)
+        assertFalse(legacyDefault.hideScrolledVideos)
+        assertEquals(tv.tellypad.core.HideScrolledMode.OFF, legacyDefault.effectiveHideScrolledMode)
+
+        // Re-saving a migrated legacy state preserves Full page and Off on subsequent reads.
+        val resavedBytes = ByteArrayOutputStream().also { SavedStateSerializer.writeTo(legacyDefault, it) }.toByteArray()
+        val reread = SavedStateSerializer.readFrom(ByteArrayInputStream(resavedBytes))
+        assertTrue(reread.openingRows)
+        assertFalse(reread.hideScrolledVideos)
+        assertEquals(tv.tellypad.core.HideScrolledMode.OFF, reread.effectiveHideScrolledMode)
+
+        // Legacy file with explicit Scroll row and Immediately preserves those choices.
+        val legacyExplicit = SavedStateSerializer.readFrom(
+            ByteArrayInputStream("""{"openingRows":false,"hideScrolledMode":"RIGHT_AWAY"}""".encodeToByteArray()),
+        )
+        assertFalse(legacyExplicit.openingRows)
+        assertTrue(legacyExplicit.hideScrolledVideos)
+        assertEquals(tv.tellypad.core.HideScrolledMode.RIGHT_AWAY, legacyExplicit.effectiveHideScrolledMode)
+
+        // Legacy file with explicit OFF mode keeps hideScrolledVideos false too.
+        val legacyExplicitOff = SavedStateSerializer.readFrom(
+            ByteArrayInputStream("""{"hideScrolledMode":"OFF"}""".encodeToByteArray()),
+        )
+        assertTrue(legacyExplicitOff.openingRows)
+        assertFalse(legacyExplicitOff.hideScrolledVideos)
+        assertEquals(tv.tellypad.core.HideScrolledMode.OFF, legacyExplicitOff.effectiveHideScrolledMode)
+    }
+
+    @Test
     fun `following a series saves it, holds Home still during refresh, and unfollow removes it immediately`() = runTest {
         val todayMillis = java.time.LocalDate.of(2026, 12, 25)
             .atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
@@ -1845,6 +1881,10 @@ class HomeModelTest {
         installed.emit(listOf(yt))
         val model = model()
 
+        assertTrue(memory.state.value.hideScrolledVideos)
+        assertEquals(tv.tellypad.core.HideScrolledMode.WHEN_YOU_LEAVE, memory.state.value.effectiveHideScrolledMode)
+        model.setHideScrolledVideos(false)
+        runCurrent()
         assertFalse(memory.state.value.hideScrolledVideos)
         assertEquals(tv.tellypad.core.HideScrolledMode.OFF, memory.state.value.effectiveHideScrolledMode)
         model.setHideScrolledVideos(true)

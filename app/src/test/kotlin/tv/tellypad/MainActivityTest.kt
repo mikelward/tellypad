@@ -42,7 +42,7 @@ class MainActivityTest {
         val opened = shadowOf(compose.activity.application)
         compose.waitFor { opened.peekNextStartedActivity() != null }
         assertEquals(LiveTvActivity::class.java.name, opened.nextStartedActivity.component?.className)
-        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithContentDescription("Tellypad settings").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
