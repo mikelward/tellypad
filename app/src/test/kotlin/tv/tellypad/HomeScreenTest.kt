@@ -2640,7 +2640,8 @@ class HomeScreenTest {
         openingRows = false
         showOpeningRows()
         val seeAll = compose.onNodeWithContentDescription("See all, Watch later, Movies")
-        seeAll.assertExists()
+        // Off-screen cards at the end of a scrolling row are composed lazily when scrolled into view.
+        seeAll.assertDoesNotExist()
         openingRows = true
         compose.waitForIdle()
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
@@ -2651,8 +2652,10 @@ class HomeScreenTest {
         openingRows = false
         compose.waitForIdle()
         assertSelectedStarts("Movie 6")
-        seeAll.assertExists()
         assertFalse(hasCard("Movie 12"))
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 5)
+        compose.waitForIdle()
+        seeAll.assertExists()
         compose.press(KeyEvent.KEYCODE_BACK)
         assertSelectedStarts("An Office of Spies")
 
@@ -3785,5 +3788,67 @@ class HomeScreenTest {
         val trashCount = compose.onAllNodesWithTag("pending-hide-badge", useUnmergedTree = true).fetchSemanticsNodes().size
         val unwatchedHiddenCount = hiddenIds.distinct().count { it != "vid00000001" }
         assertEquals(unwatchedHiddenCount, trashCount)
+    }
+
+    @Test
+    fun `scrolling rows compose and load artwork lazily as the user navigates right`() {
+        val loadedUrls = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+        val trackingArt = object : tv.tellypad.data.ArtLoader(ApplicationProvider.getApplicationContext()) {
+            override suspend fun load(address: String): androidx.compose.ui.graphics.ImageBitmap? {
+                loadedUrls += address
+                return null
+            }
+        }
+        val items = (1..20).map { i ->
+            WatchItem(
+                packageName = "com.netflix.ninja",
+                title = "Episode %02d".format(i),
+                art = "https://example.com/ep-$i.jpg",
+                at = 2_000L - i,
+            )
+        }
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides trackingArt) {
+                    HomeScreen(
+                        HomeState(items, home!!),
+                        audio = null,
+                        time = "20:14",
+                        actions = actions,
+                        openingRows = false,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        // First visible card is composed and requested, plus one extra row's worth of thumbnails
+        // (e.g. Episode 07) are preloaded ahead; far off-screen Episode 20 is neither composed nor loaded.
+        assertSelectedStarts("Episode 01")
+        assertTrue("https://example.com/ep-1.jpg" in loadedUrls)
+        assertTrue("Expected first off-screen lookahead thumbnail to be preloaded", "https://example.com/ep-7.jpg" in loadedUrls)
+        assertFalse(hasCard("Episode 20"))
+        assertFalse("https://example.com/ep-20.jpg" in loadedUrls)
+
+        // Navigating right with the D-Pad brings Episode 20 into view and loads its art.
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 19)
+        compose.waitForIdle()
+        assertSelectedStarts("Episode 20")
+        assertTrue("https://example.com/ep-20.jpg" in loadedUrls)
+        assertFalse(hasCard("Episode 01"))
+
+        // Pressing Up to the top bar, moving to Search, and pressing Down returns cleanly to a composed card in the row.
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.waitForIdle()
+        compose.press(KeyEvent.KEYCODE_DPAD_LEFT, 5)
+        compose.waitForIdle()
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.waitForIdle()
+        assertSelectedStarts("Episode ")
+
+        // Pressing Back resets the row and restores focus cleanly to Episode 01.
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.waitForIdle()
+        assertSelectedStarts("Episode 01")
     }
 }

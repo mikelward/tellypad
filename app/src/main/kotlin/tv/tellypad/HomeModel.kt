@@ -2284,6 +2284,7 @@ class HomeModel(
         return try {
             saved.updateData { current ->
                 val next = change(current)
+                if (next == current) return@updateData current
                 if (!sync) return@updateData next
                 val beforeBundle = current.toSettingsBundle()
                 val afterBundle = next.toSettingsBundle()
