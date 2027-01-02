@@ -5,9 +5,14 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.FeatureInfo
 import android.content.pm.PackageManager
+import android.media.tv.TvContract
+import android.net.Uri
 import android.os.Looper
 import android.provider.Settings
 import android.view.KeyEvent
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -20,14 +25,17 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowToast
 import tv.tellypad.apps.ButtonService
 import tv.tellypad.apps.SharedWatching
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
@@ -149,6 +157,97 @@ class MainActivityTest {
 
         returnHome()
         compose.waitFor { count("Chelsea v Arsenal") == 0 && count("Live TV") > 0 }
+    }
+
+    @Test
+    fun `games show without waiting for a slow guide, and stay put and selected when it's ready`() = withSlowGuide { app, guide ->
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 2)
+        val selected = compose.onNode(isFocused()).fetchSemanticsNode()
+        val before = selected.id to selected.boundsInRoot
+        assertTrue(described(selected).contains("Everton v Fulham"))
+
+        app.testLiveChannels = listOf(sportsChannel, tv.tellypad.core.LiveChannel(2L, name = "Sky News"))
+        guide.countDown()
+        compose.waitFor { cards("Sky News") > 0 }
+        val after = compose.onNode(isFocused()).fetchSemanticsNode()
+        assertEquals(before, after.id to after.boundsInRoot)
+
+        compose.press(KeyEvent.KEYCODE_DPAD_LEFT)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(tuned, nextOpened())
+        compose.press(KeyEvent.KEYCODE_BACK)
+        assertEquals(first, compose.onNode(isFocused()).fetchSemanticsNode().id)
+    }
+
+    @Test
+    fun `a game chosen before the guide is ready opens on its channel once it is`() = withSlowGuide { app, guide ->
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals("Finding where to watch…", ShadowToast.getTextOfLatestToast())
+        assertNull(shadowOf(app).peekNextStartedActivity())
+
+        app.testLiveChannels = listOf(sportsChannel)
+        guide.countDown()
+        assertEquals(tuned, nextOpened())
+    }
+
+    /** What's selected when Home comes up. */
+    private var first = 0
+    private val sportsChannel = tv.tellypad.core.LiveChannel(1L, name = "Sky Sports", nowPlaying = "Live: Chelsea v Arsenal")
+    private val tuned = TvContract.buildChannelUri(1L)
+
+    private fun nextOpened(): Uri? {
+        val app = shadowOf(compose.activity.application)
+        compose.waitFor { app.peekNextStartedActivity() != null }
+        return app.nextStartedActivity.data
+    }
+
+    private fun described(node: SemanticsNode) =
+        node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString() +
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString()
+
+    private fun cards(name: String) = compose.onAllNodes(hasContentDescription(name, substring = true)).fetchSemanticsNodes().size
+
+    /** Home on screen with a live game and a later one, while the guide is still being read. */
+    private fun withSlowGuide(test: (TestTellypadApp, CountDownLatch) -> Unit) {
+        val app = compose.activity.application as TestTellypadApp
+        val sport = tv.tellypad.core.FollowedSport("soccer/eng.1", "Premier League")
+        val live = tv.tellypad.core.SportEvent(
+            id = "701",
+            leagueId = sport.leagueId,
+            leagueName = sport.leagueName,
+            name = "Arsenal at Chelsea",
+            homeTeamName = "Chelsea",
+            awayTeamName = "Arsenal",
+            startMillis = System.currentTimeMillis(),
+            state = tv.tellypad.core.SportEvent.State.LIVE,
+        )
+        val later = live.copy(
+            id = "702",
+            name = "Fulham at Everton",
+            homeTeamName = "Everton",
+            awayTeamName = "Fulham",
+            startMillis = System.currentTimeMillis() + TimeUnit.HOURS.toMillis(5),
+            state = tv.tellypad.core.SportEvent.State.UPCOMING,
+        )
+        app.sportsSource = object : tv.tellypad.data.SportsSource {
+            override suspend fun scoreboard(league: tv.tellypad.core.SportLeague, saved: List<tv.tellypad.core.SportEvent>) = listOf(live, later)
+            override suspend fun current(league: tv.tellypad.core.SportLeague) = listOf(live, later)
+            override suspend fun teams(league: tv.tellypad.core.SportLeague) = emptyList<tv.tellypad.core.SportTeam>()
+        }
+        app.home.toggleFollowSport(sport, app.sportsSource)
+        runBlocking { app.home.state.first { it.cachedSportEvents.isNotEmpty() } }
+        val guide = CountDownLatch(1)
+        app.onReadingCatalog = { guide.await() }
+        try {
+            compose.activityRule.scenario.recreate()
+            compose.waitFor { count("Chelsea v Arsenal") > 0 && compose.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
+            first = compose.onNode(isFocused()).fetchSemanticsNode().id
+            while (!described(compose.onNode(isFocused()).fetchSemanticsNode()).contains("Live TV")) compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+            test(app, guide)
+        } finally {
+            guide.countDown()
+        }
     }
 
     @Test

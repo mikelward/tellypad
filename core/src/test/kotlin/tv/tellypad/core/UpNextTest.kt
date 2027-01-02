@@ -90,6 +90,12 @@ class UpNextTest {
             UpNext.rows(liveChannels = listOf(bbcNews)).getValue(HomeSection.SPORTS),
         )
 
+        // Channels that come after the games were on screen don't move one.
+        assertEquals(
+            listOf(UpNext.LiveTv, UpNext.Game(liveGame), UpNext.Game(upcomingGame), UpNext.Channel(bbcNews)),
+            UpNext.rows(games = listOf(liveGame, upcomingGame), liveChannels = listOf(bbcNews), channelsLast = true).getValue(HomeSection.SPORTS),
+        )
+
         // When a game finishes mid-visit, settled liveGameKeys keep its position and channel exclusion fixed.
         val finishedGame = liveGame.copy(event = liveGame.event.copy(state = SportEvent.State.FINAL))
         assertEquals(

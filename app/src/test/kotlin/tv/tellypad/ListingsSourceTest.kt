@@ -2,6 +2,7 @@ package tv.tellypad
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -11,6 +12,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import tv.tellypad.core.ListedGuide
 import tv.tellypad.core.UkGuide
+import tv.tellypad.data.AddedGuide
 import tv.tellypad.data.ListingsSource
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -44,6 +46,30 @@ class ListingsSourceTest {
         assertThrows(IOException::class.java) { runBlocking { source.read("https://example.com/a") } }
         assertEquals(read, source.saved("https://example.com/a"))
         assertNull(source.saved("https://example.com/b"))
+    }
+
+    @Test
+    fun `what's on is told without opening the saved listings again, until there are new ones`() = runBlocking {
+        val address = "https://example.com/a"
+        val now = System.currentTimeMillis()
+        var opened = 0
+        val counted = object : ListingsSource(context, UkGuide, "uk-listings") {
+            override fun open(address: String) = answer()
+            override suspend fun saved(address: String) = super.saved(address).also { opened++ }
+        }
+        val guide = AddedGuide(UkGuide, counted, flowOf(address), this)
+        suspend fun on(at: Long) = guide.live(at).mapNotNull { it.nowPlaying }
+
+        assertEquals(emptyList<String>(), on(now))
+        answer = { listings().byteInputStream() }
+        counted.read(address)
+        assertEquals(listOf("Coast Road"), on(now))
+        opened = 0
+        assertEquals(listOf("Coast Road"), on(now + 60_000))
+        assertEquals(emptyList<String>(), on(now + 2 * 3_600_000))
+        assertEquals(0, opened)
+        on(now + 7 * 3_600_000)
+        assertEquals(1, opened)
     }
 
     @Test

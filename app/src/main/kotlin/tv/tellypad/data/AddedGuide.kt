@@ -46,8 +46,22 @@ class AddedGuide(val guide: ListedGuide, private val source: ListingsSource, pri
         reading = scope.launch(dispatcher) { address.distinctUntilChanged().mapLatest(::read).first() }
     }
 
-    /** What's on [now], from the listings kept. */
-    suspend fun live(now: Long): List<LiveChannel> = address.first()?.let { guide.live(source.saved(it) ?: Listings.none(it), now) }.orEmpty()
+    /** The next few hours of the listings kept as [version]. */
+    private class Soon(val version: Any, val from: Long, val listings: Listings)
+    @Volatile private var soon: Soon? = null
+
+    /** What's on [now], from the listings kept. Opening those takes seconds on a slow TV, so it's only done every few hours, or for new ones. */
+    suspend fun live(now: Long): List<LiveChannel> {
+        val address = address.first()
+        if (address == null) {
+            soon = null
+            return emptyList()
+        }
+        val version = source.savedVersion()
+        val known = soon?.takeIf { it.version == version && it.listings.address == address && now - it.from in 0 until SOON_MILLIS }
+            ?: Soon(version, now, (source.saved(address) ?: Listings.none(address)).between(now, now + SOON_MILLIS)).also { soon = it }
+        return guide.live(known.listings, now)
+    }
 
     private suspend fun read(address: String?) {
         // An earlier failure nobody was told of is out of date now.
@@ -79,5 +93,9 @@ class AddedGuide(val guide: ListedGuide, private val source: ListingsSource, pri
         } finally {
             _isReading.value = false
         }
+    }
+
+    private companion object {
+        const val SOON_MILLIS = 6 * 60 * 60 * 1000L
     }
 }

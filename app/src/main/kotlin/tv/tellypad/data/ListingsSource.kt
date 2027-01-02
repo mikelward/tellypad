@@ -27,8 +27,11 @@ import java.util.zip.GZIPInputStream
 open class ListingsSource(private val context: Context, private val guide: ListedGuide, private val name: String, private val dispatcher: CoroutineDispatcher = Dispatchers.IO) {
     private val file get() = File(context.cacheDir, "$name.json")
 
+    /** Changes when what's kept does. */
+    suspend fun savedVersion(): Any = withContext(dispatcher) { file.lastModified() to file.length() }
+
     /** What was last read from [address], or null if that was somewhere else or nothing's kept. */
-    suspend fun saved(address: String): Listings? = withContext(dispatcher) {
+    open suspend fun saved(address: String): Listings? = withContext(dispatcher) {
         if (!file.exists()) return@withContext null
         try {
             Json.decodeFromString(Listings.serializer(), file.readText()).takeIf { it.address == address }
