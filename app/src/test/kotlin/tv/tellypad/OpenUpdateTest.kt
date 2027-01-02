@@ -29,7 +29,7 @@ class OpenUpdateTest {
     @Test
     fun `opens on the update, can turn off checking, and Back returns to Home`() {
         val app = compose.activity.application as TellypadApp
-        compose.onNodeWithText("Updates").assertIsFocused()
+        compose.onNodeWithText("Version").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { runBlocking { !app.home.state.first().checksForUpdates } }

@@ -593,11 +593,9 @@ class SettingsActivity : ComponentActivity() {
                     }
                     Page.ABOUT -> AboutScreen(
                         version = BuildConfig.VERSION_NAME,
-                        onVersion = { openAppInfo() },
                         updateState = updateState,
                         isDebug = app.updater.isDebug,
                         onUpdateAction = { handleUpdateAction(updateState) },
-                        onOpenPlayStore = { opening(getString(R.string.google_play)) { app.updater.openPlayStore() } },
                         onGetTellyport = { opening(getString(R.string.tellyport)) { app.opener.openPlayStore("tv.tellyport") } },
                         checksForUpdates = state.checksForUpdates,
                         onChecksForUpdates = { app.home.setChecksForUpdates(!state.checksForUpdates) },

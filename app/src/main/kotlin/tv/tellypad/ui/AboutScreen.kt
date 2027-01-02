@@ -15,8 +15,8 @@ import tv.tellypad.apps.UpdateState
 
 /** Rows of [AboutScreen] that something else selects. */
 object AboutScreenRows {
-    const val UPDATES = 1
-    const val BUG_REPORT = 5
+    const val UPDATES = 0
+    const val BUG_REPORT = 3
 }
 
 /**
@@ -26,12 +26,10 @@ object AboutScreenRows {
 @Composable
 fun AboutScreen(
     version: String,
-    onVersion: () -> Unit,
     updateState: UpdateState = UpdateState.Idle,
     isDebug: Boolean = BuildConfig.FROM_GITHUB,
     usesServer: Boolean = BuildConfig.SERVER.isNotEmpty(),
     onUpdateAction: () -> Unit = {},
-    onOpenPlayStore: () -> Unit = {},
     onGetTellyport: () -> Unit = {},
     checksForUpdates: Boolean = true,
     onChecksForUpdates: () -> Unit = {},
@@ -39,7 +37,7 @@ fun AboutScreen(
     start: Int = 0,
 ) {
     val updateValue = when (updateState) {
-        UpdateState.Idle -> stringResource(R.string.check_now)
+        UpdateState.Idle -> stringResource(R.string.check_for_updates)
         UpdateState.Checking -> stringResource(R.string.checking_updates)
         UpdateState.UpToDate -> stringResource(R.string.up_to_date)
         is UpdateState.Available -> if (isDebug) {
@@ -54,10 +52,9 @@ fun AboutScreen(
     SettingsScreen(
         stringResource(R.string.about),
         listOf(
-            SettingItem(stringResource(R.string.version), null, version, opens = Opens.ANDROID, onClick = onVersion),
             SettingItem(
-                stringResource(R.string.updates),
-                stringResource(if (isDebug) R.string.updates_about_debug else R.string.updates_about_play),
+                stringResource(R.string.version),
+                version,
                 updateValue,
                 onClick = onUpdateAction,
             ),
@@ -68,7 +65,6 @@ fun AboutScreen(
                 isOn = checksForUpdates,
                 onClick = onChecksForUpdates,
             ),
-            SettingItem(stringResource(R.string.google_play), null, stringResource(R.string.open), onClick = onOpenPlayStore),
             SettingItem(
                 stringResource(R.string.get_tellyport),
                 stringResource(R.string.get_tellyport_about),

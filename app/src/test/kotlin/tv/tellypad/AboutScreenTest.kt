@@ -23,25 +23,23 @@ class AboutScreenTest {
 
     // The real version changes with every commit, so the screenshot has a made-up one.
     @Test
-    fun screenshot() = compose.capture("settings-about") { AboutScreen("123+abc1234", {}, isDebug = false, usesServer = false) }
+    fun screenshot() = compose.capture("settings-about") { AboutScreen("123+abc1234", isDebug = false, usesServer = false) }
 
     @Test
     fun `credits OpenLigaDB in builds that use it`() =
-        compose.capture("settings-about-openligadb") { AboutScreen("123+abc1234", {}, isDebug = false, usesServer = true) }
+        compose.capture("settings-about-openligadb") { AboutScreen("123+abc1234", isDebug = false, usesServer = true) }
 
     @Test
-    fun `remote reaches Updates and Google Play rows`() {
+    fun `remote reaches Version, automatic updates, Tellyport, and bug report rows`() {
         val clicked = mutableListOf<String>()
         val update = AvailableUpdate(200, "v200", "https://github.com/mikelward/tellypad/releases/tag/v200")
         compose.setContent {
             TellypadTheme {
                 AboutScreen(
                     version = "123+abc1234",
-                    onVersion = { clicked += "version" },
                     updateState = UpdateState.Available(update),
                     isDebug = true,
                     onUpdateAction = { clicked += "update" },
-                    onOpenPlayStore = { clicked += "play" },
                     onGetTellyport = { clicked += "tellyport" },
                     onChecksForUpdates = { clicked += "automatic" },
                     onBugReport = { clicked += "report" },
@@ -49,15 +47,11 @@ class AboutScreenTest {
             }
         }
         compose.onNodeWithText("Version").assertIsFocused()
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        compose.onNodeWithText("Updates").assertIsFocused()
+        compose.onNodeWithText("123+abc1234").assertExists()
         compose.onNodeWithText("Install v200").assertExists()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("Check for updates automatically").assertIsFocused()
-        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        compose.onNodeWithText("Google Play").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("Get Tellyport").assertIsFocused()
@@ -65,6 +59,25 @@ class AboutScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("Send bug report").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertEquals(listOf("update", "automatic", "play", "tellyport", "report"), clicked)
+        assertEquals(listOf("update", "automatic", "tellyport", "report"), clicked)
+    }
+
+    @Test
+    fun `shows Play update action alongside current version on release builds`() {
+        val update = AvailableUpdate(200, "v200", "https://github.com/mikelward/tellypad/releases/tag/v200")
+        compose.setContent {
+            TellypadTheme {
+                AboutScreen(
+                    version = "123+abc1234",
+                    updateState = UpdateState.Available(update),
+                    isDebug = false,
+                )
+            }
+        }
+        compose.onNodeWithText("Version").assertIsFocused()
+        compose.onNodeWithText("123+abc1234").assertExists()
+        compose.onNodeWithText("Update v200 on Play").assertExists()
+        compose.onNodeWithText("Updates").assertDoesNotExist()
+        compose.onNodeWithText("Google Play").assertDoesNotExist()
     }
 }
