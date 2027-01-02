@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,9 +29,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -199,6 +205,10 @@ fun TopBarButton(
     color: Color = TellypadColors.Text,
     contentDescription: String? = null,
     compact: Boolean = false,
+    /** Shorter fallback for [label] used only when [label] (plus [suffix]) would overflow. */
+    shortLabel: String? = null,
+    /** Trailing text (such as " · 92%") that stays whole while [label] ellipsizes first. */
+    suffix: String? = null,
     onFocus: () -> Unit = {},
     onClick: () -> Unit,
 ) {
@@ -227,8 +237,84 @@ fun TopBarButton(
             Icon(painterResource(icon), contentDescription = null, Modifier.size(if (label == null) 20.dp else 18.dp))
         }
         if (label != null) {
-            Text(label, fontSize = TextSize.Heading, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 300.dp))
+            TopBarLabel(label, shortLabel, suffix, color)
         }
+    }
+}
+
+@Composable
+private fun TopBarLabel(
+    label: String,
+    shortLabel: String?,
+    suffix: String?,
+    color: Color,
+) {
+    if (shortLabel == null && suffix == null) {
+        Text(
+            label,
+            fontSize = TextSize.Heading,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 300.dp),
+        )
+        return
+    }
+    if (shortLabel == null) {
+        TopBarLabelWithSuffix(label, suffix!!, color)
+        return
+    }
+    BoxWithConstraints(Modifier.widthIn(max = 300.dp)) {
+        val measurer = rememberTextMeasurer()
+        val style = LocalTextStyle.current.copy(fontSize = TextSize.Heading)
+        val fullWidth = measurer.measure(label, style = style, maxLines = 1, softWrap = false).size.width
+        val suffixWidth = suffix?.let { measurer.measure(it, style = style, maxLines = 1, softWrap = false).size.width } ?: 0
+        val shownLabel = if (constraints.hasBoundedWidth && fullWidth + suffixWidth > constraints.maxWidth) {
+            shortLabel
+        } else {
+            label
+        }
+        if (suffix != null) {
+            TopBarLabelWithSuffix(shownLabel, suffix, color)
+        } else {
+            Text(
+                shownLabel,
+                fontSize = TextSize.Heading,
+                color = color,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TopBarLabelWithSuffix(
+    label: String,
+    suffix: String,
+    color: Color,
+) {
+    Row(
+        modifier = Modifier
+            .widthIn(max = 300.dp)
+            .clearAndSetSemantics { text = AnnotatedString("$label$suffix") },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            fontSize = TextSize.Heading,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Text(
+            suffix,
+            fontSize = TextSize.Heading,
+            color = color,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 

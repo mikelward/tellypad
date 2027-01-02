@@ -843,9 +843,11 @@ fun HomeScreen(
                     ) {
                         TopBarButton(
                             R.drawable.ic_headset,
-                            audio?.label(),
+                            audio?.name,
                             Modifier.weight(1f, fill = false).focusRequester(topAudio),
                             contentDescription = stringResource(R.string.headphones),
+                            shortLabel = audio?.nameWithoutProfilePrefix(resolvedActiveProfile?.name),
+                            suffix = audio?.batterySuffix(),
                             onFocus = { selection.key = TOP_AUDIO_KEY },
                             onClick = actions::openAudio,
                         )
@@ -858,12 +860,13 @@ fun HomeScreen(
                                 regionBadgeStyle,
                             )
                             val showPin = regionBadgeStyle == tv.tellypad.core.RegionBadgeStyle.NAME || activeIcon == null
+                            val compactRegion = regionBadgeStyle == tv.tellypad.core.RegionBadgeStyle.ICON && activeIcon != null
                             TopBarButton(
                                 icon = if (showPin) R.drawable.ic_location else null,
                                 label = activeBadge,
-                                modifier = Modifier.weight(1f, fill = false),
+                                modifier = if (compactRegion) Modifier else Modifier.weight(1f, fill = false),
                                 contentDescription = activeRegion.name,
-                                compact = regionBadgeStyle == tv.tellypad.core.RegionBadgeStyle.ICON && activeIcon != null,
+                                compact = compactRegion,
                                 onClick = actions::openTellyport,
                             )
                         } else if (tellyportInstalled) {
