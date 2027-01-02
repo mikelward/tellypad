@@ -53,7 +53,9 @@ From top to bottom:
    - In Shows and Movies, opt-in **Suggested movies and shows** from TMDB (fetched separately for Shows and Movies
      so followed shows don't crowd out Movies: Shows seeded from followed series and Continue watching;
      Movies from Continue watching, each falling back to TMDB trending and topping up from TMDB
-     `/discover` filtered to Your services so in-theater trending films don't leave Movies empty)
+     `/discover` filtered to Your services so in-theater trending films don't leave Movies empty, and
+     automatically loading more `/discover` pages appended to the end as you scroll near the end of
+     the row or full-screen page without moving existing cards, maintainer, 2027-01-02)
      blended with on-device `PreviewPrograms` rows from Your services (purchased `AVAILABILITY_PURCHASED`
      rows first, then TMDB recommendations boosted and linked when also featured on-device, then
      quality-ranked local rows deduplicated across apps and capped per app). In Videos, on-device
@@ -633,6 +635,9 @@ The TV going to sleep on Home doesn't count as leaving it.
 - **How long Home takes to show** with several guides added, which the debug log says ("home: visit ready").
 - **Show more items.** Whether moving each row to the top and sliding in a page stay smooth on a slow
   TV, and whether the chevrons are clear enough from the couch.
+- **Loading more shows and movies.** Whether loading the next TMDB `/discover` page finishes fast
+  enough while scrolling right with a remote so you rarely hit the end of the row before new cards
+  appear.
 - **Reminders.** Whether the TV has a **Display over other apps** screen, whether the banner shows over
   video in other apps, including protected video, and whether a notification shows without opening the TV's list of them. How
   late in the ten minutes a reminder comes, and whether it comes soon after the TV leaves standby.

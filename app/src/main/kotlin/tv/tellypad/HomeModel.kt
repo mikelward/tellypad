@@ -1421,7 +1421,187 @@ class HomeModel(
                     )
                 }
             }
+            discoverCursors.clear()
         }
+    }
+
+    private data class DiscoverCursor(
+        val profileId: String?,
+        val ageRange: tv.tellypad.core.ProfileAgeRange,
+        val shelves: Map<String, Set<String>>,
+        val plans: Set<String>,
+        val channels: Set<String>,
+        val nextPageByCountry: MutableMap<String, Int> = HashMap(),
+        val exhaustedCountries: MutableSet<String> = HashSet(),
+    )
+
+    private val discoverCursors = java.util.concurrent.ConcurrentHashMap<Boolean, DiscoverCursor>()
+
+    /**
+     * Loads the next batch of TMDB Shows or Movies from `/discover` filtered to Your services when
+     * the user scrolls near the end of a row or full-screen page. Returns the newly resolved titles
+     * to append in view without moving existing cards, and tops up [SavedState.cachedTmdbRecommendations]
+     * up to [tv.tellypad.core.Recommendations.MAX_CACHED_PER_KIND] per kind.
+     */
+    suspend fun loadMoreTmdbRecommendations(
+        isMovie: Boolean,
+        source: TitleSource?,
+        watchable: Watchable,
+        alreadyShownIds: Set<String> = emptySet(),
+        dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
+    ): List<tv.tellypad.core.RecommendedTitle> = kotlinx.coroutines.withContext(dispatcher) {
+        if (source == null) return@withContext emptyList()
+        val savedState = state.first()
+        if (!savedState.tmdbRecommendations) return@withContext emptyList()
+        val shelves = tv.tellypad.core.Picks.servicesByCountry(watchable)
+        if (shelves.isEmpty()) return@withContext emptyList()
+
+        val ageRange = savedState.activeProfile?.ageRange ?: tv.tellypad.core.ProfileAgeRange.ALL
+        val cursor = discoverCursors.compute(isMovie) { _, existing ->
+            if (existing != null &&
+                existing.profileId == savedState.activeProfileId &&
+                existing.ageRange == ageRange &&
+                existing.shelves == shelves &&
+                existing.plans == watchable.plans &&
+                existing.channels == watchable.channels
+            ) {
+                existing
+            } else {
+                DiscoverCursor(
+                    profileId = savedState.activeProfileId,
+                    ageRange = ageRange,
+                    shelves = shelves,
+                    plans = watchable.plans,
+                    channels = watchable.channels,
+                )
+            }
+        }!!
+        if (shelves.keys.all { it in cursor.exhaustedCountries }) return@withContext emptyList()
+
+        val followedIds = savedState.followedSeries.mapTo(HashSet()) { it.tmdbId }
+        val installedPackages = installedApps.first().ifEmpty { savedState.apps }.mapTo(HashSet()) { it.packageName }
+        val baseWatching = Watching.row(savedState.shared, savedState.seen, installedPackages, savedState.hidden)
+        val watching = if (isMovie) {
+            baseWatching + savedState.finished.filter { it.isMovie == true }
+        } else {
+            baseWatching
+        }
+        val watchLaterIds = savedState.watchLater.mapNotNullTo(HashSet()) { it.tmdbId }
+        val triedIds = HashSet<String>(followedIds.size + savedState.hiddenRecommendations.size + alreadyShownIds.size + watchLaterIds.size).apply {
+            addAll(followedIds)
+            addAll(savedState.hiddenRecommendations)
+            addAll(alreadyShownIds)
+            addAll(watchLaterIds)
+        }
+        val resolved = mutableListOf<tv.tellypad.core.RecommendedTitle>()
+        val target = tv.tellypad.core.Recommendations.LOAD_MORE_BATCH
+        var failed = false
+        for (round in 0 until MAX_LOAD_MORE_ROUNDS) {
+            if (resolved.size >= target) break
+            val activeShelves = shelves.filterKeys { it !in cursor.exhaustedCountries }
+            if (activeShelves.isEmpty()) break
+            val discovered = mutableListOf<Title>()
+            for ((country, services) in activeShelves) {
+                val pageNum = cursor.nextPageByCountry[country] ?: 1
+                if (pageNum > MAX_DISCOVER_PAGES) {
+                    cursor.exhaustedCountries += country
+                    continue
+                }
+                val page = try {
+                    source.wellRated(
+                        serviceIds = services,
+                        country = country,
+                        plans = watchable.plans,
+                        channels = watchable.channels,
+                        isMovie = isMovie,
+                        page = pageNum,
+                    )
+                } catch (e: IOException) {
+                    TellypadLog.failure(e, "recommendations: couldn't load more TMDB titles")
+                    failed = true
+                    break
+                }
+                cursor.nextPageByCountry[country] = pageNum + 1
+                if (page.titles.isEmpty() || pageNum >= page.pages) {
+                    cursor.exhaustedCountries += country
+                }
+                discovered += page.titles
+            }
+            if (failed && discovered.isEmpty()) break
+            val remaining = target - resolved.size
+            val candidates = tv.tellypad.core.Recommendations.selectTmdbCandidates(
+                perSeed = emptyList(),
+                followedIds = followedIds,
+                watching = watching,
+                trending = discovered,
+                excludedIds = triedIds,
+                limit = (remaining + 6).coerceAtMost(tv.tellypad.core.Recommendations.MAX_TMDB_CANDIDATES_PER_KIND),
+                ageRange = ageRange,
+            )
+            triedIds += candidates.map { it.id }
+            val detailed = mutableListOf<Title>()
+            for (candidate in candidates) {
+                try {
+                    detailed += candidate.copy(details = source.details(candidate.id))
+                } catch (e: IOException) {
+                    TellypadLog.failure(e, "recommendations: couldn't look up a paginated title")
+                }
+            }
+            if (detailed.isNotEmpty()) {
+                val batch = tv.tellypad.core.Recommendations.fromTmdbCandidates(
+                    detailed = detailed,
+                    followedIds = followedIds,
+                    watching = watching,
+                    watchable = watchable,
+                    hiddenIds = savedState.hiddenRecommendations,
+                    limit = remaining,
+                    ageRange = ageRange,
+                )
+                resolved += batch
+                triedIds += batch.mapNotNull { it.tmdbId }
+            }
+            if (failed) break
+        }
+        if (resolved.isNotEmpty()) {
+            TellypadLog.event(
+                "recommendations: loaded %s more %s",
+                safe(resolved.size),
+                safe(if (isMovie) "movies" else "shows"),
+            )
+            update("more TMDB recommendations") { latest ->
+                val choicesUnchanged = latest.activeProfileId == savedState.activeProfileId &&
+                    (latest.activeProfile?.ageRange ?: tv.tellypad.core.ProfileAgeRange.ALL) == ageRange &&
+                    latest.tmdbRecommendations &&
+                    latest.notMyServices == savedState.notMyServices &&
+                    latest.myChannels == savedState.myChannels &&
+                    latest.myPlans == savedState.myPlans
+                if (!choicesUnchanged) {
+                    latest
+                } else {
+                    val (existingMovies, existingShows) = latest.cachedTmdbRecommendations.partition(tv.tellypad.core.Recommendations::isMovie)
+                    val nextShows = if (isMovie) {
+                        existingShows
+                    } else {
+                        tv.tellypad.core.Recommendations.appendUnique(
+                            existing = existingShows,
+                            incoming = resolved,
+                            excludedKeys = latest.hiddenRecommendations,
+                        ).take(tv.tellypad.core.Recommendations.MAX_CACHED_PER_KIND)
+                    }
+                    val nextMovies = if (isMovie) {
+                        tv.tellypad.core.Recommendations.appendUnique(
+                            existing = existingMovies,
+                            incoming = resolved,
+                            excludedKeys = latest.hiddenRecommendations,
+                        ).take(tv.tellypad.core.Recommendations.MAX_CACHED_PER_KIND)
+                    } else {
+                        existingMovies
+                    }
+                    latest.copy(cachedTmdbRecommendations = nextShows + nextMovies)
+                }
+            }
+        }
+        resolved
     }
 
     private var youtubeThumbnailsRefresh: Job? = null
@@ -2317,5 +2497,11 @@ class HomeModel(
 
         /** How often to look for a league that's due. */
         const val SPORTS_TICK_MILLIS = 60_000L
+
+        /** Maximum TMDB `/discover` page rounds per scroll-triggered load-more call. */
+        const val MAX_LOAD_MORE_ROUNDS = 3
+
+        /** TMDB caps `/discover` pagination at 500 pages. */
+        const val MAX_DISCOVER_PAGES = 500
     }
 }

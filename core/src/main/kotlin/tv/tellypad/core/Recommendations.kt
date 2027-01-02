@@ -42,10 +42,19 @@ data class RecommendedTitle(
  * Your services.
  */
 object Recommendations {
-    const val MAX_ITEMS = 20
+    const val MAX_ITEMS = 100
 
-    /** Maximum TMDB recommendations kept per kind (Movies or Shows). */
-    const val MAX_ITEMS_PER_KIND = 10
+    /** Maximum TMDB recommendations fetched on an initial refresh per kind (Movies or Shows). */
+    const val MAX_ITEMS_PER_KIND = 20
+
+    /** Maximum TMDB recommendations kept cached on disk per kind after loading more while scrolling. */
+    const val MAX_CACHED_PER_KIND = 60
+
+    /** Number of new TMDB recommendations to load per scroll-triggered batch. */
+    const val LOAD_MORE_BATCH = 15
+
+    /** Trigger loading more Shows or Movies when focus is within this many cards of the end. */
+    const val LOAD_MORE_THRESHOLD = 6
 
     /** Refresh TMDB recommendations at most once every six hours, matching Followed series. */
     const val TMDB_REFRESH_MILLIS = 6L * 60 * 60 * 1000
@@ -54,16 +63,60 @@ object Recommendations {
     const val MAX_TMDB_SEEDS = 5
 
     /** Cap the number of TMDB recommendation candidates whose details/providers we look up. */
-    const val MAX_TMDB_CANDIDATES = 15
+    const val MAX_TMDB_CANDIDATES = 24
 
     /** Cap the number of TMDB candidates looked up per kind (Movies or Shows). */
-    const val MAX_TMDB_CANDIDATES_PER_KIND = 10
+    const val MAX_TMDB_CANDIDATES_PER_KIND = 24
 
     /** Cap non-owned on-device PreviewPrograms items per app per kind so one noisy app doesn't dominate. */
-    const val MAX_LOCAL_PER_APP = 4
+    const val MAX_LOCAL_PER_APP = 10
 
     fun needsTmdbRefresh(checkedAtMillis: Long, nowMillis: Long): Boolean =
         checkedAtMillis == 0L || nowMillis - checkedAtMillis >= TMDB_REFRESH_MILLIS
+
+    /** True when [focusedIndex] is within [threshold] items of the end of a [totalCount]-item list. */
+    fun shouldLoadMore(
+        focusedIndex: Int,
+        totalCount: Int,
+        threshold: Int = LOAD_MORE_THRESHOLD,
+    ): Boolean = totalCount > 0 && focusedIndex >= 0 && totalCount - 1 - focusedIndex <= threshold
+
+    /**
+     * Appends [incoming] recommendations after [existing], skipping any already present by [hideKey],
+     * [RecommendedTitle.key], or normalized title within the same kind, and skipping [excludedKeys].
+     * Preserves the exact order of [existing] so nothing already on screen moves.
+     */
+    fun appendUnique(
+        existing: List<RecommendedTitle>,
+        incoming: List<RecommendedTitle>,
+        excludedKeys: Set<String> = emptySet(),
+    ): List<RecommendedTitle> {
+        if (incoming.isEmpty()) return existing
+        val seenKeys = HashSet<String>(existing.size * 2)
+        val seenNames = HashSet<Pair<Boolean, List<String>>>(existing.size)
+        for (item in existing) {
+            seenKeys += item.key
+            seenKeys += hideKey(item)
+            seenKeys += item.aliasKeys
+            if (!isVideo(item)) {
+                seenNames += isMovie(item) to Search.words(item.title)
+            }
+        }
+        val added = ArrayList<RecommendedTitle>(incoming.size)
+        for (item in incoming) {
+            val hKey = hideKey(item)
+            if (item.key in excludedKeys || hKey in excludedKeys) continue
+            if (item.key in seenKeys || hKey in seenKeys) continue
+            val nameKey = if (!isVideo(item)) isMovie(item) to Search.words(item.title) else null
+            if (nameKey != null && nameKey in seenNames) continue
+            seenKeys += item.key
+            seenKeys += hKey
+            seenKeys += item.aliasKeys
+            if (nameKey != null) seenNames += nameKey
+            added += item
+        }
+        return if (added.isEmpty()) existing else existing + added
+    }
 
     /** Normalized cache key for a Continue watching title used to remember its resolved TMDB ID. */
     fun watchingSeedKey(title: String): String = Search.words(title).joinToString(" ")

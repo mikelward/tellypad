@@ -43,6 +43,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import tv.tellypad.core.HomeSection
 import tv.tellypad.core.AudioDevice
 import tv.tellypad.core.Home
 import tv.tellypad.core.HomeApps
@@ -3785,5 +3786,128 @@ class HomeScreenTest {
         val trashCount = compose.onAllNodesWithTag("pending-hide-badge", useUnmergedTree = true).fetchSemanticsNodes().size
         val unwatchedHiddenCount = hiddenIds.distinct().count { it != "vid00000001" }
         assertEquals(unwatchedHiddenCount, trashCount)
+    }
+
+    @Test
+    fun `scrolling right near the end of Shows loads more shows and lets focus move past earlier titles`() {
+        fun show(n: Int) = tv.tellypad.core.RecommendedTitle(
+            key = "rec/tmdb/tv/$n",
+            title = "Show $n",
+            packageName = "com.netflix.ninja",
+            serviceName = "Netflix",
+            tmdbId = "tv/$n",
+        )
+        var recs by mutableStateOf((1..12).map(::show))
+        val loadMoreSections = mutableListOf<HomeSection>()
+        val hiddenKeys = mutableListOf<String>()
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        HomeState(emptyList(), home!!),
+                        audio = null,
+                        time = "20:14",
+                        actions = object : HomeActions by actions {
+                            override fun hideVideos(
+                                videoIds: Collection<String>,
+                                recommendations: Collection<tv.tellypad.core.RecommendedTitle>,
+                                deferInView: Boolean,
+                            ) {
+                                hiddenKeys += recommendations.map { it.key }
+                            }
+
+                            override fun loadMoreRecommendations(section: HomeSection) {
+                                loadMoreSections += section
+                                if (section == HomeSection.SHOWS && recs.size == 12) {
+                                    recs = recs + (13..20).map(::show)
+                                }
+                            }
+                        },
+                        recommendations = recs,
+                        openingRows = false,
+                        hideScrolledMode = tv.tellypad.core.HideScrolledMode.WHEN_YOU_LEAVE,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        // Early in the row (Pick + Show 1..12 = 13 cards, threshold 6): Show 4 (index 4) hasn't hit threshold yet.
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 4)
+        compose.waitForIdle()
+        assertSelectedStarts("Show 4")
+        assertEquals(emptyList<HomeSection>(), loadMoreSections)
+
+        // Advancing into the trailing threshold (index 6 of 13 -> Show 6) triggers loadMoreRecommendations(SHOWS).
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 2)
+        compose.waitForIdle()
+        assertSelectedStarts("Show 6")
+        assertTrue(HomeSection.SHOWS in loadMoreSections)
+
+        // Appended shows (13..20) are now reachable by continuing Right, scrolling earlier shows off to hide.
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 12)
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        assertSelectedStarts("Show 18")
+        assertTrue("Expected Show 10 and Show 11 to scroll past and hide once more shows appended, got $hiddenKeys", "rec/tmdb/tv/10" in hiddenKeys && "rec/tmdb/tv/11" in hiddenKeys)
+    }
+
+    @Test
+    fun `scrolling down near the end of a full-screen Movies page loads more movies`() {
+        fun movie(n: Int) = tv.tellypad.core.RecommendedTitle(
+            key = "rec/tmdb/movie/$n",
+            title = "Movie $n",
+            packageName = "com.netflix.ninja",
+            serviceName = "Netflix",
+            tmdbId = "movie/$n",
+        )
+        var recs by mutableStateOf((1..18).map(::movie))
+        val loadMoreSections = mutableListOf<HomeSection>()
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        HomeState(emptyList(), home!!),
+                        audio = null,
+                        time = "20:14",
+                        actions = object : HomeActions by actions {
+                            override fun loadMoreRecommendations(section: HomeSection) {
+                                loadMoreSections += section
+                                if (section == HomeSection.MOVIES && recs.size == 18) {
+                                    recs = recs + (19..30).map(::movie)
+                                }
+                            }
+                        },
+                        recommendations = recs,
+                        openingRows = true,
+                        hideScrolledMode = tv.tellypad.core.HideScrolledMode.OFF,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        // Home row has Pick + Movie 1..5, page has Movie 6..18 (13 cards). Moving across Home does not paginate yet.
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 5)
+        compose.waitForIdle()
+        assertSelectedStarts("Movie 5")
+        assertEquals(emptyList<HomeSection>(), loadMoreSections)
+
+        // Open the Movies page (lands on Movie 6, index 0 of 13 -> not at threshold yet).
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.waitForIdle()
+        assertSelectedStarts("Movie 6")
+        assertEquals(emptyList<HomeSection>(), loadMoreSections)
+
+        // Moving down one row lands on Movie 12 (index 6 of 13 -> within threshold 6), loading Movie 19..30.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.waitForIdle()
+        assertSelectedStarts("Movie 12")
+        assertTrue(HomeSection.MOVIES in loadMoreSections)
+
+        // Newly appended movies are reachable by continuing Down on the page.
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.waitForIdle()
+        assertSelectedStarts("Movie 24")
     }
 }
