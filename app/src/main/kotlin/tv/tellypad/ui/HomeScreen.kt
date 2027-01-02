@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,6 +21,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -56,8 +59,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.focusable
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalView
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -212,6 +220,9 @@ fun HomeScreen(
     userProfiles: List<tv.tellypad.core.UserProfile> = emptyList(),
     activeUserProfile: tv.tellypad.core.UserProfile? = null,
     watchedRecommendationKeys: Set<String> = emptySet(),
+    cyclingProfileId: String? = null,
+    onCommitProfileCycle: () -> Unit = {},
+    onCancelProfileCycle: () -> Unit = {},
 ) {
     val hideScrolledVideos = hideScrolledMode.isEnabled
     val hideScrolledRightAway = hideScrolledMode == tv.tellypad.core.HideScrolledMode.RIGHT_AWAY
@@ -419,8 +430,8 @@ fun HomeScreen(
             pages.draw(section)
         }
     }
-    LaunchedEffect(home, menuFor, audioOverlay.visible, showMoreApps, showProfileSwitcher, sectionKeys) {
-        if (home == null || menuFor != null || audioOverlay.visible) return@LaunchedEffect
+    LaunchedEffect(home, menuFor, audioOverlay.visible, cyclingProfileId != null, showMoreApps, showProfileSwitcher, sectionKeys) {
+        if (home == null || menuFor != null || audioOverlay.visible || cyclingProfileId != null) return@LaunchedEffect
         fun isTopBarSelection(key: String?) =
             pages.inFront() == null && (key == TOP_SETTINGS_KEY || key == TOP_AUDIO_KEY || (key == TOP_PROFILE_KEY && showProfileSwitcher))
         fun restoreFocus() {
@@ -450,6 +461,13 @@ fun HomeScreen(
     }
 
     BackHandler { if (pages.inFront() != null) closePage() else toTop++ }
+    val showProfileCycleOverlay = cyclingProfileId != null && userProfiles.size >= 2
+    LaunchedEffect(showProfileCycleOverlay) {
+        if (showProfileCycleOverlay) {
+            menuFor = null
+            if (audioOverlay.visible) actions.closeAudio()
+        }
+    }
     LaunchedEffect(homePresses, toTop) {
         if (home == null || homePresses + toTop == 0) return@LaunchedEffect
         menuFor = null
@@ -1287,6 +1305,7 @@ fun HomeScreen(
                 }
             }
         }
+        if (!showProfileCycleOverlay) {
         when (val about = menuFor) {
             ProfileMenu -> if (showProfileSwitcher) {
                 val activeProfile = resolvedActiveProfile
@@ -1654,6 +1673,15 @@ fun HomeScreen(
                 AudioMenu(audioOverlay, actions)
             }
         }
+        }
+        if (showProfileCycleOverlay) {
+            ProfileCycleOverlay(
+                profiles = userProfiles,
+                targetProfileId = cyclingProfileId,
+                onCommit = onCommitProfileCycle,
+                onDismiss = onCancelProfileCycle,
+            )
+        }
     }
     }
 }
@@ -1771,6 +1799,110 @@ private const val TOP_PROFILE_KEY = "top:profile"
 private const val MORE_APPS_KEY = "apps:more"
 private const val TELLYPAD_SETTINGS_KEY = "tellypad:settings"
 private const val TV_SETTINGS_KEY = "tellypad:tv-settings"
+
+/** Alt+Tab-style centered overlay showing which household profile the cycle button will switch to after the dwell timer. */
+@Composable
+private fun ProfileCycleOverlay(
+    profiles: List<tv.tellypad.core.UserProfile>,
+    targetProfileId: String,
+    onCommit: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val focus = remember { FocusRequester() }
+    val bringIntoViewRequesters = remember(profiles) {
+        profiles.associate { it.id to BringIntoViewRequester() }
+    }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(targetProfileId, bringIntoViewRequesters) {
+        bringIntoViewRequesters[targetProfileId]?.bringIntoView()
+    }
+    BackHandler(onBack = onDismiss)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(TellypadColors.Background.copy(alpha = 0.45f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier
+                .focusRequester(focus)
+                .focusProperties { onExit = { cancelFocusChange() } }
+                .onKeyEvent { event ->
+                    when {
+                        event.key in OkKeys -> {
+                            if (event.type == KeyEventType.KeyUp) onCommit()
+                            true
+                        }
+                        event.key == Key.Back || event.key == Key.Escape -> {
+                            if (event.type == KeyEventType.KeyUp) onDismiss()
+                            true
+                        }
+                        event.key == Key.DirectionUp ||
+                            event.key == Key.DirectionDown ||
+                            event.key == Key.DirectionLeft ||
+                            event.key == Key.DirectionRight -> true
+                        else -> false
+                    }
+                }
+                .focusable()
+                .background(TellypadColors.Panel, RoundedCornerShape(20.dp))
+                .border(1.dp, TellypadColors.Surface, RoundedCornerShape(20.dp))
+                .padding(horizontal = 24.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                stringResource(R.string.switch_profile),
+                fontSize = TextSize.Title,
+                fontWeight = FontWeight.Medium,
+                color = TellypadColors.TextSecondary,
+                modifier = Modifier.semantics { heading() },
+            )
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                profiles.forEach { profile ->
+                    val isTarget = profile.id == targetProfileId
+                    val itemRequester = bringIntoViewRequesters[profile.id]
+                    Column(
+                        Modifier
+                            .then(if (itemRequester != null) Modifier.bringIntoViewRequester(itemRequester) else Modifier)
+                            .width(104.dp)
+                            .graphicsLayer { alpha = if (isTarget) 1f else 0.5f }
+                            .then(
+                                if (isTarget) {
+                                    Modifier
+                                        .background(TellypadColors.Surface, RoundedCornerShape(14.dp))
+                                        .border(2.dp, TellypadColors.Accent, RoundedCornerShape(14.dp))
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ProfileAvatar(
+                            initial = profile.initial,
+                            colorSlot = profile.colorSlot,
+                            size = 48.dp,
+                            fontSize = TextSize.Display,
+                        )
+                        Text(
+                            profile.name,
+                            fontSize = TextSize.Heading,
+                            fontWeight = if (isTarget) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
 /** Compact top-right dropdown menu for switching household profiles without leaving Home. */
 @Composable

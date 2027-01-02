@@ -356,4 +356,17 @@ class ProfilesTest {
         assertEquals(listOf("cbbc", "cbeebies"), restored.data.favoriteChannels)
         assertEquals(setOf("bbc-news"), restored.data.hiddenChannels)
     }
+
+    @Test
+    fun stepCycleAdvancesPendingTargetAndWrapsAround() {
+        val alex = UserProfile("alex", "Alex", 0)
+        val sam = UserProfile("sam", "Sam", 1)
+        val kids = UserProfile("kids", "Kids", 2)
+
+        assertEquals(null, Profiles.stepCycle(listOf(alex), "alex", null))
+        val profiles = listOf(alex, sam, kids)
+        assertEquals(sam, Profiles.stepCycle(profiles, activeId = "alex", pendingId = null))
+        assertEquals(kids, Profiles.stepCycle(profiles, activeId = "alex", pendingId = "sam"))
+        assertEquals(alex, Profiles.stepCycle(profiles, activeId = "alex", pendingId = "kids"))
+    }
 }

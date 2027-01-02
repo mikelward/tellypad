@@ -3514,4 +3514,116 @@ class HomeScreenTest {
         assertTrue("Expected Video 1 to commit once fully off screen, got $hiddenIds", "vid00000001" in hiddenIds)
         assertTrue("Immediately mode must commit with deferInView = false", deferredFlags.all { !it })
     }
+
+    @Test
+    fun `ProfileCycleOverlay captures focus, commits on OK without launching Home tiles, and dismisses on Back`() {
+        val alex = tv.tellypad.core.UserProfile("alex", "Alex", 0)
+        val sam = tv.tellypad.core.UserProfile("sam", "Sam", 1)
+        val kids = tv.tellypad.core.UserProfile("kids", "Kids", 2)
+        var cyclingId by mutableStateOf<String?>("sam")
+        var committed = 0
+        var openedApps = 0
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        HomeState(emptyList(), home!!),
+                        audio = null,
+                        time = "20:14",
+                        actions = object : HomeActions by actions {
+                            override fun open(app: TvApp) {
+                                openedApps++
+                            }
+                        },
+                        userProfiles = listOf(alex, sam, kids),
+                        activeUserProfile = alex,
+                        cyclingProfileId = cyclingId,
+                        onCommitProfileCycle = {
+                            committed++
+                            cyclingId = null
+                        },
+                        onCancelProfileCycle = { cyclingId = null },
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Switch profile").assertExists()
+        compose.onNodeWithText("Sam").assertExists()
+        compose.onNodeWithText("Kids").assertExists()
+        compose.captureNow("home-profile-cycle-overlay")
+
+        // Pressing arrows and OK interacts with the overlay without launching the underlying Home app.
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitForIdle()
+        assertEquals(1, committed)
+        assertEquals(0, openedApps)
+        assertEquals(null, cyclingId)
+
+        // Showing the overlay again and pressing Back cancels without committing.
+        compose.runOnIdle { cyclingId = "kids" }
+        compose.waitForIdle()
+        compose.onNodeWithText("Switch profile").assertExists()
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.waitForIdle()
+        assertEquals(1, committed)
+        assertEquals(null, cyclingId)
+        compose.onNodeWithText("Switch profile").assertDoesNotExist()
+    }
+
+    @Test
+    fun `ProfileCycleOverlay dismisses an open menu so it captures focus and scrolls overflowing targets into view`() {
+        val profiles = (1..9).map { i ->
+            tv.tellypad.core.UserProfile("p$i", "Profile $i", i % 6)
+        }
+        var cyclingId by mutableStateOf<String?>(null)
+        var committed = 0
+        var openedApps = 0
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        HomeState(emptyList(), home!!),
+                        audio = null,
+                        time = "20:14",
+                        actions = object : HomeActions by actions {
+                            override fun open(app: TvApp) {
+                                openedApps++
+                            }
+                        },
+                        userProfiles = profiles,
+                        activeUserProfile = profiles.first(),
+                        cyclingProfileId = cyclingId,
+                        onCommitProfileCycle = {
+                            committed++
+                            cyclingId = null
+                        },
+                        onCancelProfileCycle = { cyclingId = null },
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        // Open a focus-trapping Hold OK menu on the focused app tile.
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitForIdle()
+        compose.onNodeWithText("Move right").assertIsFocused()
+
+        // Trigger profile cycling to an overflowing profile (Profile 9). The menu must dismiss,
+        // Profile 9 must scroll into view, and OK must commit the cycle rather than activating the menu.
+        compose.runOnIdle { cyclingId = "p9" }
+        compose.waitForIdle()
+        compose.onNodeWithText("Move right").assertDoesNotExist()
+        compose.onNodeWithText("Switch profile").assertIsDisplayed()
+        compose.onNodeWithText("Profile 9").assertIsDisplayed()
+
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitForIdle()
+        assertEquals(1, committed)
+        assertEquals(0, openedApps)
+        assertEquals(null, cyclingId)
+    }
 }

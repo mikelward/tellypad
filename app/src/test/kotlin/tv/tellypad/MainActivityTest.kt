@@ -262,7 +262,7 @@ class MainActivityTest {
     }
 
     @Test
-    fun `cycleProfileIntent cycles to the next profile and opens Profiles settings when only one exists`() {
+    fun `cycleProfileIntent cycles through overlay before dwell commits and opens Profiles when only one exists`() {
         val app = compose.activity.application as TellypadApp
         compose.waitFor { count("Live TV") > 0 }
 
@@ -274,17 +274,27 @@ class MainActivityTest {
         compose.waitFor { shadowApp.peekNextStartedActivity() != null }
         assertEquals(SettingsActivity::class.java.name, shadowApp.nextStartedActivity.component?.className)
 
-        // With multiple profiles, cycles through them and wraps around.
+        // With 3 profiles, pressing twice before the dwell expires cycles immediately from Alex -> Sam -> Kids
+        // and only commits the switch to Kids after the dwell timer finishes.
         app.home.addProfile("Sam", defaultName = "Alex")
         compose.waitFor { runBlocking { app.home.state.first().profiles.size } == 2 }
+        app.home.addProfile("Kids", defaultName = "Alex")
+        compose.waitFor { runBlocking { app.home.state.first().profiles.size } == 3 }
         val firstId = runBlocking { app.home.state.first().activeProfileId }
+        val kidsId = runBlocking { app.home.state.first().profiles.first { it.name == "Kids" }.id }
 
+        compose.activity.cycleDwellMillis = 150L
         compose.runOnUiThread {
             compose.activity.handleCycleProfileIntent(MainActivity.cycleProfileIntent(compose.activity))
+            compose.activity.handleCycleProfileIntent(MainActivity.cycleProfileIntent(compose.activity))
         }
-        compose.waitFor { org.robolectric.shadows.ShadowToast.getTextOfLatestToast() == "Switched to Sam" }
-        org.junit.Assert.assertNotEquals(firstId, runBlocking { app.home.state.first().activeProfileId })
+        // Active profile has not switched yet during the dwell window.
+        assertEquals(firstId, runBlocking { app.home.state.first().activeProfileId })
+        // After the dwell finishes, switches directly to Kids without committing Sam.
+        compose.waitFor { org.robolectric.shadows.ShadowToast.getTextOfLatestToast() == "Switched to Kids" }
+        assertEquals(kidsId, runBlocking { app.home.state.first().activeProfileId })
 
+        // Single press wraps from Kids back to Alex after the dwell.
         compose.runOnUiThread {
             compose.activity.handleCycleProfileIntent(MainActivity.cycleProfileIntent(compose.activity))
         }

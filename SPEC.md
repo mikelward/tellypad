@@ -295,8 +295,9 @@ From top to bottom:
   - **Button shortcuts** (maintainer, 2027-01-01), under **Remote and headphones**, lets you
     assign non-reserved remote buttons (such as YouTube or Netflix, captured live through
     accessibility by keycode or scan code) to separate **Press** (short press) and **Hold**
-    (600 ms press-and-hold) actions: **Switch profile** (cycling to the next Tellypad profile from
-    any screen, or opening Profiles settings when only one profile exists), **Add to Watch later**
+    (600 ms press-and-hold) actions: **Switch profile** (showing an Alt+Tab-style profile overlay
+    that cycles immediately on repeated presses and commits the switch after a 450 ms dwell, or
+    opening Profiles settings when only one profile exists), **Add to Watch later**
     (saving the focused item on Home, or what's currently playing in another app when notification
     access is on), or **Open app** (picked with Tellypad's fuzzy app search and optional voice
     input, including separate tiles for multi-region Tellyport profiles). Press-only shortcuts fire

@@ -80,6 +80,11 @@ class MainActivity : ComponentActivity(), HomeActions {
     private var visitWatchedRecommendationKeys by mutableStateOf<Pair<Long, Set<String>>?>(null)
     private var deferredScrolledRecommendationKeys: Set<String> = emptySet()
     private var audioOverlay by mutableStateOf(AudioOverlayState())
+    private var cycleTargetProfileId by mutableStateOf<String?>(null)
+    private var cycleDwellJob: Job? = null
+    private var cachedProfiles: List<tv.tellypad.core.UserProfile> = emptyList()
+    private var cachedActiveProfileId: String? = null
+    internal var cycleDwellMillis: Long = tv.tellypad.core.Profiles.CYCLE_DWELL_MILLIS
     private var tvMediaOutputUnavailable = false
     private var tvMediaOutputLaunchedAt = 0L
 
@@ -179,9 +184,15 @@ class MainActivity : ComponentActivity(), HomeActions {
                         canFollowFromHome = state?.usableKey != null,
                         canFollowYouTubeChannel = !state?.youtubeKey.isNullOrBlank(),
                         audioOverlay = audioOverlay,
-                        userProfiles = state?.profiles.orEmpty(),
+                        userProfiles = state?.profiles.orEmpty().also {
+                            cachedProfiles = it
+                            cachedActiveProfileId = state?.activeProfileId
+                        },
                         activeUserProfile = state?.activeProfile,
                         watchedRecommendationKeys = visitWatchedRecommendationKeys?.second.orEmpty(),
+                        cyclingProfileId = cycleTargetProfileId,
+                        onCommitProfileCycle = ::commitProfileCycleNow,
+                        onCancelProfileCycle = ::cancelProfileCycle,
                     )
                 }
             }
@@ -322,6 +333,9 @@ class MainActivity : ComponentActivity(), HomeActions {
         resolveGamesJob?.cancel()
         audioLoadJob?.cancel()
         audioChangesJob?.cancel()
+        cancelProfileCycle()
+        cachedProfiles = emptyList()
+        cachedActiveProfileId = null
         super.onStop()
     }
 
@@ -345,23 +359,65 @@ class MainActivity : ComponentActivity(), HomeActions {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (handleCycleProfileIntent(intent)) return
-        if (intent.hasCategory(Intent.CATEGORY_HOME)) homePresses++
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) {
+            cancelProfileCycle()
+            homePresses++
+        }
+    }
+
+    private fun cancelProfileCycle() {
+        cycleDwellJob?.cancel()
+        cycleDwellJob = null
+        cycleTargetProfileId = null
+    }
+
+    private fun commitProfileCycleNow() {
+        val targetId = cycleTargetProfileId ?: return
+        cancelProfileCycle()
+        lifecycleScope.launch { commitProfileCycle(targetId) }
+    }
+
+    private suspend fun commitProfileCycle(targetId: String) {
+        val latest = app.home.state.first()
+        val target = latest.profiles.firstOrNull { it.id == targetId } ?: return
+        if (target.id == latest.activeProfileId) return
+        followingWatching?.cancel()
+        followingChannel?.cancel()
+        if (app.home.switchProfileNow(target.id)) {
+            say(getString(R.string.switched_to_profile, target.name))
+        }
+    }
+
+    private fun scheduleProfileCycleStep(profiles: List<tv.tellypad.core.UserProfile>, activeId: String?) {
+        val next = tv.tellypad.core.Profiles.stepCycle(profiles, activeId, cycleTargetProfileId)
+        if (next == null) {
+            cancelProfileCycle()
+            openProfiles()
+            return
+        }
+        cycleTargetProfileId = next.id
+        cycleDwellJob?.cancel()
+        cycleDwellJob = lifecycleScope.launch {
+            delay(cycleDwellMillis)
+            val targetId = cycleTargetProfileId ?: return@launch
+            cycleTargetProfileId = null
+            cycleDwellJob = null
+            commitProfileCycle(targetId)
+        }
     }
 
     internal fun handleCycleProfileIntent(intent: Intent?): Boolean {
         if (intent?.getBooleanExtra(EXTRA_CYCLE_PROFILE, false) != true) return false
         intent.removeExtra(EXTRA_CYCLE_PROFILE)
-        lifecycleScope.launch {
-            val saved = app.home.state.first()
-            val next = tv.tellypad.core.Profiles.nextProfile(saved.profiles, saved.activeProfileId)
-            if (next != null) {
-                followingWatching?.cancel()
-                followingChannel?.cancel()
-                if (app.home.switchProfileNow(next.id)) {
-                    say(getString(R.string.switched_to_profile, next.name))
-                }
-            } else {
-                openProfiles()
+        if (cachedProfiles.size >= 2) {
+            scheduleProfileCycleStep(cachedProfiles, cachedActiveProfileId)
+        } else {
+            cycleDwellJob?.cancel()
+            cycleDwellJob = lifecycleScope.launch {
+                val saved = app.home.state.first()
+                cachedProfiles = saved.profiles
+                cachedActiveProfileId = saved.activeProfileId
+                scheduleProfileCycleStep(saved.profiles, saved.activeProfileId)
             }
         }
         return true
