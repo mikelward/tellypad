@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -2988,11 +2989,15 @@ class HomeScreenTest {
         assertTrue("Expected Video 8 (visible) not to be hidden, got $hiddenIds", "vid00000008" !in hiddenIds)
         assertTrue(deferredFlags.all { it })
 
-        // Scrolling back left keeps the marked cards reachable while showing them desaturated and dimmed.
+        // Scrolling back left keeps the marked cards reachable while showing them desaturated, dimmed, and badged.
         compose.press(KeyEvent.KEYCODE_DPAD_LEFT, 7)
         compose.mainClock.advanceTimeBy(2_000)
         compose.waitForIdle()
         assertSelectedStarts("Video 1")
+        assertTrue(
+            "Expected pending-hide trash badge on marked card",
+            compose.onAllNodesWithTag("pending-hide-badge", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
+        )
         compose.captureNow("home-scrolled-off-dimmed")
 
         // Holding OK on a marked card offers Unhide instead of Hide and restores it when selected.
@@ -3003,6 +3008,7 @@ class HomeScreenTest {
         compose.onNodeWithText("Unhide").performClick()
         compose.waitForIdle()
         assertEquals(listOf("vid00000001"), unhiddenIds)
+        assertEquals(0, compose.onAllNodesWithTag("pending-hide-badge", useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 
     @Test
