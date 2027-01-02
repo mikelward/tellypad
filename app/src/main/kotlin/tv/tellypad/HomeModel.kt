@@ -1776,7 +1776,7 @@ class HomeModel(
         val cleaned = playlistId?.trim()?.takeIf { tv.tellypad.core.YouTubePlaylists.isValidPlaylistId(it) }
         if (cleaned == null) youtubePlaylistRefresh?.cancel()
         scope.launch {
-            update("YouTube playlist", sync = false) { current ->
+            update("YouTube playlist") { current ->
                 if (cleaned == current.youtubePlaylistId) {
                     current
                 } else {

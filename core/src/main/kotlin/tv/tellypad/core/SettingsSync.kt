@@ -110,6 +110,7 @@ object SettingsSync {
         "shownApps",
         "hiddenApps",
         "favoriteChannels",
+        "youtubePlaylistId",
     )
 
     /** The timestamp key inside `fieldUpdatedAt` for household profile [profileId] membership. */
@@ -559,6 +560,77 @@ object SettingsSync {
                     mergedStamps[favKey] = existingTs.takeIf { it > 0L } ?: profileStamp
                     remoteFavs
                 }
+                val ytKey = profileSettingFieldKey(pid, "youtubePlaylistId")
+                val localPlaylist = when {
+                    adoptLocalSingleUser -> cleanLocal.youtubePlaylistId
+                    localProfile != null -> localProfile.youtubePlaylistId ?: if (
+                        pid == primaryId && cleanLocal.profiles.orEmpty().all { it.youtubePlaylistId == null }
+                    ) {
+                        cleanLocal.youtubePlaylistId
+                    } else {
+                        null
+                    }
+                    else -> null
+                }
+                val remotePlaylist = when {
+                    adoptRemoteSingleUser -> cleanRemote.youtubePlaylistId
+                    remoteProfile != null -> remoteProfile.youtubePlaylistId ?: if (
+                        pid == primaryId && cleanRemote.profiles.orEmpty().all { it.youtubePlaylistId == null }
+                    ) {
+                        cleanRemote.youtubePlaylistId
+                    } else {
+                        null
+                    }
+                    else -> null
+                }
+                val mergedProfilePlaylist = if (localProfile != null || adoptLocalSingleUser) {
+                    if (remoteProfile != null || adoptRemoteSingleUser) {
+                        val lt = localStamps[ytKey]
+                            ?: if (adoptLocalSingleUser) (localStamps["youtubePlaylistId"] ?: 0L) else 0L
+                        val rt = remoteStamps[ytKey]
+                            ?: if (adoptRemoteSingleUser) (remoteStamps["youtubePlaylistId"] ?: 0L) else 0L
+                        when {
+                            lt > rt -> {
+                                mergedStamps[ytKey] = lt
+                                localPlaylist
+                            }
+                            rt > lt -> {
+                                mergedStamps[ytKey] = rt
+                                remotePlaylist
+                            }
+                            rt == 0L && localPlaylist != null && remotePlaylist == null -> {
+                                mergedStamps[ytKey] = fallbackStamp
+                                localPlaylist
+                            }
+                            rt == 0L && remotePlaylist != null && localPlaylist == null -> {
+                                mergedStamps[ytKey] = fallbackStamp
+                                remotePlaylist
+                            }
+                            else -> {
+                                if (rt > 0L) mergedStamps[ytKey] = rt
+                                remotePlaylist ?: localPlaylist
+                            }
+                        }
+                    } else {
+                        val existingTs = localStamps[ytKey]
+                            ?: if (adoptLocalSingleUser) (localStamps["youtubePlaylistId"] ?: 0L) else 0L
+                        if (existingTs > 0L) {
+                            mergedStamps[ytKey] = existingTs
+                        } else if (localPlaylist != null) {
+                            mergedStamps[ytKey] = profileStamp
+                        }
+                        localPlaylist
+                    }
+                } else {
+                    val existingTs = remoteStamps[ytKey]
+                        ?: if (adoptRemoteSingleUser) (remoteStamps["youtubePlaylistId"] ?: 0L) else 0L
+                    if (existingTs > 0L) {
+                        mergedStamps[ytKey] = existingTs
+                    } else if (remotePlaylist != null) {
+                        mergedStamps[ytKey] = profileStamp
+                    }
+                    remotePlaylist
+                }
                 val localFollows = if (adoptLocalSingleUser) {
                     cleanLocal.follows.orEmpty()
                 } else {
@@ -613,6 +685,7 @@ object SettingsSync {
                     hiddenApps = mergedProfileHidden,
                     follows = mergedProfileFollows,
                     favoriteChannels = mergedProfileFavorites,
+                    youtubePlaylistId = mergedProfilePlaylist,
                 )
             }
             mergedStamps.filterKeys { isProfileFieldKey(it) && it.removePrefix(PROFILE_FOLLOW_PREFIX) !in activeProfileIds }
@@ -636,6 +709,25 @@ object SettingsSync {
             mergedProfiles.first().favoriteChannels
         } else {
             mergedFavorites
+        }
+
+        val mergedYouTubePlaylistId = mergeField(
+            "youtubePlaylistId",
+            cleanLocal.youtubePlaylistId,
+            cleanRemote.youtubePlaylistId,
+            "youtubePlaylistId" in cleanLocal.presentFields,
+            "youtubePlaylistId" in cleanRemote.presentFields,
+        )
+        val finalYouTubePlaylistId = if (!mergedProfiles.isNullOrEmpty()) {
+            present += "youtubePlaylistId"
+            val primaryYtKey = profileSettingFieldKey(mergedProfiles.first().id, "youtubePlaylistId")
+            val primaryYtTs = mergedStamps[primaryYtKey] ?: 0L
+            if (primaryYtTs > (mergedStamps["youtubePlaylistId"] ?: 0L)) {
+                mergedStamps["youtubePlaylistId"] = primaryYtTs
+            }
+            mergedProfiles.first().youtubePlaylistId
+        } else {
+            mergedYouTubePlaylistId
         }
 
         val mergedHideScrolledMode = mergeField(
@@ -682,6 +774,7 @@ object SettingsSync {
             tmdbRecommendations = mergeField("tmdbRecommendations", cleanLocal.tmdbRecommendations, cleanRemote.tmdbRecommendations, "tmdbRecommendations" in cleanLocal.presentFields, "tmdbRecommendations" in cleanRemote.presentFields),
             follows = mergedFollows.takeIf { hasFollows },
             favoriteChannels = finalFavorites,
+            youtubePlaylistId = finalYouTubePlaylistId,
             profiles = mergedProfiles,
             presentFields = present,
         ).normalized().copy(fieldUpdatedAt = null)
@@ -752,6 +845,7 @@ object SettingsSync {
             val followedAfter = b.follows.orEmpty().keys
             ((followedBefore - followedAfter) + (followedAfter - followedBefore)).forEach { add(followFieldKey(it)) }
             if (a.favoriteChannels.orEmpty() != b.favoriteChannels.orEmpty()) add("favoriteChannels")
+            if (a.youtubePlaylistId != b.youtubePlaylistId) add("youtubePlaylistId")
             val beforeProfilesById = a.profiles.orEmpty().associateBy { it.id }
             val afterProfilesById = b.profiles.orEmpty().associateBy { it.id }
             (beforeProfilesById.keys + afterProfilesById.keys).forEach { pid ->
@@ -760,7 +854,11 @@ object SettingsSync {
                 if (pBefore == null || pAfter == null) {
                     add(profileFieldKey(pid))
                     if (pAfter != null) {
-                        PROFILE_SETTING_FIELDS.forEach { add(profileSettingFieldKey(pid, it)) }
+                        PROFILE_SETTING_FIELDS.forEach { field ->
+                            if (field != "youtubePlaylistId" || pAfter.youtubePlaylistId != null) {
+                                add(profileSettingFieldKey(pid, field))
+                            }
+                        }
                     }
                 } else {
                     if (pBefore.name != pAfter.name) add(profileSettingFieldKey(pid, "name"))
@@ -773,6 +871,7 @@ object SettingsSync {
                     if (pBefore.shownApps != pAfter.shownApps) add(profileSettingFieldKey(pid, "shownApps"))
                     if (pBefore.hiddenApps != pAfter.hiddenApps) add(profileSettingFieldKey(pid, "hiddenApps"))
                     if (pBefore.favoriteChannels != pAfter.favoriteChannels) add(profileSettingFieldKey(pid, "favoriteChannels"))
+                    if (pBefore.youtubePlaylistId != pAfter.youtubePlaylistId) add(profileSettingFieldKey(pid, "youtubePlaylistId"))
                 }
                 val pfBefore = pBefore?.follows.orEmpty().keys
                 val pfAfter = pAfter?.follows.orEmpty().keys
@@ -819,9 +918,14 @@ object SettingsSync {
             if (clean.tmdbRecommendations != null && clean.tmdbRecommendations != defaultBundle.tmdbRecommendations) add("tmdbRecommendations")
             clean.follows.orEmpty().keys.forEach { add(followFieldKey(it)) }
             if (!clean.favoriteChannels.isNullOrEmpty()) add("favoriteChannels")
+            if (!clean.youtubePlaylistId.isNullOrBlank()) add("youtubePlaylistId")
             clean.profiles.orEmpty().forEach { profile ->
                 add(profileFieldKey(profile.id))
-                PROFILE_SETTING_FIELDS.forEach { field -> add(profileSettingFieldKey(profile.id, field)) }
+                PROFILE_SETTING_FIELDS.forEach { field ->
+                    if (field != "youtubePlaylistId" || profile.youtubePlaylistId != null) {
+                        add(profileSettingFieldKey(profile.id, field))
+                    }
+                }
                 profile.follows.keys.forEach { key -> add(profileFollowFieldKey(profile.id, key)) }
             }
         }
@@ -869,6 +973,7 @@ object SettingsSync {
                     val pKey = profileFieldKey(profile.id)
                     if ((this[pKey] ?: 0L) < legacyProfilesTs) put(pKey, legacyProfilesTs)
                     PROFILE_SETTING_FIELDS.forEach { field ->
+                        if (field == "youtubePlaylistId" && profile.youtubePlaylistId == null) return@forEach
                         val sKey = profileSettingFieldKey(profile.id, field)
                         if (sKey !in this) put(sKey, legacyProfilesTs)
                     }
@@ -879,14 +984,20 @@ object SettingsSync {
                 }
             }
             val topFavTs = this["favoriteChannels"]
+            val topPlaylistTs = this["youtubePlaylistId"]
             bundle.profiles.orEmpty().forEachIndexed { index, profile ->
                 val pTs = this[profileFieldKey(profile.id)]
                 if (index == 0 && topFavTs != null) {
                     val favKey = profileSettingFieldKey(profile.id, "favoriteChannels")
                     if (favKey !in this) put(favKey, maxOf(topFavTs, pTs ?: 0L))
                 }
+                if (index == 0 && topPlaylistTs != null) {
+                    val ytKey = profileSettingFieldKey(profile.id, "youtubePlaylistId")
+                    if (ytKey !in this) put(ytKey, topPlaylistTs)
+                }
                 if (pTs == null) return@forEachIndexed
                 PROFILE_SETTING_FIELDS.forEach { field ->
+                    if (field == "youtubePlaylistId" && profile.youtubePlaylistId == null) return@forEach
                     val sKey = profileSettingFieldKey(profile.id, field)
                     if (sKey !in this) put(sKey, pTs)
                 }

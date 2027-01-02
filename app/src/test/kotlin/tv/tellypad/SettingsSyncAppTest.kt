@@ -361,6 +361,46 @@ class SettingsSyncAppTest {
         compose.onNodeWithText("Sync settings").assertIsFocused()
     }
 
+    @Test
+    fun `setYouTubePlaylist syncs per profile to cloud and applies to another device`() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<TestTellypadApp>()
+        val cloud = InMemoryCloudStore()
+        val sync = FirebaseSettingsSync(
+            context = app,
+            home = app.home,
+            scope = app.appScope,
+            store = cloud,
+            firebaseAvailable = { true },
+            webClientId = { "web-client-id" },
+        )
+
+        app.home.addProfile("Sam")
+        compose.waitFor { runBlocking { app.home.state.first().profiles.size == 2 } }
+        val initialProfiles = app.home.state.first().profiles
+        val defaultId = initialProfiles[0].id
+        val samId = initialProfiles[1].id
+
+        // Link a playlist on the Default profile, then switch to Sam and link a different playlist.
+        app.home.setYouTubePlaylist("PLdefault1234567")
+        compose.waitFor { runBlocking { app.home.state.first().youtubePlaylistId == "PLdefault1234567" } }
+        app.home.switchProfile(samId)
+        compose.waitFor { runBlocking { app.home.state.first().activeProfileId == samId } }
+        app.home.setYouTubePlaylist("PLsam12345678901")
+        compose.waitFor { runBlocking { app.home.state.first().youtubePlaylistId == "PLsam12345678901" } }
+
+        assertTrue(sync.syncForUid("uid-playlist"))
+        val pushedProfiles = cloud.docs["uid-playlist"]?.bundle?.profiles.orEmpty()
+        assertEquals("PLdefault1234567", pushedProfiles.first { it.id == defaultId }.youtubePlaylistId)
+        assertEquals("PLsam12345678901", pushedProfiles.first { it.id == samId }.youtubePlaylistId)
+
+        // Another TV pulls the synced bundle and gets both profiles' playlists with empty local caches.
+        val otherTv = tv.tellypad.data.SavedState().applying(cloud.docs["uid-playlist"]!!.bundle)
+        assertEquals("PLdefault1234567", otherTv.profiles.first { it.id == defaultId }.data.youtubePlaylistId)
+        assertEquals("PLsam12345678901", otherTv.profiles.first { it.id == samId }.data.youtubePlaylistId)
+        assertEquals("PLdefault1234567", otherTv.youtubePlaylistId)
+        assertEquals(0L, otherTv.youtubePlaylistCheckedAtMillis)
+    }
+
     private class InMemoryCloudStore : CloudSettingsStore {
         val docs = mutableMapOf<String, CloudSettings>()
         val listeners = mutableMapOf<String, () -> Unit>()

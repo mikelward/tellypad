@@ -835,4 +835,138 @@ class SettingsSyncTest {
         assertEquals(HideScrolledMode.OFF, merged.hideScrolledMode)
         assertEquals(false, merged.hideScrolledVideos)
     }
+
+    @Test
+    fun `youtubePlaylistId syncs per profile independently and clears across TVs`() {
+        val alex = SyncedProfile(id = "alex", name = "Alex", colorIndex = 0)
+        val sam = SyncedProfile(id = "sam", name = "Sam", colorIndex = 1)
+        val base = SettingsBundle(
+            profiles = listOf(alex, sam),
+            presentFields = setOf("profiles", "youtubePlaylistId"),
+        )
+        val baseStamps = SettingsSync.configuredFields(base).associateWith { 100L }
+
+        // TV 1 sets Alex's playlist at t=200.
+        val tv1 = SettingsBundle(
+            youtubePlaylistId = "PLalex1234567890",
+            profiles = listOf(alex.copy(youtubePlaylistId = "PLalex1234567890"), sam),
+            presentFields = setOf("profiles", "youtubePlaylistId"),
+        )
+        val tv1Stamps = baseStamps + SettingsSync.changedFields(base, tv1).associateWith { 200L }
+
+        // TV 2 concurrently sets Sam's playlist at t=250.
+        val tv2 = SettingsBundle(
+            profiles = listOf(alex, sam.copy(youtubePlaylistId = "PLsam09876543210")),
+            presentFields = setOf("profiles", "youtubePlaylistId"),
+        )
+        val tv2Stamps = baseStamps + SettingsSync.changedFields(base, tv2).associateWith { 250L }
+
+        val merged = SettingsSync.reconcile(
+            local = tv1,
+            localUpdatedAtMillis = 200L,
+            remote = CloudSettings(tv2, 250L, tv2Stamps),
+            nowMillis = 300L,
+            localFieldUpdatedAt = tv1Stamps,
+        ) as SyncDecision.Merge
+        val mergedProfiles = merged.bundle.profiles!!
+        assertEquals("PLalex1234567890", mergedProfiles.first { it.id == "alex" }.youtubePlaylistId)
+        assertEquals("PLsam09876543210", mergedProfiles.first { it.id == "sam" }.youtubePlaylistId)
+        assertEquals("PLalex1234567890", merged.bundle.youtubePlaylistId)
+
+        // TV 1 clears Alex's playlist at t=400; Sam's stays intact and cloud clears Alex's.
+        val clearedAlex = merged.bundle.copy(
+            youtubePlaylistId = null,
+            profiles = mergedProfiles.map { if (it.id == "alex") it.copy(youtubePlaylistId = null) else it },
+            presentFields = setOf("profiles", "youtubePlaylistId"),
+        )
+        val clearedStamps = merged.fieldUpdatedAt + SettingsSync.changedFields(merged.bundle, clearedAlex).associateWith { 400L }
+        val pushedClear = SettingsSync.reconcile(
+            local = clearedAlex,
+            localUpdatedAtMillis = 400L,
+            remote = CloudSettings(merged.bundle, merged.updatedAtMillis, merged.fieldUpdatedAt),
+            nowMillis = 450L,
+            localFieldUpdatedAt = clearedStamps,
+        ) as SyncDecision.Push
+        assertEquals(null, pushedClear.bundle.profiles!!.first { it.id == "alex" }.youtubePlaylistId)
+        assertEquals("PLsam09876543210", pushedClear.bundle.profiles.first { it.id == "sam" }.youtubePlaylistId)
+        assertEquals(null, pushedClear.bundle.youtubePlaylistId)
+
+        // TV 2 pulls the clear and clears Alex's playlist while keeping Sam's.
+        val pulledClear = SettingsSync.reconcile(
+            local = merged.bundle,
+            localUpdatedAtMillis = merged.updatedAtMillis,
+            remote = CloudSettings(pushedClear.bundle, pushedClear.updatedAtMillis, pushedClear.fieldUpdatedAt),
+            nowMillis = 500L,
+            localFieldUpdatedAt = merged.fieldUpdatedAt,
+        ) as SyncDecision.Pull
+        assertEquals(null, pulledClear.bundle.profiles!!.first { it.id == "alex" }.youtubePlaylistId)
+        assertEquals("PLsam09876543210", pulledClear.bundle.profiles.first { it.id == "sam" }.youtubePlaylistId)
+    }
+
+    @Test
+    fun `pre-sync local profile youtubePlaylistId is pushed instead of wiped by older cloud bundle`() {
+        val alex = SyncedProfile(id = "alex", name = "Alex", colorIndex = 0)
+        val olderCloudBundle = SettingsBundle(
+            profiles = listOf(alex),
+            presentFields = setOf("profiles"),
+        )
+        val olderStamps = mapOf(
+            SettingsSync.profileFieldKey("alex") to 100L,
+            SettingsSync.profileSettingFieldKey("alex", "name") to 100L,
+        )
+        val localWithPreSyncPlaylist = SettingsBundle(
+            youtubePlaylistId = "PLpresync1234567",
+            profiles = listOf(alex.copy(youtubePlaylistId = "PLpresync1234567")),
+            presentFields = setOf("profiles", "youtubePlaylistId"),
+        )
+
+        val decision = SettingsSync.reconcile(
+            local = localWithPreSyncPlaylist,
+            localUpdatedAtMillis = 100L,
+            remote = CloudSettings(olderCloudBundle, 100L, olderStamps),
+            nowMillis = 500L,
+            localFieldUpdatedAt = olderStamps,
+        ) as SyncDecision.Merge
+        assertEquals("PLpresync1234567", decision.bundle.profiles!!.single().youtubePlaylistId)
+        assertEquals("PLpresync1234567", decision.bundle.youtubePlaylistId)
+    }
+
+    @Test
+    fun `single-user youtubePlaylistId syncs and adopts into primary profile`() {
+        val tv1 = SettingsBundle(
+            youtubePlaylistId = "PLsingle12345678",
+            presentFields = setOf("youtubePlaylistId"),
+        )
+        val pushed = SettingsSync.reconcile(
+            local = tv1,
+            localUpdatedAtMillis = 200L,
+            remote = null,
+            nowMillis = 200L,
+            localFieldUpdatedAt = mapOf("youtubePlaylistId" to 200L),
+        ) as SyncDecision.Push
+        assertEquals("PLsingle12345678", pushed.bundle.youtubePlaylistId)
+
+        // Multi-profile TV without a playlist adopts the single-user cloud playlist onto its primary profile.
+        val multiLocal = SettingsBundle(
+            profiles = listOf(
+                SyncedProfile(id = "alex", name = "Alex", colorIndex = 0),
+                SyncedProfile(id = "sam", name = "Sam", colorIndex = 1),
+            ),
+            presentFields = setOf("profiles", "youtubePlaylistId"),
+        )
+        val merged = SettingsSync.reconcile(
+            local = multiLocal,
+            localUpdatedAtMillis = 100L,
+            remote = CloudSettings(pushed.bundle, pushed.updatedAtMillis, pushed.fieldUpdatedAt),
+            nowMillis = 300L,
+            localFieldUpdatedAt = mapOf(
+                SettingsSync.profileFieldKey("alex") to 100L,
+                SettingsSync.profileFieldKey("sam") to 100L,
+            ),
+        ) as SyncDecision.Merge
+        val profiles = merged.bundle.profiles!!
+        assertEquals("PLsingle12345678", profiles.first { it.id == "alex" }.youtubePlaylistId)
+        assertEquals(null, profiles.first { it.id == "sam" }.youtubePlaylistId)
+        assertEquals("PLsingle12345678", merged.bundle.youtubePlaylistId)
+    }
 }

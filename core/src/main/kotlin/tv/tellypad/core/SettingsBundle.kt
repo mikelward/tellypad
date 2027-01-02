@@ -49,7 +49,9 @@ data class SettingsBundle(
     val follows: Map<String, SyncedFollow>? = null,
     /** Favorite Live TV channels in order, by [GuideChannel.key]. A TV without one of them just skips it. */
     val favoriteChannels: List<String>? = null,
-    /** Household profiles on this account, syncing each profile's name, color, dock, layout, app visibility, follows, and favorite channels. */
+    /** Linked Unlisted or Public YouTube playlist ID for single-user TVs (primary profile when profiles exist). */
+    val youtubePlaylistId: String? = null,
+    /** Household profiles on this account, syncing each profile's name, color, dock, layout, app visibility, follows, favorite channels, and YouTube playlist. */
     val profiles: List<SyncedProfile>? = null,
     /** Optional per-field last-modified timestamps carried inside the synced payload JSON. */
     val fieldUpdatedAt: Map<String, Long>? = null,
@@ -93,6 +95,7 @@ data class SettingsBundle(
             "tmdbRecommendations",
             "follows",
             "favoriteChannels",
+            "youtubePlaylistId",
             "profiles",
         )
 
@@ -183,6 +186,7 @@ data class SettingsBundle(
             tmdbRecommendations != null ||
             follows != null ||
             favoriteChannels != null ||
+            youtubePlaylistId != null ||
             profiles != null
 
     /** Trims API keys, normalizes media server URLs, and ensures HomeLayout invariants hold. */
@@ -254,6 +258,7 @@ data class SettingsBundle(
             hideScrolledMode = normalizedHideMode,
             follows = follows?.filter { (key, follow) -> follow.key == key },
             favoriteChannels = favoriteChannels?.filter { it.isNotBlank() }?.distinct(),
+            youtubePlaylistId = youtubePlaylistId?.trim()?.takeIf(YouTubePlaylists::isValidPlaylistId),
             profiles = cleanedProfiles,
             fieldUpdatedAt = cleanedFieldUpdatedAt,
             presentFields = normalizedPresentFields,
