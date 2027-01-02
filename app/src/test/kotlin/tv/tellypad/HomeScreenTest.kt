@@ -345,6 +345,24 @@ class HomeScreenTest {
     }
 
     @Test
+    fun `a settings tile stays selected when Home is drawn again`() {
+        home = HomeApps(emptyList(), listOf(TvApp("Plex", "Plex")))
+        show()
+        assertSelected("Plex")
+        listOf("Tellypad settings", "TV settings").forEach { tile ->
+            compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            assertSelected(tile)
+            // As when switching profile, which leaves Home empty for a moment.
+            val shown = home
+            home = null
+            compose.waitForIdle()
+            home = shown
+            compose.waitForIdle()
+            assertSelected(tile)
+        }
+    }
+
+    @Test
     fun `removing from Continue watching selects what took its place`() {
         watching = partWatched
         show()
