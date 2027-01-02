@@ -344,6 +344,7 @@ data class SavedState(
             tmdbRecommendations = tmdbRecommendations,
             follows = primary?.follows ?: follows.toSynced(),
             favoriteChannels = primary?.favoriteChannels ?: favoriteChannels,
+            youtubePlaylistId = if (primary != null) primary.youtubePlaylistId else youtubePlaylistId?.trim()?.takeIf(tv.tellypad.core.YouTubePlaylists::isValidPlaylistId),
             profiles = syncedProfiles,
             presentFields = tv.tellypad.core.SettingsBundle.KNOWN_SETTING_KEYS,
         )
@@ -421,6 +422,11 @@ data class SavedState(
             } else {
                 null
             }
+            val legacyPlaylist = if (incomingProfiles.all { it.youtubePlaylistId == null } && clean.youtubePlaylistId != null) {
+                clean.youtubePlaylistId
+            } else {
+                null
+            }
             val mergedProfiles = incomingProfiles.mapIndexed { index, synced ->
                 val existing = existingById[synced.id]
                     ?: if (adoptLocalData && index == 0) {
@@ -434,8 +440,11 @@ data class SavedState(
                     } else {
                         null
                     }
-                val effectiveSynced = if (index == 0 && legacyFavorites != null) {
-                    synced.copy(favoriteChannels = legacyFavorites)
+                val effectiveSynced = if (index == 0 && (legacyFavorites != null || legacyPlaylist != null)) {
+                    synced.copy(
+                        favoriteChannels = legacyFavorites ?: synced.favoriteChannels,
+                        youtubePlaylistId = legacyPlaylist ?: synced.youtubePlaylistId,
+                    )
                 } else {
                     synced
                 }
@@ -460,6 +469,8 @@ data class SavedState(
                 activeProfileId = nextActiveId,
             )
         }
+        val nextPlaylistId = pickNullable("youtubePlaylistId", clean.youtubePlaylistId, youtubePlaylistId)
+        val keepPlaylistCache = nextPlaylistId != null && nextPlaylistId == youtubePlaylistId
         return sharedApplied.copy(
             dock = pickNullable("dock", clean.dock, dock),
             homeOrder = nextLayout.order,
@@ -467,6 +478,10 @@ data class SavedState(
             appSort = clean.appSort ?: appSort,
             shownApps = mergedShown,
             hiddenApps = mergedHidden,
+            youtubePlaylistId = nextPlaylistId,
+            youtubePlaylistName = if (keepPlaylistCache) youtubePlaylistName else null,
+            cachedPlaylistVideos = if (keepPlaylistCache) cachedPlaylistVideos else emptyList(),
+            youtubePlaylistCheckedAtMillis = if (keepPlaylistCache) youtubePlaylistCheckedAtMillis else 0L,
         ).let { next -> clean.follows?.let { next.withFollows(follows.matching(it)) } ?: next }
     }
     companion object {

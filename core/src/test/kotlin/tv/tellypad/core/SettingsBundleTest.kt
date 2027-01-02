@@ -160,4 +160,55 @@ class SettingsBundleTest {
         assertEquals("http://192.168.1.30:9981", decoded.localTuners?.get(LocalTunerKind.TVHEADEND)?.url)
         assertEquals("user:pass", decoded.localTuners?.get(LocalTunerKind.TVHEADEND)?.token)
     }
+
+    @Test
+    fun `round-trips and normalizes youtubePlaylistId at top level and per profile`() {
+        val original = SettingsBundle(
+            youtubePlaylistId = " PL1234567890abcdef ",
+            profiles = listOf(
+                SyncedProfile(id = "alex", name = "Alex", youtubePlaylistId = " PL1234567890abcdef "),
+                SyncedProfile(id = "sam", name = "Sam", youtubePlaylistId = "WL"),
+            ),
+        )
+        val decoded = SettingsBundle.decode(SettingsBundle.encode(original))!!
+        assertEquals("PL1234567890abcdef", decoded.youtubePlaylistId)
+        assertEquals("PL1234567890abcdef", decoded.profiles?.first { it.id == "alex" }?.youtubePlaylistId)
+        assertEquals(null, decoded.profiles?.first { it.id == "sam" }?.youtubePlaylistId)
+    }
+
+    @Test
+    fun `SyncedProfile preserves playlist cache when ID matches and clears it when changed or removed`() {
+        val cachedVideo = YouTubeChannelVideo(id = "vid12345678", title = "Clip", publishedAtMillis = 500L)
+        val existing = UserProfile(
+            id = "alex",
+            name = "Alex",
+            data = ProfileData(
+                youtubePlaylistId = "PL1234567890abcdef",
+                youtubePlaylistName = "Weekend",
+                cachedPlaylistVideos = listOf(cachedVideo),
+                youtubePlaylistCheckedAtMillis = 900L,
+            ),
+        )
+
+        val same = SyncedProfile(id = "alex", name = "Alex", youtubePlaylistId = "PL1234567890abcdef")
+            .toUserProfile(existing)
+        assertEquals("PL1234567890abcdef", same.data.youtubePlaylistId)
+        assertEquals("Weekend", same.data.youtubePlaylistName)
+        assertEquals(listOf(cachedVideo), same.data.cachedPlaylistVideos)
+        assertEquals(900L, same.data.youtubePlaylistCheckedAtMillis)
+
+        val changed = SyncedProfile(id = "alex", name = "Alex", youtubePlaylistId = "PLfedcba0987654321")
+            .toUserProfile(existing)
+        assertEquals("PLfedcba0987654321", changed.data.youtubePlaylistId)
+        assertEquals(null, changed.data.youtubePlaylistName)
+        assertEquals(emptyList<YouTubeChannelVideo>(), changed.data.cachedPlaylistVideos)
+        assertEquals(0L, changed.data.youtubePlaylistCheckedAtMillis)
+
+        val cleared = SyncedProfile(id = "alex", name = "Alex", youtubePlaylistId = null)
+            .toUserProfile(existing)
+        assertEquals(null, cleared.data.youtubePlaylistId)
+        assertEquals(null, cleared.data.youtubePlaylistName)
+        assertEquals(emptyList<YouTubeChannelVideo>(), cleared.data.cachedPlaylistVideos)
+        assertEquals(0L, cleared.data.youtubePlaylistCheckedAtMillis)
+    }
 }

@@ -161,7 +161,8 @@ From top to bottom:
     Hold OK offers **Open \<channel\>**, **Open YouTube**, **Unfollow \<channel\>**, and **Hide**.
   - **YouTube playlist** optionally linked per profile under Settings → **YouTube** →
     **YouTube playlist** (Unlisted or Public playlist URL or ID; YouTube's built-in `WL` Watch Later
-    list isn't shared). Tellypad refreshes its public Atom RSS feed
+    list isn't shared). The linked playlist ID syncs per profile via `SettingsBundle` while its
+    cached videos and title stay on the TV. Tellypad refreshes its public Atom RSS feed
     (`www.youtube.com/feeds/videos.xml?playlist_id=...`, 0 API quota) at most once per hour and
     surfaces unwatched videos in **Watch later** for that profile.
   - **Sports teams and leagues** followed in Tellypad settings → **Live TV and sports** → **Sports and
@@ -664,8 +665,8 @@ The TV going to sleep on Home doesn't count as leaving it.
   sync that same portable bundle automatically across TVs via Firestore (`users/{uid}/settings/tellypad`),
   merging per-field by last-modified timestamp (with cloud winning ties) so signing in on a second
   device pulls existing cloud settings without overwriting untouched fields. Household profiles sync
-  as part of the bundle (name, color, dock, Home layout, app visibility/sort, follows, and favorite
-  Live TV channels per profile), while each TV's active profile and per-profile Continue watching,
+  as part of the bundle (name, color, dock, Home layout, app visibility/sort, follows, favorite
+  Live TV channels, and linked YouTube playlist ID per profile), while each TV's active profile and per-profile Continue watching,
   app usage, non-favorite channel order, and hidden channels stay on the TV. Followed series,
   YouTube channels and sports merge one by one, so following on one TV never drops what another
   follows, and unfollowing on one unfollows on all. Favorite channels sync per profile; the order of

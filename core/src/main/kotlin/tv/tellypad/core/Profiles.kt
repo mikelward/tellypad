@@ -90,6 +90,7 @@ data class UserProfile(
         hiddenApps = (liveData.hiddenApps - liveData.shownApps) - Home.LIVE_TV,
         follows = Follows(liveData.followedSeries, liveData.followedYouTubeChannels, liveData.followedSports).toSynced(),
         favoriteChannels = liveData.favoriteChannels.filter { it.isNotBlank() }.distinct(),
+        youtubePlaylistId = liveData.youtubePlaylistId?.trim()?.takeIf(YouTubePlaylists::isValidPlaylistId),
     )
 }
 
@@ -108,6 +109,7 @@ data class SyncedProfile(
     val hiddenApps: Set<String> = emptySet(),
     val follows: Map<String, SyncedFollow> = emptyMap(),
     val favoriteChannels: List<String> = emptyList(),
+    val youtubePlaylistId: String? = null,
 ) {
     fun normalized(): SyncedProfile {
         val cleanName = Profiles.sanitizeName(name).ifEmpty { Profiles.DEFAULT_NAME }
@@ -126,6 +128,7 @@ data class SyncedProfile(
             hiddenApps = cleanHiddenApps,
             follows = follows.filter { (key, follow) -> key.isNotBlank() && follow.key == key },
             favoriteChannels = favoriteChannels.filter { it.isNotBlank() }.distinct(),
+            youtubePlaylistId = youtubePlaylistId?.trim()?.takeIf(YouTubePlaylists::isValidPlaylistId),
         )
     }
 
@@ -137,6 +140,7 @@ data class SyncedProfile(
         val mergedFollows = existingFollows.matching(clean.follows)
         val activeLeagues = mergedFollows.sports.mapTo(HashSet()) { it.leagueId }
         val nextLayout = HomeLayout(base.homeOrder, base.hiddenSections).withSynced(clean.homeOrder, clean.hiddenSections)
+        val keepPlaylistCache = clean.youtubePlaylistId != null && clean.youtubePlaylistId == base.youtubePlaylistId
         return UserProfile(
             id = clean.id,
             name = clean.name,
@@ -154,6 +158,10 @@ data class SyncedProfile(
                 followedSports = mergedFollows.sports,
                 cachedSportEvents = base.cachedSportEvents.filter { it.leagueId in activeLeagues },
                 sportsCheckedAtMillis = base.sportsCheckedAtMillis.filterKeys { it in activeLeagues },
+                youtubePlaylistId = clean.youtubePlaylistId,
+                youtubePlaylistName = if (keepPlaylistCache) base.youtubePlaylistName else null,
+                cachedPlaylistVideos = if (keepPlaylistCache) base.cachedPlaylistVideos else emptyList(),
+                youtubePlaylistCheckedAtMillis = if (keepPlaylistCache) base.youtubePlaylistCheckedAtMillis else 0L,
                 favoriteChannels = clean.favoriteChannels,
             ),
         )

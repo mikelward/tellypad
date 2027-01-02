@@ -112,8 +112,8 @@ your server or tuner address, token or login.
   to surface recent uploads on Home. If you link an Unlisted or Public YouTube playlist for a
   profile under **YouTube → YouTube playlist**, Tellypad similarly fetches its public Atom RSS
   feed (`www.youtube.com/feeds/videos.xml?playlist_id=<id>`, at most once per hour, no account or
-  API key) to surface those videos in **Watch later** (the playlist link and its videos stay on the
-  TV). If you optionally choose **Connect YouTube** under **YouTube** in Tellypad's settings for a
+  API key) to surface those videos in **Watch later** (its videos stay on the TV; the playlist ID
+  syncs per profile if you turn on **Sync settings** or export your settings). If you optionally choose **Connect YouTube** under **YouTube** in Tellypad's settings for a
   profile, Tellypad requests a read-only Google OAuth token (`youtube.readonly`) to read that
   account's subscribed channels (`www.googleapis.com/youtube/v3/subscriptions?part=snippet&mine=true`)
   and add them to the profile's followed YouTube channels. The OAuth access token is used only in
@@ -161,7 +161,8 @@ your server or tuner address, token or login.
 - If you sign in with Google under **Sync settings** (available only in builds configured with
   Firebase): Tellypad uses Firebase Authentication and Cloud Firestore to sync your portable
   settings bundle (API keys, Streaming services/channels/plans, household profiles — each profile's name,
-  color, dock, Home layout, app visibility and sort, favorite Live TV channels, and followed series,
+  color, dock, Home layout, app visibility and sort, favorite Live TV channels, linked YouTube
+  playlist ID, and followed series,
   YouTube channels and sports teams or leagues, with a record of the latest ones you stopped
   following so that your other TVs do too — region badge style, More channels choices, Plex,
   Jellyfin or Emby config, TV tuner address and login, and update-check preference) across your TVs
