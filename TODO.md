@@ -108,6 +108,10 @@ These are wanted, but come later.
 - [ ] Decide whether to sync Continue watching (`seen`) and app usage counts (`usage`) across TVs
       per profile (requires updating `docs/PRIVACY.md` and Play Data Safety since both currently
       stay on-device only).
+- [ ] Explore shared-household cloud sync so family members can use Tellypad on their phones with
+      their own Google accounts: keep the TV signed into one account and share a Firestore
+      `households/{id}/profiles/{profileId}` document via a one-time QR/code invite from the TV,
+      rather than signing into multiple Google accounts on the TV (2027-01-01).
 
 ## Watch later
 
