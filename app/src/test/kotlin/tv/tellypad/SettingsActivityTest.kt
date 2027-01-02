@@ -1488,10 +1488,11 @@ class SettingsActivityTest {
     }
 
     @Test
-    fun `Hide when scrolled past cycles Off, When you leave, and Right away in Home screen settings`() {
+    fun `Hide when scrolled past cycles Off, When you leave, and Immediately in Home screen settings`() {
         val app = compose.activity.application as TellypadApp
         compose.openGroup("Home screen", 4)
         compose.onNodeWithText("Hide when scrolled past").assertIsFocused()
+        compose.onNodeWithText("Immediately", useUnmergedTree = true).assertIsDisplayed()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { runBlocking { app.home.state.first().effectiveHideScrolledMode == tv.tellypad.core.HideScrolledMode.WHEN_YOU_LEAVE } }
         compose.captureNow("settings-home-hide-scrolled")
