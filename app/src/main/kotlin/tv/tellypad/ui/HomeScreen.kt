@@ -434,10 +434,14 @@ fun HomeScreen(
         if (home == null || menuFor != null || audioOverlay.visible || cyclingProfileId != null) return@LaunchedEffect
         fun isTopBarSelection(key: String?) =
             pages.inFront() == null && (key == TOP_SETTINGS_KEY || key == TOP_AUDIO_KEY || (key == TOP_PROFILE_KEY && showProfileSwitcher))
+        /** The settings tiles are always after the apps, which aren't always on Home. */
+        fun isSettingsSelection(key: String?) = (key == TELLYPAD_SETTINGS_KEY || key == TV_SETTINGS_KEY) &&
+            if (dockOpens) pages.inFront() == HomeSection.DOCK else pages.inFront() == null && HomeSection.APPS in visibleSections
+        fun isFixedSelection(key: String?) = isTopBarSelection(key) || isSettingsSelection(key)
         fun restoreFocus() {
             val all = selectable()
             val onHome = pages.inFront() == null
-            val key = selection.key.takeIf { isTopBarSelection(it) || it in all }
+            val key = selection.key.takeIf { isFixedSelection(it) || it in all }
                 // Its page has closed with it.
                 ?: pages.opened?.takeIf { onHome }?.let { sectionKeys[it]?.first?.lastOrNull() }
                 ?: all.takeIf { it.isNotEmpty() }?.let { it[selection.place.coerceIn(0, it.lastIndex)] }
@@ -451,7 +455,7 @@ fun HomeScreen(
         // If the selected item disappeared (e.g. saved to Watch later) and Compose moved focus to a
         // hidden layer behind an open page, hasFocus stays true — restore focus to the active layer.
         val current = selection.key
-        if (current != null && !isTopBarSelection(current) && current !in selectable()) {
+        if (current != null && !isFixedSelection(current) && current !in selectable()) {
             restoreFocus()
         }
         // Not a key of this, as it changes and changes back whenever something else is selected, and drawing Home again is slow.
@@ -761,10 +765,10 @@ fun HomeScreen(
                 }
                 val afterApps = gridApps.size + if (hiddenApps.isEmpty()) 0 else 1
                 add {
-                    SettingTile(stringResource(R.string.tellypad_settings), gridTileModifier.then(edge(afterApps)).then(tile(TELLYPAD_SETTINGS_KEY, lines)), onClick = actions::openSettings)
+                    SettingTile(stringResource(R.string.tellypad_settings), gridTileModifier.then(edge(afterApps)).then(tile(TELLYPAD_SETTINGS_KEY, lines)), onFocus = { selection.key = TELLYPAD_SETTINGS_KEY }, onClick = actions::openSettings)
                 }
                 add {
-                    SettingTile(stringResource(R.string.tv_settings), gridTileModifier.then(edge(afterApps + 1)).then(tile(TV_SETTINGS_KEY, lines)), onClick = actions::openTvSettings)
+                    SettingTile(stringResource(R.string.tv_settings), gridTileModifier.then(edge(afterApps + 1)).then(tile(TV_SETTINGS_KEY, lines)), onFocus = { selection.key = TV_SETTINGS_KEY }, onClick = actions::openTvSettings)
                 }
             }
             val isOnPage = lines !== homeLines
