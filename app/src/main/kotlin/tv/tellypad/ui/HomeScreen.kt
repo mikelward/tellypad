@@ -7,7 +7,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -365,6 +369,7 @@ fun HomeScreen(
     }
     fun select(key: String?) = requesterFor(key).requestFocus()
     val placed = remember { mutableMapOf<String, LayoutCoordinates>() }
+    val rowScrollStates = remember { mutableMapOf<HomeSection, LazyListState>() }
     /** What's selected, if the next press of Left or Right goes to or from a page. */
     val atEdge = remember { mutableStateOf<String?>(null) }
     fun onSelected(key: String) {
@@ -449,7 +454,20 @@ fun HomeScreen(
         fun isSettingsSelection(key: String?) = (key == TELLYPAD_SETTINGS_KEY || key == TV_SETTINGS_KEY) &&
             if (dockOpens) pages.inFront() == HomeSection.DOCK else pages.inFront() == null && HomeSection.APPS in visibleSections
         fun isFixedSelection(key: String?) = isTopBarSelection(key) || isSettingsSelection(key)
-        fun restoreFocus() {
+        suspend fun ensureRowItemComposed(key: String?) {
+            if (key == null || pages.inFront() != null || isFixedSelection(key)) return
+            if (placed[key]?.isAttached == true) return
+            for ((section, pair) in sectionKeys) {
+                val index = pair.first.indexOf(key)
+                if (index >= 0) {
+                    val state = rowScrollStates[section] ?: break
+                    state.scrollToItem(index)
+                    withFrameNanos {}
+                    break
+                }
+            }
+        }
+        suspend fun restoreFocus() {
             val all = selectable()
             val onHome = pages.inFront() == null
             val key = selection.key.takeIf { isFixedSelection(it) || it in all }
@@ -461,6 +479,7 @@ fun HomeScreen(
                 markedHidden.clear()
                 actions.flushScrolledHides()
             }
+            ensureRowItemComposed(key)
             select(key)
         }
         // If the selected item disappeared (e.g. saved to Watch later) and Compose moved focus to a
@@ -491,6 +510,12 @@ fun HomeScreen(
         pages.close()
         markedHidden.clear()
         actions.flushScrolledHides(includeWatched = true)
+        rowScrollStates.values.forEach { state ->
+            if (state.firstVisibleItemIndex != 0 || state.firstVisibleItemScrollOffset != 0) {
+                state.scrollToItem(0)
+            }
+        }
+        withFrameNanos {}
         select(homeKeys.firstOrNull())
         scroll.animateScrollTo(0)
     }
@@ -813,18 +838,38 @@ fun HomeScreen(
                     .padding(vertical = Overscan.Vertical),
             ) {
                 val voiceSearch = remember { FocusRequester() }
+                fun firstAttachedHomeTile(): FocusRequester {
+                    if (home == null) return FocusRequester.Default
+                    val firstSection = visibleSections.firstOrNull { section ->
+                        when (section) {
+                            HomeSection.CONTINUE_WATCHING -> home.watching.isNotEmpty()
+                            HomeSection.DOCK -> home.apps.dock.isNotEmpty()
+                            HomeSection.APPS -> !dockOpens
+                            else -> section in kindRows
+                        }
+                    }
+                    val firstRowKeys = firstSection?.let { sectionKeys[it]?.first }
+                    val visibleLazyKey = firstSection?.takeIf { it !in withPages }?.let { rowScrollStates[it] }
+                        ?.layoutInfo?.visibleItemsInfo?.firstOrNull()?.key as? String
+                    if (visibleLazyKey != null && firstRowKeys != null && visibleLazyKey in firstRowKeys && placed[visibleLazyKey]?.isAttached == true) {
+                        return requesterFor(visibleLazyKey)
+                    }
+                    val firstLine = homeLines.lines.firstOrNull() ?: return FocusRequester.Default
+                    val attachedKey = firstLine.firstOrNull { placed[it]?.isAttached == true }
+                        ?: homeKeys.firstOrNull { placed[it]?.isAttached == true }
+                    return if (attachedKey != null) requesterFor(attachedKey) else FocusRequester.Default
+                }
+                fun searchDownTarget(): FocusRequester = if (setupPrompt != null) setupButton else firstAttachedHomeTile()
                 Row(
                     Modifier.fillMaxWidth().height(TopBarHeight).padding(horizontal = horizontalMargin),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    val firstTile = if (home == null) FocusRequester.Default else requesterFor(homeKeys.firstOrNull())
-                    val searchDown = if (setupPrompt != null) setupButton else firstTile
                     TopBarIconButton(
                         R.drawable.ic_mic,
                         stringResource(R.string.voice_search),
                         Modifier.focusRequester(voiceSearch).focusProperties {
-                            down = searchDown
+                            down = searchDownTarget()
                             if (showProfileSwitcher) left = topProfile
                         },
                         onClick = actions::openVoiceSearch,
@@ -832,7 +877,7 @@ fun HomeScreen(
                     TopBarButton(
                         R.drawable.ic_search,
                         stringResource(searchHint(home?.searchesTitles == true)),
-                        Modifier.width(330.dp).focusProperties { down = searchDown },
+                        Modifier.width(330.dp).focusProperties { down = searchDownTarget() },
                         TellypadColors.TextSecondary,
                         onClick = actions::openSearch,
                     )
@@ -893,7 +938,7 @@ fun HomeScreen(
                             modifier = Modifier
                                 .focusRequester(topProfile)
                                 .focusProperties {
-                                    down = searchDown
+                                    down = searchDownTarget()
                                     right = voiceSearch
                                 },
                             onFocus = { selection.key = TOP_PROFILE_KEY },
@@ -901,8 +946,7 @@ fun HomeScreen(
                     }
                 }
                 if (setupPrompt != null) {
-                    val firstTile = if (home == null) FocusRequester.Default else requesterFor(homeKeys.firstOrNull())
-                    SetupBanner(setupPrompt, setupButton, firstTile, actions)
+                    SetupBanner(setupPrompt, setupButton, ::firstAttachedHomeTile, actions)
                 }
                 if (home != null) {
                     fun isShown(section: HomeSection) =
@@ -947,7 +991,19 @@ fun HomeScreen(
                                 val rowName = stringResource(R.string.continue_watching)
                                 SectionHeading(rowName)
                                 val cards = splitRow(home.watching).first
-                                CardRow(cards, WatchItem::key, horizontalMargin, chevron?.let { { it(rowName) } }, openThisPage) { index, item ->
+                                val rowScroll = rememberLazyListState()
+                                SideEffect { if (chevron == null) rowScrollStates[section] = rowScroll else rowScrollStates.remove(section) }
+                                CardRow(
+                                    cards = cards,
+                                    keyOf = WatchItem::key,
+                                    margin = horizontalMargin,
+                                    chevron = chevron?.let { { it(rowName) } },
+                                    onOpenPage = openThisPage,
+                                    listState = rowScroll,
+                                    onItemDisposed = placed::remove,
+                                    preloadAhead = if (openingRows) 0 else cardsInRow,
+                                    artUrlOf = WatchItem::art,
+                                ) { index, item ->
                                     watchCard(item, upFromFirstRow(index).then(tile(item.key)))
                                 }
                             }
@@ -984,69 +1040,80 @@ fun HomeScreen(
                                 val rowName = stringResource(section.kindName)
                                 SectionHeading(rowName)
                                 val cards = splitRowFor(section, allCards, UpNext::key).first
-                                val rowScroll = rememberScrollState()
+                                val rowScroll = rememberLazyListState()
+                                SideEffect { if (chevron == null) rowScrollStates[section] = rowScroll else rowScrollStates.remove(section) }
                                 val hiddenInRow = remember(home.visitId, section, hideScrolledMode, openingRows) { mutableSetOf<String>() }
                                 val nextRowIndex = remember(home.visitId, section, hideScrolledMode, openingRows, cards.size, homePresses, toTop) { intArrayOf(0) }
                                 val previewRowHint = remember(home.visitId, section, hideScrolledMode, openingRows, cards.size, homePresses, toTop) { intArrayOf(0) }
                                 var previewRowHidden by remember(home.visitId, section, hideScrolledMode, openingRows) { mutableStateOf(emptySet<String>()) }
-                                var rowViewport by remember(home.visitId, section) { mutableStateOf<LayoutCoordinates?>(null) }
-                                var rowCardCoords by remember(home.visitId, section) { mutableStateOf<Map<String, LayoutCoordinates>>(emptyMap()) }
+                                val cardIndexByKey = remember(cards) { cards.withIndex().associate { it.value.key to it.index } }
                                 var pendingHorizontalHide by remember(home.visitId, section, hideScrolledMode, openingRows) {
-                                    mutableStateOf<PendingScrollAnchor?>(null)
+                                    mutableStateOf<PendingLazyScrollAnchor?>(null)
+                                }
+                                fun cardBounds(layoutInfo: LazyListLayoutInfo): (UpNext) -> Pair<Float, Float>? {
+                                    val visible = layoutInfo.visibleItemsInfo
+                                    if (visible.isEmpty()) return { null }
+                                    val viewportStart = layoutInfo.viewportStartOffset
+                                    val firstIndex = visible.first().index
+                                    val visibleByKey = visible.associateBy { it.key }
+                                    return { card ->
+                                        val info = visibleByKey[card.key]
+                                        if (info != null) {
+                                            (info.offset - viewportStart).toFloat() to (info.offset + info.size - viewportStart).toFloat()
+                                        } else {
+                                            val cardIndex = cardIndexByKey[card.key]
+                                            if (cardIndex != null && cardIndex < firstIndex) -2f to -1f else null
+                                        }
+                                    }
                                 }
                                 LaunchedEffect(cards, pendingHorizontalHide) {
                                     val pending = pendingHorizontalHide ?: return@LaunchedEffect
                                     if (cards.any { it.key in pending.hiddenKeys }) return@LaunchedEffect
                                     withFrameNanos {}
-                                    val viewport = rowViewport?.takeIf { it.isAttached }
-                                    val anchorCoords = rowCardCoords[pending.anchorKey]?.takeIf { it.isAttached }
-                                    if (viewport != null && anchorCoords != null) {
-                                        val anchorContentXAfter = viewport.localBoundingBoxOf(anchorCoords, clipBounds = false).left + rowScroll.value
-                                        val target = tv.tellypad.core.VideoScrolling.scrollTargetPx(
-                                            scrollBefore = pending.scrollBefore,
-                                            scrollNow = rowScroll.value,
-                                            maxScrollNow = rowScroll.maxValue,
-                                            anchorPosBefore = pending.anchorContentPosBefore,
-                                            anchorPosAfter = anchorContentXAfter,
-                                        )
-                                        if (target != rowScroll.value) {
-                                            rowScroll.scrollTo(target)
-                                            withFrameNanos {}
+                                    val newIndex = cardIndexByKey[pending.anchorKey] ?: -1
+                                    if (newIndex >= 0) {
+                                        if (pending.anchorOffsetBefore <= 0) {
+                                            rowScroll.scrollToItem(newIndex, -pending.anchorOffsetBefore)
+                                        } else {
+                                            rowScroll.scrollToItem(newIndex, 0)
+                                            rowScroll.scrollBy(-pending.anchorOffsetBefore.toFloat())
                                         }
+                                        withFrameNanos {}
                                     }
-                                    if (viewport != null) {
-                                        val preview = tv.tellypad.core.VideoScrolling.partiallyScrolledOff(
-                                            cards = cards,
-                                            hintIndex = 0,
-                                            keepKey = selection.key,
-                                        ) { card ->
-                                            val coords = rowCardCoords[card.key]?.takeIf { it.isAttached } ?: return@partiallyScrolledOff null
-                                            val box = viewport.localBoundingBoxOf(coords, clipBounds = false)
-                                            box.left to box.right
-                                        }
-                                        previewRowHint[0] = preview.nextHintIndex
-                                        previewRowHidden = preview.keys
-                                    } else {
-                                        previewRowHint[0] = 0
-                                        previewRowHidden = emptySet()
-                                    }
+                                    val bounds = cardBounds(rowScroll.layoutInfo)
+                                    val preview = tv.tellypad.core.VideoScrolling.partiallyScrolledOff(
+                                        cards = cards,
+                                        hintIndex = 0,
+                                        keepKey = selection.key,
+                                        boundsPx = bounds,
+                                    )
+                                    previewRowHint[0] = preview.nextHintIndex
+                                    previewRowHidden = preview.keys
                                     nextRowIndex[0] = 0
                                     pendingHorizontalHide = null
                                 }
-                                val onRowScrolled: ((LayoutCoordinates, Map<String, LayoutCoordinates>, Int, Boolean) -> Unit)? = if (hideScrolledVideos && !openingRows) {
-                                    { viewport, cardCoords, scrollX, isScrolling ->
-                                        rowViewport = viewport
-                                        rowCardCoords = cardCoords
-                                        val nextPreview = if (scrollX > 0) {
+                                val onRowScrolled: ((LazyListLayoutInfo, Boolean) -> Unit)? = if (hideScrolledVideos && !openingRows) {
+                                    { layoutInfo, isScrolling ->
+                                        val pending = pendingHorizontalHide
+                                        if (pending != null) {
+                                            val currentAnchor = selection.key?.takeIf { k -> k !in pending.hiddenKeys && cardIndexByKey[k] != null }
+                                                ?: layoutInfo.visibleItemsInfo.firstOrNull { it.key !in pending.hiddenKeys }?.key as? String
+                                            val currentInfo = currentAnchor?.let { key -> layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } }
+                                            if (currentAnchor != null && currentInfo != null &&
+                                                (currentAnchor != pending.anchorKey || currentInfo.offset != pending.anchorOffsetBefore)
+                                            ) {
+                                                pendingHorizontalHide = pending.copy(anchorKey = currentAnchor, anchorOffsetBefore = currentInfo.offset)
+                                            }
+                                        }
+                                        val isScrolled = rowScroll.firstVisibleItemIndex > 0 || rowScroll.firstVisibleItemScrollOffset > 0
+                                        val bounds = cardBounds(layoutInfo)
+                                        val nextPreview = if (isScrolled) {
                                             val preview = tv.tellypad.core.VideoScrolling.partiallyScrolledOff(
                                                 cards = cards,
                                                 hintIndex = previewRowHint[0],
                                                 keepKey = if (hideScrolledRightAway) selection.key else null,
-                                            ) { card ->
-                                                val coords = cardCoords[card.key]?.takeIf { it.isAttached } ?: return@partiallyScrolledOff null
-                                                val box = viewport.localBoundingBoxOf(coords, clipBounds = false)
-                                                box.left to box.right
-                                            }
+                                                boundsPx = bounds,
+                                            )
                                             previewRowHint[0] = preview.nextHintIndex
                                             preview.keys
                                         } else {
@@ -1054,15 +1121,14 @@ fun HomeScreen(
                                             emptySet()
                                         }
                                         if (previewRowHidden != nextPreview) previewRowHidden = nextPreview
-                                        if (scrollX > 0 && (!hideScrolledRightAway || (!isScrolling && pendingHorizontalHide == null))) {
+                                        if (isScrolled && (!hideScrolledRightAway || (!isScrolling && pendingHorizontalHide == null))) {
                                             val result = tv.tellypad.core.VideoScrolling.scrolledOffScreen(
                                                 cards = cards,
                                                 startIndex = nextRowIndex[0],
                                                 alreadyHidden = if (hideScrolledRightAway) hiddenInRow else markedHidden.keys,
                                                 keepKey = if (hideScrolledRightAway) selection.key else null,
                                             ) { card ->
-                                                val coords = cardCoords[card.key]?.takeIf { it.isAttached } ?: return@scrolledOffScreen null
-                                                viewport.localBoundingBoxOf(coords, clipBounds = false).right
+                                                bounds(card)?.second
                                             }
                                             nextRowIndex[0] = result.nextIndex
                                             if (result.toHide.isNotEmpty()) {
@@ -1070,16 +1136,14 @@ fun HomeScreen(
                                                     val hideKeys = result.toHide.mapTo(HashSet()) { it.key }
                                                     hiddenInRow += hideKeys
                                                     val focusAnchor = selection.key?.takeIf { k ->
-                                                        cards.indexOfFirst { it.key == k } >= result.nextIndex
+                                                        (cardIndexByKey[k] ?: -1) >= result.nextIndex
                                                     } ?: cards.getOrNull(result.nextIndex)?.key
-                                                    val anchorCoords = focusAnchor?.let { cardCoords[it]?.takeIf { c -> c.isAttached } }
-                                                    if (focusAnchor != null && anchorCoords != null) {
-                                                        val anchorContentXBefore = viewport.localBoundingBoxOf(anchorCoords, clipBounds = false).left + scrollX
-                                                        pendingHorizontalHide = PendingScrollAnchor(
+                                                    val anchorInfo = focusAnchor?.let { key -> layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } }
+                                                    if (focusAnchor != null && anchorInfo != null) {
+                                                        pendingHorizontalHide = PendingLazyScrollAnchor(
                                                             hiddenKeys = hideKeys,
                                                             anchorKey = focusAnchor,
-                                                            anchorContentPosBefore = anchorContentXBefore,
-                                                            scrollBefore = scrollX,
+                                                            anchorOffsetBefore = anchorInfo.offset,
                                                         )
                                                     }
                                                 } else {
@@ -1102,7 +1166,10 @@ fun HomeScreen(
                                     onOpenPage = openThisPage,
                                     onScrollChanged = onRowScrolled,
                                     isMarkedHidden = if (hideScrolledVideos && !openingRows) ({ !isWatchedCard(it) && (it.key in markedHidden || it.key in previewRowHidden) }) else null,
-                                    scroll = rowScroll,
+                                    listState = rowScroll,
+                                    onItemDisposed = placed::remove,
+                                    preloadAhead = if (openingRows) 0 else cardsInRow,
+                                    artUrlOf = ::upNextArtUrl,
                                 ) { index, card ->
                                     upNextCard(section, rowName, card, upFromFirstRow(index.coerceAtMost(1)).then(tile(card.key)))
                                 }
@@ -1820,6 +1887,19 @@ private data class PendingScrollAnchor(
     val anchorContentPosBefore: Float,
     val scrollBefore: Int,
 )
+private data class PendingLazyScrollAnchor(
+    val hiddenKeys: Set<String>,
+    val anchorKey: String,
+    val anchorOffsetBefore: Int,
+)
+
+private fun upNextArtUrl(card: UpNext): String? = when (card) {
+    is UpNext.Episode -> card.update.series.art
+    is UpNext.Upload -> card.update.video.thumbnail
+    is UpNext.Recommendation -> card.title.art
+    is UpNext.Later -> card.item.art
+    is UpNext.Channel, is UpNext.Game, UpNext.LiveTv, is UpNext.Pick, is UpNext.SeeAll -> null
+}
 private data object SettingsMenu
 private data object ProfileMenu
 
@@ -2180,7 +2260,7 @@ private fun RegionPickerMenu(
 private fun SetupBanner(
     prompt: tv.tellypad.core.SetupPrompt,
     primaryRequester: FocusRequester,
-    downTarget: FocusRequester,
+    downTarget: () -> FocusRequester,
     actions: HomeActions,
 ) {
     val rebind = prompt == tv.tellypad.core.SetupPrompt.REBIND_BUTTONS
@@ -2202,14 +2282,14 @@ private fun SetupBanner(
         )
         BannerButton(
             stringResource(if (rebind) R.string.fix else R.string.setup_action),
-            Modifier.focusRequester(primaryRequester).focusProperties { down = downTarget },
+            Modifier.focusRequester(primaryRequester).focusProperties { down = downTarget() },
         ) {
             if (rebind) actions.openAccessibility() else actions.openSetup()
         }
         if (!rebind) {
             BannerButton(
                 stringResource(R.string.dismiss),
-                Modifier.focusProperties { down = downTarget },
+                Modifier.focusProperties { down = downTarget() },
                 onClick = actions::dismissSetup,
             )
         }

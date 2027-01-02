@@ -23,11 +23,16 @@ import tv.tellypad.core.TvApp
 import tv.tellypad.core.disambiguateApps
 
 /** The apps installed on the device, kept current as they come and go. */
-class InstalledApps(private val context: Context, private val dispatcher: CoroutineDispatcher = Dispatchers.IO) {
+class InstalledApps(
+    private val context: Context,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val onPackageChanged: () -> Unit = {},
+) {
 
     val apps: Flow<List<TvApp>> = callbackFlow {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
+                onPackageChanged()
                 trySend(Unit)
             }
         }

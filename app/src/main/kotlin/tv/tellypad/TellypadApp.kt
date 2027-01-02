@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -236,11 +237,14 @@ open class TellypadApp : Application() {
             .stateIn(appScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
     }
 
-    private val installedApps by lazy { InstalledApps(this) }
+    private val installedApps by lazy { InstalledApps(this, onPackageChanged = appArt::clear) }
+    private val installedAppsFlow: Flow<List<TvApp>> by lazy {
+        installedApps.apps.shareIn(appScope, SharingStarted.Lazily, replay = 1)
+    }
     open val home: HomeModel by lazy {
         HomeModel(
             createSavedState(this, appScope),
-            installedApps.apps.onEach { appArt.clear() },
+            installedAppsFlow,
             appScope,
             sharedWatching = { withContext(Dispatchers.IO) { sharedWatching.load() } },
             mayRememberPlaying = { PlaybackListener.isAllowed(this) },
@@ -260,7 +264,7 @@ open class TellypadApp : Application() {
     val quickTvSettings: StateFlow<List<QuickTvSetting>> by lazy {
         home.home.filterNotNull().map { it.apps.all.mapTo(HashSet()) { a -> a.packageName } }.distinctUntilChanged().map {
             quickTvSettings(this)
-        }.flowOn(io).stateIn(appScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        }.flowOn(io).stateIn(appScope, SharingStarted.Lazily, emptyList())
     }
 
     /** Pre-formatted Tellyport region labels for Search, computed off the main thread. */

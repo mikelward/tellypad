@@ -10,6 +10,7 @@ import android.graphics.drawable.ColorDrawable
 import android.media.AudioDeviceInfo
 import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -222,5 +223,34 @@ class InstalledAppsTest {
         assertEquals(AudioDevice.Kind.WIRED, kindOf(AudioDeviceInfo.TYPE_WIRED_HEADPHONES))
         assertEquals(AudioDevice.Kind.SOUNDBAR, kindOf(AudioDeviceInfo.TYPE_HDMI_ARC))
         assertEquals(AudioDevice.Kind.BUILT_IN, kindOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER))
+    }
+
+    @Test
+    fun `notifies onPackageChanged on package broadcasts even when app metadata is unchanged`() = runTest {
+        install("tv", Intent.CATEGORY_LEANBACK_LAUNCHER, label = "Netflix")
+        var changes = 0
+        val installed = InstalledApps(
+            context,
+            dispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
+            onPackageChanged = { changes++ },
+        )
+        val emitted = mutableListOf<List<TvApp>>()
+        val job = backgroundScope.launch(kotlinx.coroutines.Dispatchers.Unconfined) {
+            installed.apps.collect { emitted += it }
+        }
+        try {
+            assertEquals(1, emitted.size)
+            assertEquals(0, changes)
+
+            // Same metadata (e.g. only an icon/banner changed): list is deduplicated, but onPackageChanged still fires.
+            context.sendBroadcast(
+                Intent(Intent.ACTION_PACKAGE_CHANGED).setData(android.net.Uri.parse("package:tv")),
+            )
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            assertEquals(1, changes)
+            assertEquals(1, emitted.size)
+        } finally {
+            job.cancel()
+        }
     }
 }
