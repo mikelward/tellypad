@@ -886,6 +886,8 @@ class SettingsActivityTest {
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
         compose.waitFor { compose.onAllNodesWithText("Region badges").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Open apps in their own country").assertExists()
+        compose.onNodeWithText("Uses Tellyport for the apps it has a country for.").assertExists()
 
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 7)
         compose.onNodeWithText("Region badges").assertIsFocused()

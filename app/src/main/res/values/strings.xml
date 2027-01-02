@@ -151,8 +151,8 @@
     <string name="opens_search">Searches for it</string>
     <string name="your_services_order">If several include the same movie or show, the highest one opens. Hold OK to move one.</string>
     <string name="your_services_about">Movies and shows open in these.</string>
-    <string name="open_in_region">Open apps in their region</string>
-    <string name="open_in_region_about">Uses Tellyport for the apps it has a region for.</string>
+    <string name="open_in_region">Open apps in their own country</string>
+    <string name="open_in_region_about">Uses Tellyport for the apps it has a country for.</string>
     <string name="region_badges">Region badges</string>
     <string name="region_badges_about">How Tellyport profiles show on apps and cards.</string>
     <string name="region_badge_icon">Icon</string>
@@ -275,7 +275,7 @@
     <string name="allow_installs">Allow installs</string>
     <string name="update_check_failed">Couldn\'t check</string>
     <string name="get_tellyport">Get Tellyport</string>
-    <string name="get_tellyport_about">Open streaming apps in their region.</string>
+    <string name="get_tellyport_about">Open streaming apps in their own country.</string>
     <string name="headphone_battery">Headphone battery</string>
     <string name="headphone_battery_about">Shows battery percentage next to connected Bluetooth headphones. Needs nearby devices access.</string>
     <string name="open_in_region_name">Open in %1$s</string>
