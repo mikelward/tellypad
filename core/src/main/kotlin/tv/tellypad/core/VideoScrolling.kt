@@ -125,6 +125,50 @@ object VideoScrolling {
         return ScrolledOffResult(toHide, index)
     }
 
+    /** Result of scanning the visible boundary for partially scrolled-off cards. */
+    data class PartialScrollResult(
+        val keys: Set<String>,
+        val nextHintIndex: Int,
+    )
+
+    /**
+     * Returns the keys of hideable cards that are partially scrolled past the leading edge
+     * (`leadingEdgePx < 0f && trailingEdgePx > 0f`), excluding [keepKey]. Starts from [hintIndex]
+     * and adjusts bidirectionally so each scroll update inspects only the boundary (`O(1)`
+     * amortized) even when previously scrolled-off cards stay in [cards].
+     */
+    fun partiallyScrolledOff(
+        cards: List<UpNext>,
+        hintIndex: Int = 0,
+        keepKey: String? = null,
+        boundsPx: (UpNext) -> Pair<Float, Float>?,
+    ): PartialScrollResult {
+        if (cards.isEmpty()) return PartialScrollResult(emptySet(), 0)
+        var idx = hintIndex.coerceIn(0, cards.lastIndex)
+        while (idx > 0) {
+            val prev = boundsPx(cards[idx - 1]) ?: break
+            if (prev.second <= 0f) break
+            idx--
+        }
+        while (idx < cards.size) {
+            val cur = boundsPx(cards[idx]) ?: break
+            if (cur.second > 0f) break
+            idx++
+        }
+        val nextHint = idx
+        val result = LinkedHashSet<String>()
+        while (idx < cards.size) {
+            val card = cards[idx]
+            val (leading, trailing) = boundsPx(card) ?: break
+            if (leading >= 0f) break
+            if (trailing > 0f && isHideable(card) && card.key != keepKey) {
+                result += card.key
+            }
+            idx++
+        }
+        return PartialScrollResult(result, nextHint)
+    }
+
     /**
      * Splits [cards] into rows of up to [perLine] items. When [anchorKey] is present in [cards],
      * items before it are collapsed into rows of [perLine] with the last row left sparse so
