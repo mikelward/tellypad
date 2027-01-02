@@ -70,10 +70,11 @@ From top to bottom:
      **Open rows on Home** is off, or when paging to the full-screen page and as rows scroll
      completely off the top of that page when **Open rows on Home** is on — without touching
      **Sports and Live** or **Watch later**. **When you leave** keeps scrolled-off cards in place
-     until you close the page or revisit Home; cards marked to be hidden desaturate and dim
-     (`saturation = 0.20`, `alpha = 0.55`) if you scroll back to them before leaving, and holding
-     OK on a marked card offers **Unhide** (and saving it to **Watch later** also clears the
-     hidden mark). **Immediately** removes them immediately, anchors the scroll offset so visible
+     until you close the page or revisit Home; cards marked to be hidden desaturate, dim
+     (`saturation = 0.20`, `alpha = 0.55`), and show a trash-can badge in the top-right corner of
+     the thumbnail if you scroll back to them before leaving, and holding OK on a marked card
+     offers **Unhide** (and saving it to **Watch later** also clears the hidden mark).
+     **Immediately** removes them immediately, anchors the scroll offset so visible
      cards stay still, and collapses kept items above into sparse rows padded to the row boundary
      so the current row and rows below keep their columns (maintainer, 2027-01-01).
 

@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -42,6 +44,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Paint
@@ -63,6 +66,7 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.relocation.BringIntoViewModifierNode
 import androidx.compose.ui.relocation.bringIntoView
 import androidx.compose.ui.res.painterResource
@@ -96,6 +100,47 @@ internal fun Modifier.dimWhenScrolledOff(isMarked: () -> Boolean): Modifier = dr
             drawContent()
         } finally {
             canvas.restore()
+        }
+    }
+}
+
+/** Marks a scrolled-off card that will be hidden when the user leaves the row or page. */
+@Composable
+private fun BoxScope.PendingHideBadge(isMarked: () -> Boolean) {
+    if (!isMarked()) return
+    Box(
+        Modifier
+            .align(Alignment.TopEnd)
+            .padding(4.dp)
+            .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(4.dp))
+            .padding(3.dp)
+            .testTag("pending-hide-badge"),
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_delete),
+            contentDescription = null,
+            Modifier.size(14.dp),
+            tint = TellypadColors.Text,
+        )
+    }
+}
+
+@Composable
+private fun TrackableCard(
+    onPlaced: ((LayoutCoordinates) -> Unit)?,
+    isMarkedHidden: (() -> Boolean)?,
+    content: @Composable () -> Unit,
+) {
+    if (onPlaced == null && isMarkedHidden == null) {
+        content()
+        return
+    }
+    Box(if (onPlaced != null) Modifier.onPlaced(onPlaced) else Modifier) {
+        Box(if (isMarkedHidden != null) Modifier.dimWhenScrolledOff(isMarkedHidden) else Modifier) {
+            content()
+        }
+        if (isMarkedHidden != null) {
+            PendingHideBadge(isMarkedHidden)
         }
     }
 }
@@ -167,12 +212,10 @@ internal fun <T> CardRow(
                 if (index > 0) Spacer(Modifier.width(CardGap))
                 val itemKey = keyOf(it)
                 key(itemKey) {
-                    if (onScrollChanged != null || isMarkedHidden != null) {
-                        val wrapModifier = Modifier
-                            .then(if (onScrollChanged != null) Modifier.onPlaced { coords -> cardCoords[itemKey] = coords } else Modifier)
-                            .then(if (isMarkedHidden != null) Modifier.dimWhenScrolledOff { isMarkedHidden(itemKey) } else Modifier)
-                        Box(wrapModifier) { card(index, it) }
-                    } else {
+                    TrackableCard(
+                        onPlaced = if (onScrollChanged != null) ({ coords -> cardCoords[itemKey] = coords }) else null,
+                        isMarkedHidden = if (isMarkedHidden != null) ({ isMarkedHidden(itemKey) }) else null,
+                    ) {
                         card(index, it)
                     }
                 }
@@ -303,12 +346,10 @@ internal fun <T> CardGrid(
                     val itemKey = keyOf(item)
                     key(itemKey) {
                         InTurn(rowIndex, pages) {
-                            if (onCardPlaced != null || isMarkedHidden != null) {
-                                val wrapModifier = Modifier
-                                    .then(if (onCardPlaced != null) Modifier.onPlaced { coords -> onCardPlaced(itemKey, coords) } else Modifier)
-                                    .then(if (isMarkedHidden != null) Modifier.dimWhenScrolledOff { isMarkedHidden(itemKey) } else Modifier)
-                                Box(wrapModifier) { card(item) }
-                            } else {
+                            TrackableCard(
+                                onPlaced = if (onCardPlaced != null) ({ coords -> onCardPlaced(itemKey, coords) }) else null,
+                                isMarkedHidden = if (isMarkedHidden != null) ({ isMarkedHidden(itemKey) }) else null,
+                            ) {
                                 card(item)
                             }
                         }
