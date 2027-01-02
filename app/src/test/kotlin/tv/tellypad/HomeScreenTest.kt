@@ -3116,6 +3116,97 @@ class HomeScreenTest {
     }
 
     @Test
+    fun `toggling Watch later in When you leave mode keeps card in place, toggles bookmark, and skips scroll-hide`() {
+        val channel = tv.tellypad.core.FollowedYouTubeChannel("UC1234567890123456789012", "Tech Talk")
+        val allUploads = (1..10).map { i ->
+            tv.tellypad.core.FollowedYouTubeUpdate(
+                channel = channel,
+                video = tv.tellypad.core.YouTubeChannelVideo("vid00000%03d".format(i), "Video $i", 2_000L - i),
+            )
+        }
+        var laterKeys by mutableStateOf(emptySet<String>())
+        val hiddenIds = mutableListOf<String>()
+        val deferredWatchLaterFlags = mutableListOf<Boolean>()
+        var flushedCount = 0
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        HomeState(emptyList(), home!!, youtubeUpdates = allUploads, laterKeys = laterKeys),
+                        audio = null,
+                        time = "20:14",
+                        actions = object : HomeActions by actions {
+                            override fun watchLater(item: tv.tellypad.core.LaterItem, deferInView: Boolean) {
+                                deferredWatchLaterFlags += deferInView
+                                laterKeys = laterKeys + item.key
+                            }
+
+                            override fun removeFromWatchLater(item: tv.tellypad.core.LaterItem, deferInView: Boolean) {
+                                deferredWatchLaterFlags += deferInView
+                                laterKeys = laterKeys - item.key
+                            }
+
+                            override fun hideVideos(
+                                videoIds: Collection<String>,
+                                recommendations: Collection<tv.tellypad.core.RecommendedTitle>,
+                                deferInView: Boolean,
+                            ) {
+                                hiddenIds += videoIds
+                            }
+
+                            override fun flushScrolledHides(includeWatched: Boolean) {
+                                flushedCount++
+                            }
+                        },
+                        openingRows = false,
+                        hideScrolledMode = tv.tellypad.core.HideScrolledMode.WHEN_YOU_LEAVE,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        // Focus Video 1 and toggle Watch later on via Hold OK.
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertSelectedStarts("Video 1")
+        assertEquals(0, compose.onAllNodesWithTag("watch-later-badge", useUnmergedTree = true).fetchSemanticsNodes().size)
+
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitForIdle()
+        compose.onNodeWithText("Watch later").performClick()
+        compose.waitForIdle()
+
+        // Card stays focused in place, bookmark icon appears, deferInView was true, and closing menu did not flush.
+        assertSelectedStarts("Video 1")
+        assertEquals(listOf(true), deferredWatchLaterFlags)
+        assertEquals(0, flushedCount)
+        assertEquals(1, compose.onAllNodesWithTag("watch-later-badge", useUnmergedTree = true).fetchSemanticsNodes().size)
+        compose.captureNow("home-watch-later-toggled-in-place")
+
+        // Scrolling past Video 1 and Video 2 does NOT hide Video 1 because it's saved, while Video 2 is hidden.
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 8)
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        assertSelectedStarts("Video 9")
+        assertTrue("Expected saved Video 1 not to be hidden, got $hiddenIds", "vid00000001" !in hiddenIds)
+        assertTrue("Expected unsaved Video 2 to be hidden, got $hiddenIds", "vid00000002" in hiddenIds)
+
+        // Scrolling back to Video 1 and toggling Watch later off keeps it in place and clears the bookmark icon.
+        compose.press(KeyEvent.KEYCODE_DPAD_LEFT, 8)
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        assertSelectedStarts("Video 1")
+        compose.hold(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitForIdle()
+        compose.onNodeWithText("Remove from Watch later").assertExists()
+        compose.onNodeWithText("Remove from Watch later").performClick()
+        compose.waitForIdle()
+        assertSelectedStarts("Video 1")
+        assertEquals(listOf(true, true), deferredWatchLaterFlags)
+        assertEquals(0, compose.onAllNodesWithTag("watch-later-badge", useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
     fun `Hide when scrolled past hides Home row on page open and page rows only once scrolled off top`() {
         val channel = tv.tellypad.core.FollowedYouTubeChannel("UC1234567890123456789012", "Tech Talk")
         // 5 uploads on Home's row (after Pick, AT_ONCE = 6) + 30 uploads on the Videos page (5 rows of 6).

@@ -1929,6 +1929,99 @@ class HomeModelTest {
     }
 
     @Test
+    fun `deferred Watch later toggle keeps uploads, watching, and later items in place until flushed`() = runTest {
+        val yt = TvApp("com.google.android.youtube.tv", "YouTube")
+        val videoA = tv.tellypad.core.YouTubeChannelVideo("aaaaaaaaaaa", "Video A", 900L)
+        val videoB = tv.tellypad.core.YouTubeChannelVideo("bbbbbbbbbbb", "Video B", 800L)
+        val channel = tv.tellypad.core.FollowedYouTubeChannel("UC1234567890123456789012", "Tech Talk", listOf(videoA, videoB), 1_000L)
+        val existingLater1 = WatchLater.from(tv.tellypad.core.YouTubeVideo("ccccccccccc", "Saved 1", "Ch", null)).copy(savedAt = 500L)
+        val existingLater2 = WatchLater.from(tv.tellypad.core.YouTubeVideo("ddddddddddd", "Saved 2", "Ch", null)).copy(savedAt = 400L)
+        val rec = tv.tellypad.core.RecommendedTitle(
+            key = "rec/tmdb/movie/42",
+            title = "Movie 42",
+            packageName = "com.netflix.ninja",
+            serviceName = "Netflix",
+            tmdbId = "movie/42",
+        )
+        memory.state.value = SavedState(
+            followedYouTubeChannels = listOf(channel),
+            watchLater = listOf(existingLater1, existingLater2),
+        )
+        installed.emit(listOf(yt, vlc))
+        shared = listOf(film)
+        val model = model()
+
+        val uploadA = model.home.value!!.youtubeUpdates.first { it.video.id == "aaaaaaaaaaa" }
+        val uploadLater = WatchLater.from(uploadA.toYouTubeVideo())
+        val filmLater = WatchLater.from(film)
+        val recLater = WatchLater.from(rec)
+
+        // Saving with deferInView keeps upload, Continue watching, and recommendation in place while marking laterKeys.
+        model.watchLater(uploadLater, deferInView = true)
+        model.watchLater(filmLater, deferInView = true)
+        model.watchLater(recLater, deferInView = true)
+        runCurrent()
+        assertEquals(listOf("aaaaaaaaaaa", "bbbbbbbbbbb"), model.home.value?.youtubeUpdates?.map { it.video.id })
+        assertEquals(listOf(film), model.home.value?.watching)
+        assertEquals(listOf(existingLater1.key, existingLater2.key), model.home.value?.later?.map { it.key })
+        assertTrue(uploadLater.key in model.home.value!!.laterKeys)
+        assertTrue(filmLater.key in model.home.value!!.laterKeys)
+        assertTrue(recLater.key in model.home.value!!.laterKeys)
+        assertFalse(uploadLater.key in model.home.value!!.movedLaterKeys)
+        assertFalse(filmLater.key in model.home.value!!.movedLaterKeys)
+        assertFalse(recLater.key in model.home.value!!.movedLaterKeys)
+
+        // Toggling Watch later off in view keeps the card in place both before and after the async write completes.
+        model.removeFromWatchLater(filmLater.key, deferInView = true)
+        assertEquals(listOf(film), model.home.value?.watching)
+        assertEquals(listOf(existingLater1.key, existingLater2.key), model.home.value?.later?.map { it.key })
+        runCurrent()
+        assertEquals(listOf(film), model.home.value?.watching)
+        assertFalse(filmLater.key in model.home.value!!.laterKeys)
+        assertFalse(filmLater.key in model.home.value!!.movedLaterKeys)
+
+        // Calling watchLater with deferInView on an already-visible saved card leaves it visible in place.
+        model.watchLater(existingLater1, deferInView = true)
+        runCurrent()
+        assertEquals(listOf(existingLater1.key, existingLater2.key), model.home.value?.later?.map { it.key })
+        assertTrue(existingLater1.key in model.home.value!!.laterKeys)
+
+        // Removing the second existing Watch later card with deferInView keeps it at index 1 with bookmark off.
+        model.removeFromWatchLater(existingLater2.key, deferInView = true)
+        runCurrent()
+        assertEquals(listOf(existingLater1.key, existingLater2.key), model.home.value?.later?.map { it.key })
+        assertFalse(existingLater2.key in model.home.value!!.laterKeys)
+        assertTrue(existingLater2.key in model.home.value!!.deferredLaterRemovalKeys)
+        assertTrue(existingLater2.key in model.home.value!!.movedLaterKeys)
+
+        // Toggling that second Watch later card back on restores its bookmark WITHOUT jumping ahead of existingLater1.
+        model.watchLater(existingLater2, deferInView = true)
+        runCurrent()
+        assertEquals(listOf(existingLater1.key, existingLater2.key), model.home.value?.later?.map { it.key })
+        assertTrue(existingLater2.key in model.home.value!!.laterKeys)
+        assertFalse(existingLater2.key in model.home.value!!.deferredLaterRemovalKeys)
+
+        // Moving a deferred-restored Watch later card to another profile removes it from the active profile immediately.
+        val otherProfile = tv.tellypad.core.UserProfile("sam", "Sam")
+        memory.state.value = memory.state.value.copy(
+            profiles = listOf(tv.tellypad.core.UserProfile(tv.tellypad.core.Profiles.DEFAULT_ID, "Default"), otherProfile),
+        )
+        runCurrent()
+        model.moveLaterToProfile(existingLater2, otherProfile.id)
+        runCurrent()
+        assertFalse(existingLater2.key in model.home.value!!.later.map { it.key })
+
+        // Flushing applies remaining deferred saves cleanly.
+        model.flushScrolledHides()
+        runCurrent()
+        assertEquals(listOf("bbbbbbbbbbb"), model.home.value?.youtubeUpdates?.map { it.video.id })
+        assertTrue(uploadLater.key in model.home.value!!.later.map { it.key })
+        assertTrue(recLater.key in model.home.value!!.movedLaterKeys)
+        assertFalse(existingLater2.key in model.home.value!!.later.map { it.key })
+        assertTrue(existingLater1.key in model.home.value!!.later.map { it.key })
+    }
+
+    @Test
     fun `returning from watching a video keeps it visible for that visit then hides it on the next visit`() = runTest {
         val yt = TvApp("com.google.android.youtube.tv", "YouTube")
         val videoA = tv.tellypad.core.YouTubeChannelVideo("aaaaaaaaaaa", "Video A", 900L)

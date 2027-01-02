@@ -103,7 +103,7 @@ internal fun BoxScope.CardCornerBadges(
             Icon(
                 painterResource(R.drawable.ic_bookmark),
                 contentDescription = null,
-                Modifier.size(14.dp),
+                Modifier.size(14.dp).testTag("watch-later-badge"),
                 tint = TellypadColors.Text,
             )
         }
@@ -117,6 +117,9 @@ internal fun LaterMenu(
     app: TvApp?,
     otherUserProfiles: List<UserProfile>,
     actions: LaterActions,
+    isSaved: Boolean = true,
+    onWatchLater: (() -> Unit)? = null,
+    onRemoveFromWatchLater: () -> Unit = { actions.removeFromWatchLater(item) },
     close: () -> Unit,
 ) {
     var pickingProfile by remember(item) { mutableStateOf(false) }
@@ -138,7 +141,11 @@ internal fun LaterMenu(
     SideMenu(
         item.title,
         buildList {
-            add(item(stringResource(R.string.remove_from_watch_later)) { actions.removeFromWatchLater(item) })
+            if (isSaved) {
+                add(item(stringResource(R.string.remove_from_watch_later), onRemoveFromWatchLater))
+            } else if (onWatchLater != null) {
+                add(item(stringResource(R.string.watch_later), onWatchLater))
+            }
             if (regions.size > 1) {
                 regions.forEach { region ->
                     add(item(stringResource(R.string.open_in_region_name, region.menuLabel() ?: region.name)) { actions.openLater(item, region.profileId) })

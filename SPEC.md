@@ -74,7 +74,10 @@ From top to bottom:
      dimmed, and badged with a white trash can on a dark pill) and clears if you scroll back
      before it leaves the screen. Once completely off screen, **When you leave** commits the hide
      and keeps the card in place (dimmed and badged, offering **Unhide** on Hold OK, and cleared
-     if saved to **Watch later**) until you close the page or revisit Home; **Immediately**
+     if saved to **Watch later**) until you close the page or revisit Home; toggling **Watch later**
+     on or off in **When you leave** mode also keeps the card where it is, toggling only its
+     bookmark icon and keeping saved cards from hiding when scrolled past, until you leave
+     (maintainer, 2027-01-02); **Immediately**
      commits and removes it right away, anchors the scroll offset so visible cards stay still,
      and collapses kept items above into sparse rows padded to the row boundary so the current
      row and rows below keep their columns (maintainer, 2027-01-01).
@@ -113,8 +116,10 @@ From top to bottom:
   **Hide**.
 - **Watch later** (maintainer, 2026-12-31) is one list of movies, shows and YouTube videos, each in the row for its kind.
   - **Holding OK** on anything in Continue watching or those rows, except a game, offers **Watch later**
-    first (and **Remove from Watch later** first on saved items). That moves it to Watch later. When
-    other profiles exist, **Move to profile** opens a submenu to pick the target profile.
+    first (and **Remove from Watch later** first on saved items). That moves it to Watch later (or,
+    when **Hide when scrolled past** is **When you leave**, keeps it in place and toggles the
+    bookmark icon until you leave the page or revisit Home). When other profiles exist,
+    **Move to profile** opens a submenu to pick the target profile.
   - Search and **Browse catalog** offer it too. If none of your services has it, opening it
     searches again.
   - Everything stays in Watch later until you start it or remove it.
@@ -123,7 +128,8 @@ From top to bottom:
     own watchlist (`WATCH_NEXT_TYPE_WATCHLIST`), then a linked playlist's videos. A row of its own was
     one more place to look (maintainer, 2026-12-31).
   - If a row has more than ten, **See all** after them opens all of that kind.
-  - **Remove from Watch later** puts something back where it was. Starting it takes it off the
+  - **Remove from Watch later** puts something back where it was (or toggles its bookmark off in
+    place until you leave when **Hide when scrolled past** is **When you leave**). Starting it takes it off the
     list the next time Home comes up. A new episode coming out doesn't.
   - The list, the row's place and whether it's hidden stay on this TV, and don't sync.
 - **Pick for me** (maintainer, 2026-12-31) is a dice in each row that chooses something from it to watch.

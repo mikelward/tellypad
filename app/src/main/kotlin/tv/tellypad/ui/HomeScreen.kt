@@ -149,6 +149,8 @@ interface HomeActions : LaterActions {
     }
     fun flushScrolledHides(includeWatched: Boolean = false) {}
     fun watchLater(item: LaterItem) {}
+    fun watchLater(item: LaterItem, deferInView: Boolean) = watchLater(item)
+    fun removeFromWatchLater(item: LaterItem, deferInView: Boolean) = removeFromWatchLater(item)
     fun openWatchLater(section: HomeSection) {}
     fun pickForMe(kind: PickKind) {}
     fun openSettings()
@@ -232,6 +234,10 @@ fun HomeScreen(
 ) {
     val hideScrolledVideos = hideScrolledMode.isEnabled
     val hideScrolledRightAway = hideScrolledMode == tv.tellypad.core.HideScrolledMode.RIGHT_AWAY
+    val deferWatchLater = hideScrolledMode == tv.tellypad.core.HideScrolledMode.WHEN_YOU_LEAVE
+    val laterKeys = home?.laterKeys.orEmpty()
+    fun saveWatchLater(item: LaterItem) = if (deferWatchLater) actions.watchLater(item, true) else actions.watchLater(item)
+    fun unsaveWatchLater(item: LaterItem) = if (deferWatchLater) actions.removeFromWatchLater(item, true) else actions.removeFromWatchLater(item)
     val scroll = rememberScrollState()
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
     val settings = remember { FocusRequester() }
@@ -384,7 +390,7 @@ fun HomeScreen(
     fun openPage(section: HomeSection) {
         val hiddenKeys = if (hideScrolledVideos) {
             val rowCards = kindRows[section]?.let { splitRow(it).first }.orEmpty()
-            val toHide = rowCards.filter(tv.tellypad.core.VideoScrolling::isHideable)
+            val toHide = rowCards.filter { tv.tellypad.core.VideoScrolling.isHideable(it, laterKeys) }
             if (toHide.isNotEmpty()) {
                 val videoIds = toHide.mapNotNull { (it as? UpNext.Upload)?.update?.video?.id }
                 val recs = toHide.mapNotNull { (it as? UpNext.Recommendation)?.title }
@@ -474,7 +480,7 @@ fun HomeScreen(
                 // Its page has closed with it.
                 ?: pages.opened?.takeIf { onHome }?.let { sectionKeys[it]?.first?.lastOrNull() }
                 ?: all.takeIf { it.isNotEmpty() }?.let { it[selection.place.coerceIn(0, it.lastIndex)] }
-            if (onHome) {
+            if (onHome && pages.opened != null) {
                 pages.close()
                 markedHidden.clear()
                 actions.flushScrolledHides()
@@ -522,37 +528,63 @@ fun HomeScreen(
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val currentHome by androidx.compose.runtime.rememberUpdatedState(home)
     val currentKindRows by androidx.compose.runtime.rememberUpdatedState(kindRows)
+    val currentDeferWatchLater by androidx.compose.runtime.rememberUpdatedState(deferWatchLater)
+    val currentActions by androidx.compose.runtime.rememberUpdatedState(actions)
+    val currentMarkedHidden by androidx.compose.runtime.rememberUpdatedState(markedHidden)
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
-        val provider: () -> LaterItem? = {
+        val handler: () -> Boolean = {
             val key = selection.key
-            if (key == null) {
+            val item: LaterItem? = if (key == null) {
                 null
             } else {
                 currentHome?.watching?.firstOrNull { it.key == key }?.let(WatchLater::from)
-                    ?: currentKindRows.values.asSequence().flatten().firstOrNull { it.key == key }?.let { item ->
-                        when (item) {
-                            is UpNext.Episode -> WatchLater.from(item.update)
-                            is UpNext.Upload -> WatchLater.from(item.update.toYouTubeVideo())
-                            is UpNext.Recommendation -> WatchLater.from(item.title)
+                    ?: currentKindRows.values.asSequence().flatten().firstOrNull { it.key == key }?.let { card ->
+                        when (card) {
+                            is UpNext.Episode -> WatchLater.from(card.update)
+                            is UpNext.Upload -> {
+                                if (card.key in currentMarkedHidden) {
+                                    currentMarkedHidden.remove(card.key)
+                                    currentActions.unhideYouTubeVideo(card.update.video.id)
+                                }
+                                WatchLater.from(card.update.toYouTubeVideo())
+                            }
+                            is UpNext.Recommendation -> {
+                                if (card.key in currentMarkedHidden) {
+                                    currentMarkedHidden.remove(card.key)
+                                    currentActions.unhideRecommendation(card.title)
+                                }
+                                WatchLater.from(card.title)
+                            }
+                            is UpNext.Later -> card.item
                             else -> null
                         }
                     }
             }
+            if (item != null) {
+                if (currentDeferWatchLater) {
+                    currentActions.watchLater(item, true)
+                } else {
+                    currentActions.watchLater(item)
+                }
+                true
+            } else {
+                false
+            }
         }
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             when (event) {
-                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> tv.tellypad.apps.ButtonService.setFocusedWatchLaterProvider(provider)
-                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> tv.tellypad.apps.ButtonService.setFocusedWatchLaterProvider(null)
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> tv.tellypad.apps.ButtonService.setFocusedWatchLaterHandler(handler)
+                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> tv.tellypad.apps.ButtonService.setFocusedWatchLaterHandler(null)
                 else -> Unit
             }
         }
         if (lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
-            tv.tellypad.apps.ButtonService.setFocusedWatchLaterProvider(provider)
+            tv.tellypad.apps.ButtonService.setFocusedWatchLaterHandler(handler)
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            tv.tellypad.apps.ButtonService.setFocusedWatchLaterProvider(null)
+            tv.tellypad.apps.ButtonService.setFocusedWatchLaterHandler(null)
         }
     }
 
@@ -647,6 +679,7 @@ fun HomeScreen(
                 modifier,
                 regionName = regionBadges[item.packageName],
                 regionDescription = regionDescriptions[item.packageName],
+                isSaved = WatchLater.key(item) in laterKeys,
                 onLongClick = { menuFor = item },
                 onFocus = { onSelected(item.key) },
             ) { actions.resume(item) }
@@ -711,6 +744,7 @@ fun HomeScreen(
                         update,
                         cardModifier,
                         regionBadge = followBadge,
+                        isSaved = WatchLater.key(update) in laterKeys,
                         onLongClick = { menuFor = update },
                         onFocus = onFocus,
                     ) { actions.openFollowed(update) }
@@ -722,6 +756,7 @@ fun HomeScreen(
                         modifier = cardModifier,
                         youtubePackage = youtubeApp?.packageName,
                         regionBadge = youtubeApp?.let { regionBadges[it.packageName] },
+                        isSaved = WatchLater.videoKey(update.video.id) in laterKeys,
                         isWatched = update.video.id in home?.watchedUploadIds.orEmpty(),
                         onLongClick = { menuFor = update },
                         onFocus = onFocus,
@@ -733,7 +768,7 @@ fun HomeScreen(
                         item,
                         laterLabels,
                         cardModifier,
-                        isMarked = true,
+                        isMarked = item.key !in home?.deferredLaterRemovalKeys.orEmpty(),
                         isWatched = item.key in home?.watchedLaterKeys.orEmpty(),
                         onLongClick = { menuFor = item },
                         onFocus = onFocus,
@@ -766,6 +801,7 @@ fun HomeScreen(
                         cardModifier,
                         regionBadge = recBadge,
                         regionDescription = recRegionDesc,
+                        isSaved = WatchLater.key(item) in laterKeys,
                         isWatched = item.key in watchedRecommendationKeys,
                         onLongClick = { menuFor = item },
                         onFocus = onFocus,
@@ -1085,12 +1121,22 @@ fun HomeScreen(
                                         cards = cards,
                                         hintIndex = 0,
                                         keepKey = selection.key,
+                                        laterKeys = laterKeys,
                                         boundsPx = bounds,
                                     )
                                     previewRowHint[0] = preview.nextHintIndex
                                     previewRowHidden = preview.keys
                                     nextRowIndex[0] = 0
                                     pendingHorizontalHide = null
+                                }
+                                LaunchedEffect(laterKeys) {
+                                    nextRowIndex[0] = 0
+                                    if (previewRowHidden.isNotEmpty()) {
+                                        previewRowHidden = previewRowHidden.filterTo(HashSet()) { key ->
+                                            val card = cards.firstOrNull { it.key == key }
+                                            card != null && tv.tellypad.core.VideoScrolling.isHideable(card, laterKeys)
+                                        }
+                                    }
                                 }
                                 val onRowScrolled: ((LazyListLayoutInfo, Boolean) -> Unit)? = if (hideScrolledVideos && !openingRows) {
                                     { layoutInfo, isScrolling ->
@@ -1112,6 +1158,7 @@ fun HomeScreen(
                                                 cards = cards,
                                                 hintIndex = previewRowHint[0],
                                                 keepKey = if (hideScrolledRightAway) selection.key else null,
+                                                laterKeys = laterKeys,
                                                 boundsPx = bounds,
                                             )
                                             previewRowHint[0] = preview.nextHintIndex
@@ -1127,6 +1174,7 @@ fun HomeScreen(
                                                 startIndex = nextRowIndex[0],
                                                 alreadyHidden = if (hideScrolledRightAway) hiddenInRow else markedHidden.keys,
                                                 keepKey = if (hideScrolledRightAway) selection.key else null,
+                                                laterKeys = laterKeys,
                                             ) { card ->
                                                 bounds(card)?.second
                                             }
@@ -1252,6 +1300,7 @@ fun HomeScreen(
                             cards = pageCards,
                             hintIndex = 0,
                             keepKey = selection.key,
+                            laterKeys = laterKeys,
                         ) { card ->
                             val coords = pageCardCoords[card.key]?.takeIf { it.isAttached } ?: return@partiallyScrolledOff null
                             val box = viewport.localBoundingBoxOf(coords, clipBounds = false)
@@ -1266,6 +1315,15 @@ fun HomeScreen(
                     nextPageIndex[0] = 0
                     pendingVerticalHide = null
                 }
+                LaunchedEffect(laterKeys) {
+                    nextPageIndex[0] = 0
+                    if (previewPageHidden.isNotEmpty()) {
+                        previewPageHidden = previewPageHidden.filterTo(HashSet()) { key ->
+                            val card = pageCards.firstOrNull { it.key == key }
+                            card != null && tv.tellypad.core.VideoScrolling.isHideable(card, laterKeys)
+                        }
+                    }
+                }
                 val onPageScrolled: ((LayoutCoordinates, Int, Boolean) -> Unit)? = if (hideScrolledVideos && pageCards.isNotEmpty()) {
                     { viewport, scrollY, isScrolling ->
                         pageViewport = viewport
@@ -1275,6 +1333,7 @@ fun HomeScreen(
                                     cards = pageCards,
                                     hintIndex = previewPageHint[0],
                                     keepKey = if (hideScrolledRightAway) selection.key else null,
+                                    laterKeys = laterKeys,
                                 ) { card ->
                                     val coords = pageCardCoords[card.key]?.takeIf { it.isAttached } ?: return@partiallyScrolledOff null
                                     val box = viewport.localBoundingBoxOf(coords, clipBounds = false)
@@ -1293,6 +1352,7 @@ fun HomeScreen(
                                     startIndex = nextPageIndex[0],
                                     alreadyHidden = if (hideScrolledRightAway) hiddenOnPage else markedHidden.keys,
                                     keepKey = if (hideScrolledRightAway) selection.key else null,
+                                    laterKeys = laterKeys,
                                 ) { card ->
                                     val coords = pageCardCoords[card.key]?.takeIf { it.isAttached } ?: return@scrolledOffScreen null
                                     viewport.localBoundingBoxOf(coords, clipBounds = false).bottom
@@ -1484,12 +1544,22 @@ fun HomeScreen(
             is WatchItem -> SideMenu(
                 about.title,
                 buildList {
-                    add(
-                        MenuItem(stringResource(R.string.watch_later)) {
-                            menuFor = null
-                            actions.watchLater(WatchLater.from(about))
-                        },
-                    )
+                    val watchLaterItem = WatchLater.from(about)
+                    if (watchLaterItem.key in laterKeys) {
+                        add(
+                            MenuItem(stringResource(R.string.remove_from_watch_later)) {
+                                menuFor = null
+                                unsaveWatchLater(watchLaterItem)
+                            },
+                        )
+                    } else {
+                        add(
+                            MenuItem(stringResource(R.string.watch_later)) {
+                                menuFor = null
+                                saveWatchLater(watchLaterItem)
+                            },
+                        )
+                    }
                     val itemRegions = regions[about.packageName].orEmpty()
                     if (itemRegions.size > 1) {
                         itemRegions.forEach { region ->
@@ -1555,12 +1625,22 @@ fun HomeScreen(
             is FollowedUpdate -> SideMenu(
                 about.series.name,
                 buildList {
-                    add(
-                        MenuItem(stringResource(R.string.watch_later)) {
-                            menuFor = null
-                            actions.watchLater(WatchLater.from(about))
-                        },
-                    )
+                    val watchLaterItem = WatchLater.from(about)
+                    if (watchLaterItem.key in laterKeys) {
+                        add(
+                            MenuItem(stringResource(R.string.remove_from_watch_later)) {
+                                menuFor = null
+                                unsaveWatchLater(watchLaterItem)
+                            },
+                        )
+                    } else {
+                        add(
+                            MenuItem(stringResource(R.string.watch_later)) {
+                                menuFor = null
+                                saveWatchLater(watchLaterItem)
+                            },
+                        )
+                    }
                     about.series.packageName?.let(appsByPackage::get)?.let { targetApp ->
                         add(
                             MenuItem(stringResource(R.string.open_app_name, targetApp.label)) {
@@ -1594,16 +1674,26 @@ fun HomeScreen(
                 SideMenu(
                     about.video.title,
                     buildList {
-                        add(
-                            MenuItem(stringResource(R.string.watch_later)) {
-                                menuFor = null
-                                if (isMarkedHidden) {
-                                    markedHidden.remove(uploadKey)
-                                    actions.unhideYouTubeVideo(about.video.id)
-                                }
-                                actions.watchLater(WatchLater.from(about.toYouTubeVideo()))
-                            },
-                        )
+                        val watchLaterItem = WatchLater.from(about.toYouTubeVideo())
+                        if (watchLaterItem.key in laterKeys) {
+                            add(
+                                MenuItem(stringResource(R.string.remove_from_watch_later)) {
+                                    menuFor = null
+                                    unsaveWatchLater(watchLaterItem)
+                                },
+                            )
+                        } else {
+                            add(
+                                MenuItem(stringResource(R.string.watch_later)) {
+                                    menuFor = null
+                                    if (isMarkedHidden) {
+                                        markedHidden.remove(uploadKey)
+                                        actions.unhideYouTubeVideo(about.video.id)
+                                    }
+                                    saveWatchLater(watchLaterItem)
+                                },
+                            )
+                        }
                         about.channel.name.trim().ifEmpty { null }?.let { channelName ->
                             add(
                                 MenuItem(stringResource(R.string.open_app_name, channelName)) {
@@ -1697,16 +1787,26 @@ fun HomeScreen(
                 SideMenu(
                     about.title,
                     buildList {
-                        add(
-                            MenuItem(stringResource(R.string.watch_later)) {
-                                menuFor = null
-                                if (isMarkedHidden) {
-                                    markedHidden.remove(recKey)
-                                    actions.unhideRecommendation(about)
-                                }
-                                actions.watchLater(WatchLater.from(about))
-                            },
-                        )
+                        val watchLaterItem = WatchLater.from(about)
+                        if (watchLaterItem.key in laterKeys) {
+                            add(
+                                MenuItem(stringResource(R.string.remove_from_watch_later)) {
+                                    menuFor = null
+                                    unsaveWatchLater(watchLaterItem)
+                                },
+                            )
+                        } else {
+                            add(
+                                MenuItem(stringResource(R.string.watch_later)) {
+                                    menuFor = null
+                                    if (isMarkedHidden) {
+                                        markedHidden.remove(recKey)
+                                        actions.unhideRecommendation(about)
+                                    }
+                                    saveWatchLater(watchLaterItem)
+                                },
+                            )
+                        }
                         if (itemRegions.size > 1) {
                             itemRegions.forEach { region ->
                                 val label = region.menuLabel() ?: region.name
@@ -1769,6 +1869,9 @@ fun HomeScreen(
                 app = about.packageName?.let(appsByPackage::get),
                 otherUserProfiles = otherUserProfiles,
                 actions = actions,
+                isSaved = about.key !in home?.deferredLaterRemovalKeys.orEmpty(),
+                onWatchLater = { saveWatchLater(about) },
+                onRemoveFromWatchLater = { unsaveWatchLater(about) },
                 close = { menuFor = null },
             )
             null -> if (audioOverlay.visible) {
