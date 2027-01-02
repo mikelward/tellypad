@@ -216,7 +216,10 @@ From top to bottom:
     same cyan/blue palette.
 - **The audio device** button shows a headphone icon on its own when none is connected, and
   expands to show the name (and battery when allowed) of the connected headphones, speaker or
-  soundbar. Pressing it tries Android TV's native Audio output switcher
+  soundbar. When space in the top bar is tight, it drops a leading possessive prefix matching the
+  active profile (e.g. `Alex's `) before ellipsizing the device name, keeping the battery percentage
+  whole; a compact flag region badge leaves the remaining middle width to the audio button. Pressing
+  it tries Android TV's native Audio output switcher
   (`com.android.systemui.TV_MEDIA_OUTPUT_DIALOG`) first when exported by SystemUI, and falls back
   (if unavailable or if the system activity exits immediately) to an in-app **Bluetooth audio**
   side overlay listing paired audio devices with connected state and battery %, 1-tap A2DP

@@ -708,6 +708,54 @@ class HomeScreenTest {
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Settings").assertIsDisplayed().assertWidthIsAtLeast(44.dp)
         compose.onNodeWithText("20:14").assertIsDisplayed().assertWidthIsAtLeast(48.dp)
+        compose.captureNow("home-headphone-battery-tight")
+    }
+
+    @Test
+    fun `top bar drops active profile prefix only when tight and keeps focus navigation working`() {
+        val alex = tv.tellypad.core.UserProfile(id = "alex", name = "Alex", colorIndex = 0)
+        val sam = tv.tellypad.core.UserProfile(id = "sam", name = "Sam", colorIndex = 1)
+        var badgeStyle by androidx.compose.runtime.mutableStateOf(tv.tellypad.core.RegionBadgeStyle.ICON)
+        var audioState by androidx.compose.runtime.mutableStateOf(
+            AudioDevice(AudioDevice.Kind.BLUETOOTH, "Alex's AirPods", batteryPercent = 92),
+        )
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        home?.let { HomeState(watching, it) },
+                        audioState,
+                        "20:14",
+                        actions,
+                        activeRegion = tv.tellypad.apps.Tellyport.Region("US", "United States - New York", "ny"),
+                        regionBadgeStyle = badgeStyle,
+                        userProfiles = listOf(alex, sam),
+                        activeUserProfile = alex,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        // Compact flag region badge leaves room for the full name and battery.
+        compose.onNodeWithText("Alex's AirPods · 92%").assertIsDisplayed()
+
+        // Switching to a wide named region badge makes the middle row tight, dropping "Alex's ".
+        badgeStyle = tv.tellypad.core.RegionBadgeStyle.NAME
+        compose.waitForIdle()
+        compose.onNodeWithText("AirPods · 92%").assertIsDisplayed()
+        compose.onNodeWithText("Alex's AirPods · 92%").assertDoesNotExist()
+
+        // D-Pad navigation still reaches and activates the shortened audio chip.
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 2)
+        compose.onNodeWithText("AirPods · 92%").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("audio"), did)
+
+        // Another profile's prefix is never stripped even when space is tight.
+        audioState = AudioDevice(AudioDevice.Kind.BLUETOOTH, "Sam's AirPods", batteryPercent = 92)
+        compose.waitForIdle()
+        compose.onNodeWithText("Sam's AirPods · 92%").assertIsDisplayed()
     }
 
     @Test
