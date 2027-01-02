@@ -66,7 +66,7 @@ data class HomeState(
     val snapshotAtMillis: Long = 0L,
     val visitId: Long = 0L,
     val later: List<tv.tellypad.core.LaterItem> = emptyList(),
-    /** Everything put off or dealt with, by [tv.tellypad.core.LaterItem.key], which the other rows leave out. */
+    /** Everything put off or dealt with, by [tv.tellypad.core.LaterItem.key], used for bookmark icons and scroll-hide checks. */
     val laterKeys: Set<String> = emptySet(),
     /** TMDB IDs looked up for Continue watching, by [tv.tellypad.core.Recommendations.watchingSeedKey]. */
     val watchingIds: Map<String, String> = emptyMap(),
@@ -76,6 +76,10 @@ data class HomeState(
     val watchedUploadIds: Set<String> = emptySet(),
     /** Precomputed [LaterItem.key] values from [later] that Tellypad has seen finish. */
     val watchedLaterKeys: Set<String> = emptySet(),
+    /** Watch later keys whose move has taken effect in the live Home view (excludes deferred saves, includes deferred removals). */
+    val movedLaterKeys: Set<String> = laterKeys,
+    /** Keys of [later] items removed in view during When-you-leave mode, kept in place without a bookmark until leaving. */
+    val deferredLaterRemovalKeys: Set<String> = emptySet(),
 )
 
 /** The recommendations on Home. They don't leave out what's been saved for later since [home] came up. */
@@ -229,6 +233,23 @@ class HomeModel(
     /** Precomputed off the main thread: the current kept video if it matches a finished item, used by [flushScrolledHides] in O(1). */
     @Volatile
     private var finishedKeptVideo: tv.tellypad.core.OpenedVideo? = null
+    /** Watch later keys saved during the current visit while in When-you-leave mode; kept in place with a bookmark until [shown] or [flushScrolledHides]. */
+    private val deferredWatchLaterSaves = MutableStateFlow<Set<String>>(emptySet())
+    /** Watch later items removed (or restored after removal) during the current visit while in When-you-leave mode; kept at their original index until [shown] or [flushScrolledHides]. */
+    private val deferredWatchLaterRemovals = MutableStateFlow<Map<String, DeferredLaterEntry>>(emptyMap())
+
+    private data class DeferredLaterEntry(
+        val item: tv.tellypad.core.LaterItem,
+        val index: Int,
+        val removed: Boolean,
+    )
+
+    private data class DeferredHides(
+        val watchlist: Map<String, Long?>,
+        val scrolledVideos: Set<String>,
+        val watchLaterSaves: Set<String>,
+        val watchLaterRemovals: Map<String, DeferredLaterEntry>,
+    )
 
     /** Remembers a video the user just opened so returning from watching it keeps it visible for that visit. */
     fun rememberOpenedVideo(video: tv.tellypad.core.OpenedVideo) {
@@ -272,11 +293,19 @@ class HomeModel(
         .onStart { emit(latestVpnMapped.value) }
         .distinctUntilChanged()
 
-    private val deferredHides = combine(deferredWatchlistHides, deferredScrolledVideos, ::Pair)
+    private val deferredHides = combine(
+        deferredWatchlistHides,
+        deferredScrolledVideos,
+        deferredWatchLaterSaves,
+        deferredWatchLaterRemovals,
+        ::DeferredHides,
+    )
 
     /** Null until the saved state is read. */
-    val home: StateFlow<HomeState?> = combine(apps, choices, snapshot, mappedPackages, deferredHides) { apps, choices, snapshot, mapped, (deferredWatchlist, deferredVideos) ->
+    val home: StateFlow<HomeState?> = combine(apps, choices, snapshot, mappedPackages, deferredHides) { apps, choices, snapshot, mapped, deferred ->
         if (snapshot == null) return@combine null
+        val (deferredWatchlist, deferredVideos, deferredSaves, deferredRemovals) = deferred
+        val deferredRemovedEntries = deferredRemovals.filterValues { it.removed }
         val todayIso = Instant.ofEpochMilli(snapshot.at).atZone(ZoneId.systemDefault()).toLocalDate().toString()
         val installed = apps.mapTo(HashSet()) { it.packageName }
         val effectiveHidden = if (deferredWatchlist.isEmpty()) {
@@ -291,7 +320,13 @@ class HomeModel(
         }
         val allWatching = Watching.row(snapshot.shared, snapshot.seen, installed, effectiveHidden)
         val later = WatchLater.asOf(choices.watchLater, snapshot.startedLater)
-        val watching = WatchLater.withoutPutOff(allWatching, later)
+        val effectiveLater = if (deferredSaves.isEmpty() && deferredRemovals.isEmpty()) {
+            later
+        } else {
+            later.filterNot { it.key in deferredSaves } +
+                deferredRemovals.values.map { it.item }.filter { removed -> later.none { it.key == removed.key } }
+        }
+        val watching = WatchLater.withoutPutOff(allWatching, effectiveLater)
         val sharedWatchlistItems = WatchLater.fromSharedWatchlist(
             items = Watching.watchlist(snapshot.shared, installed, effectiveHidden),
             existingLater = later,
@@ -310,8 +345,27 @@ class HomeModel(
         } else {
             emptyList()
         }
-        val waitingLater = WatchLater.waiting(later, watching, installed) + sharedWatchlistItems + playlistItems
+        val baseWaitingLater = WatchLater.waiting(later, watching, installed) + sharedWatchlistItems + playlistItems
+        val waitingLater = if (deferredSaves.isEmpty() && deferredRemovals.isEmpty()) {
+            baseWaitingLater
+        } else {
+            val baseByKey = baseWaitingLater.associateBy { it.key }
+            buildList {
+                addAll(baseWaitingLater.filterNot { it.key in deferredSaves || it.key in deferredRemovals })
+                deferredRemovals.values
+                    .sortedBy { it.index }
+                    .forEach { entry ->
+                        val item = baseByKey[entry.item.key] ?: entry.item
+                        add(entry.index.coerceIn(0, size), item)
+                    }
+            }
+        }
         val laterKeys = choices.watchLater.mapTo(HashSet()) { it.key } + sharedWatchlistItems.map { it.key } + playlistItems.map { it.key }
+        val movedLaterKeys = if (deferredSaves.isEmpty() && deferredRemovals.isEmpty()) {
+            laterKeys
+        } else {
+            (laterKeys - deferredSaves) + deferredRemovals.keys
+        }
         val keptVideo = snapshot.keptOpenedVideo
         val uploadWatching = if (keptVideo == null) allWatching else allWatching.filterNot(keptVideo::matchesWatchItem)
         val effectiveHiddenYouTubeVideos = keptVideo?.videoId?.let { unDeferredHiddenVideos - it } ?: unDeferredHiddenVideos
@@ -320,7 +374,8 @@ class HomeModel(
             snapshot.at,
             watching = uploadWatching,
             hiddenVideoIds = effectiveHiddenYouTubeVideos +
-                choices.watchLater.mapNotNull { it.youTubeId } +
+                choices.watchLater.filterNot { it.key in deferredSaves }.mapNotNull { it.youTubeId } +
+                deferredRemovals.values.mapNotNull { it.item.youTubeId } +
                 sharedWatchlistYouTubeIds +
                 playlistItems.mapNotNull { it.youTubeId },
             includeShorts = choices.showShorts,
@@ -341,7 +396,7 @@ class HomeModel(
             choices.searchesTitles,
             choices.layout,
             Following.updates(snapshot.followed.filter { it.tmdbId in choices.followedIds }, todayIso)
-                .filterNot { WatchLater.key(it) in laterKeys },
+                .filterNot { WatchLater.key(it) in movedLaterKeys },
             youtubeUpdates,
             snapshot.followedSports.filter { it.key in choices.followedSportKeys },
             snapshot.sportEvents,
@@ -354,6 +409,8 @@ class HomeModel(
             keptVideo,
             Watching.finishedUploadIds(youtubeUpdates, choices.finished),
             Watching.finishedLaterKeys(waitingLater, choices.finished),
+            movedLaterKeys,
+            deferredRemovedEntries.keys,
         )
     }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -390,6 +447,8 @@ class HomeModel(
             val nextShared = withTimeoutOrNull(LONGEST_WAIT_MILLIS) { asked.await() } ?: last.shared
             deferredWatchlistHides.value = emptyMap()
             deferredScrolledVideos.value = emptySet()
+            deferredWatchLaterSaves.value = emptySet()
+            deferredWatchLaterRemovals.value = emptyMap()
             snapshot.value = Snapshot(
                 last.usage,
                 nextShared,
@@ -521,11 +580,46 @@ class HomeModel(
         }
     }
 
-    /** Saves [item] for later, taking it out of the row it was in. */
-    fun watchLater(item: tv.tellypad.core.LaterItem) = changeWatchLater { WatchLater.save(it, item, now()) }
+    /** Saves [item] for later, taking it out of the row it was in (or deferring the move when [deferInView] is true). */
+    fun watchLater(item: tv.tellypad.core.LaterItem, deferInView: Boolean = false) {
+        val existingDeferred = deferredWatchLaterRemovals.value[item.key]
+        if (deferInView) {
+            if (existingDeferred != null) {
+                deferredWatchLaterRemovals.value = deferredWatchLaterRemovals.value + (item.key to existingDeferred.copy(removed = false))
+            } else if (home.value?.later?.any { it.key == item.key } == true) {
+                // Already visible in Watch later: keep it where it is without hiding it.
+                return
+            } else {
+                deferredWatchLaterSaves.value = deferredWatchLaterSaves.value + item.key
+            }
+        } else {
+            if (item.key in deferredWatchLaterSaves.value) deferredWatchLaterSaves.value = deferredWatchLaterSaves.value - item.key
+            if (item.key in deferredWatchLaterRemovals.value) deferredWatchLaterRemovals.value = deferredWatchLaterRemovals.value - item.key
+        }
+        val savedAt = existingDeferred?.item?.savedAt?.takeIf { it > 0L } ?: now()
+        changeWatchLater { WatchLater.save(it, item, savedAt) }
+    }
 
-    /** Takes it out of Watch later. It goes back to the row it was in, if it's still there. */
-    fun removeFromWatchLater(key: String) {
+    /** Takes it out of Watch later. It goes back to the row it was in, if it's still there (or defers the move when [deferInView] is true). */
+    fun removeFromWatchLater(key: String, deferInView: Boolean = false) {
+        if (deferInView) {
+            if (key !in deferredWatchLaterSaves.value) {
+                val existing = deferredWatchLaterRemovals.value[key]
+                if (existing != null) {
+                    deferredWatchLaterRemovals.value = deferredWatchLaterRemovals.value + (key to existing.copy(removed = true))
+                } else {
+                    val currentLater = home.value?.later.orEmpty()
+                    val index = currentLater.indexOfFirst { it.key == key }
+                    if (index >= 0) {
+                        deferredWatchLaterRemovals.value = deferredWatchLaterRemovals.value +
+                            (key to DeferredLaterEntry(currentLater[index], index, removed = true))
+                    }
+                }
+            }
+        } else {
+            if (key in deferredWatchLaterSaves.value) deferredWatchLaterSaves.value = deferredWatchLaterSaves.value - key
+            if (key in deferredWatchLaterRemovals.value) deferredWatchLaterRemovals.value = deferredWatchLaterRemovals.value - key
+        }
         scope.launch {
             update("Watch later", sync = false) { current ->
                 val nextLater = WatchLater.remove(current.watchLater, key)
@@ -1136,9 +1230,11 @@ class HomeModel(
         }
     }
 
-    /** Applies any deferred scroll-off video hides to the live Home state, and when [includeWatched] is true (explicit page close or Home press), drops a finished kept video too. */
+    /** Applies any deferred scroll-off hides and Watch later moves to the live Home state, and when [includeWatched] is true (explicit page close or Home press), drops a finished kept video too. */
     fun flushScrolledHides(includeWatched: Boolean = false) {
         if (deferredScrolledVideos.value.isNotEmpty()) deferredScrolledVideos.value = emptySet()
+        if (deferredWatchLaterSaves.value.isNotEmpty()) deferredWatchLaterSaves.value = emptySet()
+        if (deferredWatchLaterRemovals.value.isNotEmpty()) deferredWatchLaterRemovals.value = emptyMap()
         if (!includeWatched) return
         val current = snapshot.value
         val kept = current?.keptOpenedVideo
@@ -2116,10 +2212,13 @@ class HomeModel(
             var moved = false
             val ok = update("Continue watching", sync = false) { current ->
                 val shared = current.shared + snapshot.value?.shared.orEmpty()
+                val currentData = current.currentProfileData().let {
+                    it.copy(watchLater = WatchLater.remove(it.watchLater, WatchLater.key(item)))
+                }
                 val result = tv.tellypad.core.Profiles.moveWatchItem(
                     profiles = current.profiles,
                     activeId = current.activeProfileId,
-                    currentData = current.currentProfileData(),
+                    currentData = currentData,
                     item = item,
                     targetId = targetProfileId,
                     hiddenAt = at,
@@ -2133,7 +2232,10 @@ class HomeModel(
                     activeProfileId = result.activeProfileId,
                 )
             }
-            if (ok && moved) TellypadLog.event("profiles: moved Continue watching item to another profile")
+            if (ok && moved) {
+                clearDeferredWatchLater(WatchLater.key(item))
+                TellypadLog.event("profiles: moved Continue watching item to another profile")
+            }
         }
     }
 
@@ -2163,8 +2265,16 @@ class HomeModel(
                     activeProfileId = result.activeProfileId,
                 )
             }
-            if (ok && moved) TellypadLog.event("profiles: moved Watch later item to another profile")
+            if (ok && moved) {
+                clearDeferredWatchLater(item.key)
+                TellypadLog.event("profiles: moved Watch later item to another profile")
+            }
         }
+    }
+
+    private fun clearDeferredWatchLater(key: String) {
+        if (key in deferredWatchLaterSaves.value) deferredWatchLaterSaves.value = deferredWatchLaterSaves.value - key
+        if (key in deferredWatchLaterRemovals.value) deferredWatchLaterRemovals.value = deferredWatchLaterRemovals.value - key
     }
 
     /** Moves a followed TV [series] from the active profile to [targetProfileId]. */
@@ -2220,10 +2330,13 @@ class HomeModel(
         scope.launch {
             var moved = false
             val ok = update("recommendations", sync = false) { current ->
+                val currentData = current.currentProfileData().let {
+                    it.copy(watchLater = WatchLater.remove(it.watchLater, WatchLater.key(item)))
+                }
                 val result = tv.tellypad.core.Profiles.moveRecommendation(
                     profiles = current.profiles,
                     activeId = current.activeProfileId,
-                    currentData = current.currentProfileData(),
+                    currentData = currentData,
                     item = item,
                     targetId = targetProfileId,
                     nowMillis = at,
@@ -2234,7 +2347,10 @@ class HomeModel(
                     activeProfileId = result.activeProfileId,
                 )
             }
-            if (ok && moved) TellypadLog.event("profiles: moved recommendation to another profile")
+            if (ok && moved) {
+                clearDeferredWatchLater(WatchLater.key(item))
+                TellypadLog.event("profiles: moved recommendation to another profile")
+            }
         }
     }
 

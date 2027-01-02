@@ -51,6 +51,7 @@ fun FollowCard(
     update: FollowedUpdate,
     modifier: Modifier = Modifier,
     regionBadge: String? = null,
+    isSaved: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     onFocus: () -> Unit = {},
     width: Dp = FollowCardWidth,
@@ -70,6 +71,7 @@ fun FollowCard(
         series.name,
         badge,
         subtitle.ifBlank { null },
+        if (isSaved) stringResource(R.string.watch_later) else null,
         series.regionName?.ifBlank { null },
     ).joinToString(", ")
 
@@ -104,6 +106,7 @@ fun FollowCard(
                     )
                     .padding(horizontal = 5.dp, vertical = 1.dp),
             )
+            CardCornerBadges(isSaved = isSaved)
             val region = regionBadge ?: if (series.regionName != null || series.regionIcon != null || series.regionCountry != null) {
                 tv.tellypad.core.formatRegionBadge(series.regionIcon, series.regionCountry, series.regionName)
             } else {
@@ -152,6 +155,7 @@ fun YouTubeUploadCard(
     onLongClick: (() -> Unit)? = null,
     onFocus: () -> Unit = {},
     width: Dp = FollowCardWidth,
+    isSaved: Boolean = false,
     isWatched: Boolean = false,
     onClick: () -> Unit,
 ) {
@@ -160,6 +164,7 @@ fun YouTubeUploadCard(
     val description = listOfNotNull(
         video.title,
         channel.name.ifBlank { null },
+        if (isSaved) stringResource(R.string.watch_later) else null,
         if (isWatched) stringResource(R.string.watched) else null,
     ).joinToString(", ")
 
@@ -209,7 +214,7 @@ fun YouTubeUploadCard(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        CardCornerBadges(isWatched = isWatched)
+        CardCornerBadges(isSaved = isSaved, isWatched = isWatched)
     }
 }
 

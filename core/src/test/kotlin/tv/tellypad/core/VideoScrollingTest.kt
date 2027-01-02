@@ -179,6 +179,27 @@ class VideoScrollingTest {
     }
 
     @Test
+    fun savedWatchLaterItemsAreNeverHideableOrPartiallyMarked() {
+        val v1 = upload("aaaaaaaaaaa", "Saved Video")
+        val v2 = upload("bbbbbbbbbbb", "Unsaved Video")
+        val r1 = rec("ccccccccccc", "Saved Clip")
+        val r2 = rec("ddddddddddd", "Unsaved Clip")
+        val laterKeys = setOf(WatchLater.videoKey("aaaaaaaaaaa"), WatchLater.key(r1.title))
+
+        assertFalse(VideoScrolling.isHideable(v1, laterKeys))
+        assertTrue(VideoScrolling.isHideable(v2, laterKeys))
+        assertFalse(VideoScrolling.isHideable(r1, laterKeys))
+        assertTrue(VideoScrolling.isHideable(r2, laterKeys))
+
+        val cards = listOf(v1, v2, r1, r2)
+        val scrolled = VideoScrolling.scrolledOffScreen(cards, laterKeys = laterKeys) { -10f }
+        assertEquals(listOf(v2, r2), scrolled.toHide)
+
+        val partial = VideoScrolling.partiallyScrolledOff(cards, laterKeys = laterKeys) { -20f to 80f }
+        assertEquals(setOf(v2.key, r2.key), partial.keys)
+    }
+
+    @Test
     fun hideScrolledModeCyclesAndReportsEnabled() {
         assertFalse(HideScrolledMode.OFF.isEnabled)
         assertTrue(HideScrolledMode.WHEN_YOU_LEAVE.isEnabled)

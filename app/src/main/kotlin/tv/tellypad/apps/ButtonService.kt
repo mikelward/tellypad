@@ -112,6 +112,12 @@ class ButtonService : AccessibilityService(), ButtonPresses.Actions {
     }
 
     override fun addToWatchLater() {
+        val handledByScreen = focusedWatchLaterHandler?.invoke() == true
+        if (handledByScreen) {
+            TellypadLog.event("buttons: added item to Watch later")
+            android.widget.Toast.makeText(this, tv.tellypad.R.string.added_to_watch_later, android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
         val item = focusedWatchLaterProvider?.invoke()
             ?: PlaybackListener.takeCurrentPlayingForWatchLater()?.let(tv.tellypad.core.WatchLater::from)
         if (item != null) {
@@ -144,6 +150,7 @@ class ButtonService : AccessibilityService(), ButtonPresses.Actions {
         private var running: ButtonService? = null
         private var pendingCapture: ((keyCode: Int, scanCode: Int) -> Boolean)? = null
         private var focusedWatchLaterProvider: (() -> tv.tellypad.core.LaterItem?)? = null
+        private var focusedWatchLaterHandler: (() -> Boolean)? = null
         private val _connected = kotlinx.coroutines.flow.MutableStateFlow(false)
 
         /** True while Android has bound [ButtonService] and [onServiceConnected] has run. */
@@ -166,6 +173,11 @@ class ButtonService : AccessibilityService(), ButtonPresses.Actions {
         /** Registers the currently resumed Tellypad screen's focused item for the Watch later shortcut. */
         fun setFocusedWatchLaterProvider(provider: (() -> tv.tellypad.core.LaterItem?)?) {
             focusedWatchLaterProvider = provider
+        }
+
+        /** Registers a handler for the currently resumed screen to save its focused item to Watch later. */
+        fun setFocusedWatchLaterHandler(handler: (() -> Boolean)?) {
+            focusedWatchLaterHandler = handler
         }
 
         @WorkerThread

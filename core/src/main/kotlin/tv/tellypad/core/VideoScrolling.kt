@@ -87,9 +87,10 @@ object VideoScrolling {
     )
 
     /** Only un-saved items (followed uploads with a valid ID and recommendations) are hidden when scrolled off screen. */
-    fun isHideable(card: UpNext): Boolean = when (card) {
-        is UpNext.Upload -> YouTubeVideos.isValidVideoId(card.update.video.id)
-        is UpNext.Recommendation -> true
+    fun isHideable(card: UpNext, laterKeys: Set<String> = emptySet()): Boolean = when (card) {
+        is UpNext.Upload -> YouTubeVideos.isValidVideoId(card.update.video.id) &&
+            WatchLater.videoKey(card.update.video.id) !in laterKeys
+        is UpNext.Recommendation -> WatchLater.key(card.title) !in laterKeys
         else -> false
     }
 
@@ -106,6 +107,7 @@ object VideoScrolling {
         startIndex: Int = 0,
         alreadyHidden: Set<String> = emptySet(),
         keepKey: String? = null,
+        laterKeys: Set<String> = emptySet(),
         trailingEdgePx: (UpNext) -> Float?,
     ): ScrolledOffResult {
         if (cards.isEmpty() || startIndex >= cards.size) {
@@ -117,7 +119,7 @@ object VideoScrolling {
             val card = cards[index]
             val trailing = trailingEdgePx(card) ?: break
             if (trailing > 0f) break
-            if (isHideable(card) && card.key !in alreadyHidden && card.key != keepKey) {
+            if (isHideable(card, laterKeys) && card.key !in alreadyHidden && card.key != keepKey) {
                 toHide += card
             }
             index++
@@ -141,6 +143,7 @@ object VideoScrolling {
         cards: List<UpNext>,
         hintIndex: Int = 0,
         keepKey: String? = null,
+        laterKeys: Set<String> = emptySet(),
         boundsPx: (UpNext) -> Pair<Float, Float>?,
     ): PartialScrollResult {
         if (cards.isEmpty()) return PartialScrollResult(emptySet(), 0)
@@ -161,7 +164,7 @@ object VideoScrolling {
             val card = cards[idx]
             val (leading, trailing) = boundsPx(card) ?: break
             if (leading >= 0f) break
-            if (trailing > 0f && isHideable(card) && card.key != keepKey) {
+            if (trailing > 0f && isHideable(card, laterKeys) && card.key != keepKey) {
                 result += card.key
             }
             idx++

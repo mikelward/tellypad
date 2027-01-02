@@ -192,7 +192,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                         liveChannels = visitLiveChannels?.second.orEmpty(),
                         channelsLast = visitChannelsLast,
                         recommendations = readyRecommendations.orEmpty().filterNot {
-                            tv.tellypad.core.WatchLater.key(it) in home?.laterKeys.orEmpty()
+                            tv.tellypad.core.WatchLater.key(it) in home?.movedLaterKeys.orEmpty()
                         },
                         regionBadgeStyle = state?.regionBadgeStyle ?: tv.tellypad.core.RegionBadgeStyle.ICON,
                         gameTitleStyle = state?.gameTitleStyle ?: tv.tellypad.core.GameTitleStyle.AUTO,
@@ -780,7 +780,11 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     override fun watchLater(item: tv.tellypad.core.LaterItem) = app.home.watchLater(item)
 
+    override fun watchLater(item: tv.tellypad.core.LaterItem, deferInView: Boolean) = app.home.watchLater(item, deferInView)
+
     override fun removeFromWatchLater(item: tv.tellypad.core.LaterItem) = app.home.removeFromWatchLater(item.key)
+
+    override fun removeFromWatchLater(item: tv.tellypad.core.LaterItem, deferInView: Boolean) = app.home.removeFromWatchLater(item.key, deferInView)
 
     override fun openLater(item: tv.tellypad.core.LaterItem, profileId: String?) {
         if (item.needsSearch) {
@@ -790,9 +794,15 @@ class MainActivity : ComponentActivity(), HomeActions {
         }
     }
 
-    override fun openWatchLater(section: tv.tellypad.core.HomeSection) = startActivity(WatchLaterActivity.intent(this, section))
+    override fun openWatchLater(section: tv.tellypad.core.HomeSection) {
+        flushScrolledHides()
+        startActivity(WatchLaterActivity.intent(this, section))
+    }
 
-    override fun pickForMe(kind: tv.tellypad.core.PickKind) = startActivity(PickActivity.intent(this, kind))
+    override fun pickForMe(kind: tv.tellypad.core.PickKind) {
+        flushScrolledHides()
+        startActivity(PickActivity.intent(this, kind))
+    }
 
     override fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
 
