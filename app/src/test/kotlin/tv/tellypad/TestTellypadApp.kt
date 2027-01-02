@@ -67,6 +67,15 @@ class TestTellypadApp : TellypadApp() {
     override val liveChannels: kotlinx.coroutines.flow.StateFlow<List<tv.tellypad.core.LiveChannel>>
         get() = testLiveChannels?.let { kotlinx.coroutines.flow.MutableStateFlow(it) } ?: super.liveChannels
 
+    /** Runs as the TV's shared rows are read, so a test can hold that up. */
+    @Volatile var onReadingCatalog: () -> Unit = {}
+
+    override val sharedPrograms by lazy {
+        object : tv.tellypad.apps.SharedPrograms(this@TestTellypadApp) {
+            override fun load() = onReadingCatalog().let { super.load() }
+        }
+    }
+
     /** In-memory YouTube RSS feed source so tests never call youtube.com over the network. */
     @Volatile var youtubeFeedSource: tv.tellypad.data.YouTubeFeedSource = object : tv.tellypad.data.YouTubeFeedSource {
         override suspend fun feed(channelId: String) = null

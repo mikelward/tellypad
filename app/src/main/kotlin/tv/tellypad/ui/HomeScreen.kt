@@ -205,6 +205,8 @@ fun HomeScreen(
     sharedCatalogPackages: Set<String> = emptySet(),
     followingGames: List<FollowedGame> = emptyList(),
     liveChannels: List<tv.tellypad.core.LiveChannel> = emptyList(),
+    /** Whether [liveChannels] go after every game, as the games were on screen first. */
+    channelsLast: Boolean = false,
     recommendations: List<RecommendedTitle> = emptyList(),
     regionBadgeStyle: tv.tellypad.core.RegionBadgeStyle = tv.tellypad.core.RegionBadgeStyle.ICON,
     gameTitleStyle: GameTitleStyle = GameTitleStyle.AUTO,
@@ -258,12 +260,13 @@ fun HomeScreen(
     val settledLiveGameKeys = remember(home?.visitId, followingGames.isEmpty()) {
         followingGames.filter { it.event.isLive }.mapTo(HashSet()) { it.key }
     }
-    val kindRows = remember(home, followingGames, liveChannels, recommendations, settledLiveGameKeys, openingRows) {
+    val kindRows = remember(home, followingGames, liveChannels, channelsLast, recommendations, settledLiveGameKeys, openingRows) {
         home?.let {
             UpNext.rows(
                 searchesTitles = it.searchesTitles,
                 games = followingGames,
                 liveChannels = liveChannels,
+                channelsLast = channelsLast,
                 liveGameKeys = settledLiveGameKeys,
                 episodes = it.following,
                 uploads = it.youtubeUpdates,

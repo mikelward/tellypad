@@ -28,6 +28,7 @@ import com.mikelward.androidlog.safe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -76,6 +77,11 @@ class MainActivity : ComponentActivity(), HomeActions {
     private var currentVisitId by mutableStateOf(0L)
     private var visitGames by mutableStateOf<Pair<Long, List<tv.tellypad.core.FollowedGame>>?>(null)
     private var visitLiveChannels by mutableStateOf<Pair<Long, List<tv.tellypad.core.LiveChannel>>?>(null)
+    /** Live channels that came after the games were on screen go last, so they don't move a game. */
+    private var visitChannelsLast by mutableStateOf(false)
+    /** The games with what each is on, or null while Home shows them without the guide. */
+    private val gamesWithGuide = MutableStateFlow<List<tv.tellypad.core.FollowedGame>?>(emptyList())
+    private var openingGame: Job? = null
     private var visitRecommendations by mutableStateOf<Pair<Long, List<tv.tellypad.core.RecommendedTitle>>?>(null)
     private var visitWatchedRecommendationKeys by mutableStateOf<Pair<Long, Set<String>>?>(null)
     private var deferredScrolledRecommendationKeys: Set<String> = emptySet()
@@ -181,6 +187,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                         sharedCatalogPackages = sharedCatalogPackages,
                         followingGames = followingGames,
                         liveChannels = visitLiveChannels?.second.orEmpty(),
+                        channelsLast = visitChannelsLast,
                         recommendations = readyRecommendations.orEmpty().filterNot {
                             tv.tellypad.core.WatchLater.key(it) in home?.laterKeys.orEmpty()
                         },
@@ -251,6 +258,7 @@ class MainActivity : ComponentActivity(), HomeActions {
         currentVisitId = visitId
         val guideRefresh = lifecycleScope.launch(Dispatchers.IO) { app.refreshSharedCatalog() }
         val tellyportReady = lifecycleScope.launch { app.tellyport.prepare() }
+        val startedAt = SystemClock.elapsedRealtime()
         resolveGamesJob?.cancel()
         resolveGamesJob = lifecycleScope.launch(Dispatchers.Default) {
             val h = app.home.home.filterNotNull().first { it.visitId >= visitId }
@@ -261,21 +269,35 @@ class MainActivity : ComponentActivity(), HomeActions {
             val recs = recommendedOnHome(h, saved, w, app.catalog.value)
             visitRecommendations = visitId to recs
             visitWatchedRecommendationKeys = visitId to tv.tellypad.core.Watching.finishedRecommendationKeys(recs, saved.finished)
+            suspend fun games() = tv.tellypad.core.Sports.games(
+                h.followedSports,
+                h.sportEvents,
+                app.watchable.first(),
+                liveHere(),
+                h.snapshotAtMillis,
+                h.sportsCheckedAtMillis,
+            )
+            var shownWithoutGuide = false
             val resolved = if (h.followedSports.isEmpty() || h.sportEvents.isEmpty()) {
                 emptyList()
             } else {
-                guideRefresh.join()
-                tellyportReady.join()
-                val latestWatchable = app.watchable.first()
-                tv.tellypad.core.Sports.games(
-                    h.followedSports,
-                    h.sportEvents,
-                    latestWatchable,
-                    liveHere(),
-                    h.snapshotAtMillis,
-                    h.sportsCheckedAtMillis,
-                )
+                val whereToWatch = launch {
+                    guideRefresh.join()
+                    tellyportReady.join()
+                }
+                // The same games show in the same order without the guide, which only says what each is on. So an
+                // empty Home doesn't wait for it.
+                if (visitGames == null && withTimeoutOrNull(LONGEST_GUIDE_WAIT_MILLIS) { whereToWatch.join() } == null) {
+                    val early = games()
+                    shownWithoutGuide = early.isNotEmpty()
+                    gamesWithGuide.value = null
+                    visitGames = visitId to early
+                    TellypadLog.event("home: showing without the guide after %s ms", safe(SystemClock.elapsedRealtime() - startedAt))
+                }
+                whereToWatch.join()
+                games()
             }
+            TellypadLog.event("home: visit ready after %s ms", safe(SystemClock.elapsedRealtime() - startedAt))
             val liveGameChannelIds = resolved.filter { it.event.isLive }.mapNotNull { it.liveChannel?.id }.toSet()
             val initialLive = tv.tellypad.core.LiveTv.homeChannels(
                 liveHere(),
@@ -283,6 +305,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                 excludeChannelIds = liveGameChannelIds,
                 nowMillis = h.snapshotAtMillis,
             )
+            visitChannelsLast = shownWithoutGuide
             visitLiveChannels = visitId to initialLive
             if (initialLive.isEmpty()) {
                 launch {
@@ -298,6 +321,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                     }
                 }
             }
+            gamesWithGuide.value = resolved
             // Which games show is settled for this visit; how far along they are isn't.
             app.home.progress(resolved).collect { visitGames = visitId to it }
         }
@@ -340,6 +364,7 @@ class MainActivity : ComponentActivity(), HomeActions {
         profileObserverJob?.cancel()
         sportsJob?.cancel()
         resolveGamesJob?.cancel()
+        openingGame?.cancel()
         audioLoadJob?.cancel()
         audioChangesJob?.cancel()
         cancelProfileCycle()
@@ -586,6 +611,17 @@ class MainActivity : ComponentActivity(), HomeActions {
     override fun unfollow(series: FollowedSeries) = app.home.unfollowSeries(series.tmdbId)
 
     override fun openGame(game: tv.tellypad.core.FollowedGame) {
+        openingGame?.cancel()
+        if (gamesWithGuide.value != null) return openKnownGame(game)
+        // What it's on isn't known yet, so it'd open the wrong app, or none.
+        say(getString(R.string.finding_where))
+        openingGame = lifecycleScope.launch {
+            val known = gamesWithGuide.filterNotNull().first()
+            openKnownGame(known.firstOrNull { it.key == game.key } ?: game)
+        }
+    }
+
+    private fun openKnownGame(game: tv.tellypad.core.FollowedGame) {
         val channel = game.liveChannel
         if (channel != null) {
             opening(channel.name) { app.opener.openLiveChannel(channel) }
@@ -908,6 +944,7 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     /** Runs [open], and says so if nothing opened. */
     private fun opening(what: String, open: suspend () -> Boolean) {
+        openingGame?.cancel()
         lifecycleScope.launch { if (!open()) say(getString(R.string.could_not_open, what)) }
     }
 
@@ -957,6 +994,9 @@ internal fun currentMinute(): Long {
 }
 
 private const val MINUTE = 60_000L
+
+/** Short enough that Home still seems to come up at once. */
+private const val LONGEST_GUIDE_WAIT_MILLIS = 300L
 
 /** If `TvMediaOutputDialogActivity` exits faster than this, its firmware flag is likely off. */
 internal const val TV_MEDIA_OUTPUT_MIN_OPEN_MS = 350L

@@ -197,6 +197,10 @@ From top to bottom:
     Australian rules), "Finished" (other sports) or "Called off" until then (maintainer, 2026-12-27).
   - **No spoilers**: a card never shows a score, and Tellypad doesn't keep it. How far along a game is
     shows only as half time, a cricket match's stumps, which isn't live, or that it's over (maintainer, 2026-12-27).
+  - **Home doesn't wait for the guide.** With nothing on screen yet, if the TV's guide, the listings the user
+    added and Tellyport take over 0.3 seconds to answer, Home shows its games without them. What each game is
+    on, and the live channels, are filled in once they answer. Until the next visit those channels go after the
+    games, so nothing moves. Pressing OK on a game before then opens it once it's known what it's on.
   - **Sports and Live** (maintainer, 2026-12-31): the row is named **Sports and Live**, opens with a
     **Live TV** button (a TV with an antenna in Tellypad's cyan/blue palette, no text in the icon,
     no **Pick for me** dice), and mixes in live TV channels focused on news, weather, and breakfast
@@ -619,6 +623,7 @@ The TV going to sleep on Home doesn't count as leaving it.
   on the dark background.
 - **Live TV's filters and channel buttons.** Whether channels from the TV's tuner and apps mark movies and
   sport (`COLUMN_CANONICAL_GENRE`), and whether the remote's channel buttons reach Tellypad.
+- **How long Home takes to show** with several guides added, which the debug log says ("home: visit ready").
 - **Show more items.** Whether moving each row to the top and sliding in a page stay smooth on a slow
   TV, and whether the chevrons are clear enough from the couch.
 - **Reminders.** Whether the TV has a **Display over other apps** screen, whether the banner shows over

@@ -29,6 +29,8 @@ sealed class UpNext(val key: String) {
             games: List<FollowedGame> = emptyList(),
             /** Focused live TV channels (news, weather, breakfast) for Sports and Live. */
             liveChannels: List<LiveChannel> = emptyList(),
+            /** Whether [liveChannels] go after every game, so channels that come late don't move one. */
+            channelsLast: Boolean = false,
             /** Keys of games that were live when the visit started, so progress updates never reorder the row. */
             liveGameKeys: Set<String>? = null,
             episodes: List<FollowedUpdate> = emptyList(),
@@ -55,8 +57,9 @@ sealed class UpNext(val key: String) {
                         buildList {
                             add(LiveTv)
                             liveGames.mapTo(this, ::Game)
-                            channels.mapTo(this, ::Channel)
+                            if (!channelsLast) channels.mapTo(this, ::Channel)
                             upcomingGames.mapTo(this, ::Game)
+                            if (channelsLast) channels.mapTo(this, ::Channel)
                         }
                     }
                 } else {

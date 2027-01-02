@@ -24,6 +24,16 @@ data class Listings(val address: String, val readAtMillis: Long, val programs: M
     /** False once it's time to read them again, or if the clock has gone back since. */
     fun isFresh(now: Long): Boolean = now - readAtMillis in 0 until ListedGuide.FRESH
 
+    /** Only what [ListedGuide.live] needs until [until], from [now]: a week of listings is a lot to keep in memory. */
+    fun between(now: Long, until: Long): Listings = copy(
+        programs = programs.mapValues { (_, programs) ->
+            val left = programs.filter { it.endMillis > now }
+            // Up to two that end after it, as live says what's on and what's next.
+            val during = left.count { it.endMillis <= until }
+            left.take(during + 2).map { it.copy(description = null, art = null) }
+        },
+    )
+
     companion object {
         /** Before any are read from [address], which can still say which channels its place has. */
         fun none(address: String) = Listings(address, readAtMillis = 0, programs = emptyMap())
