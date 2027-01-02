@@ -18,6 +18,7 @@ internal class ButtonPresses(
         fun openVoiceSearch()
         fun cycleProfile() {}
         fun addToWatchLater() {}
+        fun openApp(packageName: String, profileId: String? = null) {}
     }
 
     /** Off until the saved settings are read, so a button then does what it always did. */
@@ -32,6 +33,9 @@ internal class ButtonPresses(
     var visitingGoogle = false
 
     private val taken = mutableSetOf<Int>()
+    private val pendingHolds = mutableMapOf<Int, () -> Unit>()
+    private val pendingShortcuts = mutableMapOf<Int, ButtonShortcut>()
+    private val heldTokens = mutableSetOf<Int>()
     private var stopWaiting: (() -> Unit)? = null
     private var held = false
     private var lastBroughtUp: Long? = null
@@ -48,6 +52,13 @@ internal class ButtonPresses(
                 stopWaiting?.invoke()
                 stopWaiting = null
                 if (!held && !event.isCanceled) actions.openHome()
+                return true
+            }
+            pendingHolds.remove(token)?.invoke()
+            val wasHeld = heldTokens.remove(token)
+            val shortcut = pendingShortcuts.remove(token)
+            if (!wasHeld && !event.isCanceled) {
+                shortcut?.press?.let(::runAction)
             }
             return true
         }
@@ -71,14 +82,31 @@ internal class ButtonPresses(
                 }
             }
             code in Mic && micOn -> actions.openVoiceSearch()
-            shortcut != null -> when (shortcut.action) {
-                ButtonAction.CycleProfile -> actions.cycleProfile()
-                ButtonAction.AddToWatchLater -> actions.addToWatchLater()
+            shortcut != null -> {
+                val holdAction = shortcut.hold
+                if (holdAction == null) {
+                    shortcut.press?.let(::runAction)
+                } else {
+                    pendingHolds.remove(token)?.invoke()
+                    heldTokens.remove(token)
+                    pendingShortcuts[token] = shortcut
+                    pendingHolds[token] = later(HOLD_MILLIS) {
+                        pendingHolds.remove(token)
+                        heldTokens += token
+                        runAction(holdAction)
+                    }
+                }
             }
             else -> return false
         }
         if (token != 0) taken += token
         return true
+    }
+
+    private fun runAction(action: ButtonAction) = when (action) {
+        ButtonAction.CycleProfile -> actions.cycleProfile()
+        ButtonAction.AddToWatchLater -> actions.addToWatchLater()
+        is ButtonAction.OpenApp -> actions.openApp(action.packageName, action.profileId)
     }
 
     /** Google's home screen came up some other way, such as when the TV starts. */

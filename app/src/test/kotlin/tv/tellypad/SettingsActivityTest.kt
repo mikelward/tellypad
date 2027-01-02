@@ -1332,12 +1332,45 @@ class SettingsActivityTest {
     }
 
     @Test
-    fun `Button shortcuts captures remote keys, rejects reserved keys, assigns actions, and removes`() {
+    fun `Button shortcuts captures remote keys, assigns Press and Hold including fuzzy Open app, and removes`() {
         val app = compose.activity.application as TellypadApp
+        val packages = shadowOf(app.packageManager)
+        val plex = ComponentName("com.plexapp.android", "com.plexapp.android.Main")
+        packages.addOrUpdateActivity(
+            ActivityInfo().apply {
+                packageName = plex.packageName
+                name = plex.className
+                nonLocalizedLabel = "Plex"
+                applicationInfo = ApplicationInfo().apply {
+                    packageName = plex.packageName
+                    nonLocalizedLabel = "Plex"
+                }
+            },
+        )
+        packages.addIntentFilterForActivity(plex, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER) })
+        val youtube = ComponentName("com.google.android.youtube.tv", "com.google.android.youtube.tv.Main")
+        packages.addOrUpdateActivity(
+            ActivityInfo().apply {
+                packageName = youtube.packageName
+                name = youtube.className
+                nonLocalizedLabel = "YouTube"
+                applicationInfo = ApplicationInfo().apply {
+                    packageName = youtube.packageName
+                    nonLocalizedLabel = "YouTube"
+                }
+            },
+        )
+        packages.addIntentFilterForActivity(youtube, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER) })
         val self = ComponentName(compose.activity, tv.tellypad.apps.ButtonService::class.java).flattenToShortString()
         Settings.Secure.putString(compose.activity.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, self)
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        compose.waitForSettings()
+        app.installed(plex.packageName)
+        compose.waitFor {
+            val installed = app.home.home.value?.apps?.all?.map { it.packageName }.orEmpty()
+            plex.packageName in installed && youtube.packageName in installed
+        }
 
         compose.openGroup("Remote and headphones", 2)
         compose.onNodeWithText("Button shortcuts").assertIsFocused().assert(hasText("Off"))
@@ -1359,27 +1392,43 @@ class SettingsActivityTest {
         }
         compose.onNodeWithText("That button can't be used. Press another, or Back to cancel.").assertIsDisplayed()
 
-        // Assignable key opens Choose action; pick Switch profile.
+        // Assignable key opens Red's Press/Hold page; assign Press -> Open app (Plex via fuzzy search).
         compose.runOnUiThread {
             compose.activity.onKeyDown(KeyEvent.KEYCODE_PROG_RED, KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_PROG_RED, 0, 0, 0, 398))
         }
-        compose.onNodeWithText("Switch profile").assertIsFocused()
+        compose.onNodeWithText("Press").assertIsFocused().assert(hasText("Off"))
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.waitFor { runBlocking { app.home.state.first().buttonShortcuts.size } == 1 }
-        compose.onNodeWithText("Red").assertIsDisplayed().assert(hasText("Switch profile"))
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.onNodeWithText("Open app").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitForIdle()
+        // Keyboard starts on 'g'; move to 'p' (up 1 to 'y', right 4 to 'p') and type 'p' to filter to Plex.
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 4)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitForIdle()
+        compose.onNodeWithText("Plex").assertIsDisplayed()
+        compose.onNodeWithText("YouTube").assertDoesNotExist()
+        compose.captureNow("settings-button-shortcut-app-picker")
+        // Up from top keyboard row focuses the best matching app (Plex); OK assigns it.
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { app.home.state.first().buttonShortcuts.singleOrNull()?.press } == tv.tellypad.core.ButtonAction.OpenApp(plex.packageName) }
 
-        // Add a second shortcut for Add to Watch later.
-        compose.onNodeWithText("Add shortcut").assertIsFocused()
-        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.runOnUiThread {
-            compose.activity.onKeyDown(KeyEvent.KEYCODE_PROG_GREEN, KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_PROG_GREEN, 0, 0, 0, 399))
-        }
-        compose.onNodeWithText("Switch profile").assertIsFocused()
+        // Assign Hold -> Switch profile on the same button.
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        compose.onNodeWithText("Add to Watch later").assertIsFocused()
+        compose.onNodeWithText("Hold").assertIsFocused().assert(hasText("Off"))
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.waitFor { runBlocking { app.home.state.first().buttonShortcuts.size } == 2 }
-        compose.onNodeWithText("Green").assertIsDisplayed().assert(hasText("Add to Watch later"))
+        compose.onNodeWithText("Switch profile").assertIsFocused()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { app.home.state.first().buttonShortcuts.singleOrNull()?.hold } == tv.tellypad.core.ButtonAction.CycleProfile }
+        compose.onNodeWithText("Press").assertIsFocused().assert(hasText("Plex"))
+        compose.onNodeWithText("Hold").assertIsDisplayed().assert(hasText("Switch profile"))
+        compose.captureNow("settings-button-shortcut-detail")
+
+        // Back to Button shortcuts shows the combined summary.
+        compose.press(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithText("Red").assertIsDisplayed().assert(hasText("Plex · Hold: Switch profile"))
         compose.captureNow("settings-button-shortcuts")
 
         // Open Red shortcut and remove it.
@@ -1389,8 +1438,60 @@ class SettingsActivityTest {
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
         compose.onNodeWithText("Remove").assertIsFocused()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.waitFor { runBlocking { app.home.state.first().buttonShortcuts.size } == 1 }
+        compose.waitFor { runBlocking { app.home.state.first().buttonShortcuts.isEmpty() } }
         compose.onNodeWithText("Add shortcut").assertIsFocused()
+    }
+
+    @Test
+    fun `Button shortcut app picker restores focus after scrolling past the first app`() {
+        val app = compose.activity.application as TellypadApp
+        val packages = shadowOf(app.packageManager)
+        val labels = (1..12).map { index -> "App %02d".format(index) }
+        labels.forEachIndexed { index, label ->
+            val pkg = "com.example.app%02d".format(index + 1)
+            val component = ComponentName(pkg, "$pkg.Main")
+            packages.addOrUpdateActivity(
+                ActivityInfo().apply {
+                    packageName = pkg
+                    name = component.className
+                    nonLocalizedLabel = label
+                    applicationInfo = ApplicationInfo().apply {
+                        packageName = pkg
+                        nonLocalizedLabel = label
+                    }
+                },
+            )
+            packages.addIntentFilterForActivity(component, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER) })
+        }
+        val self = ComponentName(compose.activity, tv.tellypad.apps.ButtonService::class.java).flattenToShortString()
+        Settings.Secure.putString(compose.activity.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, self)
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        compose.waitForSettings()
+        app.installed("com.example.app12")
+        compose.waitFor { (app.home.home.value?.apps?.all?.count { it.packageName.startsWith("com.example.app") } ?: 0) == 12 }
+
+        compose.openGroup("Remote and headphones", 2)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.runOnUiThread {
+            compose.activity.onKeyDown(KeyEvent.KEYCODE_PROG_BLUE, KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_PROG_BLUE, 0, 0, 0, 401))
+        }
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN, 2)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitForIdle()
+
+        // Move up from keyboard into the apps row, scroll far right past index 0, up to mic, then down back to apps.
+        compose.press(KeyEvent.KEYCODE_DPAD_UP, 2)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT, 10)
+        compose.press(KeyEvent.KEYCODE_DPAD_UP)
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor {
+            val action = runBlocking { app.home.state.first().buttonShortcuts.singleOrNull()?.press }
+            action is tv.tellypad.core.ButtonAction.OpenApp && action.packageName.startsWith("com.example.app")
+        }
     }
 
     @Test

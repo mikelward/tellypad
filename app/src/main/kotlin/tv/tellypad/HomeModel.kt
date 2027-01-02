@@ -800,6 +800,18 @@ class HomeModel(
         }
     }
 
+    fun setButtonShortcutAction(
+        button: tv.tellypad.core.RemoteButton,
+        isHold: Boolean,
+        action: tv.tellypad.core.ButtonAction?,
+    ) {
+        scope.launch {
+            update("button shortcuts") {
+                it.copy(buttonShortcuts = tv.tellypad.core.RemoteButtons.setAction(it.buttonShortcuts, button, isHold, action))
+            }
+        }
+    }
+
     fun removeButtonShortcut(button: tv.tellypad.core.RemoteButton) {
         scope.launch {
             update("button shortcuts") {

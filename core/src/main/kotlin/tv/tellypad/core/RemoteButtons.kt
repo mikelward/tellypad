@@ -26,7 +26,7 @@ data class RemoteButton(
     fun sameAs(other: RemoteButton): Boolean = matches(other.keyCode, other.scanCode)
 }
 
-/** What a remapped remote button does when pressed from any screen. */
+/** What a remapped remote button does when pressed or held from any screen. */
 @Serializable
 sealed interface ButtonAction {
     /** Cycles to the next household profile on this TV (or opens Profiles settings if only one exists). */
@@ -38,16 +38,39 @@ sealed interface ButtonAction {
     @Serializable
     @SerialName("add_to_watch_later")
     data object AddToWatchLater : ButtonAction
+
+    /** Opens an installed app (or Tellypad's built-in Live TV), optionally in a specific Tellyport [profileId]. */
+    @Serializable
+    @SerialName("open_app")
+    data class OpenApp(
+        val packageName: String,
+        val profileId: String? = null,
+    ) : ButtonAction
 }
 
-/** One remapped remote button and the action it runs. */
+/** One remapped remote button and the actions it runs on short [press] and press-and-[hold]. */
 @Serializable
 data class ButtonShortcut(
     val button: RemoteButton,
-    val action: ButtonAction,
-)
+    /** Action on short press (serialized as `action` for backward compatibility with single-action shortcuts). */
+    @SerialName("action") val press: ButtonAction? = null,
+    /** Optional action on press-and-hold. */
+    val hold: ButtonAction? = null,
+) {
+    val hasAnyAction: Boolean get() = press != null || hold != null
+}
 
-/** Pure-Kotlin rules, lookup, and friendly labels for remappable remote buttons. */
+/** One selectable app (or specific Tellyport region of an app) in the button-shortcut app picker. */
+data class AppChoice(
+    val app: TvApp,
+    val profileId: String? = null,
+    val regionName: String? = null,
+    val regionBadge: String? = null,
+) {
+    val key: String get() = if (profileId == null) app.packageName else "${app.packageName}#$profileId"
+}
+
+/** Pure-Kotlin rules, lookup, app filtering, and friendly labels for remappable remote buttons. */
 object RemoteButtons {
     /**
      * Navigation, Home, Back, Power, Volume, and Mic keys that must never be remapped to avoid
@@ -117,11 +140,12 @@ object RemoteButtons {
 
     /** Returns the shortcut assigned to an incoming key event, or null. */
     fun find(shortcuts: List<ButtonShortcut>, keyCode: Int, scanCode: Int): ButtonShortcut? =
-        shortcuts.firstOrNull { it.button.matches(keyCode, scanCode) }
+        shortcuts.firstOrNull { it.hasAnyAction && it.button.matches(keyCode, scanCode) }
 
-    /** Adds or replaces the shortcut for [shortcut.button], keeping existing order when replacing. */
+    /** Adds or replaces the shortcut for [shortcut.button], removing it if neither press nor hold is set. */
     fun put(shortcuts: List<ButtonShortcut>, shortcut: ButtonShortcut): List<ButtonShortcut> {
         if (!shortcut.button.isValid) return shortcuts
+        if (!shortcut.hasAnyAction) return remove(shortcuts, shortcut.button)
         val index = shortcuts.indexOfFirst { it.button.sameAs(shortcut.button) }
         return if (index >= 0) {
             shortcuts.toMutableList().apply { this[index] = shortcut }
@@ -130,9 +154,34 @@ object RemoteButtons {
         }
     }
 
+    /** Updates either the short-press or press-and-hold action for [button], removing the entry when both are null. */
+    fun setAction(
+        shortcuts: List<ButtonShortcut>,
+        button: RemoteButton,
+        isHold: Boolean,
+        action: ButtonAction?,
+    ): List<ButtonShortcut> {
+        if (!button.isValid) return shortcuts
+        val current = shortcuts.firstOrNull { it.button.sameAs(button) } ?: ButtonShortcut(button)
+        val updated = if (isHold) current.copy(hold = action) else current.copy(press = action)
+        return put(shortcuts, updated)
+    }
+
     /** Removes any shortcut assigned to [button]. */
     fun remove(shortcuts: List<ButtonShortcut>, button: RemoteButton): List<ButtonShortcut> =
         shortcuts.filterNot { it.button.sameAs(button) }
+
+    /** Filters and ranks [choices] with Tellypad's fuzzy app matcher, preserving input order when [query] is blank. */
+    fun filterAppChoices(query: String, choices: List<AppChoice>): List<AppChoice> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return choices
+        return choices.mapIndexedNotNull { index, choice ->
+            val appMatch = Search.matchApp(trimmed, choice.app)
+            val regionMatch = choice.regionName?.let { Search.match(trimmed, "${choice.app.label} $it") }
+            val best = listOfNotNull(appMatch, regionMatch).minByOrNull { it.ordinal } ?: return@mapIndexedNotNull null
+            Triple(best.ordinal, index, choice)
+        }.sortedWith(compareBy<Triple<Int, Int, AppChoice>>({ it.first }, { it.second })).map { it.third }
+    }
 
     /** Human-readable label for a recorded [button], using Android's `KeyEvent.keyCodeToString` when known. */
     fun label(button: RemoteButton, androidKeyName: String? = null): String {

@@ -26,12 +26,26 @@ Use the two layers together:
 
 - **Tellypad actions → other shortcut buttons (e.g. YouTube or Netflix), handled by Tellypad**
   1. Open *Tellypad settings → Remote and headphones → Button shortcuts*.
-  2. Choose **Add shortcut**, press the remote button you want to assign, and choose an action:
+  2. Choose **Add shortcut**, press the remote button you want to assign, and configure **Press**
+     (short press) and/or **Hold** (press and hold for 600 ms):
      - **Switch profile**: opens Tellypad and cycles to the next household profile (wrapping
        around), showing a brief confirmation toast (or opens **Profiles** settings if only one
        profile exists).
      - **Add to Watch later**: saves the currently focused item on Home, or what's currently
        playing in another app when **Remember what I watch** (notification access) is on.
+     - **Open app**: launches any installed app (or Live TV), picked with Tellypad's fuzzy app
+       search and optional voice input—including separate entries for multi-region Tellyport apps.
+
+### Press vs. Hold behavior
+
+- If a button has **only Press** set, it fires immediately on key down (no delay).
+- If a button has **Hold** set, Tellypad waits up to 600 ms on key down: holding fires **Hold**,
+  and releasing earlier fires **Press**.
+- Because Android's accessibility key filter must decide on key down whether to consume the event
+  before knowing whether you will hold it, **Press** cannot fall back to the OS's default action
+  when **Hold** is assigned. To keep a button's original app on short press while adding a hold
+  action, assign **Press → Open app** (for that app) and **Hold → Switch profile** (or any other
+  action).
 
 ## Reserved buttons
 
