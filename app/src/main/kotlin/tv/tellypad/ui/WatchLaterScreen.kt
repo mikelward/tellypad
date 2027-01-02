@@ -47,6 +47,7 @@ fun WatchLaterScreen(
     regions: Map<String, List<Tellyport.Region>> = emptyMap(),
     apps: Map<String, TvApp> = emptyMap(),
     otherUserProfiles: List<UserProfile> = emptyList(),
+    watchedKeys: Set<String> = emptySet(),
 ) {
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
     fun requester(key: String) = requesters.getOrPut(key) { FocusRequester() }
@@ -86,6 +87,7 @@ fun WatchLaterScreen(
                                         item,
                                         labels,
                                         Modifier.focusRequester(requester(item.focusKey)),
+                                        isWatched = item.key in watchedKeys,
                                         onLongClick = { menuFor = item },
                                         onFocus = {
                                             selection[0] = item.focusKey

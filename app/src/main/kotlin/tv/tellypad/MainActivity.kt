@@ -77,6 +77,7 @@ class MainActivity : ComponentActivity(), HomeActions {
     private var visitGames by mutableStateOf<Pair<Long, List<tv.tellypad.core.FollowedGame>>?>(null)
     private var visitLiveChannels by mutableStateOf<Pair<Long, List<tv.tellypad.core.LiveChannel>>?>(null)
     private var visitRecommendations by mutableStateOf<Pair<Long, List<tv.tellypad.core.RecommendedTitle>>?>(null)
+    private var visitWatchedRecommendationKeys by mutableStateOf<Pair<Long, Set<String>>?>(null)
     private var deferredScrolledRecommendationKeys: Set<String> = emptySet()
     private var audioOverlay by mutableStateOf(AudioOverlayState())
     private var tvMediaOutputUnavailable = false
@@ -180,6 +181,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                         audioOverlay = audioOverlay,
                         userProfiles = state?.profiles.orEmpty(),
                         activeUserProfile = state?.activeProfile,
+                        watchedRecommendationKeys = visitWatchedRecommendationKeys?.second.orEmpty(),
                     )
                 }
             }
@@ -202,6 +204,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                 } else if (id != lastProfileId) {
                     lastProfileId = id
                     visitRecommendations = null
+                    visitWatchedRecommendationKeys = null
                     visitGames = null
                     followingWatching?.cancel()
                     followingChannel?.cancel()
@@ -235,7 +238,9 @@ class MainActivity : ComponentActivity(), HomeActions {
             val saved = app.home.state.first()
             val installed = h.apps.all.mapTo(HashSet()) { it.packageName }
             fun liveHere() = tv.tellypad.core.LiveTv.onThisTv(app.liveChannels.value, installed)
-            visitRecommendations = visitId to recommendedOnHome(h, saved, w, app.catalog.value)
+            val recs = recommendedOnHome(h, saved, w, app.catalog.value)
+            visitRecommendations = visitId to recs
+            visitWatchedRecommendationKeys = visitId to tv.tellypad.core.Watching.finishedRecommendationKeys(recs, saved.finished)
             val resolved = if (h.followedSports.isEmpty() || h.sportEvents.isEmpty()) {
                 emptyList()
             } else {

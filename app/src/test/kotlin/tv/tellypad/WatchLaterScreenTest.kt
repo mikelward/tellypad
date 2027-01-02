@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertIsFocused
 import androidx.core.graphics.createBitmap
@@ -60,14 +61,19 @@ class WatchLaterScreenTest {
         }
     }
 
-    private fun show(name: String) {
+    private fun show(name: String, watchedKeys: Set<String> = emptySet()) {
         val art = object : ArtLoader(ApplicationProvider.getApplicationContext()) {
             override suspend fun load(address: String) =
                 createBitmap(320, 180).apply { eraseColor(Color.HSVToColor(floatArrayOf(address.toFloat(), 0.55f, 0.45f))) }.asImageBitmap()
         }
         compose.capture(name) {
             CompositionLocalProvider(LocalArt provides art, LocalAppArt provides AppArtLoader(ApplicationProvider.getApplicationContext())) {
-                WatchLaterScreen(WatchLater.byKind(items), actions, otherUserProfiles = listOf(UserProfile("sam", "Sam")))
+                WatchLaterScreen(
+                    WatchLater.byKind(items),
+                    actions,
+                    otherUserProfiles = listOf(UserProfile("sam", "Sam")),
+                    watchedKeys = watchedKeys,
+                )
             }
         }
     }
@@ -99,5 +105,33 @@ class WatchLaterScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("remove Severance"), did)
         assertSelected("Slow Horses")
+    }
+
+    @Test
+    fun `watched cards show check-mark badge and remain navigable and activatable with remote keys`() {
+        val art = object : ArtLoader(ApplicationProvider.getApplicationContext()) {
+            override suspend fun load(address: String) =
+                createBitmap(320, 180).apply { eraseColor(Color.HSVToColor(floatArrayOf(address.toFloat(), 0.55f, 0.45f))) }.asImageBitmap()
+        }
+        compose.setContent {
+            CompositionLocalProvider(LocalArt provides art, LocalAppArt provides AppArtLoader(ApplicationProvider.getApplicationContext())) {
+                WatchLaterScreen(
+                    WatchLater.byKind(items),
+                    actions,
+                    otherUserProfiles = listOf(UserProfile("sam", "Sam")),
+                    watchedKeys = setOf("title:movie/1"),
+                )
+            }
+        }
+        compose.waitForIdle()
+        assertEquals(1, compose.onAllNodesWithTag("watched-badge", useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertSelected("Big Buck Bunny")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertSelected("Severance")
+        compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertSelected("Dune")
+        compose.onNode(isFocused()).assert(hasContentDescription("Watched", substring = true))
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("watch Dune"), did)
     }
 }

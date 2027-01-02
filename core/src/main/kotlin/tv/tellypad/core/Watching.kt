@@ -248,4 +248,112 @@ object Watching {
             else -> (listOf(merged) + others).sortedByDescending { it.at }.take(MAX_ITEMS)
         }
     }
+
+    /** Pre-indexed lookup over [finished] so background flows can mark cards in O(F + N). */
+    private class FinishedIndex(finished: List<WatchItem>) {
+        val youTubeIds: Set<String>
+        val youTubeTitleOnlyWords: Set<List<String>>
+        val clipIdentities: Set<Pair<String, String>>
+        val identityLessPackageTitleWords: Set<Pair<String, List<String>>>
+        val packageTitleWords: Set<Pair<String, List<String>>>
+        val movieTitleWords: Set<List<String>>
+
+        init {
+            val ytIds = HashSet<String>()
+            val ytTitles = HashSet<List<String>>()
+            val clipIds = HashSet<Pair<String, String>>()
+            val idLessPkgTitles = HashSet<Pair<String, List<String>>>()
+            val pkgTitles = HashSet<Pair<String, List<String>>>()
+            val movieTitles = HashSet<List<String>>()
+            for (item in finished) {
+                val words = Search.words(item.title)
+                if (words.isNotEmpty()) {
+                    pkgTitles += item.packageName to words
+                    if (item.isMovie == true) movieTitles += words
+                }
+                if (YouTubeVideos.isYouTubePackage(item.packageName)) {
+                    val id = YouTubeVideos.idOf(item)
+                    if (id != null) ytIds += id else if (words.isNotEmpty()) ytTitles += words
+                } else if (SharedCatalog.isVideoClipPackage(item.packageName)) {
+                    val id = SharedCatalog.clipIdentity(item.packageName, item.link, item.art)
+                    if (id != null) {
+                        clipIds += item.packageName to id
+                    } else if (words.isNotEmpty()) {
+                        idLessPkgTitles += item.packageName to words
+                    }
+                }
+            }
+            youTubeIds = ytIds
+            youTubeTitleOnlyWords = ytTitles
+            clipIdentities = clipIds
+            identityLessPackageTitleWords = idLessPkgTitles
+            packageTitleWords = pkgTitles
+            movieTitleWords = movieTitles
+        }
+
+        private fun matchesPackageItem(packageName: String, title: String, link: String?, art: String?): Boolean {
+            if (SharedCatalog.isVideoClipPackage(packageName)) {
+                val id = SharedCatalog.clipIdentity(packageName, link, art)
+                if (id != null) {
+                    return (packageName to id) in clipIdentities ||
+                        (identityLessPackageTitleWords.isNotEmpty() && (packageName to Search.words(title)) in identityLessPackageTitleWords)
+                }
+            }
+            return (packageName to Search.words(title)) in packageTitleWords
+        }
+
+        fun matchesUpload(videoId: String, title: String): Boolean =
+            videoId in youTubeIds || (youTubeTitleOnlyWords.isNotEmpty() && Search.words(title) in youTubeTitleOnlyWords)
+
+        fun matchesRecommendation(rec: RecommendedTitle): Boolean {
+            if (YouTubeVideos.isYouTubePackage(rec.packageName)) {
+                val videoId = YouTubeVideos.extractVideoId(rec.directLink) ?: YouTubeVideos.extractVideoId(rec.art)
+                if (videoId != null) return matchesUpload(videoId, rec.title)
+            }
+            if (!Recommendations.isVideo(rec) && !Recommendations.isMovie(rec)) return false
+            return matchesPackageItem(rec.packageName, rec.title, rec.directLink, rec.art)
+        }
+
+        fun matchesLater(item: LaterItem): Boolean {
+            if (WatchLater.kind(item) == PickKind.SHOW) return false
+            item.youTubeId?.let { return matchesUpload(it, item.title) }
+            val watching = item.watching
+            if (watching != null) {
+                return matchesPackageItem(watching.packageName, watching.title, watching.link ?: item.link, watching.art ?: item.art)
+            }
+            val pkg = item.packageName
+            if (pkg != null) {
+                return matchesPackageItem(pkg, item.title, item.link, item.art)
+            }
+            // App-less Watch later saves come from film/show search; never match finished videos.
+            return Search.words(item.title) in movieTitleWords
+        }
+    }
+
+    /** Returns YouTube video IDs from [uploads] that match a finished item in [finished]. */
+    fun finishedUploadIds(uploads: List<FollowedYouTubeUpdate>, finished: List<WatchItem>): Set<String> {
+        if (uploads.isEmpty() || finished.isEmpty()) return emptySet()
+        val index = FinishedIndex(finished)
+        return uploads.mapNotNullTo(HashSet()) { u ->
+            u.video.id.takeIf { index.matchesUpload(it, u.video.title) }
+        }
+    }
+
+    /** Returns [RecommendedTitle.key] values from [recommendations] that match a finished item in [finished]. */
+    fun finishedRecommendationKeys(recommendations: List<RecommendedTitle>, finished: List<WatchItem>): Set<String> {
+        if (recommendations.isEmpty() || finished.isEmpty()) return emptySet()
+        val index = FinishedIndex(finished)
+        return recommendations.mapNotNullTo(HashSet()) { rec ->
+            rec.key.takeIf { index.matchesRecommendation(rec) }
+        }
+    }
+
+    /** Returns [LaterItem.key] values from [items] that match a finished item in [finished]. */
+    fun finishedLaterKeys(items: List<LaterItem>, finished: List<WatchItem>): Set<String> {
+        if (items.isEmpty() || finished.isEmpty()) return emptySet()
+        val index = FinishedIndex(finished)
+        return items.mapNotNullTo(HashSet()) { item ->
+            item.key.takeIf { index.matchesLater(item) }
+        }
+    }
 }

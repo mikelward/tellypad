@@ -211,6 +211,7 @@ fun HomeScreen(
     audioOverlay: AudioOverlayState = AudioOverlayState(),
     userProfiles: List<tv.tellypad.core.UserProfile> = emptyList(),
     activeUserProfile: tv.tellypad.core.UserProfile? = null,
+    watchedRecommendationKeys: Set<String> = emptySet(),
 ) {
     val hideScrolledVideos = hideScrolledMode.isEnabled
     val hideScrolledRightAway = hideScrolledMode == tv.tellypad.core.HideScrolledMode.RIGHT_AWAY
@@ -663,6 +664,7 @@ fun HomeScreen(
                         modifier = cardModifier,
                         youtubePackage = youtubeApp?.packageName,
                         regionBadge = youtubeApp?.let { regionBadges[it.packageName] },
+                        isWatched = update.video.id in home?.watchedUploadIds.orEmpty(),
                         onLongClick = { menuFor = update },
                         onFocus = onFocus,
                     ) { actions.openYouTubeUpload(update) }
@@ -674,6 +676,7 @@ fun HomeScreen(
                         laterLabels,
                         cardModifier,
                         isMarked = true,
+                        isWatched = item.key in home?.watchedLaterKeys.orEmpty(),
                         onLongClick = { menuFor = item },
                         onFocus = onFocus,
                     ) { actions.openLater(item) }
@@ -705,6 +708,7 @@ fun HomeScreen(
                         cardModifier,
                         regionBadge = recBadge,
                         regionDescription = recRegionDesc,
+                        isWatched = item.key in watchedRecommendationKeys,
                         onLongClick = { menuFor = item },
                         onFocus = onFocus,
                     ) { actions.openRecommendation(item) }

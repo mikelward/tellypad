@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -112,7 +112,7 @@ private fun BoxScope.PendingHideBadge(isMarked: () -> Boolean) {
         Modifier
             .align(Alignment.TopEnd)
             .padding(4.dp)
-            .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(4.dp))
+            .background(Color.Black.copy(alpha = 0.72f), CircleShape)
             .padding(3.dp)
             .testTag("pending-hide-badge"),
     ) {

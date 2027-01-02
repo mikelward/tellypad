@@ -3367,4 +3367,81 @@ class HomeScreenTest {
         assertFalse("Focused Video 8 must stay visible", "vid00000008" in hiddenIds)
         assertTrue("Right away mode must pass deferInView = false", deferredFlags.all { !it })
     }
+
+    @Test
+    fun `Finished uploads and Watch later items show white check-mark badge on dark pill`() {
+        val channel = tv.tellypad.core.FollowedYouTubeChannel("UC1234567890123456789012", "Tech Talk")
+        val finishedUpload = tv.tellypad.core.FollowedYouTubeUpdate(
+            channel = channel,
+            video = tv.tellypad.core.YouTubeChannelVideo("vid00000001", "Finished Video", 3_000L),
+        )
+        val unwatchedUpload = tv.tellypad.core.FollowedYouTubeUpdate(
+            channel = channel,
+            video = tv.tellypad.core.YouTubeChannelVideo("vid00000002", "Unwatched Video", 2_000L),
+        )
+        val finishedLater = tv.tellypad.core.LaterItem(
+            key = "yt:vid00000003",
+            title = "Finished Saved",
+            savedAt = 1_500L,
+            youTubeId = "vid00000003",
+        )
+        val unwatchedLater = tv.tellypad.core.LaterItem(
+            key = "yt:vid00000004",
+            title = "Unwatched Saved",
+            savedAt = 1_000L,
+            youTubeId = "vid00000004",
+        )
+        val finishedItems = listOf(
+            WatchItem("com.google.android.youtube.tv", "Finished Video", link = "https://www.youtube.com/watch?v=vid00000001"),
+            WatchItem("com.google.android.youtube.tv", "Finished Saved", link = "https://www.youtube.com/watch?v=vid00000003"),
+        )
+        val opened = mutableListOf<String>()
+        val uploads = listOf(finishedUpload, unwatchedUpload)
+        val later = listOf(finishedLater, unwatchedLater)
+        compose.setContent {
+            TellypadTheme {
+                CompositionLocalProvider(LocalAppArt provides art, LocalArt provides pictures) {
+                    HomeScreen(
+                        HomeState(
+                            emptyList(),
+                            home!!,
+                            youtubeUpdates = uploads,
+                            later = later,
+                            laterKeys = setOf(finishedLater.key, unwatchedLater.key),
+                            watchedUploadIds = tv.tellypad.core.Watching.finishedUploadIds(uploads, finishedItems),
+                            watchedLaterKeys = tv.tellypad.core.Watching.finishedLaterKeys(later, finishedItems),
+                        ),
+                        audio = null,
+                        time = "20:14",
+                        actions = object : HomeActions by actions {
+                            override fun openYouTubeUpload(update: tv.tellypad.core.FollowedYouTubeUpdate) {
+                                opened += "upload:${update.video.id}"
+                            }
+
+                            override fun openLater(item: tv.tellypad.core.LaterItem, profileId: String?) {
+                                opened += "later:${item.key}"
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        // Both finished cards (kept upload + finished Watch later) show the watched check-mark badge.
+        assertEquals(2, compose.onAllNodesWithTag("watched-badge", useUnmergedTree = true).fetchSemanticsNodes().size)
+        compose.captureNow("home-watched-badges")
+
+        // Drive watched and unwatched cards with D-Pad and OK key events.
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertSelectedStarts("Finished Video")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertSelectedStarts("Unwatched Video")
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertSelectedStarts("Finished Saved")
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertSelectedStarts("Unwatched Saved")
+        assertEquals(listOf("upload:vid00000001", "later:yt:vid00000003"), opened)
+    }
 }

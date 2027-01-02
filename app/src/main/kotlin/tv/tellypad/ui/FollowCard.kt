@@ -152,6 +152,7 @@ fun YouTubeUploadCard(
     onLongClick: (() -> Unit)? = null,
     onFocus: () -> Unit = {},
     width: Dp = FollowCardWidth,
+    isWatched: Boolean = false,
     onClick: () -> Unit,
 ) {
     val video = update.video
@@ -159,6 +160,7 @@ fun YouTubeUploadCard(
     val description = listOfNotNull(
         video.title,
         channel.name.ifBlank { null },
+        if (isWatched) stringResource(R.string.watched) else null,
     ).joinToString(", ")
 
     Column(Modifier.width(width)) {
@@ -175,6 +177,7 @@ fun YouTubeUploadCard(
             if (picture != null) {
                 Image(picture, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
+            CardCornerBadges(isWatched = isWatched)
             if (!regionBadge.isNullOrBlank()) {
                 Text(
                     regionBadge,
