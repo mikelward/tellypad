@@ -82,6 +82,9 @@ class MainActivity : ComponentActivity(), HomeActions {
     private var audioOverlay by mutableStateOf(AudioOverlayState())
     private var cycleTargetProfileId by mutableStateOf<String?>(null)
     private var cycleDwellJob: Job? = null
+    private var cycleLoadJob: Job? = null
+    /** Presses of the Switch profile button since [cycleLoadJob] started, which it then counts. */
+    private var cyclePressesWaiting = 0
     /** These are as Home last drew them, so a press of the Switch profile button needn't wait for what's saved. */
     internal var cachedProfiles: List<tv.tellypad.core.UserProfile> = emptyList()
         private set
@@ -92,6 +95,9 @@ class MainActivity : ComponentActivity(), HomeActions {
     private var tvMediaOutputLaunchedAt = 0L
 
     internal var elapsedRealtime: () -> Long = SystemClock::elapsedRealtime
+
+    /** What's saved, which takes a moment to read when Tellypad has only just started. */
+    internal var readSaved: suspend () -> tv.tellypad.data.SavedState = { app.home.state.first() }
 
     private val openTvMediaOutput = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         val elapsed = elapsedRealtime() - tvMediaOutputLaunchedAt
@@ -369,6 +375,9 @@ class MainActivity : ComponentActivity(), HomeActions {
     }
 
     private fun cancelProfileCycle() {
+        cycleLoadJob?.cancel()
+        cycleLoadJob = null
+        cyclePressesWaiting = 0
         cycleDwellJob?.cancel()
         cycleDwellJob = null
         cycleTargetProfileId = null
@@ -415,12 +424,16 @@ class MainActivity : ComponentActivity(), HomeActions {
         if (cachedProfiles.size >= 2) {
             scheduleProfileCycleStep(cachedProfiles, cachedActiveProfileId)
         } else {
-            cycleDwellJob?.cancel()
-            cycleDwellJob = lifecycleScope.launch {
-                val saved = app.home.state.first()
+            cyclePressesWaiting++
+            if (cycleLoadJob?.isActive == true) return true
+            cycleLoadJob = lifecycleScope.launch {
+                val saved = readSaved()
                 cachedProfiles = saved.profiles
                 cachedActiveProfileId = saved.activeProfileId
-                scheduleProfileCycleStep(saved.profiles, saved.activeProfileId)
+                // With nothing to switch to, however many presses open Profiles once.
+                val steps = if (saved.profiles.size >= 2) cyclePressesWaiting else 1
+                cyclePressesWaiting = 0
+                repeat(steps) { scheduleProfileCycleStep(saved.profiles, saved.activeProfileId) }
             }
         }
         return true

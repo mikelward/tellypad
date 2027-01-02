@@ -304,6 +304,29 @@ class MainActivityTest {
         assertEquals(firstId, runBlocking { app.home.state.first().activeProfileId })
     }
 
+    @Test
+    fun `pressing Switch profile twice before Home has the profiles moves on two`() {
+        val activity = compose.activity
+        val app = activity.application as TellypadApp
+        app.home.addProfile("Sam", defaultName = "Alex")
+        compose.waitFor { runBlocking { app.home.state.first().profiles.size } == 2 }
+        app.home.addProfile("Kids", defaultName = "Alex")
+        compose.waitFor { runBlocking { app.home.state.first().profiles.size } == 3 }
+        activity.cycleDwellMillis = 150L
+        val slow = kotlinx.coroutines.CompletableDeferred<Unit>()
+        activity.readSaved = { slow.await(); app.home.state.first() }
+        // Home forgets them when it's left, and has to read them again.
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.runOnUiThread {
+            assertTrue(activity.cachedProfiles.isEmpty())
+            repeat(2) { activity.handleCycleProfileIntent(MainActivity.cycleProfileIntent(activity)) }
+            slow.complete(Unit)
+        }
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.waitFor { org.robolectric.shadows.ShadowToast.getTextOfLatestToast() != null }
+        assertEquals("Switched to Kids", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+    }
+
     /** The Home button is on and allowed; no service ever starts under Robolectric. */
     private fun setUp() {
         val app = compose.activity.application as TellypadApp
