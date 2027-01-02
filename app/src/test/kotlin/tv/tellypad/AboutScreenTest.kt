@@ -60,6 +60,7 @@ class AboutScreenTest {
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("Get Tellyport").assertIsFocused()
+        compose.onNodeWithText("Open streaming apps in their own country.").assertExists()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
         compose.onNodeWithText("Send bug report").assertIsFocused()
