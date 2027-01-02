@@ -106,6 +106,26 @@ object Updates {
         }
     }
 
+    /**
+     * Formats how long ago this build was made (e.g. `"2 hours ago"`, `"3 days ago"`), staying in
+     * days for older builds. Returns null when [builtAtMillis] is unknown or ahead of [nowMillis].
+     */
+    fun formatBuildAge(builtAtMillis: Long, nowMillis: Long): String? {
+        if (builtAtMillis <= 0L || nowMillis < builtAtMillis) return null
+        val elapsedMillis = nowMillis - builtAtMillis
+        val minutes = elapsedMillis / MINUTE_MILLIS
+        if (minutes < 1L) return "just now"
+        if (minutes < 60L) return if (minutes == 1L) "1 minute ago" else "$minutes minutes ago"
+        val hours = elapsedMillis / HOUR_MILLIS
+        if (hours < 24L) return if (hours == 1L) "1 hour ago" else "$hours hours ago"
+        val days = elapsedMillis / DAY_MILLIS
+        return if (days == 1L) "1 day ago" else "$days days ago"
+    }
+
+    private const val MINUTE_MILLIS = 60_000L
+    private const val HOUR_MILLIS = 60 * MINUTE_MILLIS
+    private const val DAY_MILLIS = 24 * HOUR_MILLIS
+
     private fun JsonObject.text(name: String): String? =
         (this[name] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
 }

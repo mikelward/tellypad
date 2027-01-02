@@ -47,6 +47,7 @@ check(releaseSigningConfigured || releaseVars.all { it == null }) {
 
 val commitCount: Int = git("rev-list", "--count", "HEAD")?.toIntOrNull() ?: 1
 val shortSha: String = git("rev-parse", "--short", "HEAD") ?: "unknown"
+val buildTimeMillis: Long = git("show", "-s", "--format=%ct", "HEAD")?.toLongOrNull()?.times(1000L) ?: 0L
 
 android {
     namespace = "tv.tellypad"
@@ -63,6 +64,7 @@ android {
         targetSdk = 36
         versionCode = commitCount
         versionName = "$commitCount+$shortSha"
+        buildConfigField("long", "BUILD_TIME_MILLIS", "${buildTimeMillis}L")
         // Optional: films and shows then work without each TV being given a key. Anyone can read it
         // out of the APK, so it's only for a key whose owner accepts that (docs/RELEASES.md).
         val tmdbKey = releaseEnv("TMDB_API_KEY").orEmpty()

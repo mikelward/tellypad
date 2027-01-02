@@ -26,6 +26,7 @@ object AboutScreenRows {
 @Composable
 fun AboutScreen(
     version: String,
+    buildAge: String? = null,
     updateState: UpdateState = UpdateState.Idle,
     isDebug: Boolean = BuildConfig.FROM_GITHUB,
     usesServer: Boolean = BuildConfig.SERVER.isNotEmpty(),
@@ -49,12 +50,13 @@ fun AboutScreen(
         UpdateState.PermissionNeeded -> stringResource(R.string.allow_installs)
         UpdateState.Failed -> stringResource(R.string.update_check_failed)
     }
+    val versionDetails = listOfNotNull(version, buildAge?.ifBlank { null }).joinToString(" · ")
     SettingsScreen(
         stringResource(R.string.about),
         listOf(
             SettingItem(
                 stringResource(R.string.version),
-                version,
+                versionDetails,
                 updateValue,
                 onClick = onUpdateAction,
             ),

@@ -21,13 +21,17 @@ import tv.tellypad.ui.TellypadTheme
 class AboutScreenTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-    // The real version changes with every commit, so the screenshot has a made-up one.
+    // The real version and age change with every commit and clock tick, so the screenshot uses fixed values.
     @Test
-    fun screenshot() = compose.capture("settings-about") { AboutScreen("123+abc1234", isDebug = false, usesServer = false) }
+    fun screenshot() = compose.capture("settings-about") {
+        AboutScreen("123+abc1234", buildAge = "2 hours ago", isDebug = false, usesServer = false)
+    }
 
     @Test
     fun `credits OpenLigaDB in builds that use it`() =
-        compose.capture("settings-about-openligadb") { AboutScreen("123+abc1234", isDebug = false, usesServer = true) }
+        compose.capture("settings-about-openligadb") {
+            AboutScreen("123+abc1234", buildAge = "2 hours ago", isDebug = false, usesServer = true)
+        }
 
     @Test
     fun `remote reaches Version, automatic updates, Tellyport, and bug report rows`() {
@@ -37,6 +41,7 @@ class AboutScreenTest {
             TellypadTheme {
                 AboutScreen(
                     version = "123+abc1234",
+                    buildAge = "3 days ago",
                     updateState = UpdateState.Available(update),
                     isDebug = true,
                     onUpdateAction = { clicked += "update" },
@@ -47,7 +52,7 @@ class AboutScreenTest {
             }
         }
         compose.onNodeWithText("Version").assertIsFocused()
-        compose.onNodeWithText("123+abc1234").assertExists()
+        compose.onNodeWithText("123+abc1234 · 3 days ago").assertExists()
         compose.onNodeWithText("Install v200").assertExists()
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.press(KeyEvent.KEYCODE_DPAD_DOWN)
