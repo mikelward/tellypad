@@ -993,19 +993,19 @@ class SettingsActivityTest {
     }
 
     @Test
-    fun `Show more items defaults to Full page and switches to Scroll row`() {
+    fun `Show more items defaults to Scroll row and switches to Full page`() {
         val app = compose.activity.application as TellypadApp
         compose.openGroup("Home screen", 3)
         compose.onNodeWithText("Show more items").assertIsFocused()
         compose.onNodeWithText("App labels").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Full page").assertExists()
-        assertEquals(true, runBlocking { app.home.state.first().openingRows })
-        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.waitFor { runBlocking { !app.home.state.first().openingRows } }
         compose.onNodeWithContentDescription("Scroll row").assertExists()
+        assertEquals(false, runBlocking { app.home.state.first().openingRows })
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { runBlocking { app.home.state.first().openingRows } }
         compose.onNodeWithContentDescription("Full page").assertExists()
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { !app.home.state.first().openingRows } }
+        compose.onNodeWithContentDescription("Scroll row").assertExists()
     }
 
     @Test
@@ -1589,18 +1589,19 @@ class SettingsActivityTest {
     }
 
     @Test
-    fun `Hide when scrolled past cycles Off, When you leave, and Immediately in Home screen settings`() {
+    fun `Hide when scrolled past defaults to When you leave and cycles Immediately and Off in Home screen settings`() {
         val app = compose.activity.application as TellypadApp
         compose.openGroup("Home screen", 4)
         compose.onNodeWithText("Hide when scrolled past").assertIsFocused()
         compose.onNodeWithText("Immediately", useUnmergedTree = true).assertIsDisplayed()
-        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
-        compose.waitFor { runBlocking { app.home.state.first().effectiveHideScrolledMode == tv.tellypad.core.HideScrolledMode.WHEN_YOU_LEAVE } }
+        assertEquals(tv.tellypad.core.HideScrolledMode.WHEN_YOU_LEAVE, runBlocking { app.home.state.first().effectiveHideScrolledMode })
         compose.captureNow("settings-home-hide-scrolled")
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { runBlocking { app.home.state.first().effectiveHideScrolledMode == tv.tellypad.core.HideScrolledMode.RIGHT_AWAY } }
         compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitFor { runBlocking { app.home.state.first().effectiveHideScrolledMode == tv.tellypad.core.HideScrolledMode.OFF } }
+        compose.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitFor { runBlocking { app.home.state.first().effectiveHideScrolledMode == tv.tellypad.core.HideScrolledMode.WHEN_YOU_LEAVE } }
     }
 
     @Test

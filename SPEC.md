@@ -64,7 +64,7 @@ From top to bottom:
      `/shorts/` links in YouTube RSS and `PreviewPrograms`, duration ≤ 150 s, vertical aspect
      ratios, or TikTok) are included in **Videos** by default and can be hidden via **Show Shorts**
      under Settings → **YouTube**. An optional **Hide when scrolled past** setting (**Off**,
-     **When you leave**, or **Immediately**; off by default, under Settings → **Home screen**)
+     **When you leave**, or **Immediately**; default **When you leave**, under Settings → **Home screen**)
      hides un-saved titles and videos in **Videos**, **Shows**, **Movies**, and **Other** once
      their card scrolls completely out of view — off the left of a horizontal Home row when
      **Open rows on Home** is off, or when paging to the full-screen page and as rows scroll
@@ -254,7 +254,7 @@ From top to bottom:
   Left and Right stop at its ends. The selected row moves to the top of the screen, so what's above
   it scrolls away; the first row keeps the top bar (maintainer, 2027-01-01).
 - **Show more items** is a setting (synced via `SettingsBundle`, **Scroll row** or **Full page**,
-  default **Full page**), choosing what happens past the end of a long row (maintainer, 2026-12-31,
+  default **Scroll row**), choosing what happens past the end of a long row (maintainer, 2026-12-31,
   2027-01-01).
   - On **Full page**, a row with more than seven things shows six on TV (or as many whole cards as fit alongside
     the chevron on a phone, with no clipped partial card), then a chevron in the margin. Going right past the last card

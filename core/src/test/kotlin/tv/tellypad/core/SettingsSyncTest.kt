@@ -804,14 +804,14 @@ class SettingsSyncTest {
     }
 
     @Test
-    fun `fresh install inherits legacy cloud hideScrolledVideos true as When you leave`() {
+    fun `fresh install inherits legacy cloud hideScrolledVideos false as Off`() {
         val freshLocal = SettingsBundle(
-            hideScrolledVideos = false,
-            hideScrolledMode = HideScrolledMode.OFF,
+            hideScrolledVideos = true,
+            hideScrolledMode = HideScrolledMode.WHEN_YOU_LEAVE,
             presentFields = SettingsBundle.KNOWN_SETTING_KEYS,
         )
         val legacyRemote = SettingsBundle(
-            hideScrolledVideos = true,
+            hideScrolledVideos = false,
             hideScrolledMode = null,
             presentFields = setOf("hideScrolledVideos"),
         )
@@ -832,7 +832,7 @@ class SettingsSyncTest {
             is SyncDecision.Merge -> decision.bundle
             else -> error("Expected Pull or Merge, got $decision")
         }
-        assertEquals(HideScrolledMode.WHEN_YOU_LEAVE, merged.hideScrolledMode)
-        assertEquals(true, merged.hideScrolledVideos)
+        assertEquals(HideScrolledMode.OFF, merged.hideScrolledMode)
+        assertEquals(false, merged.hideScrolledVideos)
     }
 }
